@@ -298,6 +298,7 @@ impl Shell {
             return;
         }
         let before = self.editors.panel_spec.clone();
+        let mut edit = crate::widgets::DragField::default();
         ui.separator();
         ui.label(
             egui::RichText::new(self.localizer.tr("panel-tab-section"))
@@ -305,7 +306,7 @@ impl Shell {
                 .color(self.theme.text_secondary()),
         );
         let tab = &mut self.editors.panel_spec.placed_tabs[index];
-        length_row(
+        edit.observe(&length_row(
             ui,
             &self.localizer,
             self.theme,
@@ -313,8 +314,8 @@ impl Shell {
             &mut tab.depth_mm,
             0.5,
             10.0,
-        );
-        length_row(
+        ));
+        edit.observe(&length_row(
             ui,
             &self.localizer,
             self.theme,
@@ -322,8 +323,8 @@ impl Shell {
             &mut tab.width_mm,
             0.5,
             10.0,
-        );
-        count_row(
+        ));
+        edit.observe(&count_row(
             ui,
             &self.localizer,
             self.theme,
@@ -331,8 +332,8 @@ impl Shell {
             &mut tab.holes,
             0,
             16,
-        );
-        length_row(
+        ));
+        edit.observe(&length_row(
             ui,
             &self.localizer,
             self.theme,
@@ -340,8 +341,8 @@ impl Shell {
             &mut tab.pitch_mm,
             0.1,
             5.0,
-        );
-        length_row(
+        ));
+        edit.observe(&length_row(
             ui,
             &self.localizer,
             self.theme,
@@ -349,7 +350,7 @@ impl Shell {
             &mut tab.hole_mm,
             0.1,
             3.0,
-        );
+        ));
         ui.horizontal(|ui| {
             ui.add_sized(
                 [96.0, 20.0],
@@ -361,7 +362,9 @@ impl Shell {
             );
             ui.checkbox(&mut tab.copper_free, "");
         });
-        self.apply_tab_fields(before);
+        if let Some(before) = self.ui.tab.field_edit_commit(&before, &edit) {
+            self.apply_tab_fields(before);
+        }
     }
 
     /// The attachment choice: cut all round, or routed with tabs.
@@ -620,7 +623,7 @@ fn count_row(
     value: &mut u32,
     min: u32,
     max: u32,
-) {
+) -> egui::Response {
     ui.horizontal(|ui| {
         ui.add_sized(
             [96.0, 20.0],
@@ -635,8 +638,9 @@ fn count_row(
                 .speed(0.1)
                 .range(min..=max)
                 .max_decimals(0),
-        );
-    });
+        )
+    })
+    .inner
 }
 
 /// A millimetre row: label and a length.
@@ -652,7 +656,7 @@ fn length_row(
     value: &mut f64,
     min: f64,
     max: f64,
-) {
+) -> egui::Response {
     ui.horizontal(|ui| {
         ui.add_sized(
             [96.0, 20.0],
@@ -662,8 +666,9 @@ fn length_row(
                     .color(theme.text_secondary()),
             ),
         );
-        crate::widgets::mm_drag(ui, value, min..=max, 0.05);
-    });
+        crate::widgets::mm_drag(ui, value, min..=max, 0.05)
+    })
+    .inner
 }
 
 /// A length with its count: tabs per edge, vents per rail.
@@ -780,5 +785,137 @@ mod tests {
         type_into(&mut harness, 1, "2.5");
         assert_eq!(harness.state().1, 2, "the count field is not an integer");
         assert_eq!(harness.state().0, 2.5, "the length beside it moved");
+    }
+
+    /// The state of one placed tab's field row and its history.
+    struct FieldProbe {
+        spec: etcharion_ops::PanelSpec,
+        tool: TabTool,
+        history: etcharion_ops::History,
+    }
+
+    fn field_probe() -> FieldProbe {
+        let mut spec = etcharion_ops::PanelSpec::default();
+        spec.placed_tabs
+            .push(etcharion_ops::Tab::default_at([10.0, 10.0]));
+        FieldProbe {
+            spec,
+            tool: TabTool::default(),
+            history: etcharion_ops::History::new(8),
+        }
+    }
+
+    /// One tab length row with the commit gate the real fields use.
+    fn field_row(ui: &mut egui::Ui, state: &mut FieldProbe) {
+        let localizer = Localizer::new("en").expect("the test locale loads");
+        let before = state.spec.clone();
+        let mut edit = crate::widgets::DragField::default();
+        let response = length_row(
+            ui,
+            &localizer,
+            Theme::Dark,
+            "panel-tab-depth",
+            &mut state.spec.placed_tabs[0].depth_mm,
+            0.5,
+            10.0,
+        );
+        edit.observe(&response);
+        if let Some(before) = state.tool.field_edit_commit(&before, &edit)
+            && before != state.spec
+        {
+            state.history.push(etcharion_ops::Commit::tabs(
+                "edit tab",
+                before,
+                state.spec.clone(),
+            ));
+        }
+    }
+
+    fn field_harness() -> Harness<'static, FieldProbe> {
+        Harness::new_ui_state(field_row, field_probe())
+    }
+
+    fn field_rect(harness: &Harness<'_, FieldProbe>) -> egui::Rect {
+        harness
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .expect("the tab length is a spin button")
+            .rect()
+    }
+
+    fn focus_field(harness: &mut Harness<'_, FieldProbe>) {
+        harness
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .expect("the tab length is a spin button")
+            .focus();
+        harness.run();
+    }
+
+    #[test]
+    fn a_drag_across_frames_is_one_undo_step_and_lands_the_final_value() {
+        let mut harness = field_harness();
+        harness.run();
+        let start = field_rect(&harness).center();
+        harness.hover_at(start);
+        harness.run();
+        harness.drag_at(start);
+        harness.run();
+        for step in 1..=8 {
+            harness.hover_at(start + egui::vec2(3.0 * step as f32, 0.0));
+            harness.run();
+        }
+        harness.drop_at(start + egui::vec2(24.0, 0.0));
+        harness.run();
+
+        assert_eq!(
+            harness.state().history.depth(),
+            1,
+            "the whole drag is one undo step"
+        );
+        assert!(
+            harness.state().spec.placed_tabs[0].depth_mm > 2.0,
+            "the release kept the live value: {}",
+            harness.state().spec.placed_tabs[0].depth_mm
+        );
+        let state = harness.state_mut();
+        assert_eq!(
+            state
+                .history
+                .undo_tabs(&mut etcharion_model::Board::new(), &mut state.spec)
+                .as_deref(),
+            Some("edit tab")
+        );
+        assert_eq!(
+            state.spec.placed_tabs[0].depth_mm, 2.0,
+            "one undo returns the value the drag started from"
+        );
+    }
+
+    #[test]
+    fn a_typed_value_is_one_step_and_an_arrow_key_is_another() {
+        let mut harness = field_harness();
+        harness.run();
+        focus_field(&mut harness);
+        harness
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .expect("the tab length is a spin button")
+            .type_text("2.5");
+        harness.run();
+        assert_eq!(harness.state().spec.placed_tabs[0].depth_mm, 2.5);
+        assert_eq!(harness.state().history.depth(), 1, "one typed step");
+
+        harness.key_press(egui::Key::ArrowUp);
+        harness.run();
+        assert!(
+            harness.state().spec.placed_tabs[0].depth_mm > 2.5,
+            "the arrow key moved the value"
+        );
+        assert_eq!(
+            harness.state().history.depth(),
+            2,
+            "the key press is its own step"
+        );
     }
 }

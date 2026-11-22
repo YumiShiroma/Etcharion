@@ -79,6 +79,9 @@ pub(crate) struct TabTool {
     staged: Vec<Tab>,
     /// The specification a drag started from, kept for its one undo step.
     drag: Option<PanelSpec>,
+    /// The specification a numeric field drag started from, kept until the
+    /// release so the live value is committed once.
+    field_before: Option<PanelSpec>,
     /// Where a snapped drag would land, drawn dashed until the release.
     ghost: Option<Tab>,
     /// A rebuild is owed to the stage; taken once per edit.
@@ -93,6 +96,7 @@ impl TabTool {
         self.picked.clear();
         self.staged.clear();
         self.drag = None;
+        self.field_before = None;
         self.ghost = None;
     }
 
@@ -397,6 +401,7 @@ impl TabTool {
         self.picked.clear();
         self.staged.clear();
         self.selected = None;
+        self.field_before = None;
         self.ghost = None;
         let restored = match self.drag.take() {
             Some(before) if before != *spec => {
@@ -412,6 +417,29 @@ impl TabTool {
     pub(crate) fn begin_drag(&mut self, spec: &PanelSpec) {
         self.drag = Some(spec.clone());
         self.ghost = None;
+    }
+
+    /// The snapshot a settled numeric field edit should commit, if any.
+    ///
+    /// `before` is the specification from the top of the frame, before the
+    /// field rows drew. A drag stores that first frame's value and returns
+    /// nothing until the pointer is released, so the live value on screen is
+    /// not written to history every frame; a typed value or an arrow key has
+    /// no drag and settles at once, as does a chip or a checkbox. The caller
+    /// compares the returned snapshot with the current specification, so an
+    /// unchanged frame records nothing.
+    pub(crate) fn field_edit_commit(
+        &mut self,
+        before: &PanelSpec,
+        edit: &crate::widgets::DragField,
+    ) -> Option<PanelSpec> {
+        if edit.began() {
+            self.field_before = Some(before.clone());
+        }
+        if edit.dragging() && !edit.settled() {
+            return None;
+        }
+        Some(self.field_before.take().unwrap_or_else(|| before.clone()))
     }
 
     /// Moves the selected placed tab to the nearest channel.

@@ -13551,3 +13551,21 @@ help keys nothing referenced any more went with them. A test fails if a
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1384 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.820 — A dragged tab field is one undo step
+
+The placed-tab fields in Panel mode wrote a `Commit::tabs` on every frame a
+`DragValue` moved, so a 2.0 → 2.5 mm drag left dozens of undo steps and one
+`Ctrl+Z` barely moved the value back. `widgets::DragField` now reads each
+field's drag state: the value is still written through on every frame, while
+`TabTool::field_edit_commit` keeps the specification from the press and returns
+it once the pointer is released, so the release writes one step holding the
+pre-drag value. A typed value and an arrow key have no drag and commit on their
+own frame, and a chip or checkbox still commits at once; the lengths built
+through `widgets::mm_drag` and the plain hole-count `DragValue` feed the same
+reading. Tests drag one field across eight frames and expect one step whose
+undo restores 2.0, then type 2.5 and press ArrowUp and expect one step each.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1386 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.

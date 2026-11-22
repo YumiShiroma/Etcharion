@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** commit a dragged tab field once on release, while a typed value and an arrow key commit at once
+
 - **help:** drop the still picture and its captions that the sections and clips replaced
 
 - **about:** centre the author and the links as one column

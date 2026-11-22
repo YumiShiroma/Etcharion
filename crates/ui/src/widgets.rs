@@ -497,6 +497,54 @@ pub(crate) fn mm_drag<T: egui::emath::Numeric>(
     )
 }
 
+/// One frame of a numeric field's edit, for a single undo step per gesture.
+///
+/// A `DragValue` changes its value on every frame the pointer moves, so a field
+/// that commits on `changed()` writes one step per frame. This keeps the value
+/// live while the pointer owns it and lets the caller commit only when the
+/// gesture settles: a typed value or an arrow key on the frame it changed, a
+/// drag on its release. The same reading works for [`mm_drag`] and a plain
+/// `DragValue`.
+#[derive(Clone, Copy, Debug, Default)]
+pub(crate) struct DragField {
+    began: bool,
+    dragging: bool,
+    settled: bool,
+}
+
+impl DragField {
+    /// Reads one frame of the field's response.
+    pub(crate) fn observe(&mut self, response: &egui::Response) {
+        self.began |= response.drag_started();
+        self.dragging = response.dragged();
+        if response.drag_stopped() {
+            self.dragging = false;
+            self.settled = true;
+        } else if response.changed() && !response.dragged() {
+            self.settled = true;
+        }
+    }
+
+    /// Whether a drag began on this frame.
+    #[must_use]
+    pub(crate) fn began(&self) -> bool {
+        self.began
+    }
+
+    /// Whether the pointer still owns the field.
+    #[must_use]
+    pub(crate) fn dragging(&self) -> bool {
+        self.dragging
+    }
+
+    /// Whether the edit settled on this frame: a release, a typed value or a
+    /// key press.
+    #[must_use]
+    pub(crate) fn settled(&self) -> bool {
+        self.settled
+    }
+}
+
 /// One caption in a table header, with extra space placed before it.
 pub(crate) struct HeaderCaption {
     key: &'static str,
