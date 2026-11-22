@@ -20,8 +20,9 @@ mod tabs;
 use features::*;
 pub use features::{TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
 pub use tabs::{
-    BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, bridge_layout, channels, generated_tabs,
-    snap_tab, tab_contains, tab_contour, tab_corners, tab_hole_centres,
+    BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout, channels,
+    generated_tabs, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,
+    tab_hole_centres, tab_template,
 };
 
 /// Fallback scribe stroke when the source has no profile width, in nanometres.

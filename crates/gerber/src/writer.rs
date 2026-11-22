@@ -100,7 +100,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
             ObjectKind::Polygon => {
                 let code = registry.circle_code(object.width);
                 if object.len >= 3 {
-                    operations.push_str(&write_polygon(object, code, layer));
+                    operations.push_str(&write_polygon(object, index, code, layer));
                 }
             }
             ObjectKind::Region => {

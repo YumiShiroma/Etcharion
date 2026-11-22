@@ -96,7 +96,16 @@ pub(super) fn write_arc(
 }
 
 /// A closed stroked polygon: the same draw as a trace, with the ring closed.
-pub(super) fn write_polygon(object: &GraphicObject, code: u32, layer: &Layer) -> String {
+///
+/// A contour edge that kept its arc hint goes out as `G02`/`G03`, so a tab's
+/// waist and fillets are arcs rather than the facets they were sampled into.
+/// Every other edge, the closing one included, stays a `D01` line.
+pub(super) fn write_polygon(
+    object: &GraphicObject,
+    index: usize,
+    code: u32,
+    layer: &Layer,
+) -> String {
     let points = layer.object_points(object);
     if points.len() < 3 {
         return String::new();
@@ -105,14 +114,75 @@ pub(super) fn write_polygon(object: &GraphicObject, code: u32, layer: &Layer) ->
     let _ = writeln!(text, "D{code}*");
     write_xy(&mut text, points[0]);
     text.push_str("D02*\n");
-    for point in &points[1..] {
-        write_xy(&mut text, *point);
-        text.push_str("D01*\n");
-    }
-    write_xy(&mut text, points[0]);
-    text.push_str("D01*\n");
+    text.push_str(&closed_edges(points, layer.region_arcs(index)));
     text.push_str(reset_attributes(object, layer));
     text
+}
+
+/// Walks a closed ring once, writing each edge as its arc or its line.
+///
+/// The last edge wraps to the first point, so it is emitted explicitly; an
+/// arc that wraps has `to == 0`. The walk visits at most one edge per point,
+/// which keeps a stale hint from looping.
+fn closed_edges(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
+    let by_edge = arcs
+        .iter()
+        .map(|arc| (arc.edge as usize, arc))
+        .collect::<BTreeMap<_, _>>();
+    let mut text = String::new();
+    let mut index = 0;
+    for _ in 0..points.len() {
+        let next = (index + 1) % points.len();
+        if let Some(arc) = by_edge.get(&index).copied()
+            && let Some(to) = arc_fits_closed(points, arc)
+        {
+            text.push_str(if arc.spec.clockwise {
+                "G02*\n"
+            } else {
+                "G03*\n"
+            });
+            write_xy(&mut text, points[to]);
+            let _ = writeln!(
+                text,
+                "I{}J{}D01*",
+                arc.spec.centre.x.get() - points[index].x.get(),
+                arc.spec.centre.y.get() - points[index].y.get()
+            );
+            text.push_str("G01*\n");
+            index = to;
+        } else {
+            write_xy(&mut text, points[next]);
+            text.push_str("D01*\n");
+            index = next;
+        }
+        if index == 0 {
+            break;
+        }
+    }
+    text
+}
+
+/// The arc's last point in a closed ring, when its samples still fit.
+///
+/// Unlike the region helper, `to == 0` is the edge that closes the ring.
+fn arc_fits_closed(points: &[Point], arc: &etcharion_model::ArcEdge) -> Option<usize> {
+    let from = arc.edge as usize;
+    let to = arc.to as usize;
+    if from >= points.len() || to >= points.len() || to == from {
+        return None;
+    }
+    let radius = distance(arc.spec.centre, points[from]);
+    if radius < 1.0 {
+        return None;
+    }
+    let fits =
+        |point: &Point| (distance(arc.spec.centre, *point) - radius).abs() <= ARC_TOLERANCE_NM;
+    let on_circle = if to > from {
+        points[from..=to].iter().all(fits)
+    } else {
+        points[from..].iter().chain(points[..=to].iter()).all(fits)
+    };
+    on_circle.then_some(to)
 }
 
 fn contour(points: &[Point]) -> String {

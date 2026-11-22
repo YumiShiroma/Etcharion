@@ -1,6 +1,7 @@
 use super::*;
 
 mod bridge;
+mod tabs;
 mod width;
 
 fn board() -> Board {

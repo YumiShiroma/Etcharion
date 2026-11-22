@@ -385,6 +385,51 @@ fn a_drawn_circle_reopens_as_the_same_contour() {
 }
 
 #[test]
+fn a_polygon_with_an_arc_hint_writes_g03_and_reopens_on_its_circle() {
+    // A quarter circle of radius 1 mm from (1, 0) to (0, 1), closed by two
+    // lines through the origin. The hint is the only thing that says the first
+    // edge is an arc rather than the chord between its samples.
+    let ring = [
+        Point::new(Nm::new(1_000_000), Nm::new(0)),
+        Point::new(Nm::new(707_107), Nm::new(707_107)),
+        Point::new(Nm::new(0), Nm::new(1_000_000)),
+        Point::new(Nm::new(0), Nm::new(0)),
+    ];
+    let layer = layer_with(|layer| {
+        layer.add_object(ObjectKind::Polygon, 0, Nm::new(150_000), &ring, &[]);
+        layer.set_region_arcs(
+            0,
+            vec![etcharion_model::ArcEdge {
+                edge: 0,
+                to: 2,
+                spec: etcharion_model::ArcSpec {
+                    centre: Point::new(Nm::ZERO, Nm::ZERO),
+                    clockwise: false,
+                },
+            }],
+        );
+    });
+    let text = gerber_text(&layer, "test");
+    assert!(text.contains("G03*"), "the hinted polygon edge is an arc");
+    assert!(text.contains("I-1000000J0D01*"), "the centre is relative");
+
+    let parsed = parse("polygon-arc.gbr", text.as_bytes()).expect("the contour parses");
+    let points = parsed
+        .layer
+        .objects
+        .iter()
+        .flat_map(|object| parsed.layer.object_points(object))
+        .copied()
+        .collect::<Vec<_>>();
+    for point in ring {
+        assert!(
+            points.iter().any(|other| within_micrometre(*other, point)),
+            "{point:?} is missing from the reopened contour"
+        );
+    }
+}
+
+#[test]
 fn a_drawn_ellipse_reopens_as_the_same_contour() {
     let centre = Point::new(Nm::new(0), Nm::new(0));
     let ring = etcharion_model::ellipse_ring(centre, Nm::new(2_000_000), Nm::new(1_000_000));

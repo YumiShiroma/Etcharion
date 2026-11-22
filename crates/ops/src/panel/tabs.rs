@@ -11,6 +11,7 @@
 use super::*;
 
 use etcharion_model::board::CORNER_STEPS;
+use etcharion_model::{ArcEdge, ArcSpec};
 
 /// How close a manual tab must be to a channel to snap, in millimetres.
 pub const CHANNEL_SNAP_MM: f64 = 2.0;
@@ -35,6 +36,20 @@ pub struct BridgeLayout {
     pub pitch_mm: f64,
     /// Distance from the bridge end to the outermost hole's edge, millimetres.
     pub edge_margin_mm: f64,
+}
+
+/// A tab's sampled contour and the arcs its edges followed.
+///
+/// `points` is the ring display and picking use; `arcs` indexes into it and
+/// carries the centre and direction the Gerber writer needs to put a true
+/// `G02`/`G03` back instead of its chords.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TabContour {
+    /// Ring points in panel millimetres, counter-clockwise, first point not
+    /// repeated at the end.
+    pub points: Vec<[f64; 2]>,
+    /// The arcs an edge was sampled from, indexing [`Self::points`].
+    pub arcs: Vec<ArcEdge>,
 }
 
 /// Computes a bridge row for `holes` of `hole_mm` on a seam of `seam_mm`.
@@ -105,6 +120,50 @@ impl Tab {
     }
 }
 
+/// The tab a hand placement starts from, following the panel specification.
+///
+/// The template is not a fixed 3 × 2 tab: the spec's `tab_holes` and
+/// `mouse_bite_mm` choose the row, and [`bridge_layout`] gives the width that
+/// row needs with its ligaments and end margins, so five 0.5 mm holes make a
+/// 4.5 mm bridge and three make 3.0 mm. With no holes the `tab_mm` fallback
+/// (or [`TAB_WIDTH_MM`]) stands in. `snap_tab` then takes the depth from the
+/// channel and keeps these row values for both a board and a rail seam.
+#[must_use]
+pub fn tab_template(spec: &PanelSpec, at: [f64; 2]) -> Tab {
+    let drill = tab_drill(spec);
+    let holes = spec.tab_holes;
+    if holes == 0 {
+        let width = if spec.tab_mm > 0.0 {
+            spec.tab_mm
+        } else {
+            TAB_WIDTH_MM
+        };
+        return Tab {
+            at,
+            angle_deg: 0.0,
+            depth_mm: 2.0,
+            width_mm: width,
+            holes: 0,
+            pitch_mm: TAB_PITCH_MM,
+            hole_mm: drill,
+            copper_free: true,
+            rows: TabRows::Both,
+        };
+    }
+    let layout = bridge_layout(holes, drill, f64::INFINITY);
+    Tab {
+        at,
+        angle_deg: 0.0,
+        depth_mm: 2.0,
+        width_mm: layout.width_mm,
+        holes,
+        pitch_mm: layout.pitch_mm,
+        hole_mm: drill,
+        copper_free: true,
+        rows: TabRows::Both,
+    }
+}
+
 /// The tab's corners, counter-clockwise from the lower-left one, in panel
 /// millimetres.
 #[must_use]
@@ -163,13 +222,28 @@ pub fn tab_hole_centres(tab: &Tab) -> Vec<[f64; 2]> {
 ///
 /// This is the same ring the build strokes on `Mouse-bite`: the router's waist
 /// and the corner fillets included, so the interface can draw exactly what will
-/// be cut.
+/// be cut. [`tab_contour_arcs`] also returns the arcs that ring was sampled
+/// from.
 #[must_use]
 pub fn tab_contour(tab: &Tab) -> Vec<[f64; 2]> {
-    bridge_ring(tab)
-        .iter()
-        .map(|point| [point.x.get() as f64 / 1e6, point.y.get() as f64 / 1e6])
-        .collect()
+    tab_contour_arcs(tab).points
+}
+
+/// The closed contour of a bridge and the arcs its edges followed.
+///
+/// The points are what bounds and picking use; the arcs are the exact circles
+/// behind the waist and the fillets, so an export can write `G02`/`G03` and the
+/// viewer can subdivide them by the current zoom instead of stroking facets.
+#[must_use]
+pub fn tab_contour_arcs(tab: &Tab) -> TabContour {
+    let (ring, arcs) = bridge_ring_arcs(tab);
+    TabContour {
+        points: ring
+            .iter()
+            .map(|point| [point.x.get() as f64 / 1e6, point.y.get() as f64 / 1e6])
+            .collect(),
+        arcs,
+    }
 }
 
 /// The narrowest width of a bridge, in nanometres.
@@ -601,11 +675,16 @@ impl Placement {
 /// tab is as deep as its channel) the fillet collapses into the tangent point.
 /// Both the bite arcs and the fillets are sampled with [`CORNER_STEPS`]; the
 /// ring is closed, simple and counter-clockwise, with no repeated first point.
-pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
+/// The same ring, with the circle every sampled arc edge came from.
+///
+/// The samples stay canonical: bounds, picking and the old callers read points.
+/// The [`ArcEdge`] hints are what a Gerber writer turns back into `G02`/`G03`
+/// and what the viewer subdivides adaptively.
+pub(super) fn bridge_ring_arcs(tab: &Tab) -> (Vec<Point>, Vec<ArcEdge>) {
     let width = mm(tab.width_mm).get();
     let depth = mm(tab.depth_mm).get();
     if width <= 0 || depth <= 0 {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     let placement = Placement::of(tab);
     let half_w = width as f64 / 2.0;
@@ -624,9 +703,11 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
         .min(half_d - shoulder)
         .max(0.0);
     let mut ring = Vec::with_capacity(8 * CORNER_STEPS);
+    let mut arcs = Vec::with_capacity(6);
     // Right bite, bottom to top: a concave semicircle about the seam end.
     sample_arc(
         &mut ring,
+        &mut arcs,
         (half_w + offset, 0.0),
         radius,
         std::f64::consts::PI + alpha,
@@ -637,6 +718,7 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
         push_unique(&mut ring, &placement, half_w, half_d - fillet);
         sample_arc(
             &mut ring,
+            &mut arcs,
             (half_w, half_d),
             fillet,
             -std::f64::consts::FRAC_PI_2,
@@ -646,6 +728,7 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
         push_unique(&mut ring, &placement, -half_w + fillet, half_d);
         sample_arc(
             &mut ring,
+            &mut arcs,
             (-half_w, half_d),
             fillet,
             0.0,
@@ -660,6 +743,7 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
     // Left bite, top to bottom.
     sample_arc(
         &mut ring,
+        &mut arcs,
         (-half_w - offset, 0.0),
         radius,
         alpha,
@@ -670,6 +754,7 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
         push_unique(&mut ring, &placement, -half_w, -half_d + fillet);
         sample_arc(
             &mut ring,
+            &mut arcs,
             (-half_w, -half_d),
             fillet,
             std::f64::consts::FRAC_PI_2,
@@ -679,6 +764,7 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
         push_unique(&mut ring, &placement, half_w - fillet, -half_d);
         sample_arc(
             &mut ring,
+            &mut arcs,
             (half_w, -half_d),
             fillet,
             std::f64::consts::PI,
@@ -690,14 +776,34 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
         push_unique(&mut ring, &placement, half_w, -half_d);
     }
     if ring.len() > 1 && ring.first() == ring.last() {
+        let removed = ring.len() - 1;
         ring.pop();
+        // The ring does not repeat its first point: an arc that ended on the
+        // removed duplicate now ends on the first point, which is the edge
+        // wrapping round the ring.
+        for arc in &mut arcs {
+            if arc.to as usize >= removed {
+                arc.to = 0;
+            }
+        }
+        arcs.retain(|arc| arc.to as usize != arc.edge as usize);
     }
-    if ring.len() < 3 { Vec::new() } else { ring }
+    if ring.len() < 3 {
+        (Vec::new(), Vec::new())
+    } else {
+        (ring, arcs)
+    }
 }
 
 /// Samples an arc of `radius` about `centre`, both ends included.
+///
+/// The first sample may already be the previous ring point (a fillet starts
+/// where the straight edge ended), so the edge index is taken from the ring
+/// after that point is in place. An arc that rounds down to a single point has
+/// no edge and leaves no hint.
 fn sample_arc(
     ring: &mut Vec<Point>,
+    arcs: &mut Vec<ArcEdge>,
     centre: (f64, f64),
     radius: f64,
     from: f64,
@@ -705,6 +811,16 @@ fn sample_arc(
     placement: &Placement,
 ) {
     let steps = CORNER_STEPS.max(2);
+    let spec = ArcSpec {
+        centre: placement.point(centre.0, centre.1),
+        clockwise: to < from,
+    };
+    let first = arc_point(placement, centre, radius, from);
+    let start = if ring.last() == Some(&first) {
+        ring.len().saturating_sub(1)
+    } else {
+        ring.len()
+    };
     for step in 0..steps {
         let t = step as f64 / (steps - 1) as f64;
         let angle = from + (to - from) * t;
@@ -716,6 +832,20 @@ fn sample_arc(
             centre.1 + radius * sin,
         );
     }
+    let end = ring.len().saturating_sub(1);
+    if ring.len() > start && end > start {
+        arcs.push(ArcEdge {
+            edge: start as u32,
+            to: end as u32,
+            spec,
+        });
+    }
+}
+
+/// One sample of an arc, rounded to the nanometre the model stores.
+fn arc_point(placement: &Placement, centre: (f64, f64), radius: f64, angle: f64) -> Point {
+    let (sin, cos) = angle.sin_cos();
+    placement.point(centre.0 + radius * cos, centre.1 + radius * sin)
 }
 
 /// Adds a point in nanometres unless it repeats the previous one.
@@ -753,82 +883,4 @@ pub(super) fn hole_offsets(holes: u32, pitch: i64, hole: i64, width: i64, waist:
     (0..holes)
         .map(|index| (f64::from(index) - steps / 2.0) * step)
         .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_default_template_is_the_three_by_two_three_hole_tab() {
-        let tab = Tab::default_at([10.0, 20.0]);
-        assert_eq!(tab.depth_mm, 2.0);
-        assert_eq!(tab.width_mm, 3.0);
-        assert_eq!(tab.holes, 3);
-        assert_eq!(tab.pitch_mm, 0.75);
-        assert_eq!(tab.hole_mm, 0.5);
-        assert!(tab.copper_free);
-        assert_eq!(tab.rows, TabRows::Both);
-        assert_eq!(tab_hole_centres(&tab).len(), 6, "two rows of three");
-    }
-
-    #[test]
-    fn the_hit_test_takes_the_tab_under_the_cursor_and_not_one_five_millimetres_away() {
-        let tab = Tab::default_at([10.0, 10.0]);
-        assert!(tab_contains(&tab, [10.0, 10.0]));
-        assert!(tab_contains(&tab, [11.4, 9.1]), "inside the 3 × 2 bridge");
-        assert!(!tab_contains(&tab, [15.0, 10.0]), "five millimetres away");
-        let mut turned = tab;
-        turned.angle_deg = 90.0;
-        assert!(tab_contains(&turned, [10.0, 11.4]), "width turns to y");
-        assert!(
-            !tab_contains(&turned, [11.2, 10.0]),
-            "depth is 1 mm each way"
-        );
-    }
-
-    #[test]
-    fn turning_a_tab_swaps_the_hole_rows_orientation() {
-        let tab = Tab::default_at([0.0, 0.0]);
-        let row = tab_hole_centres(&tab);
-        assert!(
-            row.iter().all(|point| point[1].abs() > 0.99),
-            "two rows at ±1"
-        );
-        let mut turned = tab;
-        turned.angle_deg = 90.0;
-        let row = tab_hole_centres(&turned);
-        assert!(row.iter().all(|point| point[0].abs() > 0.99), "across y");
-    }
-
-    #[test]
-    fn a_row_is_symmetric_and_keeps_the_ligament_pitch() {
-        let offsets = hole_offsets(
-            5,
-            mm(TAB_PITCH_MM).get(),
-            mm(TAB_HOLE_MM).get(),
-            mm(4.5).get(),
-            mm(2.5).get(),
-        );
-        assert_eq!(offsets.len(), 5);
-        assert!((offsets[0] + offsets[4]).abs() < 1.0, "centred");
-        for pair in offsets.windows(2) {
-            assert!((pair[1] - pair[0] - mm(TAB_PITCH_MM).get() as f64).abs() < 1.0);
-        }
-    }
-
-    #[test]
-    fn a_short_seam_drops_the_margin_before_the_ligament() {
-        // 3 × 0.5 + 2 × 0.25 = 2.0 mm without margins.
-        let bare = bridge_layout(3, 0.5, 2.4);
-        assert_eq!(bare.width_mm, 2.0);
-        assert_eq!(bare.edge_margin_mm, 0.0);
-        assert_eq!(bare.pitch_mm, 0.75, "the ligament is untouched");
-        let tight = bridge_layout(3, 0.5, 2.0);
-        assert_eq!(tight.width_mm, 2.0);
-        assert_eq!(tight.edge_margin_mm, 0.0);
-        let floored = bridge_layout(3, 0.5, 1.9);
-        assert_eq!(floored.width_mm, 1.9);
-        assert!((floored.pitch_mm - 0.5 - 0.2).abs() < 1e-9);
-    }
 }

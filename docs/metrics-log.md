@@ -13110,3 +13110,28 @@ the intended answer.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1293 (13 ignored); locale keys 2650;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.800 — A tab's waist and fillets are true arcs
+
+The bridge contour was a sampled polyline, so a zoomed view exposed the facets
+and an exported Gerber carried chords. `bridge_ring_arcs` now returns the same
+`CORNER_STEPS` samples plus an `ArcEdge` for each waist bite and each corner
+fillet, with the circle's centre and its turning direction; `draw_bridge`
+attaches those hints to the `Mouse-bite` polygon. The Gerber writer learned to
+walk a closed polygon edge by edge, so a hinted edge goes out as `G02`/`G03`
+and the closing edge stays a `D01` line; an edited contour whose samples left
+the circle still falls back to its chords. A 3.0 × 2.0 tab's two bite arcs have
+radius `depth / 2` = 1.0 mm, the square case keeps all four fillets, and every
+sample stays within a nanometre of its circle.
+
+The viewer no longer strokes those samples as facets: `push_tab` walks the arcs
+and subdivides each with `clamp(ceil(arc_length * scale / 2), 8, 96)` segments,
+where `scale` is the camera's pixels per millimetre. A short arc therefore keeps
+eight segments at any zoom, a 3 mm waist grows from 8 at 4 px/mm to 96 at high
+zoom, and the dashed drag ghost uses the same subdivision. Project archives and
+a direct Gerber round trip put every original contour point back within 1 µm,
+and the exported text contains the `G02`/`G03` markers for the tab.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1303 (13 ignored); locale keys 2650;
+`xtask/style-baseline.txt` unchanged and empty.

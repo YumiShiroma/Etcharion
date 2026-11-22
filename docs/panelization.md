@@ -88,13 +88,25 @@ board:
   radius, so it bites into each short side from the seam end and leaves a waist.
   The neck is `width - depth` when the channel is narrower than the tab,
   floored at 20 % of the width so a wide channel cannot pinch it shut. The two
-  concave arcs are sampled with `CORNER_STEPS`; where the 20 % floor keeps them
-  shallower than half the depth, the four rectangle corners survive and carry
-  the `TAB_FILLET_MM` = 0.5 mm concave fillet, clamped to a quarter of the
-  shorter side. When the arcs reach the corners — the usual case, because a tab
-  is as deep as its channel — the fillet collapses into the tangent point. The
-  ring is closed, simple and counter-clockwise, so the contour is deterministic
-  and the footprint keeps the full width and depth.
+  concave arcs are sampled with `CORNER_STEPS` and keep an `ArcEdge` hint — the
+  circle's centre and turning direction — on the `Mouse-bite` polygon; the same
+  holds for the corner fillets where the 20 % floor leaves them. The Gerber
+  writer walks the closed polygon edge by edge, so a hinted edge goes out as a
+  true `G02`/`G03` draw while every other edge, the closing one included, stays
+  a `D01` line; a hint whose samples were moved falls back to chords rather
+  than writing a wrong circle. The samples remain the canonical geometry for
+  bounds and picking and lie on their circles within a nanometre.
+
+  The viewer draws those arcs, not their facets: each arc is subdivided with
+  `clamp(ceil(arc_length × scale / 2), 8, 96)` segments, where `scale` is the
+  camera's pixels per millimetre, so a short fillet keeps eight segments even at
+  low zoom and a waist gains detail as the operator zooms in. Where the 20 %
+  floor keeps the bite shallower than half the depth, the four rectangle corners
+  survive and carry the `TAB_FILLET_MM` = 0.5 mm concave fillet, clamped to a
+  quarter of the shorter side. When the arcs reach the corners — the usual case,
+  because a tab is as deep as its channel — the fillet collapses into the
+  tangent point. The ring is closed, simple and counter-clockwise, so the
+  contour is deterministic and the footprint keeps the full width and depth.
 
   The copper-free keepout is a strip per row, not the whole bridge: it starts on
   the row and runs into the copper of that side by half a hole plus

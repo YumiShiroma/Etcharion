@@ -13,19 +13,34 @@ use etcharion_ops::{Channel, GeneratedTab, Tab};
 ///
 /// The contour is the ring the build cuts — router waist and fillets included —
 /// so a selected, staged or dragged tab is the shape that will exist on the
-/// panel, not its bounding rectangle. A snapped drag target is dashed: the
-/// overlay has one line colour, so the dashes are made of short segments
-/// instead of a stroke style.
-fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab, dashed: bool) {
-    let contour = etcharion_ops::tab_contour(tab);
-    for (index, point) in contour.iter().enumerate() {
-        let a = [point[0] as f32, point[1] as f32];
-        let next = contour[(index + 1) % contour.len()];
-        let b = [next[0] as f32, next[1] as f32];
-        if dashed {
-            push_dashed(lines, a, b);
+/// panel, not its bounding rectangle. Arc edges are subdivided for the current
+/// zoom instead of being stroked as their samples. A snapped drag target is
+/// dashed: the overlay has one line colour, so the dashes are made of short
+/// segments instead of a stroke style.
+fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab, dashed: bool, scale: f32) {
+    let contour = etcharion_ops::tab_contour_arcs(tab);
+    let points = &contour.points;
+    if points.is_empty() {
+        return;
+    }
+    let mut arc = 0;
+    let mut index = 0;
+    for _ in 0..points.len() {
+        if let Some(edge) = contour
+            .arcs
+            .get(arc)
+            .filter(|edge| edge.edge as usize == index)
+        {
+            push_contour_arc(lines, points, edge, scale, dashed);
+            index = edge.to as usize;
+            arc += 1;
         } else {
-            lines.push((a, b));
+            let next = (index + 1) % points.len();
+            push_segment(lines, points[index], points[next], dashed);
+            index = next;
+        }
+        if index == 0 {
+            break;
         }
     }
     const TICK: f32 = 0.15;
@@ -33,6 +48,80 @@ fn push_tab(lines: &mut Vec<([f32; 2], [f32; 2])>, tab: &Tab, dashed: bool) {
         let at = [hole[0] as f32, hole[1] as f32];
         lines.push(([at[0] - TICK, at[1]], [at[0] + TICK, at[1]]));
         lines.push(([at[0], at[1] - TICK], [at[0], at[1] + TICK]));
+    }
+}
+
+/// Subdivides one sampled arc by its length and the current zoom.
+///
+/// Two pixels per segment is smooth at every scale, and the 8..=96 clamp keeps
+/// a tiny fillet from disappearing and a long zoomed-in arc from flooding the
+/// overlay. The samples are already on the circle; this only replaces the
+/// chords between them.
+fn push_contour_arc(
+    lines: &mut Vec<([f32; 2], [f32; 2])>,
+    points: &[[f64; 2]],
+    edge: &etcharion_model::ArcEdge,
+    scale: f32,
+    dashed: bool,
+) {
+    let centre = [
+        edge.spec.centre.x.get() as f64 / 1e6,
+        edge.spec.centre.y.get() as f64 / 1e6,
+    ];
+    let start = points[edge.edge as usize];
+    let end = points[edge.to as usize];
+    let radius = (start[0] - centre[0]).hypot(start[1] - centre[1]);
+    if radius <= f64::EPSILON {
+        return;
+    }
+    let start_angle = (start[1] - centre[1]).atan2(start[0] - centre[0]);
+    let end_angle = (end[1] - centre[1]).atan2(end[0] - centre[0]);
+    let ccw = (end_angle - start_angle).rem_euclid(std::f64::consts::TAU);
+    let sweep = if edge.spec.clockwise {
+        -(std::f64::consts::TAU - ccw)
+    } else {
+        ccw
+    };
+    let segments = arc_segments(radius * sweep.abs(), scale);
+    let mut previous = [start[0] as f32, start[1] as f32];
+    for step in 1..=segments {
+        let angle = start_angle + sweep * step as f64 / segments as f64;
+        let point = if step == segments {
+            [end[0] as f32, end[1] as f32]
+        } else {
+            [
+                (centre[0] + radius * angle.cos()) as f32,
+                (centre[1] + radius * angle.sin()) as f32,
+            ]
+        };
+        if dashed {
+            push_dashed(lines, previous, point);
+        } else {
+            lines.push((previous, point));
+        }
+        previous = point;
+    }
+}
+
+/// How many chords one arc gets at `scale` pixels per millimetre.
+///
+/// The rule is `clamp(ceil(arc_length * scale / 2), 8, 96)`: a 3 mm arc at
+/// 20 px/mm already needs 30 segments, and the floor keeps a 0.1 mm fillet a
+/// visible arc instead of a single corner.
+fn arc_segments(arc_length_mm: f64, scale: f32) -> usize {
+    let length = arc_length_mm.max(0.0);
+    let raw = (length * f64::from(scale.max(0.0)) / 2.0).ceil();
+    raw.clamp(8.0, 96.0) as usize
+}
+
+/// Draws one contour line solid or dashed.
+fn push_segment(lines: &mut Vec<([f32; 2], [f32; 2])>, a: [f64; 2], b: [f64; 2], dashed: bool) {
+    let a = [a[0] as f32, a[1] as f32];
+    let b = [b[0] as f32, b[1] as f32];
+    if dashed {
+        push_dashed(lines, a, b);
+    } else {
+        lines.push((a, b));
     }
 }
 
@@ -294,13 +383,13 @@ impl Shell {
         if self.ui.tab.dragging()
             && let Some(ghost) = self.ui.tab.ghost()
         {
-            push_tab(lines, &ghost, true);
+            push_tab(lines, &ghost, true, self.camera.scale);
             return;
         }
         // Staged tabs exist only in the tool until the right button confirms,
         // so they are drawn here instead of on the derived board.
         for tab in self.ui.tab.staged() {
-            push_tab(lines, tab, true);
+            push_tab(lines, tab, true, self.camera.scale);
         }
         if self.ui.tab.armed_tool() == Some(super::PanelTool::Place) {
             return;
@@ -316,7 +405,7 @@ impl Shell {
             None => None,
         };
         if let Some(tab) = tab {
-            push_tab(lines, tab, false);
+            push_tab(lines, tab, false, self.camera.scale);
         }
     }
 
@@ -411,5 +500,32 @@ impl Shell {
         if self.history.redo(&mut self.board).is_some() {
             self.rebuild();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::arc_segments;
+
+    #[test]
+    fn the_adaptive_sampler_uses_more_segments_at_a_higher_zoom() {
+        let length = std::f64::consts::PI;
+        let near = arc_segments(length, 4.0);
+        let far = arc_segments(length, 80.0);
+        assert!(far > near, "{far} at 80 px/mm is not more than {near} at 4");
+        assert_eq!(near, 8, "a short arc keeps the floor");
+    }
+
+    #[test]
+    fn every_arc_keeps_at_least_eight_segments_and_stops_at_ninety_six() {
+        for scale in [0.0, 0.5, 4.0, 40.0, 4_000.0] {
+            let segments = arc_segments(0.001, scale);
+            assert!(
+                (8..=96).contains(&segments),
+                "{segments} segments at {scale} px/mm"
+            );
+        }
+        assert_eq!(arc_segments(0.0, 100.0), 8);
+        assert_eq!(arc_segments(1_000.0, 100.0), 96);
     }
 }

@@ -3,7 +3,7 @@
 //! These are ordinary layers on the built board, so every function here adds
 //! geometry and reports how many features it placed for the summary.
 
-use super::tabs::{Placement, bridge_ring, hole_offsets, waist_width};
+use super::tabs::{Placement, bridge_ring_arcs, hole_offsets, waist_width};
 use super::*;
 
 use etcharion_model::LayerColors;
@@ -275,11 +275,15 @@ fn draw_bridge(
         return 0;
     }
     let placement = Placement::of(tab);
-    let body = bridge_ring(tab);
+    let (body, arcs) = bridge_ring_arcs(tab);
     if body.len() < 3 {
         return 0;
     }
+    let index = panel.layers[drawing].objects.len();
     panel.layers[drawing].add_object(ObjectKind::Polygon, 0, Nm::new(TAB_CONTOUR_NM), &body, &[]);
+    // The waist and fillet samples carry the circles they came from, so the
+    // Gerber writer puts G02/G03 back instead of chords.
+    panel.layers[drawing].set_region_arcs(index, arcs);
     if tab.copper_free {
         for keepout in keepout_strips(tab, &placement) {
             for &index in copper {

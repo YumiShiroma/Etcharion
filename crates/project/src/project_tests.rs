@@ -200,6 +200,82 @@ fn a_panels_mouse_bite_layer_survives_the_archive() {
 }
 
 #[test]
+fn a_panel_tab_exports_arcs_and_reopens_within_a_micrometre() {
+    let dir = std::env::temp_dir().join("etcharion-project-tab-arcs");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("arcs.etchio");
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(20 * NM_PER_MM), Nm::ZERO),
+            Point::new(Nm::new(20 * NM_PER_MM), Nm::new(10 * NM_PER_MM)),
+            Point::new(Nm::ZERO, Nm::new(10 * NM_PER_MM)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ],
+        &[],
+    );
+    board.push(outline);
+    let spec = etcharion_ops::PanelSpec {
+        columns: 2,
+        rows: 2,
+        attachment: etcharion_ops::FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 1,
+        tab_holes: 3,
+        mouse_bite_mm: 0.5,
+        ..etcharion_ops::PanelSpec::default()
+    };
+    let (panel, _) = etcharion_ops::panelize(&board, &spec).unwrap();
+    let drawing = panel
+        .layers
+        .iter()
+        .find(|layer| layer.name == "Mouse-bite")
+        .expect("the mouse-bite layer");
+    let body = drawing
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Polygon)
+        .expect("a bridge contour");
+    let ring = drawing.object_points(body).to_vec();
+    let text = etcharion_gerber::gerber_text(drawing, "test");
+    assert!(
+        text.contains("G02*") || text.contains("G03*"),
+        "the tab's waist goes out as an arc:\n{text}"
+    );
+
+    write_board(&path, "arcs", &sources, &panel).unwrap();
+    let project = read(&path).unwrap();
+    let reopened = project
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.name == "Mouse-bite")
+        .expect("the mouse-bite layer survives");
+    let points = reopened
+        .objects
+        .iter()
+        .flat_map(|object| reopened.object_points(object))
+        .copied()
+        .collect::<Vec<_>>();
+    for point in ring {
+        assert!(
+            points.iter().any(|other| {
+                (other.x.get() - point.x.get()).abs() <= 1_000
+                    && (other.y.get() - point.y.get()).abs() <= 1_000
+            }),
+            "{point:?} is missing from the reopened contour"
+        );
+    }
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
 fn a_film_note_survives_a_project_archive() {
     let dir = std::env::temp_dir().join("etcharion-project-film");
     std::fs::create_dir_all(&dir).unwrap();
