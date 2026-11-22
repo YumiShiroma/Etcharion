@@ -13254,3 +13254,28 @@ box leaving out every field-boundary side.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1328 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.807 — Only a V-cut frame scores a cell border, and nothing sits in the moat
+
+`0e2a304` left `Panel_Inner_Border` on the board edge for Mixed and for Tabs:
+a mixed array still boxed the two sides that face a neighbour, and the field
+boundary of such an array is the near side of the moat, so a second gold line
+crossed the tab bridges. The rule is now stated once: the array border is
+scored only for a V-cut frame, so only that frame boxes every cell on all four
+sides. Mixed and Tabs emit no `Panel_Inner_Border` object at all — their seams
+and their outer border are routed — and a 1 × 1 panel of any attachment gets
+none, because it has no seam to meet. `measure_panel` reads the same three
+conditions, so the live "Boxed" number cannot disagree with the build.
+
+A 2 × 2 array of the round 20 × 10 fixture with a 2 mm gap, `rail_mm` 5 and
+`rail_gap_mm` 2 writes 4 closed border rectangles for V-cut (one per instance,
+five points each), 0 for Tabs and 0 for Mixed; the measured `boxed` is true only
+for V-cut. Every remaining border point sits at or inside the field: x and y are
+at least rail + moat (5 mm for a scored frame, 7 mm for a routed one) and at
+most the panel size minus that distance, so nothing lies in the 2 mm channel.
+The Tabs profile is checked through the same `panelize` call the Build button
+uses, which covers the built panel as well as the measurement.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1330 (13 ignored); locale keys 2678;
+`xtask/style-baseline.txt` unchanged and empty.

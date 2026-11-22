@@ -173,45 +173,83 @@ fn a_rail_tabs_far_row_sits_on_the_rectangle_inner_edge() {
 }
 
 #[test]
-fn a_mixed_panel_boxes_only_the_scored_inner_edges() {
-    let spec = rail_spec(RailSides::All, FrameAttachment::Mixed);
-    let (panel, summary) = panelize(&round_board(), &spec).unwrap();
-    assert_eq!(
-        summary.boxed, summary.instances,
-        "each cell still gets a border"
-    );
-    let inner = layer(&panel, "Panel_Inner_Border").expect("the inner border");
-    let field = mm(7.0).get();
-    let (panel_w, panel_h) = (summary.width_nm, summary.height_nm);
-    for object in &inner.objects {
-        let (x0, x1, y0, y1) = bounds_of(inner, object);
-        assert!(
-            !(x0 == x1 && (x0 == field || x0 == panel_w - field)),
-            "a vertical border side runs on the routed array edge"
-        );
-        assert!(
-            !(y0 == y1 && (y0 == field || y0 == panel_h - field)),
-            "a horizontal border side runs on the routed array edge"
+fn a_border_is_scored_only_for_a_v_cut_frame() {
+    for (attachment, expected) in [
+        (FrameAttachment::Mixed, 0),
+        (FrameAttachment::Tabs, 0),
+        (FrameAttachment::VCut, 4),
+    ] {
+        let spec = rail_spec(RailSides::All, attachment);
+        let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+        let drawn = layer(&panel, "Panel_Inner_Border").map_or(0, |inner| inner.objects.len());
+        assert_eq!(drawn, expected, "{attachment:?} border objects");
+        assert_eq!(summary.boxed, expected, "{attachment:?} boxed cells");
+        assert_eq!(
+            measure_panel(&round_board(), &spec).unwrap().boxed,
+            expected > 0,
+            "{attachment:?} measured box"
         );
     }
-    // Four corner cells, two internal sides each.
-    assert_eq!(inner.objects.len(), 8);
-    let (_, measured) = (
-        panelize(&round_board(), &spec).unwrap().0,
-        measure_panel(&round_board(), &spec).unwrap(),
-    );
-    assert!(measured.boxed);
 }
 
 #[test]
-fn a_single_mixed_cell_needs_no_inner_border() {
-    let spec = PanelSpec {
-        columns: 1,
-        rows: 1,
-        ..rail_spec(RailSides::All, FrameAttachment::Mixed)
-    };
-    let (panel, summary) = panelize(&round_board(), &spec).unwrap();
-    assert_eq!(summary.boxed, 0, "no internal seam is scored");
-    assert!(layer(&panel, "Panel_Inner_Border").is_none());
-    assert!(!measure_panel(&round_board(), &spec).unwrap().boxed);
+fn a_border_lives_in_the_field_and_never_in_the_moat() {
+    // The moat is the routed channel between the field and a rail, so a border
+    // point on the board edge would be the second gold line across the tabs;
+    // only the field's own coordinates are allowed.
+    for attachment in [
+        FrameAttachment::VCut,
+        FrameAttachment::Tabs,
+        FrameAttachment::Mixed,
+    ] {
+        let spec = rail_spec(RailSides::All, attachment);
+        let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+        let Some(inner) = layer(&panel, "Panel_Inner_Border") else {
+            continue;
+        };
+        let moat = if attachment == FrameAttachment::VCut {
+            0
+        } else {
+            mm(2.0).get()
+        };
+        let proximity = mm(5.0).get() + moat;
+        let (panel_w, panel_h) = (summary.width_nm, summary.height_nm);
+        for object in &inner.objects {
+            for point in inner.object_points(object) {
+                let (x, y) = (point.x.get(), point.y.get());
+                assert!(
+                    x >= proximity && x <= panel_w - proximity,
+                    "{attachment:?} border point at x {} is in the moat",
+                    Nm::new(x).to_mm()
+                );
+                assert!(
+                    y >= proximity && y <= panel_h - proximity,
+                    "{attachment:?} border point at y {} is in the moat",
+                    Nm::new(y).to_mm()
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_single_instance_gets_no_inner_border() {
+    for attachment in [
+        FrameAttachment::VCut,
+        FrameAttachment::Tabs,
+        FrameAttachment::Mixed,
+    ] {
+        let spec = PanelSpec {
+            columns: 1,
+            rows: 1,
+            ..rail_spec(RailSides::All, attachment)
+        };
+        let (panel, summary) = panelize(&round_board(), &spec).unwrap();
+        assert_eq!(summary.boxed, 0, "{attachment:?} has no seam");
+        assert!(
+            layer(&panel, "Panel_Inner_Border").is_none(),
+            "{attachment:?}"
+        );
+        assert!(!measure_panel(&round_board(), &spec).unwrap().boxed);
+    }
 }

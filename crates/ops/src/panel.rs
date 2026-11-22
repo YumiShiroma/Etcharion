@@ -341,7 +341,7 @@ pub struct PanelSummary {
     /// Instances marked as bad.
     pub marked: usize,
     /// Instances that got a rectangular inner border because the source board
-    /// is not rectangular.
+    /// is not rectangular and the frame is scored.
     pub boxed: usize,
     /// Panel size, in nanometres.
     pub width_nm: i64,
@@ -570,13 +570,11 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     } else {
         0
     };
-    // A V-cut frame boxes every cell; a mixed array only needs the internal
-    // seams boxed, so a 1 × 1 mixed panel has nothing to add.
-    let boxed = match spec.attachment {
-        FrameAttachment::VCut => true,
-        FrameAttachment::Mixed => spec.columns > 1 || spec.rows > 1,
-        FrameAttachment::Tabs => false,
-    } && !source_is_rectangular(board);
+    // A V-cut frame scores the array border, so every cell needs material on
+    // its edges; a routed frame sits on its own outline and gets no border.
+    let boxed = spec.attachment == FrameAttachment::VCut
+        && spec.columns * spec.rows > 1
+        && !source_is_rectangular(board);
     Ok(PanelMetrics {
         instances,
         cell_w_nm: geometry.cell_w,
@@ -698,8 +696,8 @@ pub fn panel_warnings(
 pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary), PanelError> {
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
-    // A V-cut wants material along the whole cell edge; a board with a
-    // curved or notched outline has none, so it is boxed first.
+    // A V-cut seam wants material along the whole cell edge; a board with a
+    // curved or notched outline has none, so a scored array is boxed first.
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let generated = tabs::generated_from(spec, &geometry);

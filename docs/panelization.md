@@ -54,11 +54,12 @@ board:
   gap in each direction, plus the four field-boundary lines, all running from
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
   when there is no profile. A non-rectangular board is boxed
-  first, so the scored edge meets material: a V-cut frame boxes every cell on
-  all four sides, while a mixed panel boxes only the internal seams it scores
-  and leaves the routed array border open, because a box side there would draw
-  a second line on the board edge across every tab. A 1 × 1 mixed array has no
-  seam and gets no box. A routed attachment reserves
+  first, so a scored edge meets material: only a V-cut frame scores the array
+  border, so only it boxes every cell on all four sides. A mixed or tabs array
+  is routed instead, and its inner border is left out entirely, because a box
+  side on the field edge would draw a second line on the board edge across
+  every tab that bridges the moat. A 1 × 1 panel has no seam and gets no box
+  under any attachment. A routed attachment reserves
   `rail_gap_mm` (2.0 by default) between the board field and each rail, so the
   rail stays a whole process field and the bridge crosses only the channel. Tabs
   draw the bridge body as a closed contour on a `Mouse-bite` layer of kind

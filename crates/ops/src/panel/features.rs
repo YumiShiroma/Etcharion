@@ -623,28 +623,27 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
 /// Adds a rectangular inner border around every instance when the source board
 /// is not rectangular, so a V-cut seam meets material on the whole cell edge.
 ///
-/// Only edges that are actually scored are boxed. A V-cut frame scores the
-/// array's outer border as well, so each instance gets a closed box. A mixed
-/// panel scores only the internal seams and routes the outer border, so the
-/// sides on the field boundary are left open: boxing them would draw a second
-/// line exactly on the board edge, across every tab that bridges the moat.
+/// Only a V-cut frame scores the array border, so only it needs a box: each
+/// instance gets a closed rectangle, including the cells on the field boundary.
+/// A mixed or tabs array is routed instead — its internal seams and its outer
+/// border are milled — and a box side there would draw a second line exactly on
+/// the board edge, across every tab that bridges the moat. A single instance has
+/// no seam to meet, so it gets no border under any attachment.
 ///
-/// Returns how many instances got any border: zero for a rectangular board, a
-/// tabs-only panel, or a mixed array with no internal seam.
+/// Returns how many instances were boxed: zero for a rectangular board, a tabs
+/// or mixed array, and any 1 × 1 panel.
 pub(super) fn add_inner_borders(
     panel: &mut Board,
     source: &Board,
     spec: &PanelSpec,
     geometry: &Geometry,
 ) -> usize {
-    if !matches!(
-        spec.attachment,
-        FrameAttachment::VCut | FrameAttachment::Mixed
-    ) || source_is_rectangular(source)
+    if spec.attachment != FrameAttachment::VCut
+        || spec.columns * spec.rows <= 1
+        || source_is_rectangular(source)
     {
         return 0;
     }
-    let frame_scored = spec.attachment == FrameAttachment::VCut;
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
     let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
@@ -657,44 +656,17 @@ pub(super) fn add_inner_borders(
             let point = |px: i64, py: i64| Point::new(Nm::new(px), Nm::new(py));
             let (p0, p1) = (point(x, y), point(x1, y));
             let (p2, p3) = (point(x1, y1), point(x, y1));
-            let sides = [(p0, p1), (p1, p2), (p2, p3), (p3, p0)];
-            // Bottom, right, top, left: the sides facing another instance.
-            let open = [
-                frame_scored || row > 0,
-                frame_scored || column + 1 < columns,
-                frame_scored || row + 1 < rows,
-                frame_scored || column > 0,
-            ];
-            if open.iter().all(|side| *side) {
-                layer.add_object(
-                    ObjectKind::Trace,
-                    0,
-                    Nm::new(100_000),
-                    &[p0, p1, p2, p3, p0],
-                    &[],
-                );
-                boxed += 1;
-            } else {
-                let mut drawn = false;
-                for ((from, to), keep) in sides.iter().zip(open) {
-                    if keep {
-                        layer.add_object(
-                            ObjectKind::Trace,
-                            0,
-                            Nm::new(100_000),
-                            &[*from, *to],
-                            &[],
-                        );
-                        drawn = true;
-                    }
-                }
-                boxed += usize::from(drawn);
-            }
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[p0, p1, p2, p3, p0],
+                &[],
+            );
+            boxed += 1;
         }
     }
-    if boxed > 0 {
-        panel.push(layer);
-    }
+    panel.push(layer);
     boxed
 }
 
