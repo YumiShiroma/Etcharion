@@ -680,6 +680,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let generated = tabs::generated_from(spec, &geometry);
     let (tabs, auto_holes) = add_tabs(&mut panel, &generated);
     add_route(&mut panel, spec, &geometry, &generated);
+    add_rail_outlines(&mut panel, spec, &geometry);
     let (placed, placed_holes) = add_placed_tabs(&mut panel, spec);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);

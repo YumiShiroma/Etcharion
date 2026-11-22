@@ -13040,3 +13040,35 @@ right-click and `Esc` from keys in both locales.
 Command: `cargo test --workspace` and `cargo xtask check` (debug, default
 features). No fixture. Default tests 1284 (13 ignored); locale keys 2648;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.797 — A tab spans two outlines and is pinched by the router
+
+A tab is panel material between physical edges, not copper. `push_bridge` now
+names the board cell's outline as the near edge and the rail's outline (or the
+neighbour's cell outline) as the far edge, takes the depth from their distance,
+and places both hole rows on them; the same bridge is built for a bare rail and
+a copper-clad one. A routed panel also carries a closed `Panel_Rails` rectangle
+per existing rail on a mechanical layer, so the far edge the tab anchors to
+exists as geometry. A 4.2 mm `rail_gap_mm` produces a 4.2 mm bridge whose far
+edge is the rail outline's inner edge and whose near edge is the board outline,
+both exact to the nanometre.
+
+`bridge_ring` replaces the plain rectangle with the material the cutter leaves.
+The channel's end mill has radius `depth / 2`, so it bites into each short side
+from the seam end; the remaining neck is `width - depth`, floored at 20 % of the
+width. The two concave arcs are sampled with `CORNER_STEPS` = 9, the rectangle
+corners keep the 0.5 mm concave fillet where the 20 % floor leaves them, and the
+ring stays closed, simple, counter-clockwise and inside the full 3.0 × 2.0
+footprint. A 3.0 × 2.0 bridge necks to 1.0 mm at mid-depth.
+
+The row count is now the panel's `tab_holes`, not a hardcoded four. The
+requested pitch is `mouse_bite_mm` when it is above the 0.5 mm drill, or 0.75 mm
+otherwise; a row that would overflow the waist keeps every hole and takes
+`waist / (holes - 1)` instead, so 3, 4, 5 and 6 requested holes drill 3, 4, 5
+and 6 per row. The copper-free keepout is still emitted only on copper layers;
+a panel with no copper clears nothing and its tab coordinates are byte-identical
+to one with copper.
+
+Command: `cargo test --workspace` and `cargo xtask check` (debug, default
+features). No fixture. Default tests 1288 (13 ignored); locale keys 2648;
+`xtask/style-baseline.txt` unchanged and empty.

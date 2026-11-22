@@ -103,7 +103,7 @@ fn a_panel_exports_its_mouse_bites_as_drill_hits() {
         ..etcharion_ops::PanelSpec::default()
     };
     let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
-    assert_eq!(summary.mouse_bites, 192);
+    assert_eq!(summary.mouse_bites, 240, "24 bridges, two rows of five");
     let drill = panel
         .layers
         .iter()
@@ -422,8 +422,8 @@ fn a_placed_tab_exports_its_edge_rows_as_drill_hits() {
     };
     let (panel, summary) = etcharion_ops::panelize(&pad_with_hole(), &spec).unwrap();
     assert_eq!(
-        summary.mouse_bites, 6,
-        "two rows of three fit a 2 mm bridge"
+        summary.mouse_bites, 8,
+        "two rows keep all four requested holes inside the 0.4 mm waist"
     );
     let drill = panel
         .layers

@@ -56,9 +56,9 @@ fn tab_bodies(panel: &Board) -> Vec<(i64, i64, i64, i64)> {
 fn a_two_by_two_mouse_bite_layer_perforates_every_tab_on_its_board_edges() {
     let (panel, summary) = two_by_two_tabs();
     assert_eq!(summary.tabs, 24, "two per instance edge that has material");
-    // Every rail and board bridge carries two rows, and four 0.5 mm holes fit
-    // a 3 mm bridge where five do not.
-    assert_eq!(summary.mouse_bites, (16 + 8) * 2 * 4);
+    // Every rail and board bridge carries two rows of the five requested holes;
+    // the waist shrinks the pitch, never the count.
+    assert_eq!(summary.mouse_bites, (16 + 8) * 2 * 5);
 
     let drawing = layer(&panel, "Mouse-bite").expect("mouse-bite drawing");
     assert_eq!(drawing.kind(), LayerKind::Other);
@@ -144,12 +144,13 @@ fn a_bridge_row_sits_on_both_channel_edges_for_a_board_and_a_rail() {
             .filter(|point| point.x.get() == edge && point.y.get() > y0 && point.y.get() < y1)
             .map(|point| point.y.get())
             .collect::<Vec<_>>();
-        assert_eq!(line.len(), 4, "four holes on a board edge");
+        assert_eq!(line.len(), 5, "five holes on a board edge");
         line.sort_unstable();
+        // The 3 mm board gap leaves a 0.6 mm waist; five holes span it.
         for pair in line.windows(2) {
-            assert_eq!(pair[1] - pair[0], 750_000, "0.75 mm pitch");
+            assert_eq!(pair[1] - pair[0], 150_000, "the waist sets the pitch");
         }
-        assert_eq!(line.iter().sum::<i64>() / 4, (y0 + y1) / 2);
+        assert_eq!(line.iter().sum::<i64>() / 5, (y0 + y1) / 2);
     }
     assert!(
         flashes.iter().all(|point| point.x.get() != seam_x),
@@ -172,12 +173,13 @@ fn a_bridge_row_sits_on_both_channel_edges_for_a_board_and_a_rail() {
             })
             .map(|point| point.y.get())
             .collect::<Vec<_>>();
-        assert_eq!(line.len(), 4, "four holes on each channel edge");
+        assert_eq!(line.len(), 5, "five holes on each channel edge");
         line.sort_unstable();
+        // The 2 mm rail moat leaves a 1 mm waist.
         for pair in line.windows(2) {
-            assert_eq!(pair[1] - pair[0], 750_000, "0.75 mm pitch");
+            assert_eq!(pair[1] - pair[0], 250_000, "the waist sets the pitch");
         }
-        assert_eq!(line.iter().sum::<i64>() / 4, (rail.2 + rail.3) / 2);
+        assert_eq!(line.iter().sum::<i64>() / 5, (rail.2 + rail.3) / 2);
     }
 
     let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
@@ -223,15 +225,10 @@ fn a_placed_tab_drills_each_row_on_a_board_edge() {
         .collect::<Vec<_>>();
     xs.sort_unstable();
     xs.dedup();
-    assert_eq!(
-        xs,
-        vec![
-            mm(98.875).get(),
-            mm(99.625).get(),
-            mm(100.375).get(),
-            mm(101.125).get(),
-        ]
-    );
+    assert_eq!(xs.len(), 4, "the count survives the waist");
+    // The 3.0 × 2.0 tab leaves a 1.0 mm waist, so four holes span exactly it.
+    assert_eq!(xs.last().unwrap() - xs.first().unwrap(), mm(1.0).get());
+    assert_eq!((xs[0] + xs[3]) / 2, mm(100.0).get(), "the row is centred");
     let mut ys = drill
         .objects
         .iter()
@@ -286,8 +283,8 @@ fn a_placed_tab_draws_its_bridge_and_clears_only_the_rows() {
                 !(overlaps_x && overlaps_y),
                 "a keepout never cuts the bridge: {x0}..{x1} × {y0}..{y1}"
             );
-            assert_eq!(x0, mm(98.325).get(), "the 0.3 margin starts at the hole");
-            assert_eq!(x1, mm(101.675).get());
+            assert_eq!(x0, mm(98.95).get(), "the 0.3 margin starts at the hole");
+            assert_eq!(x1, mm(101.05).get());
         }
         let strips = layer
             .objects
@@ -378,31 +375,31 @@ fn a_bridge_body_is_a_closed_simple_counter_clockwise_contour() {
 }
 
 #[test]
-fn the_four_fillets_lie_on_the_radius_from_their_corner_centres() {
+fn the_waist_arcs_lie_on_the_channel_radius_from_the_seam_ends() {
     let spec = placed_spec(3.0, 2.0, 4, 0.0);
     let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
     let ring = body_rings(&panel)
         .into_iter()
         .next()
         .expect("one bridge contour");
-    let radius = mm(0.5).get() as f64;
-    let corners = [
-        (mm(101.5).get(), mm(51.0).get()),
-        (mm(98.5).get(), mm(51.0).get()),
-        (mm(98.5).get(), mm(49.0).get()),
-        (mm(101.5).get(), mm(49.0).get()),
+    // The seam ends are the midpoints of the two short sides; the cutter radius
+    // is half the 2 mm channel.
+    let radius = mm(1.0).get() as f64;
+    let seams = [
+        (mm(101.5).get(), mm(50.0).get()),
+        (mm(98.5).get(), mm(50.0).get()),
     ];
     for point in &ring {
-        let nearest = corners
+        let nearest = seams
             .iter()
             .map(|&(x, y)| ((point.x.get() - x) as f64).hypot((point.y.get() - y) as f64))
             .fold(f64::INFINITY, f64::min);
         assert!(
             (nearest - radius).abs() < 1.0,
-            "a contour point is {nearest} nm from its corner, not {radius}"
+            "a waist point is {nearest} nm from its seam end, not {radius}"
         );
     }
-    for &(x, y) in &corners {
+    for &(x, y) in &seams {
         let count = ring
             .iter()
             .filter(|point| {
@@ -413,13 +410,13 @@ fn the_four_fillets_lie_on_the_radius_from_their_corner_centres() {
         assert_eq!(
             count,
             etcharion_model::board::CORNER_STEPS,
-            "each corner is sampled with the shared step count"
+            "each bite is sampled with the shared step count"
         );
     }
 }
 
 #[test]
-fn a_three_by_two_bridge_keeps_its_straight_sides() {
+fn a_three_by_two_bridge_keeps_its_footprint_and_necks_to_one_millimetre() {
     let spec = placed_spec(3.0, 2.0, 4, 0.0);
     let (panel, _) = panelize(&rectangular_board(), &spec).unwrap();
     let drawing = layer(&panel, "Mouse-bite").expect("drawing layer");
@@ -446,18 +443,9 @@ fn a_three_by_two_bridge_keeps_its_straight_sides() {
         ring.iter()
             .any(|point| point.x.get() == mm(x).get() && point.y.get() == mm(y).get())
     };
-    for (x, y) in [
-        (101.5, 50.5),
-        (101.0, 51.0),
-        (99.0, 51.0),
-        (98.5, 50.5),
-        (98.5, 49.5),
-        (99.0, 49.0),
-        (101.0, 49.0),
-        (101.5, 49.5),
-    ] {
-        assert!(at(x, y), "the straight side should reach ({x}, {y})");
-    }
+    assert!(at(101.5, 49.0) && at(98.5, 51.0), "the corners survive");
+    // width - depth = 1.0 mm at the middle of the moat.
+    assert!(at(100.5, 50.0) && at(99.5, 50.0), "the neck is 1 mm wide");
 }
 
 #[test]
@@ -472,15 +460,9 @@ fn a_placed_tab_turns_ninety_degrees_with_its_rows() {
         .collect::<Vec<_>>();
     ys.sort_unstable();
     ys.dedup();
-    assert_eq!(
-        ys,
-        vec![
-            mm(48.875).get(),
-            mm(49.625).get(),
-            mm(50.375).get(),
-            mm(51.125).get(),
-        ]
-    );
+    assert_eq!(ys.len(), 4, "the count survives the waist");
+    assert_eq!(ys.last().unwrap() - ys.first().unwrap(), mm(1.0).get());
+    assert_eq!((ys[0] + ys[3]) / 2, mm(50.0).get(), "the row is centred");
     let mut xs = drill
         .objects
         .iter()
@@ -492,17 +474,18 @@ fn a_placed_tab_turns_ninety_degrees_with_its_rows() {
 }
 
 #[test]
-fn a_placed_tab_shortens_its_row_instead_of_drilling_outside_it() {
+fn a_narrow_tab_keeps_every_hole_inside_its_waist() {
     let spec = placed_spec(1.0, 2.0, 8, 0.0);
     let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
-    assert!(summary.mouse_bites < 8, "the row is cut to the bridge");
-    assert_eq!(summary.mouse_bites, 2, "one hole on each of two rows");
+    assert_eq!(summary.mouse_bites, 16, "eight holes on each of two rows");
     let drill = layer(&panel, "Mouse-bite_Drill").expect("drill layer");
+    // 1.0 - 2.0 is negative, so the waist falls back to 20 % of the width.
+    let half = mm(0.1).get();
     for object in &drill.objects {
         let x = drill.object_points(object)[0].x.get();
         assert!(
-            (x - mm(100.0).get()).abs() <= mm(0.5).get(),
-            "a hole stays inside the tab's width: {x}"
+            (x - mm(100.0).get()).abs() <= half + 1,
+            "a hole stays inside the 0.2 mm waist: {x}"
         );
     }
 }
@@ -543,11 +526,13 @@ fn a_generated_rail_bridge_matches_a_board_bridge_in_every_hole_and_row() {
     );
     let mut ys = holes.iter().map(|point| point[1]).collect::<Vec<_>>();
     ys.sort_by(f64::total_cmp);
+    ys.dedup();
+    assert_eq!(ys.len(), 4, "one row of four distinct offsets");
+    assert!((ys[0] - 16.5).abs() < 1e-6 && (ys[3] - 17.5).abs() < 1e-6);
     assert_eq!(
-        ys,
-        vec![
-            15.875, 15.875, 16.625, 16.625, 17.375, 17.375, 18.125, 18.125
-        ]
+        ys.iter().sum::<f64>() / 4.0,
+        17.0,
+        "the row is centred on the tab"
     );
 
     let rail_bridge = tabs
@@ -572,6 +557,7 @@ fn a_generated_rail_bridge_matches_a_board_bridge_in_every_hole_and_row() {
     );
     let mut rail_ys = rail_holes.iter().map(|point| point[1]).collect::<Vec<_>>();
     rail_ys.sort_by(f64::total_cmp);
+    rail_ys.dedup();
     assert_eq!(rail_ys, ys, "the same rows along the seam");
     for (board, rail) in holes.iter().zip(&rail_holes) {
         assert!((board[0] - board_bridge.at[0] - (rail[0] - rail_bridge.at[0])).abs() < 1e-9);
@@ -678,6 +664,166 @@ fn a_rail_without_copper_changes_no_tab_geometry() {
         bridge_geometry(&copper_panel),
         "the bridge body and its holes do not depend on rail copper"
     );
+}
+
+#[test]
+fn a_rail_bridge_spans_the_whole_four_point_two_millimetre_moat() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 2.0,
+        rail_gap_mm: 4.2,
+        rail_mm: 5.0,
+        fiducial_mm: 0.0,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 1,
+        tab_holes: 4,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let (panel, _) = panelize(&board(), &spec).unwrap();
+    let rails = layer(&panel, "Panel_Rails").expect("the rail outline layer");
+    let left = rails
+        .objects
+        .iter()
+        .map(|object| bounds_of(rails, object))
+        .find(|&(x0, x1, _, _)| x0 == 0 && x1 == mm(5.0).get())
+        .expect("the left rail rectangle");
+    assert_eq!(left.1, mm(5.0).get(), "the rail outline's inner edge");
+    // The board field starts past the 5 mm rail and the 4.2 mm moat.
+    let board_edge = mm(9.2).get();
+    let bridge = *tab_bodies(&panel)
+        .iter()
+        .find(|&&(x0, x1, _, _)| x0 < mm(7.1).get() && x1 > mm(7.1).get())
+        .expect("a bridge on the left moat");
+    assert_eq!(bridge.0, left.1, "the far edge lands on the rail outline");
+    assert_eq!(
+        bridge.1, board_edge,
+        "the near edge lands on the board outline"
+    );
+    assert_eq!(
+        bridge.1 - bridge.0,
+        mm(4.2).get(),
+        "the depth is the whole moat"
+    );
+    let metrics = measure_panel(&board(), &spec).unwrap();
+    let depth = generated_tabs(&spec, &metrics)
+        .iter()
+        .find(|generated| generated.key.edge == TabEdge::Left)
+        .map(|generated| generated.tab.depth_mm)
+        .expect("a left rail bridge");
+    assert_eq!(depth, 4.2);
+}
+
+#[test]
+fn a_panel_without_copper_clears_nothing_and_keeps_the_bridges() {
+    fn clad() -> Board {
+        let mut board = rectangular_board();
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(mm(20.0), mm(10.0)),
+            ],
+            &[],
+        );
+        board.push(layer);
+        board
+    }
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 2.0,
+        rail_gap_mm: 2.0,
+        rail_mm: 5.0,
+        fiducial_mm: 0.0,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 1,
+        tab_holes: 4,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let (bare, _) = panelize(&rectangular_board(), &spec).unwrap();
+    let (copper, _) = panelize(&clad(), &spec).unwrap();
+    assert!(
+        bare.layers
+            .iter()
+            .all(|layer| layer.kind() != LayerKind::Copper),
+        "the bare panel has no copper at all"
+    );
+    assert!(
+        bare.layers
+            .iter()
+            .flat_map(|layer| &layer.objects)
+            .all(|object| !object.clear),
+        "there is nothing to clear without copper"
+    );
+    assert_eq!(
+        bridge_geometry(&bare),
+        bridge_geometry(&copper),
+        "the missing copper changes no bridge coordinate"
+    );
+    assert!(
+        copper
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Copper)
+            .flat_map(|layer| &layer.objects)
+            .any(|object| object.clear),
+        "the copper is cleared around the rows"
+    );
+}
+
+#[test]
+fn the_holes_field_sets_the_generated_row_for_three_through_six() {
+    for holes in 3..=6 {
+        let spec = PanelSpec {
+            columns: 2,
+            rows: 2,
+            gap_mm: 2.0,
+            rail_gap_mm: 2.0,
+            rail_mm: 5.0,
+            attachment: FrameAttachment::Tabs,
+            tab_mm: 3.0,
+            tabs_per_edge: 1,
+            tab_holes: holes,
+            mouse_bite_mm: 0.5,
+            ..PanelSpec::default()
+        };
+        let (panel, summary) = panelize(&board(), &spec).unwrap();
+        let metrics = measure_panel(&board(), &spec).unwrap();
+        let tab = generated_tabs(&spec, &metrics)
+            .into_iter()
+            .find(|generated| generated.key.instance == 0 && generated.key.edge == TabEdge::Right)
+            .expect("the bridge to the right neighbour")
+            .tab;
+        assert_eq!(tab.holes, holes, "the field is the count");
+        let centres = tab_hole_centres(&tab);
+        assert_eq!(centres.len(), usize::try_from(holes * 2).unwrap());
+        let row = centres.iter().filter(|point| point[0] < tab.at[0]);
+        assert_eq!(
+            row.count(),
+            usize::try_from(holes).unwrap(),
+            "five requested means five drilled on a row"
+        );
+        // A 3 mm tab across a 2 mm gap leaves a 1 mm waist.
+        assert!(
+            centres
+                .iter()
+                .all(|point| (point[1] - tab.at[1]).abs() <= mm(0.5).get() as f64 + 1e-9),
+            "the row stays inside the waist"
+        );
+        assert_eq!(
+            summary.mouse_bites,
+            summary.tabs * 2 * usize::try_from(holes).unwrap()
+        );
+        assert!(layer(&panel, "Mouse-bite_Drill").is_some());
+    }
 }
 
 #[test]

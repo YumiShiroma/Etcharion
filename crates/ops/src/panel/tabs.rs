@@ -2,9 +2,11 @@
 //!
 //! One template serves both cases: a rectangle turned about its centre, with
 //! `width_mm` along the cut and `depth_mm` across it. The depth is always the
-//! routed channel, so the bridge rests on the copper edge of both sides. The
-//! hole rows lie on both edges of the channel, never in its middle, whether the
-//! far side is another board or a rail.
+//! routed channel between two outlines, so the bridge reaches the board edge
+//! and the rail (or neighbour) edge exactly. A tab is panel material, not
+//! copper: a bare rail gets the same bridge as a copper-clad one. The hole rows
+//! lie on both outline edges, never in the middle of the channel, and are cut
+//! down to the waist the router leaves.
 
 use super::*;
 
@@ -74,12 +76,8 @@ pub fn tab_hole_centres(tab: &Tab) -> Vec<[f64; 2]> {
         return Vec::new();
     }
     let placement = Placement::of(tab);
-    let offsets = hole_offsets(
-        tab.holes,
-        mm(tab.pitch_mm).get(),
-        mm(tab.width_mm).get(),
-        mm(tab.hole_mm).get(),
-    );
+    let span = waist_width(mm(tab.width_mm).get(), mm(tab.depth_mm).get());
+    let offsets = hole_offsets(tab.holes, mm(tab.pitch_mm).get(), span);
     let mut centres = Vec::new();
     for row in tab.rows.offsets(tab.depth_mm) {
         for offset in &offsets {
@@ -89,7 +87,34 @@ pub fn tab_hole_centres(tab: &Tab) -> Vec<[f64; 2]> {
     centres
 }
 
-/// The routed channels a manual tab can snap to.
+/// The narrowest width of a bridge, in nanometres.
+///
+/// The router that cuts the channel comes from both sides of the tab with the
+/// channel's own radius, so it bites `depth / 2` into each short side and
+/// leaves a neck of `width - depth`. A channel almost as wide as the tab would
+/// pinch the neck shut, so it is floored at 20 % of the width; the waist is
+/// never wider than the tab itself.
+#[must_use]
+pub(super) fn waist_width(width: i64, depth: i64) -> i64 {
+    if width <= 0 {
+        return 0;
+    }
+    let neck = width - depth.max(0);
+    neck.max(width / 5).min(width)
+}
+
+/// The pitch the owner asked for, in millimetres.
+///
+/// The panel's `mouse_bite_mm` is the requested spacing; a value at or below the
+/// drill cannot be a pitch, so the template default stands in for it.
+fn requested_pitch(spec: &PanelSpec) -> f64 {
+    if spec.mouse_bite_mm > TAB_HOLE_MM {
+        spec.mouse_bite_mm
+    } else {
+        TAB_PITCH_MM
+    }
+}
+
 ///
 /// Every internal gap is a channel with a board on both sides; a rail leaves a
 /// channel between the board field and the rail body. A V-cut frame has no
@@ -351,10 +376,13 @@ enum FarSide {
 
 /// Builds one bridge across the seam at an instance edge.
 ///
-/// The rectangle is 3.0 mm wide along the seam, clamped to the edge it belongs
-/// to, and as deep as the routed channel. Both channel edges carry a row of
-/// `spec.tab_holes` holes at the fixed pitch and drill, and the bridge is
-/// drawn the same whether the far side is a board or a bare rail.
+/// A tab is panel material between two outlines: the near edge is the board's
+/// cell outline and the far edge is the rail's outline, or the neighbouring
+/// instance's outline across the gap. The depth is the moat between those two
+/// edges, never a fixed template length, and the two hole rows sit on them.
+/// Copper does not enter this decision; a bare rail gets the same bridge. Both
+/// rows carry `spec.tab_holes` holes, at the requested pitch when it fits the
+/// waist and at `waist / (holes - 1)` when it does not.
 #[allow(clippy::too_many_arguments)]
 fn push_bridge(
     out: &mut Vec<GeneratedTab>,
@@ -373,29 +401,28 @@ fn push_bridge(
     } else {
         (x, geometry.cell_w)
     };
-    let (across, depth) = match (edge, far) {
-        (TabEdge::Left, FarSide::Rail) => (geometry.rail_x + geometry.moat_x / 2, geometry.moat_x),
-        (TabEdge::Right, FarSide::Rail) => (
-            geometry.panel_w - geometry.rail_x - geometry.moat_x / 2,
-            geometry.moat_x,
-        ),
-        (TabEdge::Bottom, FarSide::Rail) => {
-            (geometry.rail_y + geometry.moat_y / 2, geometry.moat_y)
+    // `near` is the board outline; `far` is the outline on the other side of
+    // the moat. Both are read from the grid rectangle, not from copper.
+    let (near, far_edge) = match (edge, far) {
+        (TabEdge::Left, FarSide::Rail) => (x, geometry.rail_x),
+        (TabEdge::Right, FarSide::Rail) => {
+            (x + geometry.cell_w, geometry.panel_w - geometry.rail_x)
         }
-        (TabEdge::Top, FarSide::Rail) => (
-            geometry.panel_h - geometry.rail_y - geometry.moat_y / 2,
-            geometry.moat_y,
-        ),
-        (TabEdge::Right, FarSide::Board) => (x + geometry.cell_w + geometry.gap / 2, geometry.gap),
-        (TabEdge::Top, FarSide::Board) => (y + geometry.cell_h + geometry.gap / 2, geometry.gap),
+        (TabEdge::Bottom, FarSide::Rail) => (y, geometry.rail_y),
+        (TabEdge::Top, FarSide::Rail) => (y + geometry.cell_h, geometry.panel_h - geometry.rail_y),
+        (TabEdge::Right, FarSide::Board) => {
+            (x + geometry.cell_w, x + geometry.cell_w + geometry.gap)
+        }
+        (TabEdge::Top, FarSide::Board) => (y + geometry.cell_h, y + geometry.cell_h + geometry.gap),
         // A left or bottom neighbour is the previous instance's right or top
         // edge, so that bridge is built once from that side.
         _ => return,
     };
+    let depth = (far_edge - near).abs();
     if depth <= 0 || along_span <= 0 {
         return;
     }
-    let width = (TAB_WIDTH_MM * 1e6).min(along_span as f64);
+    let width = (mm(spec.tab_mm).get() as f64).min(along_span as f64);
     if width <= 0.0 {
         return;
     }
@@ -412,9 +439,9 @@ fn push_bridge(
         raw.clamp(lo, hi)
     };
     let at = if vertical {
-        [across as f64 / 1e6, along / 1e6]
+        [(near + far_edge) as f64 / 2e6, along / 1e6]
     } else {
-        [along / 1e6, across as f64 / 1e6]
+        [along / 1e6, (near + far_edge) as f64 / 2e6]
     };
     out.push(GeneratedTab {
         key: TabKey {
@@ -428,7 +455,7 @@ fn push_bridge(
             depth_mm: depth as f64 / 1e6,
             width_mm: width / 1e6,
             holes: spec.tab_holes,
-            pitch_mm: TAB_PITCH_MM,
+            pitch_mm: requested_pitch(spec),
             hole_mm: TAB_HOLE_MM,
             copper_free: true,
             rows: TabRows::Both,
@@ -477,15 +504,17 @@ impl Placement {
     }
 }
 
-/// The closed outline of a bridge body, counter-clockwise from its lower-right
-/// corner.
+/// The closed outline of a bridge body, counter-clockwise.
 ///
-/// The body is a rectangle with a concave quarter-circle fillet cut out of each
-/// corner, so the outline is the boundary of the material the router leaves
-/// rather than a filled patch. The fillet radius is [`TAB_FILLET_MM`], clamped
-/// to a quarter of the shorter side and sampled with [`CORNER_STEPS`]; the four
-/// straight sides keep the tab's full width and depth. The ring is simple and
-/// carries no repeated first point.
+/// The router's end mill has the channel's radius, so it bites into each short
+/// side of the rectangle from the seam end and leaves a waist: the sides become
+/// concave arcs of `depth / 2`, and the neck between them is
+/// [`waist_width`]. Where the 20 % floor keeps the arcs shallower than half the
+/// depth, the four rectangle corners survive and carry [`TAB_FILLET_MM`]
+/// concave fillets; when the arcs reach the corners (the usual case, because a
+/// tab is as deep as its channel) the fillet collapses into the tangent point.
+/// Both the bite arcs and the fillets are sampled with [`CORNER_STEPS`]; the
+/// ring is closed, simple and counter-clockwise, with no repeated first point.
 pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
     let width = mm(tab.width_mm).get();
     let depth = mm(tab.depth_mm).get();
@@ -495,51 +524,143 @@ pub(super) fn bridge_ring(tab: &Tab) -> Vec<Point> {
     let placement = Placement::of(tab);
     let half_w = width as f64 / 2.0;
     let half_d = depth as f64 / 2.0;
-    let radius = mm(TAB_FILLET_MM).get().min(width.min(depth) / 4);
-    if radius <= 0 {
-        return vec![
-            placement.point(half_w, half_d),
-            placement.point(-half_w, half_d),
-            placement.point(-half_w, -half_d),
-            placement.point(half_w, -half_d),
-        ];
+    let radius = half_d;
+    let reach = ((width as f64 - waist_width(width, depth) as f64) / 2.0).clamp(0.0, radius);
+    let offset = radius - reach;
+    let alpha = if radius > 0.0 {
+        (offset / radius).clamp(0.0, 1.0).acos()
+    } else {
+        0.0
+    };
+    let shoulder = radius * alpha.sin();
+    let fillet = (mm(TAB_FILLET_MM).get() as f64)
+        .min(width.min(depth) as f64 / 4.0)
+        .min(half_d - shoulder)
+        .max(0.0);
+    let mut ring = Vec::with_capacity(8 * CORNER_STEPS);
+    // Right bite, bottom to top: a concave semicircle about the seam end.
+    sample_arc(
+        &mut ring,
+        (half_w + offset, 0.0),
+        radius,
+        std::f64::consts::PI + alpha,
+        std::f64::consts::PI - alpha,
+        &placement,
+    );
+    if fillet > 0.0 {
+        push_unique(&mut ring, &placement, half_w, half_d - fillet);
+        sample_arc(
+            &mut ring,
+            (half_w, half_d),
+            fillet,
+            -std::f64::consts::FRAC_PI_2,
+            -std::f64::consts::PI,
+            &placement,
+        );
+        push_unique(&mut ring, &placement, -half_w + fillet, half_d);
+        sample_arc(
+            &mut ring,
+            (-half_w, half_d),
+            fillet,
+            0.0,
+            -std::f64::consts::FRAC_PI_2,
+            &placement,
+        );
+        push_unique(&mut ring, &placement, -half_w, shoulder);
+    } else {
+        push_unique(&mut ring, &placement, half_w, half_d);
+        push_unique(&mut ring, &placement, -half_w, half_d);
     }
-    let radius = radius as f64;
-    // Each corner runs clockwise about its own centre, from one straight side
-    // to the next: right/top, top/left, left/bottom, bottom/right.
-    let corners = [
-        (half_w, half_d, -90.0_f64, -180.0_f64),
-        (-half_w, half_d, 0.0, -90.0),
-        (-half_w, -half_d, 90.0, 0.0),
-        (half_w, -half_d, 180.0, 90.0),
-    ];
-    let mut ring = Vec::with_capacity(4 * CORNER_STEPS);
-    for (corner_x, corner_y, start, end) in corners {
-        for step in 0..CORNER_STEPS {
-            let angle = start + (end - start) * step as f64 / (CORNER_STEPS - 1) as f64;
-            let (sin, cos) = angle.to_radians().sin_cos();
-            ring.push(placement.point(corner_x + radius * cos, corner_y + radius * sin));
-        }
+    // Left bite, top to bottom.
+    sample_arc(
+        &mut ring,
+        (-half_w - offset, 0.0),
+        radius,
+        alpha,
+        -alpha,
+        &placement,
+    );
+    if fillet > 0.0 {
+        push_unique(&mut ring, &placement, -half_w, -half_d + fillet);
+        sample_arc(
+            &mut ring,
+            (-half_w, -half_d),
+            fillet,
+            std::f64::consts::FRAC_PI_2,
+            0.0,
+            &placement,
+        );
+        push_unique(&mut ring, &placement, half_w - fillet, -half_d);
+        sample_arc(
+            &mut ring,
+            (half_w, -half_d),
+            fillet,
+            std::f64::consts::PI,
+            std::f64::consts::FRAC_PI_2,
+            &placement,
+        );
+    } else {
+        push_unique(&mut ring, &placement, -half_w, -half_d);
+        push_unique(&mut ring, &placement, half_w, -half_d);
     }
-    ring
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
+    }
+    if ring.len() < 3 { Vec::new() } else { ring }
+}
+
+/// Samples an arc of `radius` about `centre`, both ends included.
+fn sample_arc(
+    ring: &mut Vec<Point>,
+    centre: (f64, f64),
+    radius: f64,
+    from: f64,
+    to: f64,
+    placement: &Placement,
+) {
+    let steps = CORNER_STEPS.max(2);
+    for step in 0..steps {
+        let t = step as f64 / (steps - 1) as f64;
+        let angle = from + (to - from) * t;
+        let (sin, cos) = angle.sin_cos();
+        push_unique(
+            ring,
+            placement,
+            centre.0 + radius * cos,
+            centre.1 + radius * sin,
+        );
+    }
+}
+
+/// Adds a point in nanometres unless it repeats the previous one.
+fn push_unique(ring: &mut Vec<Point>, placement: &Placement, along: f64, across: f64) {
+    let point = placement.point(along, across);
+    if ring.last() != Some(&point) {
+        ring.push(point);
+    }
 }
 
 /// Offsets of the hole centres from the bridge centre, in nanometres.
 ///
-/// The pitch never changes. The count shrinks until the whole row, the drill
-/// diameter included, stays inside the bridge width, so a narrow bridge gets
-/// fewer holes rather than holes outside it.
-pub(super) fn hole_offsets(holes: u32, pitch: i64, width: i64, diameter: i64) -> Vec<f64> {
-    if holes == 0 || pitch <= 0 || width <= 0 || diameter <= 0 || width < diameter {
+/// The requested pitch stands when the whole row fits the waist. Otherwise the
+/// row keeps every requested hole and the pitch becomes `waist / (holes - 1)`,
+/// so the centres stay inside the neck and the count never silently drops.
+pub(super) fn hole_offsets(holes: u32, pitch: i64, waist: i64) -> Vec<f64> {
+    if holes == 0 || waist <= 0 {
         return Vec::new();
     }
-    let limit = width - diameter;
-    let mut count = holes;
-    while count > 1 && (f64::from(count - 1) * pitch as f64) > limit as f64 {
-        count -= 1;
+    if holes == 1 {
+        return vec![0.0];
     }
-    (0..count)
-        .map(|index| (f64::from(index) - f64::from(count - 1) / 2.0) * pitch as f64)
+    let steps = f64::from(holes - 1);
+    let requested = pitch.max(0) as f64;
+    let step = if requested > 0.0 && requested * steps <= waist as f64 {
+        requested
+    } else {
+        waist as f64 / steps
+    };
+    (0..holes)
+        .map(|index| (f64::from(index) - steps / 2.0) * step)
         .collect()
 }
 
@@ -590,10 +711,34 @@ mod tests {
     }
 
     #[test]
-    fn four_holes_fit_the_three_millimetre_bridge_and_five_do_not() {
-        let offsets = hole_offsets(5, mm(0.75).get(), mm(3.0).get(), mm(0.5).get());
-        assert_eq!(offsets.len(), 4, "the ligament limit clamps the row");
+    fn five_holes_keep_their_count_and_shrink_the_pitch_to_the_waist() {
+        let waist = waist_width(mm(3.0).get(), mm(2.0).get());
+        assert_eq!(waist, mm(1.0).get(), "3.0 - 2.0 channel");
+        let offsets = hole_offsets(5, mm(0.75).get(), waist);
+        assert_eq!(offsets.len(), 5, "the requested count survives");
         let spread = offsets.last().unwrap() - offsets.first().unwrap();
-        assert!((spread - mm(2.25).get() as f64).abs() < 1.0);
+        assert!(
+            (spread - waist as f64).abs() < 1.0,
+            "the row spans the waist"
+        );
+        assert!(
+            offsets
+                .iter()
+                .all(|offset| offset.abs() <= waist as f64 / 2.0 + 1.0)
+        );
+    }
+
+    #[test]
+    fn a_requested_pitch_that_fits_the_waist_is_kept() {
+        let waist = waist_width(mm(5.0).get(), mm(2.0).get());
+        let offsets = hole_offsets(5, mm(0.5).get(), waist);
+        assert_eq!(offsets.len(), 5);
+        let pitch = offsets[1] - offsets[0];
+        assert!((pitch - mm(0.5).get() as f64).abs() < 1.0);
+        assert!(
+            offsets
+                .iter()
+                .all(|offset| offset.abs() <= waist as f64 / 2.0)
+        );
     }
 }

@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.794 are described in `docs/roadmap.md`; the measurements behind them are in
+0.0.797 are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -110,6 +110,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **panel:** anchor a tab to the board and rail outlines, cut the router's waist into the bridge, and drill `tab_holes` per row
 - **ui:** order the stackup by the board's layer list and number its dielectrics by position
 - **ui:** keep the inspector width fixed and make snapping explicit
 - **ui:** exaggerate preview thickness

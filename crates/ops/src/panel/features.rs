@@ -3,7 +3,7 @@
 //! These are ordinary layers on the built board, so every function here adds
 //! geometry and reports how many features it placed for the summary.
 
-use super::tabs::{Placement, bridge_ring, hole_offsets};
+use super::tabs::{Placement, bridge_ring, hole_offsets, waist_width};
 use super::*;
 
 use etcharion_model::LayerColors;
@@ -308,7 +308,7 @@ fn keepout_strips(tab: &Tab, placement: &Placement) -> Vec<[Point; 4]> {
     let depth = mm(tab.depth_mm).get();
     let diameter = mm(tab.hole_mm).get();
     let pitch = mm(tab.pitch_mm).get();
-    let offsets = hole_offsets(tab.holes, pitch, width, diameter);
+    let offsets = hole_offsets(tab.holes, pitch, waist_width(width, depth));
     if offsets.is_empty() || diameter <= 0 {
         return Vec::new();
     }
@@ -339,6 +339,62 @@ fn keepout_strips(tab: &Tab, placement: &Placement) -> Vec<[Point; 4]> {
     strips
 }
 
+/// Draws the outline of every rail the panel has.
+///
+/// A tab joins two physical outlines, so the rail's own edge has to exist even
+/// when the rail carries no copper: the bridge anchors to this rectangle, not to
+/// a fiducial fill. The layer is mechanical; it changes no copper and no hole.
+pub(super) fn add_rail_outlines(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
+    if !matches!(
+        spec.attachment,
+        FrameAttachment::Tabs | FrameAttachment::Mixed
+    ) || (geometry.rail_x <= 0 && geometry.rail_y <= 0)
+    {
+        return 0;
+    }
+    let mut rails = Vec::new();
+    if geometry.rail_x > 0 {
+        rails.push((0, geometry.rail_x, 0, geometry.panel_h));
+        rails.push((
+            geometry.panel_w - geometry.rail_x,
+            geometry.panel_w,
+            0,
+            geometry.panel_h,
+        ));
+    }
+    if geometry.rail_y > 0 {
+        rails.push((0, geometry.panel_w, 0, geometry.rail_y));
+        rails.push((
+            0,
+            geometry.panel_w,
+            geometry.panel_h - geometry.rail_y,
+            geometry.panel_h,
+        ));
+    }
+    if rails.is_empty() {
+        return 0;
+    }
+    let mut layer = Layer::new("Panel_Rails", LayerKind::Mechanical, LayerSide::None);
+    for (x0, x1, y0, y1) in &rails {
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[
+                Point::new(Nm::new(*x0), Nm::new(*y0)),
+                Point::new(Nm::new(*x1), Nm::new(*y0)),
+                Point::new(Nm::new(*x1), Nm::new(*y1)),
+                Point::new(Nm::new(*x0), Nm::new(*y1)),
+                Point::new(Nm::new(*x0), Nm::new(*y0)),
+            ],
+            &[],
+        );
+    }
+    let count = rails.len();
+    panel.push(layer);
+    count
+}
+
 /// Routes the array border out, leaving a bridge wherever a tab crosses it.
 ///
 /// Without the route the rail is one piece with every board on the perimeter;
@@ -366,8 +422,8 @@ pub(super) fn add_route(
     let right = geometry.panel_w - geometry.field_x;
     let bottom = geometry.field_y;
     let top = geometry.panel_h - geometry.field_y;
-    let half_x = (TAB_WIDTH_MM * 1e6).min(geometry.cell_w as f64) / 2.0;
-    let half_y = (TAB_WIDTH_MM * 1e6).min(geometry.cell_h as f64) / 2.0;
+    let half_x = (mm(spec.tab_mm).get() as f64).min(geometry.cell_w as f64) / 2.0;
+    let half_y = (mm(spec.tab_mm).get() as f64).min(geometry.cell_h as f64) / 2.0;
     let mut along_x_top = Vec::new();
     let mut along_x_bottom = Vec::new();
     let mut along_y_left = Vec::new();
@@ -631,7 +687,7 @@ fn place_holes(
     }
     let diameter = mm(tab.hole_mm);
     let pitch = mm(tab.pitch_mm).get();
-    let offsets = hole_offsets(tab.holes, pitch, width, diameter.get());
+    let offsets = hole_offsets(tab.holes, pitch, waist_width(width, mm(tab.depth_mm).get()));
     if offsets.is_empty() {
         return 0;
     }
