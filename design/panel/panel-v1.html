@@ -51,10 +51,16 @@ figcaption{padding:6px 2px 8px;font-size:10.5px;color:var(--muted)}
 figcaption b{color:var(--text-2);font-weight:500}
 
 .sheet{fill:#1b1b20;stroke:#3a3a42;stroke-width:.4}
-.channel{fill:#131318;stroke:#2b2b31;stroke-width:.15;stroke-dasharray:1.2 .9}
+.channel{fill:#0d0d11;stroke:#202026;stroke-width:.12}
 .rail{fill:#232329;stroke:#3a3a42;stroke-width:.25}
+.rail-bare{fill:#202026;stroke:#3a3a42;stroke-width:.25}
 .copper{fill:#26262d;stroke:#34343c;stroke-width:.25}
-.bridge{fill:#332b1c;stroke:#d8a542;stroke-width:.32}
+.bridge{fill:#26262d;stroke:#d8a542;stroke-width:.32}
+.manual-halo{fill:none;stroke:#8a8a91;stroke-width:.16;stroke-dasharray:.55 .45;opacity:.5}
+.manual-tab{cursor:grab;touch-action:none}
+.manual-tab:active{cursor:grabbing}
+.snap{fill:rgba(216,165,66,.10);stroke:#e8b95c;stroke-width:.3;stroke-dasharray:.7 .5}
+.drag{opacity:.5;stroke-dasharray:.55 .4}
 .ko{fill:rgba(216,165,66,.15);stroke:rgba(216,165,66,.6);stroke-width:.12;stroke-dasharray:.55 .4}
 .hole{fill:#0c0c10;stroke:#d8a542;stroke-width:.1}
 .vscore{stroke:#d8a542;stroke-width:.34}
@@ -121,7 +127,7 @@ figcaption b{color:var(--text-2);font-weight:500}
   <span class="mark" aria-hidden="true">E</span>
   <div>
     <h1>Мостики панелизации — вариант A</h1>
-    <p class="lede">2 × 2 с рельсами, всё в масштабе: <b>1 единица SVG = 1 мм</b>. Мостики стоят по центрам кромок: два на шов и два на кромку к рельсу. Переключите <b>V-cut</b>, чтобы увидеть ту же панель без мостиков, и снимите <b>зону без меди</b>, чтобы проверить, что она не режет сам мостик.</p>
+    <p class="lede">2 × 2 с рельсами, всё в масштабе: <b>1 единица SVG = 1 мм</b>. Мостики стоят по центрам кромок: два на шов и два на кромку к рельсу. Мостик к рельсу — тот же шаблон, что и между платами, только с одним рядом отверстий по кромке платы. Переключите <b>V-cut</b>, чтобы увидеть панель без мостиков, <b>рельс без меди</b> — чтобы проверить, что вид мостика от меди рельса не зависит, и <b>перетащите</b> пунктирный мостик — он прилипнет к каналу.</p>
   </div>
 </header>
 
@@ -139,6 +145,10 @@ figcaption b{color:var(--text-2);font-weight:500}
   <div class="seg" role="group" aria-label="Способ разделения">
     <button type="button" data-mode="bite" aria-pressed="true">mouse-bite</button>
     <button type="button" data-mode="vcut" aria-pressed="false">V-cut</button>
+  </div>
+  <div class="seg" role="group" aria-label="Медь на рельсе">
+    <button type="button" data-rail="copper" aria-pressed="true">рельс: медь</button>
+    <button type="button" data-rail="bare" aria-pressed="false">рельс: без меди</button>
   </div>
   <label class="check" id="ko-row"><input type="checkbox" id="ko" checked> зона без меди 0,25</label>
   <span class="hint" id="hint"></span>
@@ -171,26 +181,42 @@ figcaption b{color:var(--text-2);font-weight:500}
   <li><span class="k">Мостиков на кромку<span class="src">2–3 · JLCPCB</span></span><span class="v">2</span></li>
 </ul>
 
-<h2 class="section">Узел A <small>так мостик должен быть собран</small></h2>
+<h2 class="section">Узел A <small>плата — плата: два ряда</small></h2>
 <figure class="detail">
   <svg id="detail" class="detail-svg" viewBox="64 26.5 23 16.8" role="img" aria-labelledby="detail-title detail-desc">
     <title id="detail-title">Узел мостика между двумя платами</title>
-    <desc id="detail-desc">Мостик 3 на 2 мм, два ряда отверстий по 0,5 мм с шагом 0,75 по кромкам обеих плат, зона без меди 0,25 мм в медь.</desc>
+    <desc id="detail-desc">Мостик 3 на 2 мм, два ряда по 4 отверстия 0,5 мм с шагом 0,75 на кромках обеих плат, зона без меди 0,25 мм в медь.</desc>
     <defs>
       <marker id="darw" markerWidth=".6" markerHeight=".6" refX=".56" refY=".3" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
         <path d="M0,0 L.6,.3 L0,.6 z" fill="#8a8a91"/>
       </marker>
     </defs>
   </svg>
-  <figcaption><b>Мостик пересекает канал целиком</b> и лежит на кромках обеих плат; на каждом ряду 4 отверстия ⌀0,5 с шагом 0,75, перемычка между отверстиями 0,25 — на пределе нормы. Перфорация стоит на линии разлома — по кромке каждой платы, а не в середине зазора; поэтому медь обеих плат остаётся целой, а зона без меди лежит только в меди и мостик не перерезает.</figcaption>
+  <figcaption><b>Мостик пересекает канал целиком</b> и лежит на медных кромках обеих плат; на каждой кромке 4 отверстия ⌀0,5 с шагом 0,75, перемычка между ними 0,25 — на пределе нормы. Перфорация стоит на линии разлома, а не в середине зазора, поэтому медь обеих плат остаётся целой, а зона без меди лежит только в меди и мостик не перерезает.</figcaption>
+</figure>
+
+<h2 class="section">Узел B <small>рельс — плата: один ряд, тот же шаблон</small></h2>
+<figure class="detail">
+  <svg id="detail-rail" class="detail-svg" viewBox="64 26.5 23 16.8" role="img" aria-labelledby="rail-title rail-desc">
+    <title id="rail-title">Узел мостика между рельсом и платой</title>
+    <desc id="rail-desc">Тот же мостик 3 на 2 мм через канал 2,0, но с одним рядом отверстий 0,5 на 0,75 — по кромке платы; рельс не разламывается.</desc>
+    <defs>
+      <marker id="rarw" markerWidth=".6" markerHeight=".6" refX=".56" refY=".3" orient="auto-start-reverse" markerUnits="userSpaceOnUse">
+        <path d="M0,0 L.6,.3 L0,.6 z" fill="#8a8a91"/>
+      </marker>
+    </defs>
+  </svg>
+  <figcaption><b>Тот же шаблон, что и плата — плата.</b> Мостик 3,0 × 2,0 перекрывает канал 2,0 и лежит на меди рельса и на меди платы; отличается только перфорация: один ряд по кромке платы, потому что рельс не разламывается. <span id="rail-state">Рельс с медью.</span> Снимите медь с рельса — фон рельса изменится, а мостик останется нарисованным как медь.</figcaption>
 </figure>
 
 <h2 class="section">Что проверяет макет</h2>
 <ul class="notes">
   <li><b>Мостик соединяет медь.</b> Прямоугольник мостика начинается и кончается на кромках медных зон: плата — канал 2,0 — плата. Мостик 2,0 мм глубиной ровно закрывает канал; если глубина меньше канала, он висит в воздухе — это и есть текущий дефект <code>Tab::default_at</code> на зазоре 3,0.</li>
   <li><b>Перфорация поперёк мостика.</b> Ряд идёт параллельно кромке, по ширине мостика 3,0; при соединении плата-плата рядов два, по одному на каждой кромке. Отверстия касаются кромки, поэтому после разлома остаются сколы, а не полукруглые вырезы в плате.</li>
-  <li><b>Зона без меди не режет мостик.</b> Полоса 0,25 идёт от края отверстия в медь, а не вокруг всего прямоугольника; на мостике меди нет, поэтому вырез туда не заходит. Снимите галочку — увидите чистую медь под перфорацией.</li>
-  <li><b>Рельс сплошной.</b> Мостик к рельсу пересекает только канал 2,0 и не разрезает рельс на куски между мостиками; в текущем генераторе мостик к рельсу глубиной 5,0 режет рельс насквозь.</li>
+  <li><b>Зона без меди не режет мостик.</b> Полоса 0,25 идёт от края отверстия в медь, а не вокруг всего прямоугольника; мостик рисуется поверх неё и остаётся медью, соединяющей обе стороны. Снимите галочку — увидите чистую медь под перфорацией.</li>
+  <li><b>Рельс сплошной.</b> Мостик к рельсу пересекает только канал 2,0, лежит на медной кромке рельса и не разрезает его на куски между мостиками; перфорация — один ряд, по кромке платы, потому что рельс не разламывается. В текущем генераторе мостик к рельсу глубиной 5,0 режет рельс насквозь.</li>
+  <li><b>Медь рельса не меняет шаблон.</b> Рельс может быть без меди: его фон теряет медный тон и фидуциалы, но мостик нарисован ровно так же — медная заливка, акцентный контур, отверстия по кромке платы, зона без меди вокруг них. Мостик — отдельный кусок меди, а не продолжение заливки рельса.</li>
+  <li><b>Ручной мостик липнет к каналу.</b> Перетащите мостик с пунктирным ореолом: в пределах 2,0 от канала появляется пунктирный призрак, показывающий, куда он встанет — поперёк канала, на обе медные кромки, с рядом отверстий по кромке платы. Отпустите — и он неотличим от автоматического.</li>
   <li><b>V-cut — другая конструкция.</b> При V-cut зазор 0, канал отсутствует, платы стоят вплотную, а линия реза идёт от края до края; мостиков и перфорации нет. Переключатель показывает, что эти два способа нельзя смешивать на одном шве.</li>
 </ul>
 
@@ -212,8 +238,9 @@ const CELL_W = 60, CELL_H = 45, RAIL = 10;
 const TAB_W = 3, TAB_D = 2;
 const HOLE_D = 0.5, PITCH = 0.75, KEEP = 0.25, HOLES = 4;
 const COLS = 2, ROWS = 2;
+const SNAP_MM = 2;
 const ARRANGEMENT = 'centres'; // 'centres' | 'corners'
-const state = { mode: 'bite', keepout: true };
+const state = { mode: 'bite', keepout: true, railCopper: true };
 
 const f = n => (+n).toFixed(3);
 const rect = (x, y, w, h, cls) =>
@@ -300,41 +327,146 @@ function spread(tab) {
   return Array.from({ length: HOLES }, (_, i) => mid + (i - (HOLES - 1) / 2) * PITCH);
 }
 
+function keepoutFor(t) {
+  let s = '';
+  const hs = spread(t);
+  const lo = hs[0] - HOLE_D / 2 - KEEP;
+  const hi = hs[hs.length - 1] + HOLE_D / 2 + KEEP;
+  const into = HOLE_D / 2 + KEEP;
+  for (const row of t.rows) {
+    let x0, y0, x1, y1;
+    if (t.axis === 'v') {
+      y0 = lo; y1 = hi;
+      if (row.dir === 'left') { x0 = row.at - into; x1 = row.at; }
+      else { x0 = row.at; x1 = row.at + into; }
+    } else {
+      x0 = lo; x1 = hi;
+      if (row.dir === 'up') { y0 = row.at - into; y1 = row.at; }
+      else { y0 = row.at; y1 = row.at + into; }
+    }
+    s += rect(x0, y0, x1 - x0, y1 - y0, 'ko');
+  }
+  return s;
+}
+
+function holesFor(t) {
+  let s = '';
+  const hs = spread(t);
+  for (const row of t.rows) {
+    for (const h of hs) {
+      s += t.axis === 'v' ? circle(row.at, h, HOLE_D / 2, 'hole') : circle(h, row.at, HOLE_D / 2, 'hole');
+    }
+  }
+  return s;
+}
+
+function bridgeFor(t, cls = 'bridge') {
+  return rect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, cls);
+}
+
+// порядок слоёв один для всех мостиков: зона без меди, мостик поверх неё, отверстия
 function drawTabs(list) {
   let s = '<g class="tabs">';
-  for (const t of list) s += rect(t.x0, t.y0, t.x1 - t.x0, t.y1 - t.y0, 'bridge');
-
-  if (state.keepout) {
-    for (const t of list) {
-      const hs = spread(t);
-      const lo = hs[0] - HOLE_D / 2 - KEEP;
-      const hi = hs[hs.length - 1] + HOLE_D / 2 + KEEP;
-      const into = HOLE_D / 2 + KEEP;
-      for (const row of t.rows) {
-        let x0, y0, x1, y1;
-        if (t.axis === 'v') {
-          y0 = lo; y1 = hi;
-          if (row.dir === 'left') { x0 = row.at - into; x1 = row.at; }
-          else { x0 = row.at; x1 = row.at + into; }
-        } else {
-          x0 = lo; x1 = hi;
-          if (row.dir === 'up') { y0 = row.at - into; y1 = row.at; }
-          else { y0 = row.at; y1 = row.at + into; }
-        }
-        s += rect(x0, y0, x1 - x0, y1 - y0, 'ko');
-      }
-    }
-  }
-
-  for (const t of list) {
-    const hs = spread(t);
-    for (const row of t.rows) {
-      for (const h of hs) {
-        s += t.axis === 'v' ? circle(row.at, h, HOLE_D / 2, 'hole') : circle(h, row.at, HOLE_D / 2, 'hole');
-      }
-    }
-  }
+  if (state.keepout) for (const t of list) s += keepoutFor(t);
+  for (const t of list) s += bridgeFor(t);
+  for (const t of list) s += holesFor(t);
   return s + '</g>';
+}
+
+/* Ручной мостик: тот же шаблон, но его можно тащить. Пока он ближе 2,0 к каналу,
+   призрак показывает прилипание; на отпускании позиция пересчитывается. */
+const manual = { placed: false, axis: 'v', at: 0, along: 0 };
+const drag = { on: false, x: 0, y: 0, snap: null };
+
+function channels(g) {
+  if (!g.bite) return [];
+  const loX = RAIL + g.channel, hiX = g.pw - RAIL - g.channel;
+  const loY = RAIL + g.channel, hiY = g.ph - RAIL - g.channel;
+  const out = [
+    { axis: 'v', at: RAIL + g.channel / 2, lo: loY, hi: hiY },
+    { axis: 'v', at: g.pw - RAIL - g.channel / 2, lo: loY, hi: hiY },
+    { axis: 'h', at: RAIL + g.channel / 2, lo: loX, hi: hiX },
+    { axis: 'h', at: g.ph - RAIL - g.channel / 2, lo: loX, hi: hiX },
+  ];
+  for (let c = 0; c < COLS - 1; c++) {
+    out.push({ axis: 'v', at: g.colX(c) + CELL_W + g.gap / 2, lo: loY, hi: hiY });
+  }
+  for (let r = 0; r < ROWS - 1; r++) {
+    out.push({ axis: 'h', at: g.rowY(r) + CELL_H + g.gap / 2, lo: loX, hi: hiX });
+  }
+  return out;
+}
+
+function sides(g, axis, at) {
+  const h = g.channel / 2;
+  const start = at - h > RAIL + 1e-6 ? 'board' : 'rail';
+  const end = axis === 'v'
+    ? (at + h < g.pw - RAIL - 1e-6 ? 'board' : 'rail')
+    : (at + h < g.ph - RAIL - 1e-6 ? 'board' : 'rail');
+  return { start, end };
+}
+
+// мостик по каналу: глубина = канал, ширина 3,0 вдоль шва, ряд только на кромке платы
+function tabAt(g, axis, at, along) {
+  const h = g.channel / 2, w = TAB_W / 2;
+  const sd = sides(g, axis, at);
+  const rows = [];
+  if (axis === 'v') {
+    if (sd.start === 'board') rows.push({ at: at - h, dir: 'left' });
+    if (sd.end === 'board') rows.push({ at: at + h, dir: 'right' });
+    return { x0: at - h, y0: along - w, x1: at + h, y1: along + w, axis, rows };
+  }
+  if (sd.start === 'board') rows.push({ at: at - h, dir: 'up' });
+  if (sd.end === 'board') rows.push({ at: at + h, dir: 'down' });
+  return { x0: along - w, y0: at - h, x1: along + w, y1: at + h, axis, rows };
+}
+
+function snapToChannel(g, px, py) {
+  let best = null;
+  for (const ch of channels(g)) {
+    const d = Math.abs((ch.axis === 'v' ? px : py) - ch.at);
+    if (d > SNAP_MM) continue;
+    if (!best || d < best.d) best = { axis: ch.axis, at: ch.at, lo: ch.lo, hi: ch.hi, d };
+  }
+  if (!best) return null;
+  const raw = best.axis === 'v' ? py : px;
+  const along = Math.min(Math.max(raw, best.lo + TAB_W / 2), best.hi - TAB_W / 2);
+  return { axis: best.axis, at: best.at, along };
+}
+
+function renderManual(g) {
+  if (!g.bite) return '';
+  if (!manual.placed) {
+    manual.axis = 'v';
+    manual.at = g.colX(0) + CELL_W + g.gap / 2;
+    manual.along = g.rowY(0) + CELL_H * 0.33;
+    manual.placed = true;
+  }
+  const live = tabAt(g, manual.axis, manual.at, manual.along);
+  let s = '';
+
+  if (drag.on) {
+    if (drag.snap) {
+      const gh = tabAt(g, drag.snap.axis, drag.snap.at, drag.snap.along);
+      s += bridgeFor(gh, 'snap');
+      s += holesFor(gh);
+      const lx = gh.axis === 'v' ? gh.x1 + 1.6 : (gh.x0 + gh.x1) / 2;
+      const ly = gh.axis === 'v' ? (gh.y0 + gh.y1) / 2 + 0.7 : gh.y1 + 3;
+      s += text(lx, ly, 'канал 2,0', 'svg-label', gh.axis === 'v' ? 'start' : 'middle');
+    } else {
+      const axis = manual.axis;
+      const at = axis === 'v' ? drag.x : drag.y;
+      const along = axis === 'v' ? drag.y : drag.x;
+      s += bridgeFor(tabAt(g, axis, at, along), 'bridge drag');
+    }
+    return s;
+  }
+
+  let s2 = '<g class="manual-tab">' + keepoutFor(live) + bridgeFor(live) + holesFor(live) + '</g>';
+  s2 += rect(live.x0 - 0.55, live.y0 - 0.55,
+    live.x1 - live.x0 + 1.1, live.y1 - live.y0 + 1.1, 'manual-halo');
+  s2 += text((live.x0 + live.x1) / 2, live.y0 - 1.15, 'ручной', 'svg-muted');
+  return s2;
 }
 
 function dimH(x1, x2, y, label) {
@@ -373,10 +505,11 @@ function renderPanel() {
     }
   }
 
-  s += rect(0, 0, g.pw, RAIL, 'rail');
-  s += rect(0, g.ph - RAIL, g.pw, RAIL, 'rail');
-  s += rect(0, RAIL, RAIL, g.ph - 2 * RAIL, 'rail');
-  s += rect(g.pw - RAIL, RAIL, RAIL, g.ph - 2 * RAIL, 'rail');
+  const railCls = state.railCopper ? 'rail' : 'rail-bare';
+  s += rect(0, 0, g.pw, RAIL, railCls);
+  s += rect(0, g.ph - RAIL, g.pw, RAIL, railCls);
+  s += rect(0, RAIL, RAIL, g.ph - 2 * RAIL, railCls);
+  s += rect(g.pw - RAIL, RAIL, RAIL, g.ph - 2 * RAIL, railCls);
 
   for (let c = 0; c < COLS; c++) {
     for (let r = 0; r < ROWS; r++) {
@@ -386,16 +519,19 @@ function renderPanel() {
   }
 
   s += drawTabs(list);
+  s += renderManual(g);
 
-  // rails: tooling holes and fiducials
+  // rails: tooling holes and fiducials (фидуциал — медь, на голом рельсе его нет)
   const tooling = [[5, 5], [g.pw - 5, 5]];
   for (const [x, y] of tooling) {
     s += circle(x, y, 1.6, 'tool');
   }
-  const fiducials = [[RAIL / 2, g.ph - RAIL / 2], [g.pw - RAIL / 2, g.ph - RAIL / 2], [g.pw * 0.62, RAIL / 2]];
-  for (const [x, y] of fiducials) {
-    s += circle(x, y, 1.5, 'fid-ring');
-    s += circle(x, y, 0.5, 'fid');
+  if (state.railCopper) {
+    const fiducials = [[RAIL / 2, g.ph - RAIL / 2], [g.pw - RAIL / 2, g.ph - RAIL / 2], [g.pw * 0.62, RAIL / 2]];
+    for (const [x, y] of fiducials) {
+      s += circle(x, y, 1.5, 'fid-ring');
+      s += circle(x, y, 0.5, 'fid');
+    }
   }
 
   if (!g.bite) {
@@ -421,6 +557,9 @@ function renderPanel() {
   }
 
   s += text(g.pw * 0.3, 7.2, 'технологический рельс 10,0', 'svg-muted');
+  if (!state.railCopper) {
+    s += text(g.pw * 0.78, 7.2, 'рельс без меди', 'svg-muted');
+  }
   if (g.bite) {
     s += text(RAIL + g.channel + 5, 8.6, 'канал 2,0', 'svg-muted', 'start');
     s += text(g.colX(0) + CELL_W + g.gap / 2, g.rowY(0) + CELL_H - 5, 'зазор 2,0', 'svg-muted', 'middle', -90);
@@ -451,20 +590,28 @@ function renderPanel() {
   const cap = document.getElementById('caption');
   const hint = document.getElementById('hint');
   const size = `${g.pw.toFixed(1).replace('.', ',')} × ${g.ph.toFixed(1).replace('.', ',')} мм`;
+  const railTxt = state.railCopper ? 'рельс с медью' : 'рельс без меди';
   cap.innerHTML = g.bite
-    ? `<b>mouse-bite:</b> ${list.length} мостиков — 4 на швах и 16 к рельсам; зазор 2,0, канал 2,0, рельс 10,0. Панель ${size}.`
-    : `<b>V-cut:</b> зазор 0, мостиков нет, 3 вертикальных и 3 горизонтальных линии реза от края до края. Панель ${size}.`;
-  hint.textContent = g.bite ? `${list.length} мостиков · 2 ряда на шов` : 'линия реза · без мостиков';
+    ? `<b>mouse-bite:</b> ${list.length + 1} мостиков — 4 на швах, 16 к рельсам и 1 ручной; зазор 2,0, канал 2,0, ${railTxt}, рельс 10,0. Панель ${size}.`
+    : `<b>V-cut:</b> зазор 0, мостиков нет, 3 вертикальных и 3 горизонтальных линии реза от края до края; ${railTxt}. Панель ${size}.`;
+  hint.textContent = g.bite
+    ? 'перетащите ручной мостик: липнет к каналу в пределах 2,0'
+    : 'линия реза · без мостиков';
 }
 
 function renderDetail() {
   const svg = document.getElementById('detail');
   let s = '';
 
+  s += rect(72, 27.4, 2, 15, 'channel');
   s += rect(64, 27.4, 8, 15, 'copper');
   s += rect(74, 27.4, 13, 15, 'copper');
-  s += rect(71.5, 32.875, 0.5, 3.25, 'ko');
-  s += rect(74, 32.875, 0.5, 3.25, 'ko');
+
+  // зона без меди — только в медь и только у отверстий
+  s += rect(71.5, 33.125, 0.5, 2.75, 'ko');
+  s += rect(74, 33.125, 0.5, 2.75, 'ko');
+
+  // мостик поверх зоны: он и есть медь, соединяющая обе кромки
   s += rect(72, 33, 2, 3, 'bridge');
 
   const holes = [-1.125, -0.375, 0.375, 1.125].map(d => 34.5 + d);
@@ -475,50 +622,176 @@ function renderDetail() {
 
   s += text(67.5, 41, 'плата 1', 'dlabel');
   s += text(81, 41, 'плата 2', 'dlabel');
-  s += text(73, 32.1, 'мостик', 'dlabel');
+  s += text(73, 31.9, 'мостик 3,0 × 2,0', 'dlabel');
 
+  // 3,0 — ширина вдоль шва, справа от мостика
   s += line(74, 33, 81.6, 33, 'dim-faint');
   s += line(74, 36, 81.6, 36, 'dim-faint');
   s += line(81, 33, 81, 36, 'dim', 'marker-start="url(#darw)" marker-end="url(#darw)"');
   s += text(80.2, 34.5, '3,0', 'dtext', 'middle', -90);
 
+  // 2,0 — канал, ниже мостика
   s += line(72, 36, 72, 40.3, 'dim-faint');
   s += line(74, 36, 74, 40.3, 'dim-faint');
   s += line(72, 39.5, 74, 39.5, 'dim', 'marker-start="url(#darw)" marker-end="url(#darw)"');
   s += text(73, 38.4, '2,0', 'dtext');
 
-  s += line(71.5, 32.875, 71.5, 31.2, 'dim-faint');
-  s += line(72, 32.875, 72, 31.2, 'dim-faint');
-  s += line(71.5, 31.5, 72, 31.5, 'dim');
-  s += line(71.5, 31.25, 71.5, 31.75, 'dim');
-  s += line(72, 31.25, 72, 31.75, 'dim');
-  s += text(71.75, 30.7, '0,25', 'dtext');
+  // 0,25 — перемычка между отверстиями, слева, по краям отверстий
+  s += line(71.75, 33.625, 70.95, 33.625, 'dim-faint');
+  s += line(71.75, 33.875, 70.95, 33.875, 'dim-faint');
+  s += line(71.2, 33.625, 71.2, 33.875, 'dim');
+  s += line(71.1, 33.625, 71.3, 33.625, 'dim');
+  s += line(71.1, 33.875, 71.3, 33.875, 'dim');
+  s += line(71.2, 33.875, 70.6, 32.75, 'dim-faint');
+  s += text(70.4, 32.6, '0,25', 'dtext');
+
+  // ⌀0,5 — справа от ряда, вне мостика
+  s += line(74.25, 33.375, 75.15, 33.375, 'dim-faint');
+  s += line(75.4, 33.125, 75.4, 33.625, 'dim');
+  s += line(75.3, 33.125, 75.5, 33.125, 'dim');
+  s += line(75.3, 33.625, 75.5, 33.625, 'dim');
+  s += text(75.9, 33.3, '⌀0,5', 'dtext', 'start');
 
   svg.innerHTML = detailStatic + `<g class="detail-body">${s}</g>`;
 }
 
+function renderDetailRail() {
+  const svg = document.getElementById('detail-rail');
+  let s = '';
+
+  s += rect(72, 27.4, 2, 15, 'channel');
+  s += rect(64, 27.4, 8, 15, state.railCopper ? 'rail' : 'rail-bare');
+  s += rect(74, 27.4, 13, 15, 'copper');
+
+  // зона без меди — только в медь платы, рельс её не получает
+  s += rect(74, 33.125, 0.5, 2.75, 'ko');
+
+  // мостик тот же: медь поверх канала, от кромки рельса до кромки платы
+  s += rect(72, 33, 2, 3, 'bridge');
+
+  const holes = [-1.125, -0.375, 0.375, 1.125].map(d => 34.5 + d);
+  for (const y of holes) s += circle(74, y, HOLE_D / 2, 'hole');
+
+  s += text(67.5, 41, 'рельс', 'dlabel');
+  s += text(81, 41, 'плата', 'dlabel');
+  s += text(73, 31.9, 'мостик 3,0 × 2,0', 'dlabel');
+
+  s += line(74, 33, 81.6, 33, 'dim-faint');
+  s += line(74, 36, 81.6, 36, 'dim-faint');
+  s += line(81, 33, 81, 36, 'dim', 'marker-start="url(#rarw)" marker-end="url(#rarw)"');
+  s += text(80.2, 34.5, '3,0', 'dtext', 'middle', -90);
+
+  s += line(72, 36, 72, 40.3, 'dim-faint');
+  s += line(74, 36, 74, 40.3, 'dim-faint');
+  s += line(72, 39.5, 74, 39.5, 'dim', 'marker-start="url(#rarw)" marker-end="url(#rarw)"');
+  s += text(73, 38.4, '2,0', 'dtext');
+
+  // 0,25 и ⌀0,5 — справа от ряда, обе вне мостика
+  s += line(74.25, 33.625, 75.15, 33.625, 'dim-faint');
+  s += line(74.25, 33.875, 75.15, 33.875, 'dim-faint');
+  s += line(75.4, 33.625, 75.4, 33.875, 'dim');
+  s += line(75.3, 33.625, 75.5, 33.625, 'dim');
+  s += line(75.3, 33.875, 75.5, 33.875, 'dim');
+  s += line(75.4, 33.7, 76.0, 32.9, 'dim-faint');
+  s += text(76.4, 32.8, '0,25', 'dtext', 'start');
+
+  s += line(74.25, 35.625, 75.15, 35.625, 'dim-faint');
+  s += line(75.4, 35.375, 75.4, 35.875, 'dim');
+  s += line(75.3, 35.375, 75.5, 35.375, 'dim');
+  s += line(75.3, 35.875, 75.5, 35.875, 'dim');
+  s += line(75.4, 35.8, 76.0, 36.6, 'dim-faint');
+  s += text(76.4, 36.9, '⌀0,5', 'dtext', 'start');
+
+  svg.innerHTML = railStatic + `<g class="detail-body">${s}</g>`;
+}
+
 const panelStatic = Array.from(document.getElementById('panel').children).map(el => el.outerHTML).join('');
 const detailStatic = Array.from(document.getElementById('detail').children).map(el => el.outerHTML).join('');
+const railStatic = Array.from(document.getElementById('detail-rail').children).map(el => el.outerHTML).join('');
 
 function render() {
   renderPanel();
   renderDetail();
-  document.querySelectorAll('.seg button').forEach(btn => {
+  renderDetailRail();
+  document.querySelectorAll('.seg button[data-mode]').forEach(btn => {
     btn.setAttribute('aria-pressed', String(btn.dataset.mode === state.mode));
   });
+  document.querySelectorAll('.seg button[data-rail]').forEach(btn => {
+    btn.setAttribute('aria-pressed', String((btn.dataset.rail === 'copper') === state.railCopper));
+  });
   document.getElementById('ko-row').classList.toggle('off', state.mode !== 'bite');
+  document.getElementById('rail-state').textContent = state.railCopper
+    ? 'Рельс с медью.'
+    : 'Рельс без меди: фон рельса без медного тона, мостик — нет.';
 }
 
-document.querySelectorAll('.seg button').forEach(btn => {
+document.querySelectorAll('.seg button[data-mode]').forEach(btn => {
   btn.addEventListener('click', () => {
     state.mode = btn.dataset.mode;
     render();
   });
 });
+
+document.querySelectorAll('.seg button[data-rail]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    state.railCopper = btn.dataset.rail === 'copper';
+    render();
+  });
+});
+
 document.getElementById('ko').addEventListener('change', e => {
   state.keepout = e.target.checked;
   render();
 });
+
+/* Перетаскивание ручного мостика: указатель → координаты макета в мм */
+const panelSvg = document.getElementById('panel');
+
+function userPoint(evt) {
+  const box = panelSvg.getBoundingClientRect();
+  const vb = panelSvg.viewBox.baseVal;
+  return {
+    x: vb.x + ((evt.clientX - box.left) / box.width) * vb.width,
+    y: vb.y + ((evt.clientY - box.top) / box.height) * vb.height,
+  };
+}
+
+panelSvg.addEventListener('pointerdown', evt => {
+  if (state.mode !== 'bite') return;
+  if (!evt.target.closest || !evt.target.closest('.manual-tab')) return;
+  evt.preventDefault();
+  panelSvg.setPointerCapture(evt.pointerId);
+  const p = userPoint(evt);
+  drag.on = true;
+  drag.x = p.x;
+  drag.y = p.y;
+  drag.snap = snapToChannel(geometry(), p.x, p.y);
+  renderPanel();
+});
+
+panelSvg.addEventListener('pointermove', evt => {
+  if (!drag.on) return;
+  const p = userPoint(evt);
+  drag.x = p.x;
+  drag.y = p.y;
+  drag.snap = snapToChannel(geometry(), p.x, p.y);
+  renderPanel();
+});
+
+function endDrag(commit) {
+  if (!drag.on) return;
+  if (commit && drag.snap) {
+    manual.axis = drag.snap.axis;
+    manual.at = drag.snap.at;
+    manual.along = drag.snap.along;
+  }
+  drag.on = false;
+  drag.snap = null;
+  renderPanel();
+}
+
+panelSvg.addEventListener('pointerup', () => endDrag(true));
+panelSvg.addEventListener('pointercancel', () => endDrag(false));
 
 render();
 </script>
