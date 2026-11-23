@@ -13792,3 +13792,27 @@ and the same with `--release`; no fixture. The render crate pins the key itself:
 a pan keeps it, a zoom and a display-scale change do not. Also `cargo fmt --all
 && cargo xtask check` (debug, default features). Default tests 1431 (17
 ignored); locale keys 3288; `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.836 — The pad stack draws a round pad as a circle, not as sixty-four points
+
+The audit put `paint_padstack` at 0.4–1 ms per frame on 4 000 drill objects with
+300 ring `Vec`s, and the first measurement here did not reproduce that: walking
+the drill layers cost 0.08 ms in debug on 8 192 objects, and the pick index that
+the audit suggested cost 1.39 ms for the same box (query 0.55, sort 0.77 on
+1 254 hits) and 0.056 ms against 0.0056 ms in release. The index is therefore
+refused with its number and a test that pins it (`the_index_query_costs_more_
+than_the_drill_walk`). The real cost was the drawing: every ring was cached in
+nanometres and converted to screen point by point, sixty-four points per round
+pad, and every frame built two hole lists. The stack now keeps its holes in one
+reused buffer and `PadOutlines` stores a round pad as its radius, drawn with the
+circle primitive; other shapes keep their rings, cached in millimetres relative
+to the hole. One frame of 300 holes measured 1.0252 → 0.1777 ms in debug and
+0.2905 → 0.0162 ms in release.
+
+Command: `cargo test -p etcharion-ui three_hundred_holes_measure_the_pad_stack_
+frame -- --ignored --nocapture`, and the same with `--release`; median of twenty,
+no fixture. A test pins that a round pad is cached as a circle and a rectangle
+keeps its rings, and another that the stack finds the same holes as the old walk
+in three boxes. Also `cargo fmt --all && cargo xtask check` (debug, default
+features). Default tests 1434 (19 ignored); locale keys 3288;
+`xtask/style-baseline.txt` unchanged and empty.

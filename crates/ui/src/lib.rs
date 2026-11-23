@@ -51,6 +51,7 @@ mod object_info;
 mod oriented;
 mod origins_ui;
 mod pad_shapes;
+mod pad_stack;
 mod paint;
 mod palette;
 mod panels;
@@ -738,7 +739,7 @@ struct Shell {
     /// The drill tool rows of the dock, rebuilt when the board changes.
     drill_rows: panels::DrillRows,
     /// The pad outline under each hole the pad stack has shown.
-    pad_outlines: view_labels::PadOutlines,
+    pad_outlines: pad_stack::PadOutlines,
     /// The D-code anchors of one view and the key their buffer follows.
     label_cache: label_cache::LabelCache,
     saved: Option<String>,
@@ -894,7 +895,7 @@ impl Shell {
             board_sizes: panels::BoardSizes::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),
-            pad_outlines: view_labels::PadOutlines::default(),
+            pad_outlines: pad_stack::PadOutlines::default(),
             label_cache: label_cache::LabelCache::default(),
             saved,
             title: options.title.clone(),

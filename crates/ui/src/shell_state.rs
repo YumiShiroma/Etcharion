@@ -59,6 +59,8 @@ pub(crate) struct FrameState {
     /// The connectivity and pin report of the board, off the frame thread. A
     /// full extraction measured 1 230 ms in debug, so it cannot run in a frame.
     pub(crate) nets_worker: crate::refresh::Worker<crate::refresh::Nets>,
+    /// The pad stack's holes and the buffer they are built into.
+    pub(crate) pad_stack: crate::pad_stack::PadStack,
 }
 
 /// How many recent frame times the camera HUD's median reads.
@@ -142,6 +144,7 @@ impl Default for FrameState {
             exit_after: None,
             scene_worker: crate::refresh::Worker::default(),
             nets_worker: crate::refresh::Worker::default(),
+            pad_stack: crate::pad_stack::PadStack::default(),
         }
     }
 }

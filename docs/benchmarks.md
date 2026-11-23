@@ -738,3 +738,37 @@ dock's hidden codes. A **pan** is in the key only as the snapped box: inside a
 cell it invalidates nothing, and crossing one re-queries once while the labels
 keep their world positions, because the box always covers the viewport and the
 spacing distance around it.
+
+## The pad stack draws a circle, headless, 2026-11-23
+
+The audit estimated 0.4–1 ms per frame for `paint_padstack` on 4 000 drill
+objects and 300 ring `Vec`s. Neither figure reproduced: the drill walk costs
+0.08 ms in debug on 8 192 objects, and the pick index the audit proposed costs
+more than the walk it would replace. What the frame actually pays is the ring:
+every cached outline was in nanometres and converted point by point, sixty-four
+points for a round pad.
+
+Command: `cargo test -p etcharion-ui three_hundred_holes_measure_the_pad_stack_
+frame -- --ignored --nocapture`, and the same with `--release`; median of twenty
+frames of one frame path, 300 holes, mask hidden so the round copper pad wins.
+
+| One frame, 300 holes | Before | After |
+|---|---:|---:|
+| debug | 1.0252 ms | 0.1777 ms |
+| release | 0.2905 ms | 0.0162 ms |
+
+The refusal, same command style:
+`cargo test -p etcharion-ui the_index_query_costs_more_than_the_drill_walk -- --ignored
+--nocapture`, 8 192 objects, 1 254 hits in the canvas box.
+
+| Hole scan | Before, drill walk | Pick index and sort |
+|---|---:|---:|
+| debug | 0.0793 ms | 1.3909 ms |
+| release | 0.0056 ms | 0.0557 ms |
+
+The stack keeps its holes in one buffer reused frame to frame (the second list,
+`spots`, is gone), `PadOutlines` stores a round pad as a radius and draws it with
+the circle primitive, and the other shapes are cached in millimetres relative to
+the hole instead of nanometres. A round pad is cached as a circle whatever the
+zoom; a board edit and a layer toggle invalidate the outlines by identity,
+revision and visible flags, as before.

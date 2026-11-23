@@ -163,6 +163,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** find the Trim line's crossings through the pick index and reject a segment by its box first, so the preview costs what it crosses rather than what the board holds (5.8 → 0.33 ms debug on 32 000 objects)
 - **ui:** draw only the rows in view in the aperture, nets, findings and DFM tables, and flatten the findings groups so an open rule costs its band rather than its members (79.8 → 0.41 ms debug on 5 000 rows)
 - **ui:** query the D-code anchors for a viewport snapped to a quarter-screen cell and key the label buffer on the anchor set instead of the camera, so a pan re-uploads once per cell rather than every frame (21 → 0.0004 ms debug, 1.5 MB/frame → once)
+- **ui:** draw a round pad in the pad stack as one circle from a cached radius instead of a sixty-four-point outline built per frame, and reuse the hole buffer (1.03 → 0.18 ms debug, 0.29 → 0.02 ms release on 300 holes); the pick index was measured at 1.39 ms against the 0.08 ms drill walk and refused
 
 ### Fixes
 

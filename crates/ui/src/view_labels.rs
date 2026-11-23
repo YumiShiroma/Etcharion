@@ -11,29 +11,17 @@
 //! references are culled against the viewport and capped, and the pad stack only
 //! asks the pick index about the holes it is already looking at.
 
-use std::collections::HashMap;
-
-use crate::shared::SharedBoard;
+use crate::pad_stack::PadRings;
 use crate::view::View;
 use crate::*;
-use etcharion_model::{Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
-use etcharion_render::PickIndex;
+use etcharion_model::{Board, LayerSide, Nm, Point};
 
 /// How many labels one kind may put on the board.
 const MAX_LABELS: usize = 400;
-/// How many holes the pad stack draws.
-const MAX_STACKS: usize = 300;
 /// Below this zoom a label covers the board it describes.
 const LABEL_ZOOM: f32 = 28.0;
 /// Below this zoom the pad stack is a field of rings.
 const STACK_ZOOM: f32 = 10.0;
-/// How many hole outlines the pad stack keeps before it starts again.
-///
-/// Panning across a board would otherwise keep one entry per hole ever seen.
-/// The cap is well above the hundred holes a screenful holds, so a normal pan
-/// hits it only after crossing most of a large board, and the rebuild is the
-/// one frame that asks the index again.
-const MAX_CACHED_HOLES: usize = 4096;
 
 /// A pin number or a net name that belongs on the board.
 ///
@@ -263,9 +251,11 @@ impl Shell {
     /// For every hole in view: the hole itself and the outline of the pad it
     /// sits in, so the stack reads as an annular ring at a glance.
     ///
+    /// The holes come from the pick index over the canvas box instead of a walk
+    /// of every drill layer, and both buffers are scratch on the frame: a ring
+    /// is stroked segment by segment, so a frame allocates no `Vec` per hole.
     /// The outlines come from [`PadOutlines`]: they describe the board, not the
-    /// camera, so a redraw costs one lookup per hole instead of an index query
-    /// and a fresh aperture outline.
+    /// camera, so a redraw costs one lookup per hole.
     fn paint_padstack(
         &mut self,
         painter: &egui::Painter,
@@ -274,204 +264,73 @@ impl Shell {
         zoom: f32,
         to_screen: &impl Fn([f32; 2]) -> egui::Pos2,
     ) {
-        let _ = view;
         let visible = self.visible_flags();
-        let mut holes = Vec::new();
-        for (index, layer) in self.board.layers.iter().enumerate() {
-            if layer.kind() != LayerKind::Drill || !visible.get(index).copied().unwrap_or(true) {
+        let theme = self.theme;
+        let (min, max) = self.world_box(view, rect);
+        let on_screen = |world: [f32; 2]| rect.contains(to_screen(world));
+        let Shell {
+            frame,
+            board,
+            index,
+            pad_outlines,
+            ..
+        } = self;
+        let box_mm = (
+            Point::new(
+                Nm::new((f64::from(min[0]) * 1e6).floor() as i64 - 1),
+                Nm::new((f64::from(min[1]) * 1e6).floor() as i64 - 1),
+            ),
+            Point::new(
+                Nm::new((f64::from(max[0]) * 1e6).ceil() as i64 + 1),
+                Nm::new((f64::from(max[1]) * 1e6).ceil() as i64 + 1),
+            ),
+        );
+        let points_per_mm = view.points_per_mm();
+        let holes = frame.pad_stack.holes(board, &visible, box_mm, on_screen);
+        pad_outlines.prepare(board, index, &visible, holes.iter().map(|hole| hole.at));
+        let ring = egui::Stroke::new(1.0, theme.text_secondary());
+        for hole in holes {
+            let Some(shape) = pad_outlines.shape(hole.at) else {
+                continue;
+            };
+            let centre = to_screen(hole.world);
+            if let PadRings::Circle { radius_mm } = shape {
+                // A round pad is one circle: no sixty-four-point outline and no
+                // `Vec` per ring. It was four fifths of the stack's frame.
+                painter.circle_stroke(centre, radius_mm * points_per_mm, ring);
                 continue;
             }
-            for object in &layer.objects {
-                let Some(hit) = layer.object_points(object).first().copied() else {
-                    continue;
-                };
-                let world = [hit.x.get() as f32 / 1e6, hit.y.get() as f32 / 1e6];
-                if !rect.contains(to_screen(world)) {
-                    continue;
+            let PadRings::Rings(rings) = shape else {
+                continue;
+            };
+            // The other shapes are cached in millimetres relative to the hole,
+            // so a frame scales them onto the hole instead of converting their
+            // points from nanometres.
+            for ring_points in rings {
+                let mut points: Vec<egui::Pos2> = ring_points
+                    .iter()
+                    .map(|offset| {
+                        egui::pos2(
+                            centre.x + offset[0] * points_per_mm,
+                            centre.y - offset[1] * points_per_mm,
+                        )
+                    })
+                    .collect();
+                if let Some(first) = points.first().copied() {
+                    points.push(first);
                 }
-                let diameter = match layer.apertures.get(&object.aperture).map(|a| &a.shape) {
-                    Some(etcharion_model::ApertureShape::Circle { diameter }) => diameter.get(),
-                    _ => object.width.get(),
-                };
-                if diameter <= 0 {
-                    continue;
-                }
-                holes.push((world, diameter as f32 / 1e6, hit));
-                if holes.len() >= MAX_STACKS {
-                    break;
-                }
-            }
-            if holes.len() >= MAX_STACKS {
-                break;
-            }
-        }
-        let spots = holes.iter().map(|(_, _, hit)| *hit).collect::<Vec<_>>();
-        self.pad_outlines
-            .prepare(&self.board, &self.index, &visible, &spots);
-        let outlines = &self.pad_outlines;
-        let stacks = holes
-            .iter()
-            .map(|(world, diameter, hit)| {
-                (*world, *diameter, outlines.rings(*hit).map(Vec::as_slice))
-            })
-            .collect::<Vec<_>>();
-        let ring = egui::Stroke::new(1.0, self.theme.text_secondary());
-        for (world, _, pad) in &stacks {
-            if let Some(rings) = pad {
-                for ring_points in *rings {
-                    let mut points = ring_points
-                        .iter()
-                        .map(|point| {
-                            to_screen([
-                                world[0] + point.x.get() as f32 / 1e6,
-                                world[1] + point.y.get() as f32 / 1e6,
-                            ])
-                        })
-                        .collect::<Vec<_>>();
-                    if let Some(first) = points.first().copied() {
-                        points.push(first);
-                    }
-                    painter.add(egui::Shape::line(points, ring));
-                }
+                painter.add(egui::Shape::line(points, ring));
             }
         }
         // Holes last, so a ring never covers one.
-        for (world, diameter, _) in &stacks {
+        for hole in holes {
             painter.circle_filled(
-                to_screen(*world),
-                diameter * 0.5 * zoom,
-                self.theme.background(),
+                to_screen(hole.world),
+                hole.diameter_mm * 0.5 * zoom,
+                theme.background(),
             );
         }
     }
-}
-
-/// The pad outline of every hole the stack has looked at, for one board.
-///
-/// A hole's pad is a property of the board: the pick index locates the flash
-/// under it and the aperture states its rings, and neither moves while the
-/// camera does. The stack asked for that on every frame, up to
-/// [`MAX_STACKS`] index queries and twice as many `ApertureShape::outline`
-/// builds. The key is the board's identity and revision plus the visible-layer
-/// flags, because a hidden copper layer is a different answer for the same
-/// hole, exactly as the query sees it.
-#[derive(Default)]
-pub(crate) struct PadOutlines {
-    /// What the answers describe.
-    key: Option<(usize, u64)>,
-    /// The visible-layer flags they were computed under.
-    visible: Vec<bool>,
-    /// Rings per hole, in nanometres relative to the hole.
-    outlines: HashMap<(i64, i64), Option<Vec<Vec<Point>>>>,
-    /// Holes the last [`prepare`](Self::prepare) asked the index about.
-    pub(crate) built: usize,
-}
-
-impl PadOutlines {
-    /// Builds the outlines this frame's holes still need.
-    pub(crate) fn prepare(
-        &mut self,
-        board: &SharedBoard,
-        index: &PickIndex,
-        visible: &[bool],
-        holes: &[Point],
-    ) {
-        self.built = 0;
-        let key = (board.identity(), board.revision());
-        if self.key != Some(key) || self.visible != visible {
-            self.key = Some(key);
-            self.visible.clear();
-            self.visible.extend_from_slice(visible);
-            self.outlines.clear();
-        }
-        if self.outlines.len() > MAX_CACHED_HOLES {
-            self.outlines.clear();
-        }
-        for hole in holes {
-            let key = (hole.x.get(), hole.y.get());
-            if self.outlines.contains_key(&key) {
-                continue;
-            }
-            self.built += 1;
-            let rings = pad_outline(board, index, visible, *hole);
-            self.outlines.insert(key, rings);
-        }
-    }
-
-    /// The rings of the pad a hole lands in, once they have been prepared.
-    pub(crate) fn rings(&self, hole: Point) -> Option<&Vec<Vec<Point>>> {
-        self.outlines
-            .get(&(hole.x.get(), hole.y.get()))
-            .and_then(|rings| rings.as_ref())
-    }
-}
-
-/// The outline of the largest pad a hole lands in, in nanometres relative to
-/// the hole.
-///
-/// A hole is exactly on its pad's centre; 50 µm of slack covers rounding. The
-/// pads are ranked by their box, computed from the aperture outline once, so
-/// the winner is the same shape the stack draws.
-fn pad_outline(
-    board: &Board,
-    index: &PickIndex,
-    visible: &[bool],
-    hole: Point,
-) -> Option<Vec<Vec<Point>>> {
-    let slack = Nm::new(50_000);
-    let min = Point::new(
-        Nm::new(hole.x.get() - slack.get()),
-        Nm::new(hole.y.get() - slack.get()),
-    );
-    let max = Point::new(
-        Nm::new(hole.x.get() + slack.get()),
-        Nm::new(hole.y.get() + slack.get()),
-    );
-    let hits = index.query(board, min, max, visible, Some(ObjectKind::Flash), 8);
-    let mut best: Option<(i64, &etcharion_model::ApertureShape)> = None;
-    for hit in hits {
-        let Some(layer) = board.layers.get(hit.layer) else {
-            continue;
-        };
-        let Some(object) = layer.objects.get(hit.object) else {
-            continue;
-        };
-        let Some(centre) = layer.object_points(object).first().copied() else {
-            continue;
-        };
-        if (centre.x.get() - hole.x.get()).abs() > slack.get()
-            || (centre.y.get() - hole.y.get()).abs() > slack.get()
-        {
-            continue;
-        }
-        let Some(aperture) = layer.apertures.get(&object.aperture) else {
-            continue;
-        };
-        let area = centre_distance_area(aperture.shape.outline().as_deref());
-        if best.is_none_or(|(size, _)| area > size) {
-            best = Some((area, &aperture.shape));
-        }
-    }
-    best.and_then(|(_, shape)| shape.outline())
-}
-
-/// The squared extent of a shape, which orders pads by size without a square root.
-fn centre_distance_area(rings: Option<&[Vec<Point>]>) -> i64 {
-    let Some(rings) = rings else {
-        return 0;
-    };
-    let mut min = (i64::MAX, i64::MAX);
-    let mut max = (i64::MIN, i64::MIN);
-    for point in rings.iter().flatten() {
-        min.0 = min.0.min(point.x.get());
-        min.1 = min.1.min(point.y.get());
-        max.0 = max.0.max(point.x.get());
-        max.1 = max.1.max(point.y.get());
-    }
-    if min.0 > max.0 {
-        return 0;
-    }
-    (max.0 - min.0).saturating_mul(max.1 - min.1)
 }
 
 /// Text on a dark plate, so a label reads over copper of any colour.
@@ -606,110 +465,6 @@ mod tests {
         assert!(labels.is_empty());
     }
 
-    /// One copper pad and one mask opening on every hole of a drill layer.
-    fn padded_holes(count: i64) -> (Board, Vec<Point>) {
-        let mut copper = etcharion_model::Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
-        copper.apertures.insert(
-            10,
-            etcharion_model::Aperture {
-                code: 10,
-                shape: etcharion_model::ApertureShape::Circle {
-                    diameter: Nm::new(600_000),
-                },
-            },
-        );
-        let mut mask = etcharion_model::Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
-        mask.apertures.insert(
-            11,
-            etcharion_model::Aperture {
-                code: 11,
-                shape: etcharion_model::ApertureShape::Rectangle {
-                    width: Nm::new(700_000),
-                    height: Nm::new(700_000),
-                    rotation: Deg::ZERO,
-                    corner: etcharion_model::CornerStyle::Square,
-                    mirror: etcharion_model::Mirror::None,
-                    corner_size: Nm::ZERO,
-                },
-            },
-        );
-        let mut drill = etcharion_model::Layer::new("board.drl", LayerKind::Drill, LayerSide::None);
-        drill.apertures.insert(
-            1,
-            etcharion_model::Aperture {
-                code: 1,
-                shape: etcharion_model::ApertureShape::Circle {
-                    diameter: Nm::new(300_000),
-                },
-            },
-        );
-        let mut holes = Vec::new();
-        for index in 0..count {
-            let point = Point::new(Nm::new(index * 2_000_000), Nm::new(0));
-            holes.push(point);
-            copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point], &[]);
-            mask.add_object(ObjectKind::Flash, 11, Nm::ZERO, &[point], &[]);
-            drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point], &[]);
-        }
-        let mut board = Board::new();
-        board.push(copper);
-        board.push(mask);
-        board.push(drill);
-        (board, holes)
-    }
-
-    #[test]
-    fn the_pad_outlines_are_built_once_and_reused() {
-        let (board, holes) = padded_holes(3);
-        let shared = SharedBoard::new(board);
-        let index = PickIndex::build(&shared);
-        let visible = [true, true, true];
-        let mut cache = PadOutlines::default();
-
-        cache.prepare(&shared, &index, &visible, &holes);
-        assert_eq!(cache.built, 3, "the first frame asks about three holes");
-        let rings = cache.rings(holes[0]).expect("the copper pad").clone();
-        assert_eq!(
-            rings,
-            pad_outline(&shared, &index, &visible, holes[0]).expect("the same pad"),
-            "the cache keeps the outline the index gives"
-        );
-
-        cache.prepare(&shared, &index, &visible, &holes);
-        assert_eq!(cache.built, 0, "an unchanged board builds nothing");
-        assert_eq!(
-            cache.rings(holes[0]).expect("the cached pad"),
-            &rings,
-            "the same rings come back"
-        );
-
-        // A hidden mask layer is a different answer for the same hole, so the
-        // flags are part of the key.
-        cache.prepare(&shared, &index, &[true, false, true], &holes);
-        assert_eq!(cache.built, 3, "a visibility change rebuilds");
-    }
-
-    #[test]
-    fn a_pad_edit_rebuilds_the_outlines() {
-        let (board, holes) = padded_holes(1);
-        let mut shared = SharedBoard::new(board);
-        let index = PickIndex::build(&shared);
-        let visible = [true, true, true];
-        let mut cache = PadOutlines::default();
-        cache.prepare(&shared, &index, &visible, &holes);
-        assert_eq!(cache.built, 1);
-
-        shared.layers[0]
-            .apertures
-            .get_mut(&10)
-            .expect("the pad aperture")
-            .shape = etcharion_model::ApertureShape::Circle {
-            diameter: Nm::new(900_000),
-        };
-        cache.prepare(&shared, &index, &visible, &holes);
-        assert_eq!(cache.built, 1, "the revision moved, so the answer did");
-    }
-
     /// The measurement behind `docs/metrics-log.md` 0.0.766.
     ///
     /// A board with enough labelled pins and parts to fill both caps: the two
@@ -748,46 +503,6 @@ mod tests {
         println!(
             "{} pin labels and {} references: median {:.3} ms",
             MAX_LABELS, MAX_LABELS, samples[5]
-        );
-    }
-
-    /// The measurement behind `docs/metrics-log.md` 0.0.708.    /// The measurement behind `docs/metrics-log.md` 0.0.708.
-    #[test]
-    #[ignore]
-    fn three_hundred_holes_measure_the_pad_stack_lookups() {
-        let (board, holes) = padded_holes(300);
-        let shared = SharedBoard::new(board);
-        let index = PickIndex::build(&shared);
-        let visible = [true, true, true];
-        let mut samples = Vec::new();
-        for _ in 0..10 {
-            let start = std::time::Instant::now();
-            let mut outlines = Vec::new();
-            for hole in &holes {
-                outlines.push(pad_outline(&shared, &index, &visible, *hole));
-            }
-            samples.push(start.elapsed().as_secs_f64() * 1e3);
-            std::hint::black_box(&outlines);
-        }
-        samples.sort_by(f64::total_cmp);
-        println!("pad stack, 300 holes, cold: {:.3} ms", samples[5]);
-
-        let mut cache = PadOutlines::default();
-        cache.prepare(&shared, &index, &visible, &holes);
-        let mut samples = Vec::new();
-        for _ in 0..10 {
-            let start = std::time::Instant::now();
-            let mut outlines = Vec::new();
-            for hole in &holes {
-                outlines.push(cache.rings(*hole).map(Vec::as_slice));
-            }
-            samples.push(start.elapsed().as_secs_f64() * 1e3);
-            std::hint::black_box(&outlines);
-        }
-        samples.sort_by(f64::total_cmp);
-        println!(
-            "pad stack, 300 holes, warm: {:.3} ms, {} built",
-            samples[5], cache.built
         );
     }
 }
