@@ -8,8 +8,9 @@ ODB++ and IPC-2581 import, layer and drill review, CAM editing, panelization,
 design-for-manufacturing checks, fabrication exports and revision comparison.
 
 This repository is a **from-scratch Rust port**. It starts at 0.0.1 and grows one
-stage at a time. The Python implementation in `openCAM` is used only as a
-read-only reference and test oracle; see [`docs/legacy-parity.md`](docs/legacy-parity.md).
+stage at a time. The output is checked against a frozen corpus and the standards
+in `standards/`; see [`docs/legacy-parity.md`](docs/legacy-parity.md) and
+[`docs/conformance.md`](docs/conformance.md).
 
 ## Status
 
@@ -80,7 +81,7 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check,
   the private `etcharion-internal` repository.
 - [A practical DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))
 - [Conformance matrix](docs/conformance.md)
-- [Legacy parity corpus](docs/legacy-parity.md)
+- [Frozen parity corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Decisions](docs/adr/)
 

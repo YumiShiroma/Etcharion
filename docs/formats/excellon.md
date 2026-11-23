@@ -58,5 +58,5 @@ returns "no Gerber or Excellon layers were found" with a note saying what it is.
 
 ## Testing
 
-- Parity corpus: counts, positions and byte output against the oracle.
+- Parity corpus: counts, positions and byte output against committed golden files.
 - `cargo-fuzz`: arbitrary input must not panic.

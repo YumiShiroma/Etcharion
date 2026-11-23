@@ -49,9 +49,9 @@ After every boolean, offset or tessellation step on a canonical result:
 6. drop slivers below the configured minimum area;
 7. sort rings by their bounding box, then lexicographically.
 
-These steps are part of the contract, not an implementation detail: the parity
-corpus compares Rust output against a Python oracle byte for byte, and rounding
-drift is the fastest way to lose that comparison.
+These steps are part of the contract, not an implementation detail: the frozen
+corpus compares Rust output against committed golden files byte for byte, and
+rounding drift is the fastest way to lose that comparison.
 
 ## Boolean kernel
 

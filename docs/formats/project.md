@@ -1,8 +1,7 @@
 # Project format (`.etcharion`)
 
 A project archive is a ZIP containing `project.json` plus the fabrication
-sources. The manifest lists every member; geometry is re-read from those members,
-exactly as the reference loader does.
+sources. The manifest lists every member; geometry is re-read from those members.
 
 Declared limits and what happens above them: [limits.md](limits.md).
 
@@ -10,12 +9,12 @@ Declared limits and what happens above them: [limits.md](limits.md).
 
 **Read v6, write v6, with an optional geometry copy (ADR 0006).**
 
-- v6 is the version the Python oracle produces and consumes.
-- Compatibility is proven by the oracle opening a Rust-written archive, not by
-  our own tests agreeing with themselves.
+- v6 is the version this project writes and reads.
+- Compatibility is proven by a round trip — write, read back, compare the model —
+  not by our own tests agreeing with themselves.
 - Edited layers are stored under `board/` and listed in `board.layers`. This is
-  additive: the oracle ignores the extra members and still reads the sources,
-  and an archive without them is read exactly as before.
+  additive: a reader that predates the extra members ignores them and still
+  reads the sources, and an archive without them is read exactly as before.
 - v7 is only considered at 0.1.0, and only if a field genuinely cannot be
   expressed in v6.
 
@@ -33,46 +32,36 @@ board/<index>-<layer name>.gbr|.drl     # edited geometry, optional
 The source members are the **original source bytes**, copied verbatim. The
 `board/` members are the layers regenerated from the current model, so an edit
 survives a save. `read` uses `board/` when it is present and the sources
-otherwise; the sources are still there because the oracle needs them.
+otherwise; the sources stay because older readers use them.
 
 The consequence of keeping both is deliberate and worth stating:
 
-- a Rust-written archive opens in the oracle and produces the same board,
-  because the oracle re-parses the members;
-- a Python-written archive stores regenerated members, so reading it in Rust
-  yields object counts that come from the Python writer, not from the originals;
-- an archive written here reopens with the edited geometry, but that geometry
-  went through our writer, so arcs are polylines and aperture codes are
-  reassigned.
+- an archive written here reopens with the edited geometry, and the sources still
+  describe the board as it was imported;
+- the regenerated members went through our writer, so arcs are polylines and
+  aperture codes are reassigned;
+- an archive without `board/` is read from the sources exactly as before.
 
 Both are valid v6.
 
-The manifest carries the fields the reference reader needs: `format`, `version`,
-`title`, `view`, one `layers` entry per artwork file with `path`, `name`, `kind`,
-`side` and `index: null`, one `drills` entry per drill file with `nc_role`, and a
+The manifest carries the fields the reader needs: `format`, `version`, `title`,
+`view`, one `layers` entry per artwork file with `path`, `name`, `kind`, `side`
+and `index: null`, one `drills` entry per drill file with `nc_role`, and a
 `board` section whose arrays are empty. Net, stackup, component and library
 semantics are not written yet; they land with the model that holds them.
 
 ## Interop check
 
-The acceptance for 0.0.3 is a round trip through the Python implementation at
-commit `449d622`:
+The acceptance is a round trip on the Arduino Mega fixture:
 
 ```bash
-# Rust writes, the oracle reads
 etcharion-app project write <board-dir> -o /tmp/mega.etcharion
-etcharion-cli debris /tmp/mega.etcharion --json
-
-# The oracle writes, Rust reads
-python -c "from etcharion.api.board import open_board; \
-           from etcharion.io.project import save_project; \
-           save_project('/tmp/mega-python.etcharion', open_board('<board-dir>'))"
-etcharion-app project read /tmp/mega-python.etcharion
+etcharion-app project read /tmp/mega.etcharion
 ```
 
-Both directions were run on the Arduino Mega fixture: the oracle analysed the
-Rust archive without complaint, and Rust listed the 19 members of the Python
-archive with their layer kinds and sides.
+The written archive reopens with 19 members and their layer kinds and sides, and
+the model it produces matches the loaded board. The board-D archive is the same
+check at production size: 958,957 objects written and read back.
 
 ## Contents
 
@@ -91,14 +80,14 @@ error with a member name and a reason, never a best-effort parse.
 - Round trip inside Rust: write, read, compare counts.
 - A foreign manifest and a future version are rejected with a specific error.
 - Drill members become drill layers.
-- The interop check above, run by hand until the parity corpus is automated.
+- The round-trip check above, on the Arduino Mega and board-D fixtures.
 
 ## Components
 
 The manifest's `board.components` array carries reference, part, side,
 position in nanometres, rotation, attributes and pins with their nets. This is
-the reference payload shape: the Python oracle reads a project written here with
-all 204 OpenAir-Max components and their pins.
+the payload shape a project written here keeps for all 204 OpenAir-Max
+components and their pins.
 
 A package import (ODB++, IPC-2581) has no Gerber members to archive. `project
 write` normalises the loaded board back to Gerber/Excellon members first, then

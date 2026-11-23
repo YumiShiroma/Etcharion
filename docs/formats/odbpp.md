@@ -159,6 +159,6 @@ copper; the reader reports the same, with `unknown` zero.
 
 ## Testing
 
-- Parity corpus: model comparison and archive comparison against the oracle.
+- Parity corpus: model comparison and archive comparison against committed golden files.
 - Round-trip: read → write → read produces the same canonical board.
 - A features file with a `rect…xr…` symbol must produce one pad and no unknown.

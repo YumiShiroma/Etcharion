@@ -45,7 +45,7 @@ aperture list and again before the operations, flashes as `Dnn*` + `D03`,
 traces as `D02` then `D01` per point, regions as `G36`/`G37` with holes written
 through `LPC`/`LPD`, and X2 file attributes emitted verbatim before the header.
 
-Measured against the oracle on the fixtures:
+Measured against the committed golden files on the fixtures:
 
 | Fixture | Gerber files | Byte-identical |
 |---|---:|---:|
@@ -66,7 +66,7 @@ reference had a usable outline for it.
 
 ## Testing
 
-- Parity corpus: byte comparison against the oracle.
+- Parity corpus: byte comparison against the frozen expectations.
 - `cargo-fuzz`: arbitrary bytes must return `Result`, never panic.
 - Round-trip: read → write → read produces the same model.
 

@@ -64,8 +64,7 @@ and `xtask` in the same commit.
 ## Why these boundaries
 
 - **`model` depends on nothing.** It is reused by the CLI, by tests and by the
-  comparator that checks a Rust-written project against the Python oracle. Any
-  dependency here leaks into all of them.
+  frozen-corpus comparator. Any dependency here leaks into all of them.
 - **Parsers do not know about operations.** A Gerber reader that can launch a
   boolean operation has stopped being a parser. `project` is the only crate that
   knows every format, because it has to write and read archives.
