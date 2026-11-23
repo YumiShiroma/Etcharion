@@ -32,6 +32,7 @@ Implemented in `crates/gerber`.
 | Step-and-repeat per axis | 1 000 | `GerberError::Limit`, `what = "step-and-repeat copies"` |
 | Step-and-repeat total copies | 1 000 000 | `GerberError::Limit`, `what = "step-and-repeat copies"` |
 | Objects after `SR`/`AB` amplification | 2 000 000 | `GerberError::Limit`, `what = "objects"`, names the projected count and the cap |
+| Image scale (`%SF`, `%LS`) | positive, finite | `GerberError::InvalidValue` |
 
 The constants are `MAX_POLYGON_VERTICES`, `MAX_EXPR_DEPTH`, `MAX_EXPR_NODES`,
 `MAX_REPEAT_AXIS`, `MAX_REPEAT_COPIES` and `MAX_OBJECTS` in
@@ -56,7 +57,10 @@ shift) saturates at the `i64` bounds. The model's own `Nm` operators (`+`, `-`,
 translating a clear aperture whose flash sits at `i64::MIN` cannot panic in
 debug or wrap in release; `gerber/src/polarity.rs` uses the same saturating
 arithmetic in its even-odd test. A header that never closes is read leniently,
-as `parser.rs::extended_command` documents. Objects and points grow linearly
+as `parser.rs::extended_command` documents. `%SF` and `%LS` are refused unless
+both factors are positive and finite (`GerberError::InvalidValue`); an `%OF` or
+`%IO` decimal offset whose product with the file scale leaves `i64` is dropped
+instead of being saturated to a bound. Objects and points grow linearly
 with the input bytes until `SR` or `AB` amplifies them, which is what the object
 budget bounds.
 

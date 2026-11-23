@@ -28,7 +28,7 @@ distinction between a drill layer and a mill layer.
 `excellon_text` numbers tools by diameter, emits `METRIC,TZ` and `G90`, one
 `TnnC<diameter>` line per tool, then groups hits and routed slots under their
 tool. It is byte-identical to the reference writer on both fixtures: 1/1 file on
-the Arduino Mega and 1/1 on the Jetson board.
+the Arduino Mega and 1/1 on the board-D board.
 
 ## Altium NC Drill
 
@@ -48,7 +48,7 @@ which the parser handles:
   can mix plated and non-plated sections.
 
 Coordinates may repeat only one axis (`X1234` or `Y5678`); the other keeps its
-previous value. The fixture `sample.TXT` has 686 hits and 174 of them
+previous value. The fixture `board-A.TXT` has 686 hits and 174 of them
 are written that way, so a parser that requires both axes loses a quarter of the
 holes.
 

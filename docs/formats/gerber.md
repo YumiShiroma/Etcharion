@@ -49,7 +49,7 @@ Measured against the oracle on the fixtures:
 | Fixture | Gerber files | Byte-identical |
 |---|---:|---:|
 | Arduino Mega (standard apertures) | 18 | **18 / 18** |
-| Jetson AGX Thor (rounded pads) | 35 | 27 / 35 |
+| board-D AGX Thor (rounded pads) | 35 | 27 / 35 |
 
 The gap is rounded pads and two fallback apertures.
 
@@ -92,7 +92,7 @@ corpus, and it only moves for an aperture macro a transform cannot rebuild.
 
 ## Altium extensions
 
-Names such as `sample.GTL` say nothing in the stem, so the extension
+Names such as `board-A.GTL` say nothing in the stem, so the extension
 carries the layer function: `GTL`/`GBL` copper top and bottom, `GTS`/`GBS`
 solder mask, `GTO`/`GBO` silkscreen, `GTP`/`GBP` paste, `GKO` the board shape
 (Altium keeps it on the keep-out layer) and `GM1` a mechanical drawing. A name

@@ -20,7 +20,7 @@ over every object per hole is quadratic.
 ## The midpoint shortcut
 
 A trace that ends inside a pour is the common case, and it costs one
-point-in-polygon test rather than a segment sweep. Without it the sample board
+point-in-polygon test rather than a segment sweep. Without it the board-A board
 took 137 seconds; with it, the same board extracts in a fraction of that and
 finds more connections, because a trace fully inside a pour has no boundary
 contact at all and the sweep alone would have missed it.
@@ -31,9 +31,9 @@ Release build, `etcharion netlist`:
 
 | Fixture | Nets | Objects connected | Wall time |
 |---|---:|---:|---:|
-| Flagman Universal | 66 | 775 | 24 ms |
-| sample-HFv3 | 310 | 4,648 | 343 ms |
-| Jetson AGX Thor | 1,904 | 56,566 | 8,385 ms |
+| board-C Universal | 66 | 775 | 24 ms |
+| board-A | 310 | 4,648 | 343 ms |
+| board-D AGX Thor | 1,904 | 56,566 | 8,385 ms |
 
 ## IPC-D-356
 

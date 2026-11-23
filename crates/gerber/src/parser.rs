@@ -226,6 +226,16 @@ impl<'a> Parser<'a> {
         }
     }
 
+    /// Records a value the reader cannot represent, the first one only.
+    pub(super) fn refuse_value(&mut self, what: &'static str) {
+        if self.limit.is_none() {
+            self.limit = Some(GerberError::InvalidValue {
+                file: self.name.clone(),
+                what,
+            });
+        }
+    }
+
     /// Whether `additional` more objects still fit the object budget.
     ///
     /// Records the projected count and the cap when they do not, so [`parse`]
@@ -349,8 +359,12 @@ impl<'a> Parser<'a> {
         } else if let Some(body) = content.strip_prefix(b"SF") {
             let x = command::number(body, b'A').unwrap_or(1.0);
             let y = command::number(body, b'B').unwrap_or(1.0);
-            self.transform.scale = if x == 0.0 { 1.0 } else { x };
-            self.transform.scale_y = if y == 0.0 { 1.0 } else { y };
+            if !x.is_finite() || !y.is_finite() || x <= 0.0 || y <= 0.0 {
+                self.refuse_value("a scale factor that is not positive and finite");
+            } else {
+                self.transform.scale = x;
+                self.transform.scale_y = y;
+            }
         } else if let Some(body) = content.strip_prefix(b"MI") {
             self.transform.mirror_x = command::number(body, b'A').unwrap_or(0.0) != 0.0;
             self.transform.mirror_y = command::number(body, b'B').unwrap_or(0.0) != 0.0;

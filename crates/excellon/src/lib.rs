@@ -668,7 +668,7 @@ X006738Y003119\n\
 T06\n\
 X0079185Y011113\n\
 M30\n";
-        let parsed = parse("sample.TXT", text.as_bytes()).expect("parsed");
+        let parsed = parse("board-A.TXT", text.as_bytes()).expect("parsed");
         assert_eq!(parsed.stats.hits, 2);
         let plated = parsed.layer.drill_tools.get(&1).expect("tool 1");
         assert_eq!(plated.plating, Plating::Plated);

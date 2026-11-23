@@ -11,8 +11,30 @@
 
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{OdbError, Parsed};
+
+/// Serial that keeps two extractions in one process apart.
+static TEMPORARY_SERIAL: AtomicU64 = AtomicU64::new(0);
+
+/// A temporary extraction root no other process can predict or pre-create.
+///
+/// The old name was `etcharion-odb-<pid>-<file>`; a local user could plant a
+/// symlink or a directory there and redirect the extraction. The root now carries
+/// a clock component and a process-local serial, and the caller removes it before
+/// creating it.
+fn temporary_root() -> PathBuf {
+    let serial = TEMPORARY_SERIAL.fetch_add(1, Ordering::Relaxed);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.subsec_nanos());
+    std::env::temp_dir().join(format!(
+        "etcharion-odb-{}-{nanos}-{serial}",
+        std::process::id()
+    ))
+}
 
 /// Largest number of entries a job archive may hold.
 ///
@@ -55,13 +77,7 @@ pub fn read(path: &Path) -> Result<Parsed, OdbError> {
 
     // A ZIP job is unpacked, read, and removed: the board is the only thing the
     // caller keeps, so the temporary tree has no reason to survive.
-    let temporary = std::env::temp_dir().join(format!(
-        "etcharion-odb-{}-{}",
-        std::process::id(),
-        path.file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("job")
-    ));
+    let temporary = temporary_root();
     let _ = std::fs::remove_dir_all(&temporary);
     std::fs::create_dir_all(&temporary).map_err(|source| OdbError::Io {
         path: temporary.display().to_string(),

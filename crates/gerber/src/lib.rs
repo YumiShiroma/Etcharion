@@ -45,6 +45,14 @@ pub enum GerberError {
         /// The largest count the reader accepts.
         max: u64,
     },
+    /// A value in the file is outside the range the reader can represent.
+    #[error("`{file}` has {what}, which the reader cannot represent")]
+    InvalidValue {
+        /// File that carried the value.
+        file: String,
+        /// What the value was, in words.
+        what: &'static str,
+    },
 }
 
 /// Most vertices one polygon aperture or one macro polygon may have.
@@ -230,24 +238,21 @@ mod tests {
 
     #[test]
     fn altium_extensions_are_classified() {
+        assert_eq!(classify("board-A.GTL"), (LayerKind::Copper, LayerSide::Top));
         assert_eq!(
-            classify("sample.GTL"),
-            (LayerKind::Copper, LayerSide::Top)
-        );
-        assert_eq!(
-            classify("sample.GBL"),
+            classify("board-A.GBL"),
             (LayerKind::Copper, LayerSide::Bottom)
         );
         assert_eq!(
-            classify("sample.GTS"),
+            classify("board-A.GTS"),
             (LayerKind::SolderMask, LayerSide::Top)
         );
         assert_eq!(
-            classify("sample.GBS"),
+            classify("board-A.GBS"),
             (LayerKind::SolderMask, LayerSide::Bottom)
         );
         assert_eq!(
-            classify("sample.GKO"),
+            classify("board-A.GKO"),
             (LayerKind::Outline, LayerSide::None)
         );
         assert_eq!(
@@ -427,6 +432,40 @@ M02*\n";
                 .values()
                 .map(|aperture| &aperture.shape)
                 .collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_non_positive_image_scale_is_refused() {
+        for command in ["%SFA0B1*%", "%SFA1B-2*%"] {
+            let text = format!(
+                "%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n{command}\nX0Y0D03*\nM02*\n"
+            );
+            let error = parse("bad-scale.gbr", text.as_bytes()).unwrap_err();
+            assert!(
+                error.to_string().contains("not positive and finite"),
+                "{error}"
+            );
+        }
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%LS0*%\nX0Y0D03*\nM02*\n";
+        let error = parse("bad-ls.gbr", text).unwrap_err();
+        assert!(
+            error.to_string().contains("not positive and finite"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn an_unrepresentable_offset_is_dropped_not_saturated() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+%OFA999999999999999999999999999999.0B0*%\nX1000000Y0D03*\nM02*\n";
+        let parsed = parse("huge-offset.gbr", text).expect("parsed");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(
+            point.x,
+            etcharion_model::Nm::new(1_000_000),
+            "the absurd offset is ignored instead of pinning the flash to i64::MAX"
         );
     }
 

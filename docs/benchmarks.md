@@ -63,8 +63,8 @@ release build. Median of 300 frames, 120 for the ODB++ job.
 
 | Board | Objects | Instances | Intel HD 520 | NVIDIA 940M |
 |---|---:|---:|---:|---:|
-| sample | 3 304 | 2 220 | 2.559 ms | 1.896 ms |
-| Gerber_Flagman-Universal | 4 592 | 5 875 | 1.661 ms | 1.292 ms |
+| board-A | 3 304 | 2 220 | 2.559 ms | 1.896 ms |
+| Gerber_board-C-Universal | 4 592 | 5 875 | 1.661 ms | 1.292 ms |
 | tets-odb (ODB++) | 12 462 | 5 028 | 3.114 ms | 2.191 ms |
 
 The budget is 16.7 ms, so the largest of these leaves a factor of five on the
@@ -147,10 +147,10 @@ third less vertex work. Measured on the heavy board at 1280×720, 30 frames:
 | NVIDIA 940M | 26.16 ms | 21.87 ms | −16% |
 | Intel HD 520 | 70.10 ms | 70.00 ms | — |
 | openair-max, 940M | 3.173 ms | 2.971 ms | −6% |
-| Flagman, 940M | 1.293 ms | 1.244 ms | −4% |
-| sample, 940M | 1.915 ms | 1.910 ms | — |
+| board-C, 940M | 1.293 ms | 1.244 ms | −4% |
+| board-A, 940M | 1.915 ms | 1.910 ms | — |
 
-Rendered pixels are unchanged: `verify` counts 145 221 lit pixels on sample before
+Rendered pixels are unchanged: `verify` counts 145 221 lit pixels on board-A before
 and after. An indexed quad (four vertices, six indices) measured 21.14 ms on the
 940M but 74.8 ms on the Intel adapter, six percent slower than the list, so the
 strip is the variant that helps one adapter without hurting the other. Removing
@@ -238,7 +238,7 @@ cargo run -p etcharion-app -- gpu-probe --gpu discrete --frames 300
 
 ## 0.0.1 — board viewer
 
-Jetson AGX Thor baseboard: 27 Gerber layers plus one Excellon drill file.
+board-D AGX Thor baseboard: 27 Gerber layers plus one Excellon drill file.
 **958,957 parsed objects**, 0 unknown aperture macros, 0 unsupported commands,
 0 failed region triangulations. The blank-frame check reports 107,501 of
 262,144 pixels lit, so the board is drawn rather than a blank surface.
@@ -295,7 +295,7 @@ What the numbers say:
 
 ## 0.0.2 — picking
 
-Jetson board, 958,957 objects, release build.
+board-D board, 958,957 objects, release build.
 
 | Metric | Target | Result |
 |---|---:|---:|
@@ -316,7 +316,7 @@ cargo run --release -p etcharion-app -- pick <board> --x 100 --y -100
 
 ## 0.0.5 — boolean kernel
 
-Jetson `F_Cu`, release build, `etcharion boolean --layer 8`.
+board-D `F_Cu`, release build, `etcharion boolean --layer 8`.
 
 | Metric | Result |
 |---|---:|
@@ -333,12 +333,12 @@ Whole-layer union including stroked traces, release build, `etcharion pour`.
 
 | Fixture | Rings in | Regions out | Holes | Wall time |
 |---|---:|---:|---:|---:|
-| Flagman Universal, copper | 140 | 140 | 0 | 5 ms |
-| sample-HFv3, copper | 1,484 | 48 | 1,360 | 84 ms |
-| Jetson AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
+| board-C Universal, copper | 140 | 140 | 0 | 5 ms |
+| board-A, copper | 1,484 | 48 | 1,360 | 84 ms |
+| board-D AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
 
-sample is the interesting row: a ground plane with 1,360 antipads collapses into
-48 outer rings, which is what the boolean kernel is for. On the Jetson board,
+board-A is the interesting row: a ground plane with 1,360 antipads collapses into
+48 outer rings, which is what the boolean kernel is for. On the board-D board,
 adding stroked traces to the union drops the region count from 4,804 to 3,170 —
 pads and their traces became one piece of copper, as they should.
 
@@ -356,7 +356,7 @@ pads and their traces became one piece of copper, as they should.
 The overlay builder is a `Shell` method and `Shell` needs a `wgpu::RenderState`,
 so it is not callable without a window. This measures the work it does — build a
 part frame, then draw its four lines and crosshair into the overlay buffer — on
-the working project, `sample-HFv3`, 212 components, all with a stored outline.
+the working project, `board-A`, 212 components, all with a stored outline.
 
 Command: `cargo test -p etcharion-ui working_project -- --ignored --nocapture`,
 debug build, 30 runs, median. Machine: Intel Core i5-6200U, 11 GiB, CachyOS.
@@ -443,7 +443,7 @@ panning is driven at a fixed 4 points per frame because the harness has no
 pointer.
 
 Command: `ETCHARION_STAGE_TIMES=1 … view project.etchio --frames 200 --zoom 20
---no-vsync`, release build. Fixture: `sample-HFv3`, 11 layers, 38 063 objects,
+--no-vsync`, release build. Fixture: `board-A`, 11 layers, 38 063 objects,
 212 parts, all layers on. Machine: Intel Core i5-6200U, 11 GiB, NVIDIA 940M,
 Wayland/niri.
 

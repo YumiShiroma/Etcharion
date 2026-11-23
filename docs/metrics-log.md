@@ -39,7 +39,7 @@ every later row has something to beat.
 | Render, all layers, 1080p | not measured | 53.8 fps |
 | Pick an object | not measured | 0.004 ms after a 463 ms index build |
 | Gerber output | reference | 19/19 byte-identical, Arduino Mega |
-| Pour a copper layer | Shapely, seconds | 431 ms, Jetson `F_Cu` |
+| Pour a copper layer | Shapely, seconds | 431 ms, board-D `F_Cu` |
 
 ## 0.0.1 — GPU selection and presentation
 
@@ -60,7 +60,7 @@ copy. This is why the GPU choice was revisited with a real board.
 
 ## 0.0.1 — board rendering
 
-Jetson AGX Thor baseboard, 27 Gerber layers, release build, offscreen, 200 frames,
+board-D AGX Thor baseboard, 27 Gerber layers, release build, offscreen, 200 frames,
 20 warmup, GPU waited each frame.
 
 | Scene | Device | Instances | Before LOD | After LOD |
@@ -104,14 +104,14 @@ Byte comparison against the oracle on the same board.
 | Fixture | Gerber identical | Excellon identical |
 |---|---:|---:|
 | Arduino Mega | **18 / 18** | 1 / 1 |
-| Jetson AGX Thor | 27 / 35 | 1 / 1 |
+| board-D AGX Thor | 27 / 35 | 1 / 1 |
 
-The Jetson gap is rounded pads: both sides write an `AM` outline, but the
+The board-D gap is rounded pads: both sides write an `AM` outline, but the
 reference samples corner arcs with about one degree of overlap.
 
 ## 0.0.5 — boolean kernel
 
-Jetson `F_Cu`, rings only, release build.
+board-D `F_Cu`, rings only, release build.
 
 | Metric | Result |
 |---|---:|
@@ -126,11 +126,11 @@ Jetson `F_Cu`, rings only, release build.
 
 | Fixture | Rings in | Regions out | Holes | Wall time |
 |---|---:|---:|---:|---:|
-| Flagman Universal, copper | 140 | 140 | 0 | 5 ms |
-| sample-HFv3, copper | 1,484 | 48 | 1,360 | 84 ms |
-| Jetson AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
+| board-C Universal, copper | 140 | 140 | 0 | 5 ms |
+| board-A, copper | 1,484 | 48 | 1,360 | 84 ms |
+| board-D AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
 
-Before stroking traces, the Jetson row was 6,082 rings in and 4,804 regions out:
+Before stroking traces, the board-D row was 6,082 rings in and 4,804 regions out:
 pads and their traces were separate pieces of copper.
 
 ## 0.0.6 — ODB++ import
@@ -172,18 +172,18 @@ and reported because the model has no field for them yet.
 | Fixture | Findings | Breakdown | Wall time |
 |---|---:|---|---:|
 | Arduino Mega | 0 | — | < 10 ms |
-| Flagman Universal | 0 | — | < 10 ms |
-| sample-HFv3 | 0 | — | < 10 ms |
-| Jetson AGX Thor | 3,258 | all `drill.microvia` (info) | ~1 s |
+| board-C Universal | 0 | — | < 10 ms |
+| board-A | 0 | — | < 10 ms |
+| board-D AGX Thor | 3,258 | all `drill.microvia` (info) | ~1 s |
 
 With the spacing rule added, same profile, release build:
 
 | Fixture | Findings | Breakdown | Wall time |
 |---|---:|---|---:|
-| Flagman Universal | 715 | all `copper.spacing` | 14 ms |
-| sample-HFv3 | 2,050 | all `copper.spacing` | 134 ms |
+| board-C Universal | 715 | all `copper.spacing` | 14 ms |
+| board-A | 2,050 | all `copper.spacing` | 134 ms |
 
-The Jetson result is the interesting one: before the microvia rule the same
+The board-D result is the interesting one: before the microvia rule the same
 board produced 3,258 **errors** for its 0.1 mm laser vias judged against a
 mechanical-drill minimum. Classifying them as information turned a wall of red
 into what it is.
@@ -208,7 +208,7 @@ instead of the first one — took that to zero.
 
 ## 0.0.9 — stackup
 
-Jetson AGX Thor, auto-built stackup.
+board-D AGX Thor, auto-built stackup.
 
 | Metric | Result |
 |---|---:|
@@ -224,11 +224,11 @@ Jetson AGX Thor, auto-built stackup.
 | Fixture | Nets | Objects connected | Wall time |
 |---|---:|---:|---:|
 | Arduino Mega | 86 | 172 | 6 ms (debug) |
-| Flagman Universal | 64 | 778 | **4 ms** |
-| sample-HFv3 | 180 | 4,771 | **6,607 ms** |
-| Jetson AGX Thor | — | — | did not finish in 600 s |
+| board-C Universal | 64 | 778 | **4 ms** |
+| board-A | 180 | 4,771 | **6,607 ms** |
+| board-D AGX Thor | — | — | did not finish in 600 s |
 
-Two runs of sample tell the story:
+Two runs of board-A tell the story:
 
 | Change | Nets | Objects | Time (debug) |
 |---|---:|---:|---:|
@@ -241,7 +241,7 @@ inside a pour has no boundary contact, so the sweep alone missed the connection.
 
 The segment index replaced the pairwise sweep entirely:
 
-| Change | Flagman | sample | Jetson |
+| Change | board-C | board-A | board-D |
 |---|---|---|---|
 | pairwise sweep (release) | 4 ms | 6,607 ms | did not finish in 600 s |
 | + segment index | 45 ms | 967 ms | 20,439 ms |
@@ -250,7 +250,7 @@ The segment index replaced the pairwise sweep entirely:
 The segment index alone broke containment: a trace inside a pour does not touch
 the pour's boundary, and the segment tree has no segment near it. A second index
 over region boxes restored those joins and made the whole pass 2.4x faster again.
-Final counts: Flagman 66 nets / 775 objects, sample 310 / 4,648, Jetson 1,904 /
+Final counts: board-C 66 nets / 775 objects, board-A 310 / 4,648, board-D 1,904 /
 56,566.
 
 ## 0.0.11 — libraries
@@ -336,9 +336,9 @@ Arduino Mega, four-step recipe, debug build.
 | Datum | board origin; every coordinate multiplied by the scale |
 | Offset | applied to aperture dimensions and trace widths, not to polygon vertices |
 | `film` on Arduino Mega | 2 copper layers, 172 objects, 4 apertures, 0 ms |
-| `film` on Flagman Universal | 2 layers, 795 objects, 32 apertures, 1 ms |
-| `film` on sample-HFv3 | 2 layers, 4 913 objects, 84 apertures, 6 ms |
-| Regions | 419 on sample scaled but not grown — offsetting a filled ring needs the outline kernel |
+| `film` on board-C Universal | 2 layers, 795 objects, 32 apertures, 1 ms |
+| `film` on board-A | 2 layers, 4 913 objects, 84 apertures, 6 ms |
+| Regions | 419 on board-A scaled but not grown — offsetting a filled ring needs the outline kernel |
 | Tests | 134 |
 
 ## 0.0.20 — Stackup editor
@@ -1448,7 +1448,7 @@ The source files settled the question. The CAM350 export
 `st500-commnew_panel2x2` has no `%TF`, no origin attribute and no job sidecar;
 its coordinates are symmetric around zero (`[-273.406, -345.389]` …
 `[273.405, 345.389]`), so the space origin is the coordinate zero in the panel
-centre. The Altium export `sample-HFv3` behaves the same way: its origin is
+centre. The Altium export `board-A` behaves the same way: its origin is
 `(0, 0)` and the board sits at `79.85…175.85` by `36.95…113.05`, far from it.
 KiCad is no different: the board origin lives in `.kicad_pcb`, not in Gerber.
 
@@ -3525,7 +3525,7 @@ restores the pad and its `Show` toggle still hides the holes without rebuilding
 a million-object scene.
 
 Region vertices are uploaded in 96 MB chunks now instead of one buffer, so the
-Jetson board's 17 million triangle vertices no longer hit wgpu's 256 MB
+board-D board's 17 million triangle vertices no longer hit wgpu's 256 MB
 per-buffer limit.
 
 Excellon tools carry plating, hole class and the mill flag now. The reader takes
@@ -3987,7 +3987,7 @@ Default tests 509; locale keys 1486.
 
 ## 0.0.252 — Altium outputs open as a board, not as grey symbols
 
-The sample fixture is a straight Altium release: `GTL`/`GBL` copper,
+The board-A fixture is a straight Altium release: `GTL`/`GBL` copper,
 `GTS`/`GBS` mask, `GKO` the board shape and a `TXT` NC Drill file. It opened as
 five grey layers with no holes, because four things were missing.
 
@@ -4045,7 +4045,7 @@ Default tests 512; locale keys 1504.
 
 ## 0.0.255 — A netlist panic that killed the DFM run
 
-Deleting two trace segments and drawing a replacement on the sample board made
+Deleting two trace segments and drawing a replacement on the board-A board made
 Extract netlist and Run DFM fail with `job: worker stopped without a result`,
 and the old report stayed on screen. The worker had panicked: the net list
 indexes its union-find arrays by *candidate position*, but the contact and
@@ -4289,7 +4289,7 @@ Default tests 532; locale keys 1598.
 ## 0.0.269 — The window no longer waits for the board
 
 Opening a board read the file and built the scene and its GPU buffers on the
-interface thread: the Jetson board (993 714 objects, 36 layers) held the window
+interface thread: the board-D board (993 714 objects, 36 layers) held the window
 dark for two and a half minutes. `view` now opens the window on an empty board,
 spawns a loader thread that reads the files, builds the scene and uploads its
 buffers, and installs the result when it arrives. A card names the path and a
@@ -4299,7 +4299,7 @@ A run with `--frames` still loads before the window, because the loaded board is
 what such a run measures. One load at a time: a second request while the first
 runs reports that it is busy instead of racing to replace the board.
 
-Verified on the Jetson fixture: the window is up in a second, the card shows the
+Verified on the board-D fixture: the window is up in a second, the card shows the
 path, and the board arrives fitted with its title and 993 714 objects counted.
 
 Default tests 532; locale keys 1602.
@@ -4328,7 +4328,7 @@ every instance — `Panel_Inner_Border`, one closed frame per cell — so the se
 meets material along the whole edge. A rectangular board is untouched, and the
 frames are skipped when V-score is off because there is no straight cut to
 protect. The summary and the Info panel say how many instances were boxed; the
-sample board boxes all four of its cells.
+board-A board boxes all four of its cells.
 
 The debug print the instance placer left in the console is gone.
 
@@ -4355,7 +4355,7 @@ Default tests 536; locale keys 1644.
 
 ## 0.0.273 — A panel build killed the window: a region range underflowed
 
-Building a 2×2 panel on the sample board closed the window with "attempt to
+Building a 2×2 panel on the board-A board closed the window with "attempt to
 subtract with overflow" in `regions.rs`. `chunk_range` used `then_some`, which
 evaluates its argument eagerly: a layer whose region vertices all fell below a
 later chunk computed `to - start` with `to < start` even though the ranges did
@@ -4382,7 +4382,7 @@ Default tests 538; locale keys 1644.
 ## 0.0.275 — Fiducials moved off the field and onto the rail
 
 The marks were inset by the rail plus two diameters, which put them on the board
-side of the rail — inside the field that is cut away, and on the sample they fell
+side of the rail — inside the field that is cut away, and on the board-A they fell
 into the notch. They are now centred in the rail at three panel corners, and a
 panel with no rail gets none, because there is nowhere to put them. The settings
 map draws them at the same place.
@@ -5077,7 +5077,7 @@ The list was recorded after 0.0.224 and had drifted. DFM waivers are filed in
 runs in CI, so both leave the list. What remains is sharper: four UI-thread calls
 (report save and print, the folder listing, the Gerber read behind aperture
 import), 14 long functions and five files within 30 lines of the limit, the
-region and Excellon tails, the opt-in snapshot and unused-key gates. Jetson
+region and Excellon tails, the opt-in snapshot and unused-key gates. board-D
 performance stays deliberately deferred.
 
 Default tests 615; locale keys 2354.
@@ -5285,13 +5285,13 @@ was split, and the recipe step depth is 4. What is deliberately left: `Shell::ne
 stays at 135 lines because its literal is one line per state field and splitting
 it would scatter the shell's state; snapshots still need a GPU runner and are
 stale, so they stay opt-in; five files sit within 30 lines of the size limit and
-are watched, not split; the Jetson timings stay deferred.
+are watched, not split; the board-D timings stay deferred.
 
 Default tests 624; locale keys 2290.
 
 ## 0.0.356 — DFM acceptance: the mode runs the real board
 
-The acceptance pass used the sample fixture. `dfm` loaded it, ran the built-in
+The acceptance pass used the board-A fixture. `dfm` loaded it, ran the built-in
 `jlcpcb` profile with nets, and reported 35 findings in 3.9 s, with the exit code
 following the error count. The profile book and the per-board waiver book keep
 their round-trip tests, the repair tools (Move, Delete, Pour, Undo, Cut, Net,
@@ -5794,7 +5794,7 @@ Default tests 669; locale keys 2355.
 
 ## 0.0.395 — The reports window opens again, and a dragged layer draws where it is put
 
-Two bugs from a live session on the sample board:
+Two bugs from a live session on the board-A board:
 
 - Opening Reports panicked with "Should only be called after `col`". The row
   response, which reports a click anywhere in the row, was asked for before any
@@ -5864,7 +5864,7 @@ explicit growth, a scale per axis in ppm and a datum.
 
 - The growth per layer is derived the way the published tables derive it:
   `(copper thickness + plating) / etch factor`. The copper thickness comes from
-  the stackup, so a loaded job needs no number typed in: the sample board (1 oz
+  the stackup, so a loaded job needs no number typed in: the board-A board (1 oz
   outer copper, 2 layers) resolves to 14.3 µm per side, which is what AtlasPCB
   and Saturn quote for 1 oz outer copper.
 - The scale is separate per axis, in ppm, about the artwork origin or the board
@@ -5872,7 +5872,7 @@ explicit growth, a scale per axis in ppm and a datum.
   drill data must stay registered to it — while the growth touches copper only.
 - What cannot be grown is named: regions, clear features (growing one would cut
   more copper away) and every aperture shape the growth does not know, counted
-  by name. On the sample board that is 74 regions and 154 clear features, which
+  by name. On the board-A board that is 74 regions and 154 clear features, which
   used to be silent.
 
 The CLI moved to `cli/film.rs` and grew the matching flags: `--etch-factor`,
@@ -5933,7 +5933,7 @@ Default tests 676; locale keys 2384.
 ## 0.0.403 — Regions grow with the copper
 
 The pass grew apertures and traces and left filled regions at their drawn size,
-which on a real board is most of the copper area: on the sample job that was 74
+which on a real board is most of the copper area: on the board-A job that was 74
 regions, a quarter of the copper objects.
 
 A region is now grown by its outline: the outward offset of a polygon is the
@@ -5947,7 +5947,7 @@ coarsely enough to lose a visible part of the area.
 A region with a hole is still left as drawn, and counted: growing the outline
 would leave the hole at its drawn size, and the eroded hole is what the physics
 needs. The result is unchanged in shape but exact in count: the same pass on the
-sample board now reports every region grown and takes 40 ms instead of 0.
+board-A board now reports every region grown and takes 40 ms instead of 0.
 
 Default tests 682; locale keys 2388; legacy corpus green.
 
@@ -5966,7 +5966,7 @@ its width and disappears when nothing is left; a clear region shrinks the same
 way. A clear flash is still left alone — its aperture is shared with the dark
 objects on the layer — and counted.
 
-On the sample job the pass now handles all 154 clear features instead of skipping
+On the board-A job the pass now handles all 154 clear features instead of skipping
 them, so nothing on the copper is left at its drawn width.
 
 Default tests 686; locale keys 2392; legacy corpus green.
@@ -6151,8 +6151,8 @@ Measured at 1280×720, release build:
 
 | Board | Objects | Intel HD 520 | NVIDIA 940M |
 |---|---:|---:|---:|
-| sample | 3 304 | 2.559 ms | 1.896 ms |
-| Gerber_Flagman-Universal | 4 592 | 1.661 ms | 1.292 ms |
+| board-A | 3 304 | 2.559 ms | 1.896 ms |
+| Gerber_board-C-Universal | 4 592 | 1.661 ms | 1.292 ms |
 | tets-odb | 12 462 | 3.114 ms | 2.191 ms |
 
 Against the 16.7 ms budget that is a factor of five and more on the integrated
@@ -6210,8 +6210,8 @@ triangle strip, the same two triangles with a third less vertex work.
 
 On the heavy board at 1280×720 the frame goes from 26.16 to 21.87 ms on the 940M
 (38.2 → 45.7 fps) and stays at 70.0 ms on the Intel adapter. The lighter boards
-move with it: openair-max 3.173 → 2.971 ms, Flagman 1.293 → 1.244, sample flat.
-Rendered pixels are identical — `verify` counts 145 221 on sample either way.
+move with it: openair-max 3.173 → 2.971 ms, board-C 1.293 → 1.244, board-A flat.
+Rendered pixels are identical — `verify` counts 145 221 on board-A either way.
 
 Two variants were measured first. An indexed quad (four vertices, six indices)
 reached 21.14 ms on the 940M but 74.8 ms on Intel, six percent worse than the
@@ -6249,7 +6249,7 @@ list by position put all four heavy pours in one chunk and bought nothing at all
 (41.3 s), the round-robin schedule gives 25.4 s, 1.6x on two physical cores.
 
 The results are collected by job index, so the scene does not depend on
-scheduling; the triangle count is unchanged at 4 492 611 and sample still lights
+scheduling; the triangle count is unchanged at 4 492 611 and board-A still lights
 145 221 pixels.
 
 Default tests 695; locale keys 2400.
@@ -6315,7 +6315,7 @@ circle, far below a pixel at any working zoom.
 | jetson-agx-thor-baseboard | 25.4 s → 15.1 s | 4 492 611 → 3 639 585 |
 
 The heavy board now opens in 19.1 s against 81 s at the start of the session, and
-sample still lights 145 221 pixels.
+board-A still lights 145 221 pixels.
 
 Default tests 695; locale keys 2400.
 
@@ -9810,7 +9810,7 @@ Default tests 830; locale keys 2434.
 
 ## 0.0.656 — numbered exports are read by their content
 
-The owner's sample-HFv3 panel export arrived with eleven files and only six
+The owner's board-A panel export arrived with eleven files and only six
 layers: CAM350 numbers its output `G1`, `GRB_6` and `drl1`, and the extension
 table knew none of them. A folder import now probes the first 512 bytes of every
 file and keeps what opens as Gerber (`G04`, `%FS`, or a leading Gerber command)
@@ -9916,7 +9916,7 @@ Default tests 844; locale keys 2436.
 ## 0.0.665 — the panelizer scribes a V-cut
 
 A V-cut panel scored the board border but carried no layer a fabricator could
-read as a scribe: the reference sample-HFv3 panel has a `ScribeRez` with lines
+read as a scribe: the reference board-A panel has a `ScribeRez` with lines
 down the gap centres and along the frame. `ops::panelize` now adds a `V-Cut`
 layer of kind `Other`, placed above copper, for `FrameAttachment::VCut`: one
 line down the centre of every inter-instance gap in both directions plus the
@@ -10633,7 +10633,7 @@ no index, so its pads are found by a walk over the copper flashes using the same
 containment rule the index answers with, and a test pins that both paths return
 the same corners.
 
-On `/home/ann/Work/a-customer/sample-HFv3/project.etchio`:
+On `board-A/project.etchio`:
 
     C247  centre 31.610, 77.730  frame 31.61,75.82  33.52,77.73  31.61,79.64  29.70,77.73
     C268  centre 34.800, 77.730  frame 32.89,77.73  34.80,75.82  36.71,77.73  34.80,79.64
@@ -10667,7 +10667,7 @@ for, and a home plate states its rectangle outright. A macro that survives the
 parser's fold stays on the stored box: it has several islands or a hole, and no
 single rectangle describes it.
 
-On `/home/ann/Work/a-customer/sample-HFv3/project.etchio`:
+On `board-A/project.etchio`:
 
     C247  centre 31.610, 77.730  frame 31.15,76.78  32.56,78.19  32.07,78.68  30.66,77.27
     C268  centre 34.800, 77.730  frame 33.85,78.19  35.26,76.78  35.75,77.27  34.34,78.68
@@ -10720,7 +10720,7 @@ the net answers and extracted connectivity over all 38 063 objects again, while
 the parts overlay and the Parts table had never needed anything but
 `board.components`.
 
-Measured on `/home/ann/Work/a-customer/sample-HFv3/project.etchio`
+Measured on `board-A/project.etchio`
 with a temporary `Instant` trace under `ETCHARION_APPLY_TRACE`, debug trace build
 (the release figure is the prebuilt `target/release/etcharion-app netlist` on
 the same file):
@@ -10944,8 +10944,8 @@ numbers, not pictures. Default tests 939; locale keys 2446.
 
 The owner compared `C142` in the Parts table and the Reports → Part centroids
 tab with the CSV the dialog's Save wrote and read `13.230, 64.580` beside
-`45.75, 2.84` mm. The second pair is `C142` of `ST301-HFv2/project.etchio`, not
-of the open `sample-HFv3` job. The report window kept the rows of the board it
+`45.75, 2.84` mm. The second pair is `C142` of `board-B/project.etchio`, not
+of the open `board-A` job. The report window kept the rows of the board it
 was built from when a project was opened or the source and panel documents were
 switched, while the Parts table followed the live board; a save could therefore
 pair one board's rows with another board's table. The Parts table, the
@@ -10958,10 +10958,10 @@ rebuilds a report whose document is not the active one, and an open report is
 refreshed by `install_loaded`, `switch_document` and `build_panel`.
 `Report::datum` carries the space origin into the CSV as
 `# datum: …; document: source|panel`, and every part readout uses the centroid
-from the space origin. On `sample-HFv3/project.etchio` the four readouts agree:
+from the space origin. On `board-A/project.etchio` the four readouts agree:
 the dialog table `13.230, 64.580`, the saved CSV `13.230, 64.580`,
 `positions` `13.230, 64.580` and `parts` `13.230, 64.580` mm; on
-`ST301-HFv2/project.etchio` all four read `45.750, 2.840` mm.
+`board-B/project.etchio` all four read `45.750, 2.840` mm.
 
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 document test builds a one-part board and its panel instance in the test
@@ -11076,7 +11076,7 @@ locale keys 2428.
 
 ## 0.0.706 — the part overlay is culled and cached
 
-`parts_preview` walked all 212 components of `sample-HFv3` on every call, and
+`parts_preview` walked all 212 components of `board-A` on every call, and
 each walk built a frame and asked the pick index for the pads under every pin:
 20.1 ms of debug work per call, which is a dropped frame at a 16.7 ms budget.
 The frames now live in `PartFrames`, keyed by `(identity, revision,
@@ -11088,7 +11088,7 @@ Fit zoom still emits all 212 frames, high zoom only the 48 that reach the box.
 
 Command: `cargo test -p etcharion-ui working_project -- --ignored --nocapture`
 (debug, default features), a unit test that reads the working project at
-`/home/ann/Work/a-customer/sample-HFv3/project.etchio`, builds the
+`board-A/project.etchio`, builds the
 pick index once and times `part_frame` + `push_part` per call against
 `PartFrames::refresh` + `visible` + `push_part`; 30 runs, median reported. The
 `Shell` cannot be built headless (it needs a `wgpu::RenderState`), so the overlay
@@ -11198,14 +11198,14 @@ block was two widgets in the inspector. Default tests 950; locale keys 2424.
 With nothing selected, Info Selected prints the board's outline size and the size
 of everything drawn. `Board::drawing_bounds` asks every object of every layer for
 its box, so the panel walked the whole board on every frame — 38 063 objects on
-`sample-HFv3`, 4.4 ms of release frame time while the owner was panning. That is
+`board-A`, 4.4 ms of release frame time while the owner was panning. That is
 board data, not camera data: `BoardSizes` keeps the outline box and the drawing
 box keyed by board identity and revision, as the dock rows are, and formats the
 two rows per frame from the stored boxes.
 
 Command: `ETCHARION_STAGE_TIMES=1 … view project.etchio --frames 200 --zoom 20
 --no-vsync`, release build, median of the once-a-second stage sums. Fixture:
-`sample-HFv3` (11 layers, 38 063 objects, 212 parts), all layers on, panning at a
+`board-A` (11 layers, 38 063 objects, 212 parts), all layers on, panning at a
 fixed 4 points per frame. Machine: Intel Core i5-6200U, 11 GiB, NVIDIA 940M,
 Wayland/niri.
 
@@ -13362,7 +13362,7 @@ Tests cover a plain name, a single prefix, eight prefixes, an empty title, and a
 legacy archive that is opened, written back and reopened with one name.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features).
-Fixture: `/home/ann/Work/a-customer/sample-HFv3/project.etchio`
+Fixture: `board-A/project.etchio`
 (private, read only): `info` printed the eight-prefix title before the change
 and `st500-hfv3_panel2x2` after. Default tests 1345 (13 ignored); locale keys
 2678; `xtask/style-baseline.txt` unchanged and empty.
@@ -13816,3 +13816,21 @@ keeps its rings, and another that the stack finds the same holes as the old walk
 in three boxes. Also `cargo fmt --all && cargo xtask check` (debug, default
 features). Default tests 1434 (19 ignored); locale keys 3288;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.837 — A file cannot name a temporary path or a customer
+
+The release audit's leak group had three live findings. A zip ODB++ job was
+unpacked into `etcharion-odb-<pid>-<name>` and a print job into
+`etcharion-print-<pid>.pdf`, so a local user could plant a symlink or a directory
+at either predictable path; both now carry a clock component and a process
+serial, and the print file is opened with `create_new`. The owner's board stems,
+the five private `/home/…/Work/…` paths and the fixture stems in tests became
+`board-A`…`board-D` and neutral paths across the tracked docs and test names.
+A Gerber `%SF`/`%LS` scale that is not positive and finite is refused, and a
+decimal offset too large for an `i64` is dropped instead of silently saturated.
+The matrix-name escape (1.2) and the tracked `report.csv` (1.9) were already
+fixed by `16f3833` and `f278dd2`; the audit's path check and the untracking are
+present, so no change was made for them.
+
+Command: `cargo fmt --all && cargo xtask check`. No measurement; the change is a
+name and a bound, not a timing.

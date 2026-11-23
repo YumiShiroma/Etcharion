@@ -43,5 +43,5 @@ recorded as open work.
 
 ## Measured
 
-Jetson AGX Thor, 10 copper layers: 19 rows, 10 copper, 1.565 mm total, validation
+board-D AGX Thor, 10 copper layers: 19 rows, 10 copper, 1.565 mm total, validation
 clean.

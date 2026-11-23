@@ -168,7 +168,7 @@ fn candidates_on(layer: &etcharion_model::Layer) -> Vec<Candidate> {
 /// Joins candidates whose outlines touch, through one segment index per layer.
 ///
 /// The pairwise sweep this replaces was O(vertices * vertices) and could not
-/// finish the Jetson board. The slot is the candidate position: object indices
+/// finish the board-D board. The slot is the candidate position: object indices
 /// skip anything that is not a candidate, and the union arrays are sized by
 /// candidates.
 fn join_touching(
@@ -300,7 +300,7 @@ fn group_nets(entries: Vec<(usize, usize)>, parent: &mut [usize]) -> Netlist {
 fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) {
     // A plated drill joins every copper object it lands in, across layers. The
     // index keeps this linear: a scan over every object per hole was quadratic
-    // and took 141 s on the sample board.
+    // and took 141 s on the board-A board.
     let mut copper_index = Vec::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
         let Some(copper) = board.layers.get(entry.0) else {
@@ -654,7 +654,7 @@ mod connectivity_tests {
     fn a_skipped_object_does_not_shift_the_net_indices() {
         let mut layer = copper("F.Cu", LayerSide::Top);
         // A polygon is not part of the connectivity candidate set; before the
-        // fix its index shifted every union and the sample board panicked.
+        // fix its index shifted every union and the board-A board panicked.
         layer.add_object(
             ObjectKind::Polygon,
             0,

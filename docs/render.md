@@ -105,7 +105,7 @@ D-code per pad size, so the expansion is shared.
 
 `Fab`, `Courtyard`, `User` and `overlay` artwork duplicates the copper at four
 times the instance count. They are hidden by default — as in every CAM viewer —
-and `--show-documentation` draws them. On the Jetson board the difference is
+and `--show-documentation` draws them. On the board-D board the difference is
 140 fps against 48 fps.
 
 ### Blank-frame check
@@ -137,7 +137,7 @@ below it emits degenerate vertices outside the clip volume, so it costs no
 fragments and no rasterisation.
 
 The threshold is `0.9` pixels: a one-pixel trace must stay visible, but a
-sub-pixel feature is a dotted mess that costs a triangle each. On the Jetson
+sub-pixel feature is a dotted mess that costs a triangle each. On the board-D
 board this lifts the fabrication scene from 200.9 to 218.8 fps and the
 documentation-laden scene from 53.8 to 58.6 fps on the 940M, and the integrated
 GPU from 60.4 to 66.5 fps.
@@ -166,7 +166,7 @@ zoom.
 
 Bounds are recorded when the object is added, not recomputed per query. Without
 that cache the index build recomputes every polyline extent and takes nearly five
-seconds on the Jetson board; with it the cost is the R-tree itself.
+seconds on the board-D board; with it the cost is the R-tree itself.
 
 ## Budget
 

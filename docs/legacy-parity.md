@@ -169,8 +169,8 @@ written here has to open in the oracle and the other way round.
 | Rust → Python | `etcharion-cli debris <rust>.etcharion --json` on the Arduino Mega fixture | the oracle analysed 19 layers and reported only its own findings |
 | Python → Rust | `etcharion-app project read <python>.etcharion` | 19 members, layer kinds and sides preserved |
 
-The Arduino Mega fixture is used rather than the Jetson board because the point
-is the archive shape, not the geometry volume; the Jetson archive is written and
+The Arduino Mega fixture is used rather than the board-D board because the point
+is the archive shape, not the geometry volume; the board-D archive is written and
 read in Rust as a smoke test of the same code on 958,957 objects.
 
 ## Writer parity
@@ -180,9 +180,9 @@ The writers are compared byte for byte against the oracle on the same board:
 | Fixture | Gerber files identical | Excellon files identical |
 |---|---:|---:|
 | Arduino Mega | 18 / 18 | 1 / 1 |
-| Jetson AGX Thor | 27 / 35 | 1 / 1 |
+| board-D AGX Thor | 27 / 35 | 1 / 1 |
 
-The Jetson gap is rounded pads: both sides write an `AM` outline, but the
+The board-D gap is rounded pads: both sides write an `AM` outline, but the
 reference samples the corner arcs with about one degree of overlap and this
 build uses its own frozen constants. Everything else, including X2 file and
 object attributes and empty-valued attributes such as `%TO.N,*%`, matches

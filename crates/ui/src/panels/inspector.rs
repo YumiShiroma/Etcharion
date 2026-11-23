@@ -574,7 +574,7 @@ fn pin_net_field(
 ///
 /// The panel is drawn on every frame, and the two answers are the whole board:
 /// `Board::drawing_bounds` asks every object of every layer for its box, which
-/// is 38 063 objects and 4.6 ms of a 33 ms frame on sample-HFv3. The sizes
+/// is 38 063 objects and 4.6 ms of a 33 ms frame on board-A. The sizes
 /// describe the board, not the camera or the selection, so they are kept by
 /// identity and revision exactly as the dock rows are; a pan or a zoom measures
 /// nothing and an edit measures the new board once.

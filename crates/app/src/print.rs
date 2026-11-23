@@ -7,6 +7,9 @@
 
 use etcharion_model::{Board, Layer, ObjectKind, Point};
 use std::fmt::Write as _;
+use std::io::Write as _;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What the print dialog asks for.
 #[derive(Clone, Debug)]
@@ -65,8 +68,10 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
 /// every CUPS client understands.
 fn send_to_printer(board: &Board, options: &PrintOptions) -> Result<usize, String> {
     let (pdf, pages) = build_pdf(board, options)?;
-    let path = std::env::temp_dir().join(format!("etcharion-print-{}.pdf", std::process::id()));
-    std::fs::write(&path, pdf).map_err(|error| format!("{}: {error}", path.display()))?;
+    let (path, mut file) = temporary_pdf()?;
+    file.write_all(&pdf)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    drop(file);
     let output = std::process::Command::new("lp")
         .arg("-t")
         .arg("etcharion")
@@ -83,6 +88,35 @@ fn send_to_printer(board: &Board, options: &PrintOptions) -> Result<usize, Strin
         });
     }
     Ok(pages)
+}
+
+/// Opens a fresh temporary PDF no other local user can have prepared.
+///
+/// The name used to be `etcharion-print-<pid>.pdf`, so a symlink planted at that
+/// path received the plot. The name now carries a clock and a serial, and
+/// `create_new` refuses to open anything that already exists.
+fn temporary_pdf() -> Result<(std::path::PathBuf, std::fs::File), String> {
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |elapsed| elapsed.subsec_nanos());
+    for _ in 0..16 {
+        let serial = SERIAL.fetch_add(1, Ordering::Relaxed);
+        let path = std::env::temp_dir().join(format!(
+            "etcharion-print-{}-{nanos}-{serial}.pdf",
+            std::process::id()
+        ));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&path)
+        {
+            Ok(file) => return Ok((path, file)),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(format!("{}: {error}", path.display())),
+        }
+    }
+    Err("no temporary PDF name was free".to_owned())
 }
 
 /// Builds the PDF and returns it with the number of pages.

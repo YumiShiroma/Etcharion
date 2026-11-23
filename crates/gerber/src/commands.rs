@@ -80,7 +80,11 @@ pub(crate) fn measure(body: &[u8], letter: u8, format: Format, scale: i64) -> Op
     let raw = &rest[..end];
     if raw.contains(&b'.') {
         let value = std::str::from_utf8(raw).ok()?.trim().parse::<f64>().ok()?;
-        return Some((value * scale as f64).round() as i64);
+        let scaled = value * scale as f64;
+        if !scaled.is_finite() || scaled < i64::MIN as f64 || scaled > i64::MAX as f64 {
+            return None;
+        }
+        return Some(scaled.round() as i64);
     }
     parse_coord(raw, format.x_int, format.x_dec, format.trailing, scale)
 }

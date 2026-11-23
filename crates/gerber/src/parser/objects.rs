@@ -52,7 +52,13 @@ impl<'a> Parser<'a> {
             .ok()
             .and_then(|text| text.trim().parse::<f64>().ok())
             .unwrap_or(1.0);
-        let scale = if scale == 0.0 { 1.0 } else { scale };
+        // `LS` is a positive factor; zero, a negative value, NaN or infinity
+        // would mirror or place the image at an absurd coordinate and still
+        // report success, so the file is refused instead.
+        if !scale.is_finite() || scale <= 0.0 {
+            self.refuse_value("a scale factor that is not positive and finite");
+            return;
+        }
         self.transform.scale = scale;
         self.transform.scale_y = scale;
     }

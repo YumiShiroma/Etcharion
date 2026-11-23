@@ -67,7 +67,7 @@ and it is why a new aperture type never touches this code.
 - Holes survive as holes. Flattening them into one ring would lose the only
   thing that distinguishes a pad from a washer.
 
-Measured on the Jetson copper layer, release build: 6,082 rings in, 4,804
+Measured on the board-D copper layer, release build: 6,082 rings in, 4,804
 compounds out with 812 holes, 4,399 mm² of copper, 237 ms.
 
 ### Pours
