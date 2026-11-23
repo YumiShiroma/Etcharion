@@ -25,4 +25,4 @@ pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps, PanelTool, Tab
 pub(crate) use parts_table::PartSearch;
 pub(crate) use status::{HINT_MAX_LINES, hint_band_height};
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups};
-pub(crate) use table_rows::{list_band, search_row};
+pub(crate) use table_rows::{band, cell, list_band, row_height, search_row, striped_row};

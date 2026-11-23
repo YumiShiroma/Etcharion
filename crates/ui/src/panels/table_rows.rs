@@ -118,6 +118,27 @@ pub(crate) fn banded_edit<'a>(
     text_edit(ui, width, text).background_color(egui::Color32::TRANSPARENT)
 }
 
+/// One row of a striped table: the faint band behind it, then the cells.
+///
+/// A banded table cannot use `egui::Grid`, which lays out every row it is
+/// given, so the stripe a grid would paint is drawn here instead. The row is
+/// allocated at the pitch the band arithmetic assumes, so the spacer above and
+/// below the visible rows keeps the scroll extent exactly.
+pub(crate) fn striped_row(
+    ui: &mut egui::Ui,
+    height: f32,
+    striped: bool,
+    add: impl FnOnce(&mut egui::Ui),
+) {
+    if striped {
+        let rect =
+            egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), height));
+        ui.painter()
+            .rect_filled(rect, 0.0, ui.visuals().faint_bg_color);
+    }
+    row(ui, height, add);
+}
+
 /// Paints the band behind a selected row.
 ///
 /// The band is the row's own box, edge to edge and row-tall: a selection marks
@@ -320,6 +341,139 @@ mod tests {
         // the two-row margin on each side makes the band six.
         let pitch = ROW_HEIGHT + ROW_GAP;
         assert_eq!(visible_rows(0.0, 0.0, 104.0, pitch, 300, ROW_MARGIN), 0..6);
+    }
+
+    /// The band a 5 000-row scroll area builds at one offset.
+    fn band_at(offset: f32) -> (usize, usize) {
+        let mut harness = Harness::builder().with_size([400.0, 300.0]).build_ui_state(
+            move |ui, seen: &mut (usize, usize)| {
+                crate::Theme::Dark.apply(ui.ctx());
+                egui::ScrollArea::vertical()
+                    .id_salt("band-test")
+                    .vertical_scroll_offset(offset)
+                    .show(ui, |ui| {
+                        let (range, leading, trailing) = band(ui, 5_000);
+                        *seen = (range.start, range.end);
+                        ui.add_space(leading);
+                        for index in range.clone() {
+                            ui.label(format!("row {index}"));
+                        }
+                        ui.add_space(trailing);
+                    });
+            },
+            (0, 0),
+        );
+        for _ in 0..3 {
+            harness.run();
+        }
+        *harness.state()
+    }
+
+    /// One banded table frame of 5 000 rows, or the whole list unbanded.
+    fn table_frame(rows: usize, banded: bool) -> std::time::Duration {
+        let mut harness = Harness::builder().with_size([420.0, 700.0]).build_ui_state(
+            move |ui, _: &mut ()| {
+                crate::Theme::Dark.apply(ui.ctx());
+                egui::ScrollArea::both().id_salt("measure").show(ui, |ui| {
+                    let height = row_height(ui);
+                    let range = if banded {
+                        let (range, leading, trailing) = band(ui, rows);
+                        ui.add_space(leading);
+                        // The trailing spacer keeps the extent of the list.
+                        ui.add_space(trailing);
+                        range
+                    } else {
+                        0..rows
+                    };
+                    for index in range {
+                        if banded {
+                            row(ui, height, |ui| {
+                                let mut on = index % 2 == 0;
+                                ui.checkbox(&mut on, "");
+                                let mut label = cell(ui, 70.0, height);
+                                label.add(egui::Label::new(format!("D{index}")).truncate());
+                                let mut name = cell(ui, 120.0, height);
+                                name.add(
+                                    egui::Label::new(format!("{} · 0.30", index % 97)).truncate(),
+                                );
+                            });
+                        } else {
+                            ui.horizontal(|ui| {
+                                let mut on = index % 2 == 0;
+                                ui.checkbox(&mut on, "");
+                                ui.monospace(format!("D{index}"));
+                                ui.label(format!("{} · 0.30", index % 97));
+                                ui.weak(format!("{index} L"));
+                            });
+                        }
+                    }
+                });
+            },
+            (),
+        );
+        // Two frames to settle the scroll area, then the measured one.
+        harness.run();
+        harness.run();
+        let start = std::time::Instant::now();
+        harness.run();
+        start.elapsed()
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.834.
+    ///
+    /// A 5 000-row table as the dock draws one, whole list against the band.
+    /// The harness lays out and paints, so the difference is the row widgets a
+    /// frame no longer builds.
+    #[test]
+    #[ignore]
+    fn a_long_table_measures_the_full_list_against_the_band() {
+        let full = table_frame(5_000, false).as_secs_f64() * 1e3;
+        let banded = table_frame(5_000, true).as_secs_f64() * 1e3;
+        println!("5 000 rows: {full:.3} ms full, {banded:.3} ms banded");
+        assert!(banded < full, "the band must build less than the list");
+    }
+
+    #[test]
+    fn a_five_thousand_row_table_builds_only_the_band_in_view() {
+        // The dock, the nets table, the findings tab and the DFM window band
+        // their rows; a five-thousand-row list must build tens of them.
+        let mut probe = Harness::new_ui_state(
+            |ui, pitch: &mut f32| {
+                crate::Theme::Dark.apply(ui.ctx());
+                *pitch = row_pitch(ui);
+            },
+            0.0_f32,
+        );
+        probe.run();
+        let pitch = *probe.state();
+        let top = band_at(0.0);
+        let middle = band_at(pitch * 2_500.0);
+        let past = band_at(pitch * 100_000.0);
+
+        assert_eq!(top.0, 0, "the top of the list starts at its first row");
+        let span = top.1 - top.0;
+        assert!(
+            (5..60).contains(&span),
+            "a 300-point viewport built {span} rows"
+        );
+        assert!(
+            middle.0 > 2_000,
+            "halfway down starts at row {}, not near the top",
+            middle.0
+        );
+        assert_eq!(
+            middle.1 - middle.0,
+            past.1 - past.0,
+            "the same viewport builds the same number of rows at any offset"
+        );
+        assert!(
+            middle.1 - middle.0 <= span + 2 * ROW_MARGIN,
+            "a band inside the list adds no more than its margin"
+        );
+        assert_eq!(
+            past.1, 5_000,
+            "an offset past the end builds the last page, not an empty stretch"
+        );
     }
 
     #[test]

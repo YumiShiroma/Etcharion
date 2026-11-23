@@ -99,22 +99,40 @@ impl Shell {
             ui.separator();
             let mut jump: Option<[i64; 2]> = None;
             egui::ScrollArea::vertical().show(ui, |ui| {
-                egui::Grid::new("dfm").striped(true).show(ui, |ui| {
-                    for finding in &report.findings {
-                        if ui.button(format!("{:?}", finding.severity)).clicked() {
+                // Only the rows in view are built: the whole list in a grid was
+                // every finding, every frame, with three formatted strings each.
+                let height = crate::panels::row_height(ui);
+                let (range, leading, trailing) = crate::panels::band(ui, report.findings.len());
+                ui.add_space(leading);
+                for (index, finding) in report
+                    .findings
+                    .iter()
+                    .enumerate()
+                    .skip(range.start)
+                    .take(range.len())
+                {
+                    crate::panels::striped_row(ui, height, index % 2 == 1, |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        let mut severity = crate::panels::cell(ui, SEVERITY_WIDTH, height);
+                        if severity
+                            .add(egui::Button::new(format!("{:?}", finding.severity)).small())
+                            .clicked()
+                        {
                             jump = Some(finding.position_nm);
                         }
-                        ui.label(&finding.rule);
-                        ui.label(&finding.layer);
-                        ui.label(format!(
+                        column(ui, RULE_WIDTH, height, &finding.rule, &finding.rule);
+                        column(ui, LAYER_WIDTH, height, &finding.layer, &finding.layer);
+                        let measured = format!(
                             "{:.4} / {:.4} mm",
                             Nm::new(finding.measured_nm).to_mm(),
                             Nm::new(finding.limit_nm).to_mm()
-                        ));
-                        ui.label(&finding.message);
-                        ui.end_row();
-                    }
-                });
+                        );
+                        column(ui, MEASURED_WIDTH, height, &measured, &measured);
+                        let rest = (ui.available_width() - 4.0).max(60.0);
+                        column(ui, rest, height, &finding.message, &finding.message);
+                    });
+                }
+                ui.add_space(trailing);
             });
             if let Some(position) = jump {
                 self.camera.centre = [position[0] as f32 / 1e6, position[1] as f32 / 1e6];
@@ -128,6 +146,22 @@ impl Shell {
         }
         self.menus.show_dfm = open;
     }
+}
+
+/// How wide the severity button is in the findings window.
+const SEVERITY_WIDTH: f32 = 78.0;
+/// The rule column of the findings window.
+const RULE_WIDTH: f32 = 120.0;
+/// The layer column of the findings window.
+const LAYER_WIDTH: f32 = 84.0;
+/// The measured and limit column of the findings window.
+const MEASURED_WIDTH: f32 = 116.0;
+
+/// One clipped label cell of the findings window, with the full text on hover.
+fn column(ui: &mut egui::Ui, width: f32, height: f32, text: &str, full: &str) {
+    let mut cell = crate::panels::cell(ui, width, height);
+    cell.add(egui::Label::new(egui::RichText::new(text).size(10.0)).truncate())
+        .on_hover_text(full);
 }
 
 #[cfg(test)]

@@ -13749,3 +13749,23 @@ Command: `cargo test -p etcharion-ui a_trim_line_measures -- --ignored
 --nocapture`, and the same with `--release`; no fixture. Also `cargo fmt --all &&
 cargo xtask check` (debug, default features). Default tests 1423 (15 ignored);
 locale keys 3288; `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.834 — The dock's tables build only the rows in view
+
+The aperture table, the nets table, the findings tab and the DFM window drew
+every row they held inside a `ScrollArea`, every frame: an egui grid builds the
+rows it is given, clipped or not. Each now asks the existing `band()` for the
+visible range and draws one leading and one trailing spacer, so the scroll
+extent, the order and the row content are unchanged and a frame builds tens of
+rows instead of thousands. The findings tab flattens its groups and the open
+group's members into one row list before banding, because a rule with thousands
+of members was the part that grew. On a 5 000-row table drawn as the dock draws
+one (checkbox, code, shape name, use count) a harness frame measured 79.781 →
+0.408 ms in debug and 53.534 → 0.296 ms in release; a test pins the band's
+range for a 5 000-row list at the top, halfway down and past the end.
+
+Command: `cargo test -p etcharion-ui a_long_table_measures -- --ignored
+--nocapture`, and the same with `--release`; no fixture, egui_kittest at
+420 × 700. Also `cargo fmt --all && cargo xtask check` (debug, default
+features). Default tests 1424 (16 ignored); locale keys 3288;
+`xtask/style-baseline.txt` unchanged and empty.

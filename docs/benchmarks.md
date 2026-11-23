@@ -682,3 +682,28 @@ the same crossings.
 The walk's cost is per object and per segment; the indexed scan's is per
 candidate. A line laid along a dense band still returns those objects, which is
 why a vertical or diagonal line costs a little more than an empty field.
+
+## The dock's tables build only the band, headless, 2026-11-23
+
+The aperture table, the nets table, the findings tab and the DFM window built
+every row they held on every frame. Each now uses `band()` from
+`panels/table_rows.rs`: the visible range, one leading and one trailing spacer
+for the rest, so the scroll extent, the order and the row content stay.
+
+Command: `cargo test -p etcharion-ui a_long_table_measures -- --ignored
+--nocapture`, and the same with `--release`; egui_kittest at 420 × 700, one
+frame after two settling frames, 5 000 rows of a checkbox, a code, a shape name
+and a use count — the aperture table's row.
+
+| 5 000 rows, one frame | Full list | Band in view |
+|---|---:|---:|
+| debug | 79.781 ms | 0.408 ms |
+| release | 53.534 ms | 0.296 ms |
+
+`a_five_thousand_row_table_builds_only_the_band_in_view` pins the range: the top
+of the list starts at row 0, a 300-point viewport builds 13–15 rows, the same
+viewport builds the same count halfway down, and an offset past the end builds
+the last page rather than an empty stretch. Row content, the Show checkboxes,
+the group toggles and the row clicks are the same widgets in the same order; the
+stripe a grid painted is drawn by `striped_row` so the tables keep their banded
+look.

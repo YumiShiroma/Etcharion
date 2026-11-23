@@ -3,7 +3,7 @@
 use crate::*;
 
 use super::sections::{TableSection, sections_for};
-use super::table_rows::{cell, header_height, row_height, search_row};
+use super::table_rows::{band, cell, header_height, row, row_height, search_row, striped_row};
 
 /// How wide a layer's file name may draw in the dock's layer table.
 const LAYER_NAME_WIDTH: f32 = 150.0;
@@ -176,55 +176,63 @@ impl Shell {
             &self.localizer,
         );
         let all_codes = rows.iter().map(|row| row.code).collect::<Vec<_>>();
+        // Which rows the search left, in order. Only the band in view is built:
+        // a table of four thousand codes used to lay out every row per frame.
+        let shown: Vec<usize> = (0..rows.len())
+            .filter(|index| {
+                let row = &rows[*index];
+                needle.is_empty()
+                    || row.code_search.contains(needle)
+                    || row.name_search.contains(needle)
+            })
+            .collect();
         let mut toggle = None;
-        let mut shown = 0usize;
-        for row in rows.iter() {
-            if !needle.is_empty()
-                && !row.code_search.contains(needle)
-                && !row.name_search.contains(needle)
-            {
-                continue;
-            }
-            shown += 1;
+        let (range, leading, trailing) = band(ui, shown.len());
+        ui.add_space(leading);
+        for &index in &shown[range.clone()] {
+            let row = &rows[index];
             let code = row.code;
             let mut on = self.filter.allows_aperture(code);
-            ui.horizontal(|ui| {
-                if ui.checkbox(&mut on, "").changed() {
-                    toggle = Some((code, on));
-                }
-                // While Add flash is armed the code is a choice, not a label:
-                // clicking it is how the tool learns what to place.
-                if self.ui.flash.armed() {
-                    let selected = self.ui.flash.code == Some(code);
-                    let response = ui.selectable_label(
-                        selected,
-                        egui::RichText::new(row.label.as_str()).monospace(),
-                    );
-                    if response.clicked() {
-                        self.choose_flash_code(code);
+            ui.push_id(("aperture", code), |ui| {
+                ui.horizontal(|ui| {
+                    if ui.checkbox(&mut on, "").changed() {
+                        toggle = Some((code, on));
                     }
-                    response.on_hover_ui(|ui| {
-                        widgets::aperture_thumb(ui, self.theme, &row.shape);
-                    });
-                } else {
-                    ui.monospace(row.label.as_str());
-                }
-                ui.label(
-                    egui::RichText::new(row.name.as_str())
-                        .size(9.5)
-                        .color(self.theme.text_secondary()),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.weak(egui::RichText::new(format!("{}", row.uses)).size(9.5));
-                    ui.weak(
-                        egui::RichText::new(format!("{} L", row.layers))
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
+                    // While Add flash is armed the code is a choice, not a
+                    // label: clicking it is how the tool learns what to place.
+                    if self.ui.flash.armed() {
+                        let selected = self.ui.flash.code == Some(code);
+                        let response = ui.selectable_label(
+                            selected,
+                            egui::RichText::new(row.label.as_str()).monospace(),
+                        );
+                        if response.clicked() {
+                            self.choose_flash_code(code);
+                        }
+                        response.on_hover_ui(|ui| {
+                            widgets::aperture_thumb(ui, self.theme, &row.shape);
+                        });
+                    } else {
+                        ui.monospace(row.label.as_str());
+                    }
+                    ui.label(
+                        egui::RichText::new(row.name.as_str())
+                            .size(9.5)
+                            .color(self.theme.text_secondary()),
                     );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.weak(egui::RichText::new(format!("{}", row.uses)).size(9.5));
+                        ui.weak(
+                            egui::RichText::new(format!("{} L", row.layers))
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                    });
                 });
             });
         }
-        if shown == 0 && !needle.is_empty() {
+        ui.add_space(trailing);
+        if shown.is_empty() && !needle.is_empty() {
             ui.weak(self.localizer.tr("panel-no-match"));
         }
         if let Some((code, on)) = toggle {
@@ -284,6 +292,11 @@ impl Shell {
     /// folded into one row per rule. Opening a rule shows its findings, and
     /// clicking one focuses the board on it: its layer alone, the camera on the
     /// spot and the rule's other findings marked with arrows.
+    ///
+    /// The rows are flattened into one list and only the band in view is built:
+    /// a rule with thousands of findings used to build every member per frame.
+    /// Flattening costs one index per row and formats nothing, so the order,
+    /// the group headers and the clicks are the ones the nested loops produced.
     pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) {
         let Some(report) = self.dfm.as_ref() else {
             ui.weak(self.localizer.tr("panel-run-dfm"));
@@ -315,30 +328,52 @@ impl Shell {
             report,
             &included,
         );
+        let open = self.ui.dfm.open_rule.clone();
+        let mut rows = Vec::new();
+        for (index, group) in groups.iter().enumerate() {
+            rows.push(FindingRow::Group(index));
+            if open.as_deref() == Some(group.rule.as_str()) {
+                rows.extend(
+                    group
+                        .members
+                        .iter()
+                        .map(|member| FindingRow::Member(*member)),
+                );
+            }
+        }
         let mut clicked = None;
-        for group in groups.iter() {
-            let open = self.ui.dfm.open_rule.as_deref() == Some(group.rule.as_str());
-            if widgets::finding_group_row(ui, group, open, &self.theme) {
-                self.ui.dfm.open_rule = if open { None } else { Some(group.rule.clone()) };
-            }
-            if !open {
-                continue;
-            }
-            for &index in &group.members {
-                let Some(finding) = report.findings.get(index) else {
-                    continue;
-                };
-                if widgets::finding_instance_row(
-                    ui,
-                    finding,
-                    self.ui.dfm.locate == Some(index) || self.selected_finding == Some(index),
-                    report.is_waived(index),
-                    &self.theme,
-                ) {
-                    clicked = Some(index);
+        let (range, leading, trailing) = band(ui, rows.len());
+        ui.add_space(leading);
+        for entry in &rows[range.clone()] {
+            match *entry {
+                FindingRow::Group(index) => {
+                    let group = &groups[index];
+                    let unfolded = open.as_deref() == Some(group.rule.as_str());
+                    if widgets::finding_group_row(ui, group, unfolded, &self.theme) {
+                        self.ui.dfm.open_rule = if unfolded {
+                            None
+                        } else {
+                            Some(group.rule.clone())
+                        };
+                    }
+                }
+                FindingRow::Member(index) => {
+                    let Some(finding) = report.findings.get(index) else {
+                        continue;
+                    };
+                    if widgets::finding_instance_row(
+                        ui,
+                        finding,
+                        self.ui.dfm.locate == Some(index) || self.selected_finding == Some(index),
+                        report.is_waived(index),
+                        &self.theme,
+                    ) {
+                        clicked = Some(index);
+                    }
                 }
             }
         }
+        ui.add_space(trailing);
         if let Some(index) = clicked {
             self.locate_finding(index);
         }
@@ -424,6 +459,9 @@ impl Shell {
         }
     }
     /// Nets named by the component pins, with their pins and references.
+    ///
+    /// Both lists are banded: the dock opens on a board with thousands of nets,
+    /// and a grid in a scroll area builds every row it is given.
     fn table_nets(&mut self, ui: &mut egui::Ui, needle: &str) {
         // The extracted connectivity first: those are the nets a click can be
         // gated by, so they carry the Show boxes. The pin report below keeps the
@@ -437,23 +475,7 @@ impl Shell {
                     .size(9.0)
                     .color(self.theme.text_tertiary()),
             );
-            egui::Grid::new("nets-picked-grid")
-                .num_columns(2)
-                .spacing([10.0, 2.0])
-                .striped(true)
-                .show(ui, |ui| {
-                    for (id, count) in sizes.iter().enumerate() {
-                        let mut on = self.filter.allows_net(Some(id as u32));
-                        if ui.checkbox(&mut on, format!("N{id} · {count}")).changed() {
-                            if on {
-                                self.filter.nets_off.remove(&(id as u32));
-                            } else {
-                                self.filter.nets_off.insert(id as u32);
-                            }
-                        }
-                        ui.end_row();
-                    }
-                });
+            self.picked_nets(ui, &sizes);
             ui.add_space(8.0);
             ui.separator();
         }
@@ -462,49 +484,77 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-no-nets"));
             return;
         }
-        let header = header_height(ui);
-        let body = row_height(ui);
-        let mut shown = 0usize;
-        egui::Grid::new("nets-grid")
-            .num_columns(3)
-            .spacing([10.0, 2.0])
-            .striped(true)
-            .show(ui, |ui| {
-                for (header_text, width) in report.headers.iter().zip(NET_COLUMNS) {
-                    let mut cell = cell(ui, width, header);
+        let shown: Vec<usize> = (0..report.rows.len())
+            .filter(|index| {
+                needle.is_empty()
+                    || report.rows[*index]
+                        .iter()
+                        .any(|text| text.to_lowercase().contains(needle))
+            })
+            .collect();
+        self.net_header(ui, &report);
+        let height = row_height(ui);
+        let (range, leading, trailing) = band(ui, shown.len());
+        ui.add_space(leading);
+        for &index in &shown[range.clone()] {
+            let row = &report.rows[index];
+            striped_row(ui, height, index % 2 == 1, |ui| {
+                // The grid this replaced spaced its columns ten points apart.
+                ui.spacing_mut().item_spacing.x = 10.0;
+                for (text, width) in row.iter().zip(NET_COLUMNS) {
+                    let mut cell = cell(ui, width, height);
                     cell.add(
-                        egui::Label::new(
-                            egui::RichText::new(header_text.to_uppercase())
-                                .size(9.0)
-                                .color(self.theme.text_tertiary()),
-                        )
-                        .truncate(),
-                    );
-                }
-                ui.end_row();
-                for row in &report.rows {
-                    if !needle.is_empty()
-                        && !row.iter().any(|text| text.to_lowercase().contains(needle))
-                    {
-                        continue;
-                    }
-                    shown += 1;
-                    // The reference list of a power net runs long; the column
-                    // keeps its width and the hover names the whole thing.
-                    for (text, width) in row.iter().zip(NET_COLUMNS) {
-                        let mut cell = cell(ui, width, body);
-                        cell.add(
-                            egui::Label::new(egui::RichText::new(text).size(10.0).monospace())
-                                .truncate(),
-                        )
-                        .on_hover_text(text);
-                    }
-                    ui.end_row();
+                        egui::Label::new(egui::RichText::new(text).size(10.0).monospace())
+                            .truncate(),
+                    )
+                    .on_hover_text(text);
                 }
             });
-        if shown == 0 && !needle.is_empty() {
+        }
+        ui.add_space(trailing);
+        if shown.is_empty() && !needle.is_empty() {
             ui.weak(self.localizer.tr("panel-no-match"));
         }
+    }
+
+    /// The extracted nets as Show boxes, banded like the report below them.
+    fn picked_nets(&mut self, ui: &mut egui::Ui, sizes: &[usize]) {
+        let height = row_height(ui);
+        let (range, leading, trailing) = band(ui, sizes.len());
+        ui.add_space(leading);
+        for (id, count) in sizes.iter().enumerate().skip(range.start).take(range.len()) {
+            striped_row(ui, height, id % 2 == 1, |ui| {
+                let mut on = self.filter.allows_net(Some(id as u32));
+                if ui.checkbox(&mut on, format!("N{id} · {count}")).changed() {
+                    if on {
+                        self.filter.nets_off.remove(&(id as u32));
+                    } else {
+                        self.filter.nets_off.insert(id as u32);
+                    }
+                }
+            });
+        }
+        ui.add_space(trailing);
+    }
+
+    /// The nets report's caption row, at the columns the rows use.
+    fn net_header(&mut self, ui: &mut egui::Ui, report: &etcharion_ops::Report) {
+        let height = header_height(ui);
+        let tertiary = self.theme.text_tertiary();
+        row(ui, height, |ui| {
+            ui.spacing_mut().item_spacing.x = 10.0;
+            for (header_text, width) in report.headers.iter().zip(NET_COLUMNS) {
+                let mut cell = cell(ui, width, height);
+                cell.add(
+                    egui::Label::new(
+                        egui::RichText::new(header_text.to_uppercase())
+                            .size(9.0)
+                            .color(tertiary),
+                    )
+                    .truncate(),
+                );
+            }
+        });
     }
 
     /// Counts under the table.
@@ -576,6 +626,15 @@ impl Shell {
                 .color(self.theme.text_tertiary()),
         );
     }
+}
+
+/// One line of the findings tab: a rule's header, or one finding under it.
+#[derive(Clone, Copy)]
+enum FindingRow {
+    /// The header of the group at this index.
+    Group(usize),
+    /// The finding at this index of the report.
+    Member(usize),
 }
 
 /// The id the dock keeps its last search under.
