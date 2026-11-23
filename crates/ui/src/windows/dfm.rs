@@ -29,8 +29,10 @@ pub(crate) struct DfmUi {
     pub(crate) signature: String,
     /// Whether the waiver file has been read this session.
     pub(crate) book_loaded: bool,
-    /// Whether the board changed after the report was produced.
-    pub(crate) stale: bool,
+    /// Whether the board changed after the report was produced, keyed on the
+    /// revision the job ran against rather than on a flag a later frame could
+    /// clear. A report never says it is current for a board it did not see.
+    pub(crate) report_key: Option<crate::shared::BoardKey>,
     /// A job requested while another was running.
     pub(crate) queued_job: Option<JobKind>,
     /// The finding the board is focused on, if any.
@@ -48,7 +50,28 @@ pub(crate) struct DfmUi {
     pub(crate) report_epoch: u64,
 }
 
+impl DfmUi {
+    /// Whether the installed findings describe an earlier board than `board`.
+    ///
+    /// The key is the board the job started from, so an edit made while the
+    /// worker ran keeps the answer stale when it lands, and a part or stackup
+    /// write — which deliberately leaves the revision alone — still moves it.
+    pub(crate) fn is_stale(&self, board: &crate::shared::SharedBoard) -> bool {
+        self.report_key != Some(board.key())
+    }
+}
+
 impl Shell {
+    /// Whether the loaded findings describe an earlier board than the one in
+    /// front.
+    ///
+    /// A report keeps the key of the board the job started from, so this is a
+    /// comparison rather than a flag: an edit made while the worker ran cannot
+    /// be cleared by the report that lands afterwards.
+    pub(crate) fn dfm_is_stale(&self) -> bool {
+        self.dfm.is_some() && self.ui.dfm.is_stale(&self.board)
+    }
+
     pub(crate) fn dfm_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_dfm;
         let window = floating_window(
@@ -104,5 +127,96 @@ impl Shell {
             self.layout.windows.insert("dfm".to_owned(), rect);
         }
         self.menus.show_dfm = open;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shared::SharedBoard;
+    use etcharion_model::{Board, Component, Deg, Layer, LayerKind, LayerSide, Point};
+
+    fn board() -> Board {
+        let mut board = Board::new();
+        board.push(Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top));
+        board.components.push(Component::new(
+            "R1",
+            "10k",
+            "0603",
+            LayerSide::Top,
+            Point::ORIGIN,
+            Deg::ZERO,
+        ));
+        board
+    }
+
+    #[test]
+    fn a_check_that_saw_an_earlier_revision_stays_stale_when_it_finishes() {
+        let mut shared = SharedBoard::new(board());
+        // The key is captured when the job starts.
+        let job = shared.key();
+        shared.push(Layer::new("B.Cu", LayerKind::Copper, LayerSide::Bottom));
+        // The job finishes and installs the findings under its own key, which
+        // is what `poll_jobs` does with the report.
+        let ui = DfmUi {
+            report_key: Some(job),
+            ..DfmUi::default()
+        };
+
+        assert!(
+            ui.is_stale(&shared),
+            "a finished run must not call its findings current over a board it never saw"
+        );
+    }
+
+    #[test]
+    fn a_report_on_the_board_in_front_is_current() {
+        let shared = SharedBoard::new(board());
+        let ui = DfmUi {
+            report_key: Some(shared.key()),
+            ..DfmUi::default()
+        };
+        assert!(!ui.is_stale(&shared));
+    }
+
+    #[test]
+    fn a_part_move_marks_the_previous_findings_stale() {
+        let mut shared = SharedBoard::new(board());
+        let ui = DfmUi {
+            report_key: Some(shared.key()),
+            ..DfmUi::default()
+        };
+        assert!(!ui.is_stale(&shared));
+
+        shared.edit_component(0, |part| {
+            part.position = Point::new(Nm::new(1_000_000), Nm::new(2_000_000));
+        });
+
+        assert_eq!(
+            shared.revision(),
+            0,
+            "the artwork did not move, so the scene cache survives"
+        );
+        assert!(
+            ui.is_stale(&shared),
+            "assembly rules read the parts, so the report describes the past"
+        );
+    }
+
+    #[test]
+    fn a_stackup_edit_marks_the_previous_findings_stale() {
+        let mut shared = SharedBoard::new(board());
+        let ui = DfmUi {
+            report_key: Some(shared.key()),
+            ..DfmUi::default()
+        };
+
+        shared.edit_stackup(|stackup| {
+            if let Some(layer) = stackup.layers.first_mut() {
+                layer.thickness_nm *= 2;
+            }
+        });
+
+        assert!(ui.is_stale(&shared), "the drill rule reads the thickness");
     }
 }

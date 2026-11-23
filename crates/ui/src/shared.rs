@@ -17,6 +17,21 @@ use crate::scene3d::Artwork;
 use etcharion_model::{Board, Component, LayerColors};
 use etcharion_render::linear;
 
+/// The key a stored answer about the board is valid for.
+///
+/// The revision moves on every edit that rewrites the board through
+/// [`DerefMut`]. A component and a stackup write deliberately leave it alone,
+/// because no artwork moved, but a DFM run reads the parts and the board
+/// thickness: those two counters are part of the key so an answer produced
+/// before them is not shown as current.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct BoardKey {
+    identity: usize,
+    revision: u64,
+    components: u64,
+    stackup: u64,
+}
+
 /// A board behind an `Arc`, copy-on-write on mutation.
 ///
 /// The revision counts mutable accesses. A panel compares it with the revision
@@ -25,12 +40,15 @@ use etcharion_render::linear;
 ///
 /// The component epoch counts the writes that touch only `components` — adds,
 /// removals, renames and angles — because those deliberately leave the revision
-/// alone. A cache that describes a part's frame reads both numbers.
+/// alone. A cache that describes a part's frame reads both numbers. The stackup
+/// epoch does the same for the material writes, which a DFM rule reads through
+/// the board thickness.
 pub(crate) struct SharedBoard {
     board: Arc<Board>,
     artwork: Option<Arc<Artwork>>,
     revision: u64,
     components_epoch: u64,
+    stackup_epoch: u64,
     /// Where the last `DerefMut` was asked for, so a test can name the surface
     /// that moved the revision instead of only counting it.
     #[cfg(debug_assertions)]
@@ -45,6 +63,7 @@ impl SharedBoard {
             artwork: None,
             revision: 0,
             components_epoch: 0,
+            stackup_epoch: 0,
             #[cfg(debug_assertions)]
             last_bump: None,
         }
@@ -54,6 +73,21 @@ impl SharedBoard {
     ///
     pub(crate) fn revision(&self) -> u64 {
         self.revision
+    }
+
+    /// The key an answer about this board is valid for.
+    ///
+    /// Two boards at the same revision are different boards, hence the
+    /// identity; a component or stackup write moves its own counter instead of
+    /// the revision, so the key still changes when a DFM run would see
+    /// something else.
+    pub(crate) fn key(&self) -> BoardKey {
+        BoardKey {
+            identity: self.identity(),
+            revision: self.revision,
+            components: self.components_epoch,
+            stackup: self.stackup_epoch,
+        }
     }
 
     /// The call site of the last `DerefMut`, in debug builds.
@@ -157,7 +191,11 @@ impl SharedBoard {
         edit: impl FnOnce(&mut etcharion_model::Stackup) -> T,
     ) -> T {
         let board = Arc::make_mut(&mut self.board);
-        edit(&mut board.stackup)
+        let answer = edit(&mut board.stackup);
+        // The artwork did not move, so the revision stays; the thickness a DFM
+        // rule reads did, so the answer key moves.
+        self.stackup_epoch = self.stackup_epoch.wrapping_add(1);
+        answer
     }
 
     /// Recolours layers without counting as a geometry edit.

@@ -77,12 +77,6 @@ impl Shell {
         if let Ok(mut pending) = self.pending_gpu.lock() {
             *pending = Some(gpu);
         }
-        // A report describes the geometry it was run on; an edit makes it a
-        // description of the past. Switching to the panel is not an edit of the
-        // source, so the report survives that switch.
-        if self.dfm.is_some() && self.ui.documents.active == crate::documents::DocumentId::Source {
-            self.ui.dfm.stale = true;
-        }
         self.refresh_overlay();
     }
 
@@ -412,6 +406,8 @@ impl Shell {
     pub(crate) fn set_dfm(&mut self, report: Option<etcharion_dfm::Report>) {
         self.ui.dfm.search_text = report.as_ref().map(finding_search_text).unwrap_or_default();
         self.ui.dfm.report_epoch = self.ui.dfm.report_epoch.wrapping_add(1);
+        // A report that is gone has no key; an arriving one brought its own.
+        self.ui.dfm.report_key = self.ui.dfm.report_key.filter(|_| report.is_some());
         self.dfm = report;
     }
 
@@ -835,6 +831,7 @@ impl Shell {
             Ok(_) => {
                 self.frame.job = Some(kind);
                 self.frame.job_started = Some(Instant::now());
+                self.frame.job_key = Some(self.board.key());
                 self.frame.job_rx = Some(rx);
             }
             Err(error) => self.saved = Some(format!("job: {error}")),
@@ -847,7 +844,9 @@ impl Shell {
         match result {
             Some(Ok(JobResult::Dfm(mut report))) => {
                 report.apply_waivers(&self.ui.dfm.waivers);
-                self.ui.dfm.stale = false;
+                // The key comes from the job, not from the board in front: an
+                // edit while the worker ran keeps the findings stale.
+                self.ui.dfm.report_key = self.frame.job_key;
                 self.leave_locate();
                 self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
                 self.set_dfm(Some(report));
@@ -878,6 +877,7 @@ impl Shell {
         self.frame.job_rx = None;
         self.frame.job = None;
         self.frame.job_started = None;
+        self.frame.job_key = None;
         if let Some(next) = self.ui.dfm.queued_job.take() {
             self.start_job(next);
         }

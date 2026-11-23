@@ -404,7 +404,7 @@ impl Shell {
             self.localizer.tr("dfm-warnings"),
             self.localizer.tr("dfm-info"),
         ));
-        if self.ui.dfm.stale {
+        if self.dfm_is_stale() {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("dfm-stale"))

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use eframe::egui;
 
+use crate::shared::BoardKey;
 use crate::{JobKind, JobResult, ShapeChoice, panels, windows};
 
 /// What the frame measured: its timing, the counters the GPU reported and the
@@ -47,6 +48,9 @@ pub(crate) struct FrameState {
     pub(crate) job: Option<JobKind>,
     pub(crate) job_started: Option<Instant>,
     pub(crate) job_rx: Option<crossbeam_channel::Receiver<JobResult>>,
+    /// The board key the running job was started from, so a result can say
+    /// whether the board in front is still the one it describes.
+    pub(crate) job_key: Option<BoardKey>,
     /// Close the window after this many frames, for measurement runs.
     pub(crate) exit_after: Option<u32>,
 }
@@ -128,6 +132,7 @@ impl Default for FrameState {
             job: None,
             job_started: None,
             job_rx: None,
+            job_key: None,
             exit_after: None,
         }
     }
