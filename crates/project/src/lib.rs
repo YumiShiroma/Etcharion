@@ -16,6 +16,7 @@
 pub mod apertures;
 pub mod export3d;
 pub mod job;
+pub mod naming;
 
 pub use apertures::{FileAperture, read_gerber_apertures};
 pub use guard::Archive;
@@ -210,7 +211,11 @@ fn write_project(
             } else {
                 "gbr"
             };
-            let member = format!("board/{index:03}-{}.{}", sanitize(&layer.name), extension);
+            let member = format!(
+                "board/{index:03}-{}.{}",
+                naming::sanitize(&layer.name),
+                extension
+            );
             board_manifest.push(json!({
                 "path": member.clone(),
                 "name": layer.name,
@@ -415,19 +420,6 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         panel_spec,
         film,
     })
-}
-
-/// Keeps an archive member name to letters, digits, dots, dashes and underscores.
-fn sanitize(name: &str) -> String {
-    name.chars()
-        .map(|character| {
-            if character.is_ascii_alphanumeric() || matches!(character, '.' | '-' | '_') {
-                character
-            } else {
-                '_'
-            }
-        })
-        .collect()
 }
 
 /// Parses archived sources into a board, skipping files that fail to read.

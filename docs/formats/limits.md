@@ -82,6 +82,8 @@ Implemented in `crates/odbpp`.
 | Symlink or hard-link entry | — | `OdbError::Archive`, names the entry |
 | Archive without `matrix/matrix` | — | `OdbError::NoMatrix` |
 | Layer named by the matrix without a features file | — | `OdbError::NoFeatures`, names the layer |
+| Matrix `STEP`/`LAYER` name with a separator, drive colon, NUL, `.`, `..` or empty | — | `OdbError::Escape`, names the member |
+| Matrix-derived path that resolves outside the job root | — | `OdbError::Escape`, names the member |
 | Symbol index plus the reader's base | `u32::MAX` | the feature is skipped and counted in `OdbStats::skipped_features` |
 | Polygon symbol sides | 3 … 4 096 | the symbol is unknown and counted in `OdbStats::unknown_symbols` |
 | Symbol dimension finite and ≥ 0 | — | the symbol is unknown and counted |
@@ -96,6 +98,13 @@ feature is visible in the parse statistics, which is the reader's stated
 contract for a construct it cannot model. Layers come from the matrix and are
 bounded by the archive's entry count; objects and points grow linearly with each
 features file.
+
+The matrix is file data, so `crates/odbpp/src/paths.rs` checks it at the
+boundary: `matrix_component` refuses a `STEP` or `LAYER` name that is not one
+path component (a slash, backslash, drive colon, NUL, `.` or `..`), and
+`under_root` canonicalises every resolved member and refuses one that leaves the
+canonical job root. Both report `OdbError::Escape` with the matrix member, so a
+symlink planted in a job cannot turn a layer lookup into a read elsewhere.
 
 ## IPC-2581
 
@@ -129,6 +138,7 @@ Implemented in `crates/project`.
 | Manifest nesting | 64 | `ProjectError::Manifest` |
 | Format version other than 6 | — | `ProjectError::Version`, names the version |
 | A manifest member that is absent | — | `ProjectError::MissingMember`, names it |
+| Layer name used as an output file name | one component: letters, digits, `.`, `-`, `_`; no leading dot | never refused: the name is sanitised, and two names that sanitise alike gain `-2`, `-3`… |
 | Empty, truncated or non-ZIP file | — | `ProjectError::Archive` |
 
 `crates/project/src/guard.rs` holds `MAX_ENTRIES`, `MAX_ENTRY_BYTES`,
@@ -138,6 +148,13 @@ Implemented in `crates/project`.
 breach becomes `ProjectError::Manifest`. The last entry of a duplicated name
 wins, by the guard's table. The number of sources is bounded by the manifest and
 the entry count, not by a separate formula.
+
+A layer name comes from the file (`%LN` in Gerber, a `name` in the manifest), so
+it never chooses a directory. `crates/project/src/naming.rs` (`sanitize`,
+`unique`) turns it into one path component for the export, a recipe `export`
+step and the archive's own board members: separators, a drive colon and a
+leading dot cannot survive, and a collision is numbered instead of overwriting.
+An output name is therefore always inside the directory the user chose.
 
 ## Aperture library JSON
 

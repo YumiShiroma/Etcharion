@@ -5,8 +5,10 @@
 //! file, and a failure in one step must stop the run unless the caller asks
 //! otherwise.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use crate::naming::{sanitize, unique};
 use etcharion_model::{Board, LayerKind};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -221,6 +223,7 @@ fn export_step(board: &Board, dir: &Path) -> Result<StepResult, JobError> {
     })?;
     let software = "Etcharion,recipe";
     let mut written = 0;
+    let mut used = BTreeSet::new();
     for layer in &board.layers {
         let drill = layer.kind() == LayerKind::Drill;
         let text = if drill {
@@ -229,7 +232,10 @@ fn export_step(board: &Board, dir: &Path) -> Result<StepResult, JobError> {
             etcharion_gerber::gerber_text(layer, software)
         };
         let extension = if drill { "drl" } else { "gbr" };
-        let target = dir.join(Path::new(&layer.name).with_extension(extension));
+        let safe = sanitize(&layer.name);
+        let named = Path::new(&safe).with_extension(extension);
+        let name = unique(named.to_string_lossy().into_owned(), &mut used);
+        let target = dir.join(name);
         std::fs::write(&target, text).map_err(|source| JobError::Io {
             path: target.display().to_string(),
             source,

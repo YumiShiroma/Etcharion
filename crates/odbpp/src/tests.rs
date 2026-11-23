@@ -1,0 +1,321 @@
+use super::*;
+
+const MATRIX: &str = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=B.MASK\n    POLARITY=NEGATIVE\n}\n";
+
+/// A board whose only copper is one region centred on a part's only pin.
+fn board_around_region(width: i64, height: i64) -> etcharion_model::Board {
+    use etcharion_model::{Board, ObjectKind};
+
+    let centre = Point::new(Nm::new(10_000_000), Nm::new(500_000));
+    let left = centre.x.get() - width / 2;
+    let top = centre.y.get() - height / 2;
+    let ring = [
+        Point::new(Nm::new(left), Nm::new(top)),
+        Point::new(Nm::new(left + width), Nm::new(top)),
+        Point::new(Nm::new(left + width), Nm::new(top + height)),
+        Point::new(Nm::new(left), Nm::new(top + height)),
+    ];
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[]);
+
+    let mut board = Board::new();
+    board.push(layer);
+    let mut part = Component::new("L1", "", "", LayerSide::Top, centre, Deg::ZERO);
+    part.pins.push(ComponentPin::new("1", centre));
+    board.components.push(part);
+    board
+}
+
+/// A board whose only copper is one rectangular flash per `(x, y, w, h)`.
+fn board_with_flashes(pads: &[(i64, i64, i64, i64)]) -> etcharion_model::Board {
+    use etcharion_model::{Aperture, ApertureShape, Board, CornerStyle, Mirror, ObjectKind};
+
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let mut code = 0u32;
+    for (x, y, width, height) in pads {
+        code += 1;
+        layer.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(*width),
+                    height: Nm::new(*height),
+                    rotation: Deg::ZERO,
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            code,
+            Nm::ZERO,
+            &[Point::new(Nm::new(*x), Nm::new(*y))],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    board
+}
+
+/// A part with one pin at `(x, y)`.
+fn part_with_pin(reference: &str, x: i64, y: i64) -> Component {
+    let position = Point::new(Nm::new(x), Nm::new(y));
+    let mut part = Component::new(reference, "", "", LayerSide::Top, position, Deg::ZERO);
+    part.pins.push(ComponentPin::new("1", position));
+    part
+}
+
+#[test]
+fn a_part_outline_is_the_box_of_its_pads() {
+    // A pin is a point at the centre of its pad; the frame drawn from the
+    // points alone was a sliver through a two-pad part.
+    use etcharion_model::{Aperture, ApertureShape, Board, CornerStyle, Mirror, ObjectKind};
+
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Rectangle {
+                width: Nm::new(2_000_000),
+                height: Nm::new(1_000_000),
+                rotation: Deg::ZERO,
+                corner: CornerStyle::Square,
+                mirror: Mirror::None,
+                corner_size: Nm::ZERO,
+            },
+        },
+    );
+    for y in [1_000_000, 3_000_000] {
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(10_000_000), Nm::new(y))],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    let mut part = Component::new(
+        "R1",
+        "",
+        "",
+        LayerSide::Top,
+        Point::new(Nm::new(10_000_000), Nm::new(1_000_000)),
+        Deg::ZERO,
+    );
+    for y in [1_000_000, 3_000_000] {
+        part.pins.push(ComponentPin::new(
+            "1",
+            Point::new(Nm::new(10_000_000), Nm::new(y)),
+        ));
+    }
+    board.components.push(part);
+
+    attach_pad_boxes(&mut board);
+    assert_eq!(
+        board.components[0].properties["outline"],
+        "9000000,500000,11000000,3500000"
+    );
+}
+
+#[test]
+fn a_pad_half_a_millimetre_from_the_pin_never_joins_the_outline() {
+    // A 0.45 mm hole pad sits a fraction of a millimetre from a real pin;
+    // only the pad centred on the pin may frame the part.
+    let mut board = board_with_flashes(&[
+        (10_000_000, 10_000_000, 1_270_000, 1_800_000),
+        (10_500_000, 10_000_000, 450_000, 450_000),
+    ]);
+    board
+        .components
+        .push(part_with_pin("J1", 10_000_000, 10_000_000));
+    attach_pad_boxes(&mut board);
+    assert_eq!(
+        board.components[0].properties["outline"],
+        "9365000,9100000,10635000,10900000"
+    );
+}
+
+#[test]
+fn the_pad_centred_on_the_pin_beats_a_smaller_pad_that_contains_it() {
+    // 6C2, 8C2 and 4H1 of a real job: the flash sat one nanometre from its
+    // pin, in the next micrometre bucket, so the lookup missed it and a
+    // 0.45 mm neighbour that contained the pin won - one pad and the gap.
+    let mut board = board_with_flashes(&[
+        (9_999_999, 9_999_999, 1_270_000, 1_800_000),
+        (10_200_000, 10_000_000, 450_000, 450_000),
+    ]);
+    board
+        .components
+        .push(part_with_pin("R6", 10_000_000, 10_000_000));
+    attach_pad_boxes(&mut board);
+    assert_eq!(
+        board.components[0].properties["outline"],
+        "9364999,9099999,10634999,10899999"
+    );
+}
+
+#[test]
+fn a_surface_pad_becomes_the_outline_of_a_part_with_no_flash() {
+    // An inductor's pads are surfaces, so the reader makes regions and no
+    // flash sits at the pin; the frame was then the pin box plus a margin.
+    let mut board = board_around_region(2_000_000, 1_000_000);
+    attach_pad_boxes(&mut board);
+    assert_eq!(
+        board.components[0].properties["outline"],
+        "9000000,0,11000000,1000000"
+    );
+}
+
+#[test]
+fn a_pour_is_too_large_to_be_a_pad() {
+    // Thirty millimetres across is a plane, not a pad; taking it would give
+    // the part the outline of the copper it sits in.
+    let mut board = board_around_region(30_000_000, 30_000_000);
+    attach_pad_boxes(&mut board);
+    assert!(!board.components[0].properties.contains_key("outline"));
+}
+
+#[test]
+fn a_bottom_component_file_puts_its_parts_on_the_bottom() {
+    // The record's fifth field is the mirror flag, not the side; the CAD
+    // export writes `180 N` for a bottom part, and reading the side from it
+    // put all 147 bottom parts of a real job on the top.
+    let text = "UNITS=MM\n\
+CMP 25 150.37500024 180.49999968 180 N DD5 empty_part_name\n";
+    let nets = std::collections::BTreeMap::new();
+    let components = parse_components(text, LayerSide::Bottom, &nets);
+    assert_eq!(components.len(), 1);
+    assert_eq!(components[0].side, LayerSide::Bottom);
+    assert_eq!(components[0].reference, "DD5");
+}
+
+#[test]
+fn the_matrix_names_and_types_layers() {
+    let (step, layers) = parse_matrix(MATRIX);
+    assert_eq!(step, "PCB");
+    assert_eq!(layers.len(), 2);
+    assert_eq!(layers[0].name, "F.CU");
+    assert_eq!(layers[0].kind, LayerKind::Copper);
+    assert_eq!(layers[0].side, LayerSide::Top);
+    assert_eq!(layers[1].kind, LayerKind::SolderMask);
+    assert_eq!(layers[1].side, LayerSide::Bottom);
+    assert_eq!(layers[1].polarity, etcharion_model::Polarity::Negative);
+}
+
+#[test]
+fn a_surface_becomes_a_region_and_its_islands_become_holes() {
+    let text = "UNITS=MM\n\
+S P 0\n\
+OB 0.0 0.0 I\n\
+OS 1.0 0.0\n\
+OS 1.0 1.0\n\
+OS 0.0 1.0\n\
+OE\n\
+OB 0.2 0.2 I\n\
+OS 0.4 0.2\n\
+OS 0.4 0.4\n\
+OS 0.2 0.4\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+
+    assert_eq!(stats.surfaces, 1);
+    assert_eq!(layer.objects.len(), 1);
+    let object = &layer.objects[0];
+    assert_eq!(object.kind, etcharion_model::ObjectKind::Region);
+    assert_eq!(layer.object_points(object).len(), 4);
+    assert_eq!(layer.object_holes(object).count(), 1, "the second island");
+}
+
+#[test]
+fn an_inch_surface_keeps_the_file_units() {
+    // The pour reader had its own millimetre factor while every other
+    // feature read `UNITS=`; an inch job came out 25.4 times too small.
+    let text = "UNITS=INCH\n\
+S P 0\n\
+OB 0.0 0.0 I\n\
+OS 0.1 0.0\n\
+OS 0.1 0.1\n\
+OS 0.0 0.1\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.surfaces, 1);
+    let object = &layer.objects[0];
+    let points = layer.object_points(object);
+    // 0.1 inch is 2.54 mm, i.e. 2 540 000 nanometres.
+    assert_eq!(points[1].x.get(), 2_540_000);
+    assert_eq!(points[2].x.get(), 2_540_000);
+    assert_eq!(points[2].y.get(), 2_540_000);
+}
+
+#[test]
+fn a_matrix_name_cannot_leave_the_job_root() {
+    let root = std::env::temp_dir().join(format!("etcharion-odb-escape-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+
+    let step = "STEP {\n    NAME=../../../..\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n";
+    std::fs::write(root.join("matrix/matrix"), step).unwrap();
+    let error = read_job(&root).expect_err("a traversing step is refused");
+    assert!(
+        matches!(&error, OdbError::Escape(name) if name == "../../../.."),
+        "{error}"
+    );
+
+    let layer = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=../outside\n    POLARITY=POSITIVE\n}\n";
+    std::fs::write(root.join("matrix/matrix"), layer).unwrap();
+    let error = read_job(&root).expect_err("a traversing layer is refused");
+    assert!(
+        matches!(&error, OdbError::Escape(name) if name == "../outside"),
+        "{error}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_miscellaneous_layer_belongs_to_the_job() {
+    let text = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=MISC\n    TYPE=DOCUMENT\n    NAME=EDGE.CUTS\n    POLARITY=POSITIVE\n}\n";
+    let (_, layers) = parse_matrix(text);
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].name, "EDGE.CUTS");
+    assert_eq!(layers[0].kind, LayerKind::Mechanical);
+}
+
+#[test]
+fn pads_and_lines_become_objects() {
+    let text = "UNITS=MM\n\
+$0 r100.0\n\
+$1 rect1700.0x1700.0\n\
+@0 GND\n\
+P 10.0 20.0 0 P 0 8 270.0\n\
+L 0.0 0.0 5.0 0.0 0 P 0\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+
+    assert_eq!(stats.pads, 1);
+    assert_eq!(stats.lines, 1);
+    assert_eq!(layer.objects.len(), 2);
+    assert_eq!(layer.apertures.len(), 1);
+    let point = layer.object_points(&layer.objects[0])[0];
+    assert_eq!(point, Point::new(Nm::new(10_000_000), Nm::new(20_000_000)));
+}
+
+#[test]
+fn unknown_symbols_are_counted_not_guessed() {
+    let text = "UNITS=MM\n$0 trap900.0x500.0x100.0\nP 0 0 0 P 0 8 0.0\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.unknown, 1);
+    assert_eq!(stats.pads, 0);
+    assert!(layer.is_empty());
+}

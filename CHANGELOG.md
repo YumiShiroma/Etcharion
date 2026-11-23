@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **app:** sanitise a layer name before it becomes an output file, so `%LN` and a manifest cannot write outside `-o`, and refuse an ODB++ matrix name that leaves the job root
+
 - **about:** centre the author row and the link buttons with the layout, and let both copy buttons end on the block's edge
 
 - **ui:** commit a dragged tab field once on release, while a typed value and an arrow key commit at once

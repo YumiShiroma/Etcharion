@@ -13604,5 +13604,24 @@ buttons ended 79.9 and 85.0 pt from the right; now the author group is 103.7 and
 are 83.7 and 84.1 pt for the author group and 22 pt for the buttons.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
-fixture. Default tests 1389 (13 ignored); locale keys 3282;
+fixture. Default tests 1414 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.823 — A name from a file cannot choose a directory
+
+A layer name comes from a Gerber `%LN` command or a project manifest, and it was
+joined to the output directory verbatim, so `../../.ssh/authorized_keys` wrote
+outside `-o` on `export`, `release` and a recipe `export` step. One sanitiser in
+`crates/project/src/naming.rs` now keeps letters, digits, dot, dash and
+underscore, removes leading dots and falls back to `layer` for a name of only
+dots; `unique` adds `-2`, `-3`… before the extension instead of overwriting, and
+the export, release and recipe writers all use it. ODB++ matrix names are file
+data too, so `crates/odbpp/src/paths.rs` refuses a `STEP`/`LAYER` name with a
+separator, drive colon, NUL, `.` or `..`, and canonicalises every resolved
+member against the job root. Tests cover `../../../etc/passwd`, `..\..\x`,
+`/abs/path`, `C:\x`, a name of only dots, a Unicode name, two names that
+sanitise alike, and a matrix with a `..` step and a `..` layer.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1414 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.

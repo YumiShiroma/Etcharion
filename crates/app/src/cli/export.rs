@@ -6,20 +6,25 @@
 
 use std::path::PathBuf;
 
+use etcharion_project::naming::{sanitize, unique};
+
 /// Names an output file after the layer.
 ///
 /// `Path::with_extension` replaces everything after the last dot, and a layer
 /// name can carry more dots than a file extension. Replace the extension only
 /// when the name really ends with a Gerber or Excellon one; otherwise append
 /// the target extension.
+///
+/// The name is taken from the file itself, so it is sanitised first: it is one
+/// path component, never a traversal and never absolute.
 fn output_name(layer: &str, extension: &str) -> PathBuf {
-    let stem = if etcharion_gerber::is_gerber(layer) || etcharion_excellon::is_excellon(layer) {
-        std::path::Path::new(layer).file_stem().map_or_else(
-            || layer.to_owned(),
-            |stem| stem.to_string_lossy().into_owned(),
-        )
+    let layer = sanitize(layer);
+    let stem = if etcharion_gerber::is_gerber(&layer) || etcharion_excellon::is_excellon(&layer) {
+        std::path::Path::new(&layer)
+            .file_stem()
+            .map_or_else(|| layer.clone(), |stem| stem.to_string_lossy().into_owned())
     } else {
-        layer.to_owned()
+        layer
     };
     PathBuf::from(format!("{stem}.{extension}"))
 }
@@ -30,6 +35,7 @@ fn output_name(layer: &str, extension: &str) -> PathBuf {
 /// and `board.gm1` both want `board.gbr`, and losing one of them is worse than
 /// an extra suffix.
 fn appended_name(layer: &str, extension: &str) -> PathBuf {
+    let layer = sanitize(layer);
     let suffix = format!(".{extension}");
     if layer.ends_with(&suffix) {
         PathBuf::from(layer)
@@ -41,8 +47,8 @@ fn appended_name(layer: &str, extension: &str) -> PathBuf {
 /// Writes every layer as Gerber or Excellon and reports how many were written.
 ///
 /// Names are tidy (source extension replaced) when that is unambiguous, and
-/// fall back to keeping the whole layer name when the tidy names collide. Two
-/// layers that still collide are an error: a silent overwrite is a missing
+/// fall back to keeping the whole layer name when the tidy names collide. A
+/// final collision gains a numeric suffix: a silent overwrite is a missing
 /// layer in a fabrication package.
 pub(crate) fn write_layers(
     board: &etcharion_model::Board,
@@ -93,26 +99,27 @@ pub(crate) fn write_selected_with(
         .zip(&extensions)
         .map(|(layer, extension)| output_name(&layer.name, extension))
         .collect::<Vec<_>>();
-    let unique = names.iter().collect::<std::collections::BTreeSet<_>>();
-    if unique.len() != names.len() {
+    let distinct = names.iter().collect::<std::collections::BTreeSet<_>>();
+    if distinct.len() != names.len() {
         names = layers
             .iter()
             .zip(&extensions)
             .map(|(layer, extension)| appended_name(&layer.name, extension))
             .collect();
     }
-
+    // Two names that differ only in a character the sanitiser replaces still
+    // land on one file; the second gains a number rather than replacing the
+    // first. A silent overwrite is a missing layer in a fabrication package.
     let mut seen = std::collections::BTreeSet::new();
+    let names = names
+        .into_iter()
+        .map(|name| PathBuf::from(unique(name.to_string_lossy().into_owned(), &mut seen)))
+        .collect::<Vec<_>>();
+
     let mut written = 0;
     for ((layer, extension), name) in layers.iter().zip(&extensions).zip(names) {
         if progress.is_some_and(etcharion_ui::Progress::cancelled) {
             return Err("cancelled".to_owned());
-        }
-        if !seen.insert(name.clone()) {
-            return Err(format!(
-                "two layers map to {}; rename one before exporting",
-                output.join(&name).display()
-            ));
         }
         let text = if *extension == "drl" {
             etcharion_excellon::excellon_text(layer)
@@ -132,7 +139,7 @@ pub(crate) fn write_selected_with(
 
 #[cfg(test)]
 mod tests {
-    use super::output_name;
+    use super::{output_name, unique};
 
     #[test]
     fn a_source_extension_is_replaced() {
@@ -176,5 +183,49 @@ mod tests {
             output_name("Fiducials", "gbr"),
             std::path::Path::new("Fiducials.gbr")
         );
+    }
+
+    #[test]
+    fn a_name_from_the_file_never_leaves_the_output_directory() {
+        // `%LN` and a manifest both set a layer name; none of these may become
+        // a path, an absolute name or a hidden file.
+        for name in [
+            "../../../etc/passwd",
+            "..\\..\\x",
+            "/abs/path",
+            "C:\\x",
+            "...",
+        ] {
+            let named = output_name(name, "gbr");
+            assert!(!named.is_absolute(), "{name:?} became {named:?}");
+            assert_eq!(named.components().count(), 1, "{name:?} became {named:?}");
+            assert!(
+                !named.to_string_lossy().contains('/') && !named.to_string_lossy().contains('\\'),
+                "{name:?} became {named:?}"
+            );
+            assert!(
+                !named.to_string_lossy().starts_with('.'),
+                "{name:?} became {named:?}"
+            );
+        }
+        assert_eq!(
+            output_name("Плата-1.gtl", "gbr"),
+            std::path::Path::new("Плата-1.gbr")
+        );
+    }
+
+    #[test]
+    fn two_layers_whose_names_sanitise_alike_get_distinct_files() {
+        let mut used = std::collections::BTreeSet::new();
+        let first = unique(
+            output_name("a/b", "gbr").to_string_lossy().into_owned(),
+            &mut used,
+        );
+        let second = unique(
+            output_name("a\\b", "gbr").to_string_lossy().into_owned(),
+            &mut used,
+        );
+        assert_eq!(first, "a_b.gbr");
+        assert_eq!(second, "a_b-2.gbr");
     }
 }
