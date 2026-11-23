@@ -3,7 +3,6 @@
 use std::path::Path;
 use std::process::Command;
 
-/// Rewrites `export/` for every fixture using the Python oracle.
 /// What happened to one exported file.
 pub(super) enum Verdict {
     /// The bytes are the same.

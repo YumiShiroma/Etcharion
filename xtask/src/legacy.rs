@@ -1,9 +1,7 @@
-//! The legacy corpus: exports, `info` and `dfm` against the Python draft.
+//! The frozen legacy corpus: exports, `info` and `dfm` against committed files.
 //!
-//! This is a regression, not a source of truth; ADR 0007 explains why.
-//!
-//! The corpus is committed, so this runs on machines without Python. Only
-//! `--regen` touches the oracle, and never inside its repository.
+//! The corpus is a byte change detector, not a source of truth; ADR 0011
+//! explains why. It is committed, so this runs without Python or any checkout.
 
 use std::path::Path;
 use std::process::Command;
@@ -11,23 +9,21 @@ use std::process::Command;
 use crate::workspace_root;
 
 mod files;
-mod regen;
 mod reports;
 
 use files::{Verdict, compare_file};
-use regen::regenerate;
 use reports::{
     compare_dfm_report, compare_diff_reports, compare_info_report, compare_panel_reports,
 };
 
 pub(crate) use reports::{compare_facts, drop_unmeasured, project_dfm, project_info};
 
-/// Compares every fixture's exported files with the committed oracle output.
+/// Compares every fixture's exported files with the committed expectations.
 ///
 /// The corpus is flat by design: one directory per fixture with `input/` and
 /// `export/`. Byte identity is the contract for Gerber and Excellon, so the
 /// comparison is a byte comparison with the first difference reported.
-pub(crate) fn legacy(regen: bool) -> Result<(), String> {
+pub(crate) fn legacy() -> Result<(), String> {
     let root = workspace_root();
     let corpus = root.join("tests/legacy");
     if !corpus.is_dir() {
@@ -47,10 +43,6 @@ pub(crate) fn legacy(regen: bool) -> Result<(), String> {
     fixtures.sort();
     if fixtures.is_empty() {
         return Err("legacy: the corpus is empty".to_owned());
-    }
-
-    if regen {
-        return regenerate(&root, &fixtures);
     }
 
     let app = root.join("target/debug/etcharion-app");

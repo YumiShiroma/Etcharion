@@ -2,7 +2,7 @@
 //!
 //! `check-arch` enforces the crate graph from `AGENTS.md` against
 //! `cargo metadata`. `i18n-check` keeps every locale on the same key set.
-//! `parity` compares the committed corpus against the Rust writers; `bench` is
+//! `legacy` compares the frozen corpus against the Rust writers; `bench` is
 //! still a placeholder.
 
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
@@ -119,7 +119,7 @@ fn main() -> ExitCode {
             Some("--fetch") => conformance::fetch(rest.iter().any(|arg| arg == "--force")),
             Some(other) => Err(format!("conformance: unknown flag `{other}`")),
         },
-        "legacy" => legacy(flag.as_deref() == Some("--regen")),
+        "legacy" => legacy(),
         "bench" => match flag.as_deref() {
             Some("--quick") => run_cargo(&["bench", "--workspace", "--no-run"]),
             Some(other) => Err(format!("bench: unknown flag `{other}`")),
@@ -211,27 +211,30 @@ fn run_cargo(args: &[&str]) -> Result<(), String> {
 }
 
 fn print_help() {
-    println!("cargo xtask <task>");
-    println!();
-    println!("  check         run every gate below plus fmt, clippy and tests");
-    println!("  check-arch    verify the crate graph against AGENTS.md");
-    println!("  check-dupes   keep the egui family at one version each");
-    println!("  check-links   verify every relative link in the documentation");
-    println!("  check-style   enforce function, file and nesting limits");
-    println!("  check-style --update  rewrite the ratchet baseline");
-    println!("  check-style --report  print the longest functions");
-    println!("  install-hooks install the pre-commit and DCO message hooks");
-    println!("  i18n-check    verify every locale has the same message keys");
-    println!("  standards     validate standards/ and the profile citations");
-    println!("  conformance --check            validate conformance/ without a binary");
-    println!("  conformance --local [--case id] run the cases against the built app");
-    println!("  conformance --external [--case id] run KiCad DRC against the same board");
-    println!("  conformance --matrix [--check] write or verify docs/conformance.md");
-    println!("  conformance --fetch            download the declared artifacts by hash");
-    println!("  legacy        compare the legacy corpus against the Rust writers");
-    println!("  legacy --regen  regenerate the corpus with the Python draft");
-    println!("  bench         run the performance budgets");
+    print!("{HELP}");
 }
+
+const HELP: &str = "\
+cargo xtask <task>
+
+  check         run every gate below plus fmt, clippy and tests
+  check-arch    verify the crate graph against AGENTS.md
+  check-dupes   keep the egui family at one version each
+  check-links   verify every relative link in the documentation
+  check-style   enforce function, file and nesting limits
+  check-style --update  rewrite the ratchet baseline
+  check-style --report  print the longest functions
+  install-hooks install the pre-commit and DCO message hooks
+  i18n-check    verify every locale has the same message keys
+  standards     validate standards/ and the profile citations
+  conformance --check            validate conformance/ without a binary
+  conformance --local [--case id] run the cases against the built app
+  conformance --external [--case id] run KiCad DRC against the same board
+  conformance --matrix [--check] write or verify docs/conformance.md
+  conformance --fetch            download the declared artifacts by hash
+  legacy        compare the frozen legacy corpus against the Rust writers
+  bench         run the performance budgets
+";
 
 fn workspace_root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -494,4 +497,19 @@ fn collect_keys(dir: &Path, keys: &mut BTreeSet<String>) -> Result<(), String> {
         return Err(format!("i18n-check: no keys found in {}", dir.display()));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_help_does_not_promise_regeneration() {
+        assert!(!HELP.contains("regen"), "no regeneration path remains");
+        assert!(
+            !HELP.contains("ETCHARION_ORACLE"),
+            "no oracle lookup remains"
+        );
+        assert!(HELP.contains("legacy"));
+    }
 }
