@@ -76,6 +76,7 @@ fn testpoint_report(board: &etcharion_model::Board, scope: Option<usize>) -> Rep
             .map(|header| (*header).to_owned())
             .collect(),
         rows: Vec::new(),
+        search: Vec::new(),
         datum: None,
     };
     for point in points {

@@ -487,9 +487,10 @@ impl Shell {
         let shown: Vec<usize> = (0..report.rows.len())
             .filter(|index| {
                 needle.is_empty()
-                    || report.rows[*index]
-                        .iter()
-                        .any(|text| text.to_lowercase().contains(needle))
+                    || report
+                        .search
+                        .get(*index)
+                        .is_some_and(|haystack| haystack.contains(needle))
             })
             .collect();
         self.net_header(ui, &report);
@@ -562,7 +563,9 @@ impl Shell {
         ui.separator();
         let note = match self.menus.table_tab {
             2 => {
-                let rows = self.drill_rows.rows(&self.board);
+                let rows =
+                    self.drill_rows
+                        .rows(&self.board, &self.localizer, &self.layout.language);
                 let hits: usize = rows.iter().map(|row| row.hits).sum();
                 let slots: usize = rows.iter().map(|row| row.slots).sum();
                 format!(

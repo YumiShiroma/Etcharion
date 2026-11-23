@@ -30,21 +30,14 @@ impl Shell {
                 crate::widgets::HeaderCaption::new("panel-diameter"),
             ],
         );
-        let rows = self.drill_rows.rows(&self.board);
+        let rows = self
+            .drill_rows
+            .rows(&self.board, &self.localizer, &self.layout.language);
         let mut shown = 0usize;
         let mut current_layer = None;
         let mut toggled: Option<(String, u32, bool)> = None;
         for row in rows.iter() {
-            let plating = crate::object_info::plating_name(&self.localizer, row.plating);
-            let hole = crate::object_info::hole_kind_name(&self.localizer, row.hole);
-            let kind = crate::object_info::drill_kind_name(&self.localizer, row.kind);
-            let size = format!("{:.3}", Nm::new(row.diameter_nm).to_mm());
-            let haystack = format!(
-                "t{} {} {} {} {size} {}",
-                row.code, row.layer_name, plating, hole, kind
-            )
-            .to_lowercase();
-            if !needle.is_empty() && !haystack.contains(needle) {
+            if !needle.is_empty() && !row.search.contains(needle) {
                 continue;
             }
             if current_layer != Some(row.layer) {
@@ -70,12 +63,24 @@ impl Shell {
                 {
                     toggled = Some((row.layer_name.clone(), row.code, visible));
                 }
-                ui.monospace(format!("T{}", row.code));
+                ui.monospace(row.label.as_str());
                 if row.kind == etcharion_model::DrillKind::Mill {
-                    ui.label(egui::RichText::new(kind).size(9.0).color(secondary));
+                    ui.label(
+                        egui::RichText::new(row.kind_name.as_str())
+                            .size(9.0)
+                            .color(secondary),
+                    );
                 }
-                ui.label(egui::RichText::new(plating).size(9.5).color(secondary));
-                ui.label(egui::RichText::new(hole).size(9.0).color(quiet));
+                ui.label(
+                    egui::RichText::new(row.plating_name.as_str())
+                        .size(9.5)
+                        .color(secondary),
+                );
+                ui.label(
+                    egui::RichText::new(row.hole_name.as_str())
+                        .size(9.0)
+                        .color(quiet),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.monospace(
                         egui::RichText::new(format!("{}", row.slots))
@@ -87,7 +92,11 @@ impl Shell {
                             .size(9.5)
                             .color(secondary),
                     );
-                    ui.monospace(egui::RichText::new(size).size(9.5).color(secondary));
+                    ui.monospace(
+                        egui::RichText::new(row.size.as_str())
+                            .size(9.5)
+                            .color(secondary),
+                    );
                 });
             });
         }
@@ -141,13 +150,25 @@ pub(crate) struct DrillRow {
     pub(crate) hits: usize,
     /// Slots and routed paths.
     pub(crate) slots: usize,
+    /// `T{code}`, the row's monospace label.
+    pub(crate) label: String,
+    /// Diameter in millimetres with three decimals.
+    pub(crate) size: String,
+    /// Plating name in the interface language.
+    pub(crate) plating_name: String,
+    /// Hole class in the interface language.
+    pub(crate) hole_name: String,
+    /// Drill or mill name in the interface language.
+    pub(crate) kind_name: String,
+    /// Every visible spelling lowercased, for the search field.
+    pub(crate) search: String,
 }
 
 /// Collects every drill tool with its hits and slots.
 ///
 /// The Excellon header can mix plated and non-plated tools, so the rows come
 /// from `Layer::drill_tools` and count the layer's objects per code.
-pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
+pub(crate) fn drill_rows(board: &Board, localizer: &Localizer) -> Vec<DrillRow> {
     let mut rows = Vec::new();
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Drill {
@@ -174,6 +195,20 @@ pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
                 etcharion_model::ApertureShape::Circle { diameter } => diameter.get(),
                 _ => 0,
             };
+            let plating = crate::object_info::plating_name(localizer, tool.plating);
+            let hole = crate::object_info::hole_kind_name(localizer, tool.hole);
+            let kind = crate::object_info::drill_kind_name(localizer, tool.kind);
+            let label = format!("T{code}");
+            let size = format!("{:.3}", Nm::new(diameter_nm).to_mm());
+            let search = format!(
+                "{} {} {} {} {size} {}",
+                label.to_lowercase(),
+                layer.name,
+                plating,
+                hole,
+                kind
+            )
+            .to_lowercase();
             rows.push(DrillRow {
                 layer: layer_index,
                 layer_name: layer.name.clone(),
@@ -184,6 +219,12 @@ pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
                 hole: tool.hole,
                 hits,
                 slots,
+                label,
+                size,
+                plating_name: plating,
+                hole_name: hole,
+                kind_name: kind,
+                search,
             });
         }
     }
@@ -200,8 +241,8 @@ pub(crate) fn drill_rows(board: &Board) -> Vec<DrillRow> {
 /// does not.
 #[derive(Default)]
 pub(crate) struct DrillRows {
-    /// Board identity and revision the rows were built for.
-    key: Option<(usize, u64)>,
+    /// Board identity and revision, plus the language the names are in.
+    key: Option<(usize, u64, String)>,
     /// One row per tool, in board order.
     rows: Arc<Vec<DrillRow>>,
     /// Rows built by the last call, for the cache test.
@@ -210,13 +251,18 @@ pub(crate) struct DrillRows {
 
 impl DrillRows {
     /// The rows for the board in front, rebuilt only when its key moved.
-    pub(crate) fn rows(&mut self, board: &crate::shared::SharedBoard) -> Arc<Vec<DrillRow>> {
-        let key = (board.identity(), board.revision());
+    pub(crate) fn rows(
+        &mut self,
+        board: &crate::shared::SharedBoard,
+        localizer: &Localizer,
+        language: &str,
+    ) -> Arc<Vec<DrillRow>> {
+        let key = (board.identity(), board.revision(), language.to_owned());
         self.built = 0;
-        if self.key == Some(key) {
+        if self.key == Some(key.clone()) {
             return Arc::clone(&self.rows);
         }
-        let rows = Arc::new(drill_rows(board));
+        let rows = Arc::new(drill_rows(board, localizer));
         self.built = rows.len();
         self.rows = Arc::clone(&rows);
         self.key = Some(key);
@@ -227,6 +273,10 @@ impl DrillRows {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn en() -> Localizer {
+        Localizer::new("en").expect("the locale loads")
+    }
     use etcharion_model::{
         Aperture, ApertureShape, DrillKind, DrillTool, HoleKind, Layer, LayerSide, Nm, Plating,
         Point,
@@ -295,7 +345,7 @@ mod tests {
         let mut board = Board::new();
         board.push(drill);
 
-        let rows = drill_rows(&board);
+        let rows = drill_rows(&board, &en());
         assert_eq!(rows.len(), 2);
         let via = rows.iter().find(|row| row.code == 1).expect("T1");
         assert_eq!(via.hits, 2);
@@ -332,18 +382,18 @@ mod tests {
     fn the_drill_rows_are_reused_until_the_board_or_its_revision_changes() {
         let first = crate::shared::SharedBoard::new(drilled_board());
         let mut cache = DrillRows::default();
-        let rows = cache.rows(&first);
+        let rows = cache.rows(&first, &en(), "en");
         assert_eq!(rows.len(), 1, "the one tool has a row");
         assert_eq!(rows[0].hits, 1, "the one hole is counted");
         assert_eq!(cache.built, 1, "a cold cache builds the rows");
-        let again = cache.rows(&first);
+        let again = cache.rows(&first, &en(), "en");
         assert!(Arc::ptr_eq(&rows, &again), "a redraw reuses the rows");
         assert_eq!(cache.built, 0, "an unchanged board walks no object");
         // A freshly loaded board starts at revision zero like the one it
         // replaced, so the identity is half of the key.
         let second = crate::shared::SharedBoard::new(Board::new());
         assert!(
-            cache.rows(&second).is_empty(),
+            cache.rows(&second, &en(), "en").is_empty(),
             "the new board's tools, not the old one's"
         );
     }
@@ -383,7 +433,7 @@ mod tests {
         let mut samples = Vec::new();
         for _ in 0..10 {
             let start = std::time::Instant::now();
-            let rows = drill_rows(&shared);
+            let rows = drill_rows(&shared, &en());
             samples.push(start.elapsed().as_secs_f64() * 1e3);
             std::hint::black_box(&rows);
         }
@@ -391,11 +441,11 @@ mod tests {
         println!("drill_rows, 100k holes: median {:.3} ms", samples[5]);
 
         let mut cache = DrillRows::default();
-        let cold = cache.rows(&shared);
+        let cold = cache.rows(&shared, &en(), "en");
         let mut samples = Vec::new();
         for _ in 0..10 {
             let start = std::time::Instant::now();
-            let rows = cache.rows(&shared);
+            let rows = cache.rows(&shared, &en(), "en");
             samples.push(start.elapsed().as_secs_f64() * 1e3);
             std::hint::black_box(&rows);
         }
@@ -404,7 +454,7 @@ mod tests {
             "cached rows, 100k holes: median {:.5} ms, {} built",
             samples[5], cache.built
         );
-        assert_eq!(cold.len(), cache.rows(&shared).len());
+        assert_eq!(cold.len(), cache.rows(&shared, &en(), "en").len());
     }
 
     #[test]
@@ -422,6 +472,6 @@ mod tests {
         flash(&mut copper, 10, 0, 0);
         let mut board = Board::new();
         board.push(copper);
-        assert!(drill_rows(&board).is_empty());
+        assert!(drill_rows(&board, &en()).is_empty());
     }
 }

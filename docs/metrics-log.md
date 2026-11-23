@@ -13875,3 +13875,18 @@ the Panel branch calls `rotate_selected_tab`, which arms `PanelTool::Rotate`
 rather than turning a stale tab, so nothing changed for C2.
 
 Command: `cargo fmt --all && cargo xtask check`. No measurement.
+
+## 0.0.841 — The drill and net rows stop formatting themselves every frame
+
+Two perf-audit leftovers survived the worker, table, label and pad-stack commits.
+The drill tab built `T{code}`, the diameter, the plating/hole/kind names and a
+lowercased search haystack for every tool on every frame; `DrillRow` now carries
+`label`, `size`, the three localised names and `search`, built once in
+`DrillRows::refresh`, whose key gained the interface language. The nets table
+lowercased three cells per row on every frame it was open; `ops::Report` gained a
+`search` vector built with the report, so the filter is one `contains` per row.
+The frame no longer formats a row; the cold build pays it once. The pad-stack
+index and the overlay walk were left as measured/refused by 0.0.836 and 0.0.832.
+
+Command: `cargo fmt --all && cargo xtask check`; the ignored drill benchmark and
+the report tests cover the rows.

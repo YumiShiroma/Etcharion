@@ -14,6 +14,11 @@ pub struct Report {
     pub headers: Vec<String>,
     /// Cells, one vector per row.
     pub rows: Vec<Vec<String>>,
+    /// One lowercased haystack per row, for the dock's search field.
+    ///
+    /// It is built once with the report; the nets table used to lowercase three
+    /// cells per row on every frame it was open.
+    pub search: Vec<String>,
     /// The datum the coordinate cells are measured from, when they are ones.
     ///
     /// A report that leaves the board as a file must say where its numbers
@@ -26,6 +31,7 @@ impl Report {
         Self {
             headers: headers.iter().map(|header| (*header).to_owned()).collect(),
             rows: Vec::new(),
+            search: Vec::new(),
             datum: None,
         }
     }
@@ -140,11 +146,11 @@ pub fn netlist_report(board: &Board) -> Report {
         }
     }
     for (net, pins) in nets {
-        report.rows.push(vec![
-            net,
-            pins.len().to_string(),
-            pins.into_iter().collect::<Vec<_>>().join(", "),
-        ]);
+        let count = pins.len();
+        let references = pins.into_iter().collect::<Vec<_>>().join(", ");
+        let row = vec![net, count.to_string(), references];
+        report.search.push(row.join(" ").to_lowercase());
+        report.rows.push(row);
     }
     report
 }
@@ -484,6 +490,19 @@ mod tests {
         board.components.push(pin("R1", "1", "GND"));
         assert_eq!(netlist_count(&board), netlist_report(&board).rows.len());
         assert_eq!(netlist_count(&board), 2);
+        let report = netlist_report(&board);
+        assert_eq!(
+            report.search.len(),
+            report.rows.len(),
+            "every row has a search haystack"
+        );
+        assert!(
+            report
+                .search
+                .iter()
+                .any(|haystack| haystack.contains("u1.1")),
+            "the references are searchable in lower case"
+        );
     }
 
     #[test]
