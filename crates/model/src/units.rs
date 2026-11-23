@@ -101,36 +101,41 @@ impl fmt::Display for Nm {
 impl Add for Nm {
     type Output = Self;
 
+    /// Saturating: two coordinates at the `i64` limits meet at the bound
+    /// instead of overflowing. Parsed data is untrusted, so an operation on it
+    /// must not panic in debug or wrap to the wrong side in release.
     fn add(self, rhs: Self) -> Self {
-        Self(self.0 + rhs.0)
+        Self(self.0.saturating_add(rhs.0))
     }
 }
 
 impl Sub for Nm {
     type Output = Self;
 
+    /// Saturating: see [`Add`].
     fn sub(self, rhs: Self) -> Self {
-        Self(self.0 - rhs.0)
+        Self(self.0.saturating_sub(rhs.0))
     }
 }
 
 impl Neg for Nm {
     type Output = Self;
 
+    /// Saturating: `-i64::MIN` is `i64::MAX`, not an overflow.
     fn neg(self) -> Self {
-        Self(-self.0)
+        Self(self.0.saturating_neg())
     }
 }
 
 impl AddAssign for Nm {
     fn add_assign(&mut self, rhs: Self) {
-        self.0 += rhs.0;
+        self.0 = self.0.saturating_add(rhs.0);
     }
 }
 
 impl SubAssign for Nm {
     fn sub_assign(&mut self, rhs: Self) {
-        self.0 -= rhs.0;
+        self.0 = self.0.saturating_sub(rhs.0);
     }
 }
 
@@ -209,5 +214,22 @@ mod tests {
         assert_eq!((a - b).get(), 1_000);
         assert_eq!((-a).get(), -1_500);
         assert_eq!(Nm::new(-7).abs().get(), 7);
+    }
+
+    #[test]
+    fn extreme_lengths_saturate_instead_of_panicking() {
+        let max = Nm::new(i64::MAX);
+        let min = Nm::new(i64::MIN);
+        assert_eq!((max + Nm::new(1)).get(), i64::MAX);
+        assert_eq!((min - Nm::new(1)).get(), i64::MIN);
+        assert_eq!((min + Nm::new(-1)).get(), i64::MIN);
+        assert_eq!((-min).get(), i64::MAX);
+        assert_eq!(min.abs().get(), i64::MAX);
+
+        let mut step = max;
+        step += Nm::new(1_000);
+        assert_eq!(step.get(), i64::MAX);
+        step -= Nm::new(1);
+        assert_eq!(step.get(), i64::MAX - 1);
     }
 }

@@ -58,7 +58,18 @@ pub(crate) const MAX_POLYGON_VERTICES: u64 = 4_096;
 pub(crate) const MAX_REPEAT_AXIS: u32 = 1_000;
 
 /// Most copies one step-and-repeat block may make in total.
-pub(crate) const MAX_REPEAT_COPIES: u64 = 10_000;
+///
+/// A 1 000 × 1 000 array of one flash is a million objects, which is a
+/// legitimate panel; the object budget below still stops a large block from
+/// multiplying into memory the machine cannot hold.
+pub(crate) const MAX_REPEAT_COPIES: u64 = 1_000_000;
+
+/// Most objects one file may produce, before or after `SR`/`AB` amplification.
+///
+/// A dense real layer is tens of thousands of objects. Two million keeps a
+/// 1 000 × 1 000 array of single-object cells working while refusing the
+/// 2e9 objects a small file can ask for with one `%SR*%` or a flashed block.
+pub(crate) const MAX_OBJECTS: u64 = 2_000_000;
 
 /// Deepest nested arithmetic expression in an aperture macro.
 pub(crate) const MAX_EXPR_DEPTH: usize = 32;
@@ -564,6 +575,49 @@ X9223372036854775807Y0D02*\nX1D01*\nM02*\n";
     }
 
     #[test]
+    fn a_step_and_repeat_larger_than_the_object_budget_is_refused() {
+        // A three-object block repeated 1 000 × 1 000 asks for 3 000 000
+        // objects; the audit's 200 k flashes with the same repeat asked for
+        // 2e9. The count and the cap come back before anything is allocated.
+        let repeat = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\n\
+%SRX1000Y1000I0J0*%\nX0Y0D03*\nX1Y1D03*\nX2Y2D03*\n%SR*%\nM02*\n";
+        let error = parse("amplify.gbr", repeat).expect_err("refused");
+        match error {
+            GerberError::Limit {
+                what, value, max, ..
+            } => {
+                assert_eq!(what, "objects");
+                assert_eq!(value, 3_000_000);
+                assert_eq!(max, 2_000_000);
+            }
+            other => panic!("expected an object limit, got {other}"),
+        }
+    }
+
+    #[test]
+    fn a_thousand_by_a_thousand_array_of_one_flash_still_works() {
+        // A legitimate panel: one pad per cell, a million cells. The copy cap
+        // and the object budget must both allow it.
+        let repeat = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\n\
+%SRX1000Y1000I100J100*%\nX0Y0D03*\n%SR*%\nM02*\n";
+        let parsed = parse("array.gbr", repeat).expect("parsed");
+        assert_eq!(parsed.layer.objects.len(), 1_000_000);
+        assert_eq!(parsed.stats.repeated, 999_999);
+    }
+
+    #[test]
+    fn a_block_flash_shares_the_object_budget() {
+        let mut parser = crate::parser::Parser::new("block.gbr", b"");
+        assert!(parser.within_object_budget(crate::MAX_OBJECTS));
+        assert!(!parser.within_object_budget(crate::MAX_OBJECTS + 1));
+        assert!(matches!(
+            parser.limit,
+            Some(GerberError::Limit { what: "objects", value, max, .. })
+                if value == crate::MAX_OBJECTS + 1 && max == crate::MAX_OBJECTS
+        ));
+    }
+
+    #[test]
     fn a_macro_count_or_expression_above_the_limit_is_an_error() {
         // The first primitive asks for 1e44 vertices; the old `as usize`
         // saturated and `Vec::with_capacity` aborted on capacity overflow.
@@ -618,6 +672,27 @@ X-9223372036854775808Y0D03*\nM02*\n";
         let parsed = parse("inch.gbr", inch).expect("parsed");
         let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
         assert_eq!(point.x.get(), 25_400_000);
+    }
+
+    #[test]
+    fn a_clear_object_at_the_coordinate_limits_does_not_panic() {
+        // `%LPC*%` turns the aperture outline into a clear ring; translating a
+        // circle whose flash is at `i64::MIN` used to overflow the model's `+`.
+        // The image offset places the flash exactly at both minima.
+        let text = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\n\
+%OFA-9223372036854.775808B-9223372036854.775808*%\n%LPC*%\nX0Y0D03*\n\
+%LPD*%\nX0Y0D03*\nM02*\n";
+        let parsed = parse("clear-limit.gbr", text).expect("parsed");
+        let clear = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(clear.x.get(), i64::MIN);
+        assert_eq!(clear.y.get(), i64::MIN);
+        assert!(parsed.layer.objects[0].clear);
+
+        // The audit's literal coordinate: whichever way the format rounds it,
+        // resolving the clear geometry must return a result, not a panic.
+        let literal = b"%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,0.1*%\n%LPC*%\n\
+X-9223372036854775808Y-9223372036854775808D03*\n%LPD*%\nX0Y0D03*\nM02*\n";
+        assert!(parse("clear-literal.gbr", literal).is_ok());
     }
 
     #[test]

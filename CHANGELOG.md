@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** key the DFM report on the board the job ran against, so an edit during the run or a part or stackup change keeps the findings stale
+
 - **app:** sanitise a layer name before it becomes an output file, so `%LN` and a manifest cannot write outside `-o`, and refuse an ODB++ matrix name that leaves the job root
 
 - **ops:** validate a net, an aperture scan and a via before writing, refuse a drill D-code that names another tool, and undo the tool with the via

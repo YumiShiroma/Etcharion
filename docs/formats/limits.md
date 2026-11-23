@@ -30,24 +30,35 @@ Implemented in `crates/gerber`.
 | Macro expression nesting | 32 | `GerberError::Limit`, `what = "macro expression depth"` |
 | Macro expression operator nodes | 256 | `GerberError::Limit`, `what = "macro expression nodes"` |
 | Step-and-repeat per axis | 1 000 | `GerberError::Limit`, `what = "step-and-repeat copies"` |
-| Step-and-repeat total copies | 10 000 | `GerberError::Limit`, `what = "step-and-repeat copies"` |
+| Step-and-repeat total copies | 1 000 000 | `GerberError::Limit`, `what = "step-and-repeat copies"` |
+| Objects after `SR`/`AB` amplification | 2 000 000 | `GerberError::Limit`, `what = "objects"`, names the projected count and the cap |
 
 The constants are `MAX_POLYGON_VERTICES`, `MAX_EXPR_DEPTH`, `MAX_EXPR_NODES`,
-`MAX_REPEAT_AXIS` and `MAX_REPEAT_COPIES` in `crates/gerber/src/lib.rs`. The
-aperture count is checked by `parser/apertures.rs::polygon_aperture`, the macro
-count and expression budget by `macro.rs` (`macro_count`, `ExprParser::refuse`,
-`evaluate_checked`) and the repeat by `parser/objects.rs::step_and_repeat`.
-`parse` collects the first breach in `Parser::refuse` and returns the error after
-the lenient pass, so the file is named with its count and cap.
+`MAX_REPEAT_AXIS`, `MAX_REPEAT_COPIES` and `MAX_OBJECTS` in
+`crates/gerber/src/lib.rs`. The aperture count is checked by
+`parser/apertures.rs::polygon_aperture`, the macro count and expression budget
+by `macro.rs` (`macro_count`, `ExprParser::refuse`, `evaluate_checked`) and the
+repeat by `parser/objects.rs::step_and_repeat`. `Parser::close_repeat` and
+`block::replay_block` test the projected object count with
+`Parser::within_object_budget` before copying, so a file that asks for 2e9
+objects is refused with the count and the cap instead of allocating them. A
+1 000 × 1 000 array of one flash is 1 000 000 objects and stays within both the
+copy cap and the object budget. `parse` collects the first breach in
+`Parser::refuse` and returns the error after the lenient pass, so the file is
+named with its count and cap.
 
 A coordinate is an `i64` nanometre. `commands.rs::parse_coord` uses checked
 `i128` arithmetic and yields no coordinate when the number cannot be represented,
 which drops that command; it never wraps. Arithmetic on representable extremes
 (an arc centre, an incremental step, an image offset, a block replay, a repeat
-shift) saturates at the `i64` bounds. A header that never closes is read
-leniently, as `parser.rs::extended_command` documents. There is no separate cap
-on layers, objects or points: one file is one layer, and objects and points grow
-linearly with the input bytes.
+shift) saturates at the `i64` bounds. The model's own `Nm` operators (`+`, `-`,
+`+=`, `-=` and unary `-` in `crates/model/src/units.rs`) saturate too, so
+translating a clear aperture whose flash sits at `i64::MIN` cannot panic in
+debug or wrap in release; `gerber/src/polarity.rs` uses the same saturating
+arithmetic in its even-odd test. A header that never closes is read leniently,
+as `parser.rs::extended_command` documents. Objects and points grow linearly
+with the input bytes until `SR` or `AB` amplifies them, which is what the object
+budget bounds.
 
 ## Excellon
 
@@ -100,11 +111,12 @@ bounded by the archive's entry count; objects and points grow linearly with each
 features file.
 
 The matrix is file data, so `crates/odbpp/src/paths.rs` checks it at the
-boundary: `matrix_component` refuses a `STEP` or `LAYER` name that is not one
-path component (a slash, backslash, drive colon, NUL, `.` or `..`), and
-`under_root` canonicalises every resolved member and refuses one that leaves the
-canonical job root. Both report `OdbError::Escape` with the matrix member, so a
-symlink planted in a job cannot turn a layer lookup into a read elsewhere.
+boundary:
+`matrix_component` refuses a `STEP` or `LAYER` name that is not one path
+component (a slash, backslash, drive colon, NUL, `.` or `..`), and `under_root`
+canonicalises every resolved member and refuses one that leaves the canonical
+job root. Both report `OdbError::Escape` with the matrix member, so a symlink
+planted in a job cannot turn a layer lookup into a read elsewhere.
 
 ## IPC-2581
 
@@ -139,6 +151,7 @@ Implemented in `crates/project`.
 | Format version other than 6 | — | `ProjectError::Version`, names the version |
 | A manifest member that is absent | — | `ProjectError::MissingMember`, names it |
 | Layer name used as an output file name | one component: letters, digits, `.`, `-`, `_`; no leading dot | never refused: the name is sanitised, and two names that sanitise alike gain `-2`, `-3`… |
+| Panel grid (`panel_spec` columns × rows) | 100 000 cells | `PanelError::TooManyCells`, names the count and the cap |
 | Empty, truncated or non-ZIP file | — | `ProjectError::Archive` |
 
 `crates/project/src/guard.rs` holds `MAX_ENTRIES`, `MAX_ENTRY_BYTES`,
@@ -155,6 +168,14 @@ it never chooses a directory. `crates/project/src/naming.rs` (`sanitize`,
 step and the archive's own board members: separators, a drive colon and a
 leading dot cannot survive, and a collision is numbered instead of overwriting.
 An output name is therefore always inside the directory the user chose.
+
+`panel_spec` is a manifest field, so it is capped like the manifest itself:
+`crates/ops/src/panel.rs` holds `MAX_PANEL_CELLS` (100 000) and `measure`, which
+both `panelize` and `panel_cells` call, refuses a grid above it with
+`PanelError::TooManyCells { cells, max }` before the first `BBox` is built or an
+instance copied. A real panel holds a few hundred boards; a 65 536 × 65 536
+field is 4 294 967 296 cells and used to allocate and loop until the process
+died.
 
 ## Aperture library JSON
 

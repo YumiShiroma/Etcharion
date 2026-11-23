@@ -6,10 +6,7 @@ impl<'a> Parser<'a> {
     /// `%SRX2Y3I5J4*%` opens a repeat; a bare `%SR*%` closes it.
     pub(super) fn step_and_repeat(&mut self, body: &[u8]) {
         if self.repeat.is_some() {
-            let closed = self.repeat.take();
-            if let Some(repeat) = closed {
-                self.stats.repeated += repeat.apply(&mut self.layer);
-            }
+            self.close_repeat();
         }
         if body.is_empty() {
             return;

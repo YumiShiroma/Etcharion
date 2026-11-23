@@ -61,6 +61,42 @@ fn rectangular_board() -> Board {
 }
 
 #[test]
+fn a_panel_grid_above_the_cell_limit_is_refused() {
+    // The audit's manifest: 65 536 × 65 536 is 4 294 967 296 cells, which used
+    // to allocate one box per cell and never finish.
+    let spec = PanelSpec {
+        columns: 65_536,
+        rows: 65_536,
+        ..PanelSpec::default()
+    };
+    let error = panelize(&board(), &spec).expect_err("refused");
+    assert_eq!(
+        error,
+        PanelError::TooManyCells {
+            cells: 4_294_967_296,
+            max: MAX_PANEL_CELLS,
+        }
+    );
+    assert!(error.to_string().contains("4294967296"), "{error}");
+    assert!(error.to_string().contains("100000"), "{error}");
+}
+
+#[test]
+fn a_panel_grid_at_the_cell_limit_is_measured() {
+    let spec = PanelSpec {
+        columns: 100,
+        rows: 1_000,
+        ..PanelSpec::default()
+    };
+    assert_eq!(
+        u64::from(spec.columns) * u64::from(spec.rows),
+        MAX_PANEL_CELLS
+    );
+    let geometry = measure(&board(), &spec).expect("at the cap");
+    assert!(geometry.panel_w > 0 && geometry.panel_h > 0);
+}
+
+#[test]
 fn the_measurement_agrees_with_the_build() {
     let spec = PanelSpec::default();
     let (_, summary) = panelize(&round_board(), &spec).unwrap();

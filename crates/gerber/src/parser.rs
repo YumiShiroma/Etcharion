@@ -196,9 +196,7 @@ impl<'a> Parser<'a> {
 
     pub(super) fn finish(mut self) -> Parsed {
         self.commit_contour();
-        if let Some(repeat) = self.repeat.take() {
-            self.stats.repeated += repeat.apply(&mut self.layer);
-        }
+        self.close_repeat();
         self.layer.apertures = self.apertures.into_iter().collect();
         let resolved = crate::polarity::resolve(&mut self.layer);
         self.stats.clear_cut = resolved.cut;
@@ -226,6 +224,33 @@ impl<'a> Parser<'a> {
                 max,
             });
         }
+    }
+
+    /// Whether `additional` more objects still fit the object budget.
+    ///
+    /// Records the projected count and the cap when they do not, so [`parse`]
+    /// refuses before the copies are allocated.
+    pub(super) fn within_object_budget(&mut self, additional: u64) -> bool {
+        let projected = (self.layer.objects.len() as u64).saturating_add(additional);
+        if projected > crate::MAX_OBJECTS {
+            self.refuse("objects", projected, crate::MAX_OBJECTS);
+            return false;
+        }
+        true
+    }
+
+    /// Closes an open `%SR…%`, copying its block only when it fits the budget.
+    pub(super) fn close_repeat(&mut self) {
+        let Some(repeat) = self.repeat.take() else {
+            return;
+        };
+        let block = self.layer.objects.len().saturating_sub(repeat.from) as u64;
+        let copies = u64::from(repeat.across) * u64::from(repeat.down);
+        let additional = block.saturating_mul(copies.saturating_sub(1));
+        if !self.within_object_budget(additional) {
+            return;
+        }
+        self.stats.repeated += repeat.apply(&mut self.layer);
     }
 
     pub(super) fn run(&mut self) {

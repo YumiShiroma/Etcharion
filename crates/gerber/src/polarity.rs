@@ -111,9 +111,9 @@ fn inside(ring: &[Point], point: &Point) -> bool {
         if let Some(previous) = previous {
             let crosses = (current.y.get() > point.y.get()) != (previous.y.get() > point.y.get());
             if crosses {
-                let x = (previous.x.get() - current.x.get()) as f64
-                    * (point.y.get() - current.y.get()) as f64
-                    / (previous.y.get() - current.y.get()) as f64
+                let x = (previous.x.get().saturating_sub(current.x.get())) as f64
+                    * (point.y.get().saturating_sub(current.y.get())) as f64
+                    / (previous.y.get().saturating_sub(current.y.get())) as f64
                     + current.x.get() as f64;
                 if (point.x.get() as f64) < x {
                     inside = !inside;
@@ -233,8 +233,12 @@ fn clear_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
                     ring.into_iter()
                         .map(|point| {
                             Point::new(
-                                etcharion_model::Nm::new(centre.x.get() + point.x.get()),
-                                etcharion_model::Nm::new(centre.y.get() + point.y.get()),
+                                etcharion_model::Nm::new(
+                                    centre.x.get().saturating_add(point.x.get()),
+                                ),
+                                etcharion_model::Nm::new(
+                                    centre.y.get().saturating_add(point.y.get()),
+                                ),
                             )
                         })
                         .collect()

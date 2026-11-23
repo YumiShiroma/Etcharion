@@ -105,6 +105,14 @@ impl<'a> Parser<'a> {
     pub(crate) fn replay_block(&mut self, code: u32, point: Point) {
         // Borrowed, not cloned: a flash of a busy block used to copy every
         // object's points and holes only to move them once.
+        let Some(count) = self.blocks.get(&code).map(|objects| objects.len() as u64) else {
+            return;
+        };
+        // A block is the same amplification as `SR`: one flash can add every
+        // object of the block, so the budget is checked before the copies.
+        if !self.within_object_budget(count) {
+            return;
+        }
         let Some(objects) = self.blocks.get(&code) else {
             return;
         };

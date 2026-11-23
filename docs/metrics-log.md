@@ -13667,3 +13667,22 @@ hole keeps its class and plating.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1410 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.831 — A finished DFM run is stale over a board it never saw
+
+`poll_jobs` cleared `ui.dfm.stale` whenever a DFM result arrived, so an edit made
+while the worker ran was marked fresh by a report of the earlier board and the
+findings of geometry that no longer existed read as current. The report now
+keeps the `BoardKey` the job started from — identity, revision, component epoch
+and a new stackup epoch — and staleness is the comparison of that key with the
+board in front, so no landing result can clear a flag: a job that saw revision
+_n_ stays stale once the revision moves. Component and part edits deliberately
+leave the revision alone, so `SharedBoard::key` carries the component epoch
+beside it and `edit_stackup` now moves its own epoch, which makes a part move
+and a thickness change stale the same way. Tests start a check, edit, install
+the finished report under the captured key and see it stale; a part move and a
+stackup edit each mark the previous findings stale while the revision stays put.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1414 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.

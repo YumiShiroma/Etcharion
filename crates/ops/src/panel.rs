@@ -58,6 +58,14 @@ pub const TAB_MIN_LIGAMENT_MM: f64 = 0.2;
 /// above it.
 pub const TAB_LIGAMENT_MM: f64 = TAB_PITCH_MM - TAB_HOLE_MM;
 
+/// Most cells one panel array may contain.
+///
+/// A real panel holds a few hundred boards; 100 000 cells (for example
+/// 316 × 316) is already beyond any panel a fabricator accepts. The cap keeps
+/// a manifest field from sizing the build: one `BBox` and one copied instance
+/// per cell at 4.3e9 cells would exhaust memory before the first error.
+pub const MAX_PANEL_CELLS: u64 = 100_000;
+
 /// One cut line, from one end to the other, in panel nanometres.
 pub type CutLine = ((i64, i64), (i64, i64));
 
@@ -358,6 +366,14 @@ pub enum PanelError {
     /// A count or size would produce a degenerate panel.
     #[error("panel dimensions must be positive")]
     InvalidSpec,
+    /// The requested array is larger than a panel can be.
+    #[error("panel grid of {cells} cells is above the limit of {max}")]
+    TooManyCells {
+        /// Cells the specification asks for.
+        cells: u64,
+        /// Cells this build accepts.
+        max: u64,
+    },
     /// Rotation must be a multiple of 90 degrees, so apertures stay axis-aligned.
     #[error("rotation must be a multiple of 90 degrees")]
     InvalidRotation,
@@ -729,6 +745,13 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
 fn measure(source: &Board, spec: &PanelSpec) -> Result<Geometry, PanelError> {
     if spec.columns == 0 || spec.rows == 0 || spec.gap_mm < 0.0 || spec.rail_mm < 0.0 {
         return Err(PanelError::InvalidSpec);
+    }
+    let cells = u64::from(spec.columns) * u64::from(spec.rows);
+    if cells > MAX_PANEL_CELLS {
+        return Err(PanelError::TooManyCells {
+            cells,
+            max: MAX_PANEL_CELLS,
+        });
     }
     let bounds = source.bounds().ok_or(PanelError::EmptySource)?;
     let quarter = quarter_turns(spec.rotation_deg)?;
