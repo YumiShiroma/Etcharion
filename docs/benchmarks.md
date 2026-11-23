@@ -660,3 +660,25 @@ reports the reason instead of leaving the previous net table on screen. What
 stays synchronous: `rebuild_layers` (one row per layer, 11), `refresh_overlay`
 (the selection boxes), and the status line, which is why the frame still draws
 while a build runs.
+
+## The Trim preview leaves the full walk, headless, 2026-11-23
+
+`trim_crossings` walked every object of every visible layer, every segment of
+each, once per frame while the Trim line followed the pointer. It now queries the
+pick index with the line's box, rejects a segment by its own box, and sorts the
+hits so the crossings and their order are the ones the walk produced.
+
+Command: `cargo test -p etcharion-ui a_trim_line_measures -- --ignored
+--nocapture`, and the same with `--release`; median of ten, synthetic dense board
+of 8 layers and 32 000 small objects, one line across the 300 mm field. The test
+also compares the two scans on the same fixture, and the indexed one must return
+the same crossings.
+
+| One trim line, 32 000 objects | Full walk | Index query |
+|---|---:|---:|
+| debug | 5.781 ms | 0.331 ms |
+| release | 1.364 ms | 0.065 ms |
+
+The walk's cost is per object and per segment; the indexed scan's is per
+candidate. A line laid along a dense band still returns those objects, which is
+why a vertical or diagonal line costs a little more than an empty field.

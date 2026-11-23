@@ -160,6 +160,7 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 ### Performance
 
 - **ui:** build the scene, the GPU pass, the pick index, the connectivity and the pin report after an edit on workers that serve the newest board only, so the click returns inside a frame (904 → 0.06 ms debug on 38 060 objects)
+- **ui:** find the Trim line's crossings through the pick index and reject a segment by its box first, so the preview costs what it crosses rather than what the board holds (5.8 → 0.33 ms debug on 32 000 objects)
 
 ### Fixes
 

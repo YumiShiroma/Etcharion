@@ -271,37 +271,86 @@ impl Shell {
 
     /// Every place the line crosses a trace, arc, polygon or region in view.
     fn trim_crossings(&self, from: [f32; 2], to: [f32; 2]) -> Vec<[f32; 2]> {
-        let visible = self.visible_flags();
-        let mut crossings: Vec<[f32; 2]> = Vec::new();
-        for (layer_index, layer) in self.board.layers.iter().enumerate() {
-            if !visible.get(layer_index).copied().unwrap_or(true) {
+        crossings(&self.board, &self.index, &self.visible_flags(), from, to)
+    }
+}
+
+/// Every place the line crosses a trace, arc, polygon or region.
+///
+/// The scan used to walk every object of every visible layer and every segment
+/// of each, once per frame while the second trim point followed the pointer:
+/// 11–38 ms on a 32 000-object board. The pick index answers the same question
+/// from the line's own box, and an object that cannot reach the line is rejected
+/// by its own box before a segment is tested. The crossings are the ones the
+/// old scan found, at the same points, in the same order: hits come back sorted
+/// by layer and object, so a shared code still lands where it used to.
+pub(crate) fn crossings(
+    board: &etcharion_model::Board,
+    index: &etcharion_render::PickIndex,
+    visible: &[bool],
+    from: [f32; 2],
+    to: [f32; 2],
+) -> Vec<[f32; 2]> {
+    let (low, high) = line_box(from, to);
+    let mut hits = index.query(board, low, high, visible, None, usize::MAX);
+    hits.sort_by_key(|hit| (hit.layer, hit.object));
+    let mut crossings: Vec<[f32; 2]> = Vec::new();
+    for hit in hits {
+        let Some(layer) = board.layers.get(hit.layer) else {
+            continue;
+        };
+        let Some(object) = layer.objects.get(hit.object) else {
+            continue;
+        };
+        if !matches!(
+            object.kind,
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon | ObjectKind::Region
+        ) {
+            continue;
+        }
+        for pair in layer.object_points(object).windows(2) {
+            let a = world_mm(pair[0]);
+            let b = world_mm(pair[1]);
+            // The object's box reached the line; this segment's may not. One
+            // comparison per segment is cheaper than the intersection test.
+            if !segment_box_hits(a, b, low, high) {
                 continue;
             }
-            for object in &layer.objects {
-                if !matches!(
-                    object.kind,
-                    ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon | ObjectKind::Region
-                ) {
-                    continue;
-                }
-                let points = layer.object_points(object);
-                for pair in points.windows(2) {
-                    let a = world_mm(pair[0]);
-                    let b = world_mm(pair[1]);
-                    let Some(crossing) = segment_crossing(a, b, from, to) else {
-                        continue;
-                    };
-                    if !crossings.iter().any(|known| {
-                        (known[0] - crossing[0]).abs() < 1e-6
-                            && (known[1] - crossing[1]).abs() < 1e-6
-                    }) {
-                        crossings.push(crossing);
-                    }
-                }
+            let Some(crossing) = segment_crossing(a, b, from, to) else {
+                continue;
+            };
+            if !crossings.iter().any(|known| {
+                (known[0] - crossing[0]).abs() < 1e-6 && (known[1] - crossing[1]).abs() < 1e-6
+            }) {
+                crossings.push(crossing);
             }
         }
-        crossings
     }
+    crossings
+}
+
+/// The world box a trim line covers, in model points, grown by a nanometre.
+///
+/// A segment that crosses the line has a box that meets this one, so the index
+/// can answer with the candidates and nothing is missed at the ends. The growth
+/// keeps an exactly touching box inside the query, which is the one case an
+/// exclusive comparison could drop.
+fn line_box(from: [f32; 2], to: [f32; 2]) -> (Point, Point) {
+    let grow = 1.0e-6_f32;
+    let min_x = from[0].min(to[0]) - grow;
+    let max_x = from[0].max(to[0]) + grow;
+    let min_y = from[1].min(to[1]) - grow;
+    let max_y = from[1].max(to[1]) + grow;
+    (world_point([min_x, min_y]), world_point([max_x, max_y]))
+}
+
+/// Whether a segment's own box can meet the line's box at all.
+fn segment_box_hits(a: [f32; 2], b: [f32; 2], low: Point, high: Point) -> bool {
+    let (low, high) = (world_mm(low), world_mm(high));
+    a[0].max(b[0]) >= low[0]
+        && a[1].max(b[1]) >= low[1]
+        && a[0].min(b[0]) <= high[0]
+        && a[1].min(b[1]) <= high[1]
 }
 
 /// A model point as world millimetres.
@@ -376,6 +425,176 @@ mod tests {
             );
         }
         assert_eq!(TrimUi::default().mode, TrimMode::Line);
+    }
+
+    /// A deterministic board of mixed objects, for comparing two scans.
+    fn fixture(layers: usize, per_layer: usize) -> Board {
+        let mut board = Board::new();
+        let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+        let mut next = |limit: i64| {
+            seed = seed.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
+            (seed >> 33) as i64 % limit
+        };
+        for layer_index in 0..layers {
+            let mut layer = etcharion_model::Layer::new(
+                format!("L{layer_index}"),
+                if layer_index % 3 == 0 {
+                    LayerKind::Copper
+                } else {
+                    LayerKind::Silkscreen
+                },
+                etcharion_model::LayerSide::Top,
+            );
+            layer.apertures.insert(
+                10,
+                etcharion_model::Aperture {
+                    code: 10,
+                    shape: etcharion_model::ApertureShape::Circle {
+                        diameter: Nm::new(300_000),
+                    },
+                },
+            );
+            for object in 0..per_layer {
+                // A dense board: small objects on a 300 mm field, so a trim
+                // line across it meets a small share of them instead of the
+                // bounding box of every one.
+                let x = Nm::new(next(300) * 1_000_000);
+                let y = Nm::new(next(300) * 1_000_000);
+                let kind = match object % 5 {
+                    0 => ObjectKind::Trace,
+                    1 => ObjectKind::Arc,
+                    2 => ObjectKind::Polygon,
+                    3 => ObjectKind::Region,
+                    _ => ObjectKind::Flash,
+                };
+                let dx = Nm::new(next(20) * 100_000 - 1_000_000);
+                let dy = Nm::new(next(20) * 100_000 - 1_000_000);
+                let points = if kind == ObjectKind::Flash {
+                    vec![Point::new(x, y)]
+                } else {
+                    vec![
+                        Point::new(x, y),
+                        Point::new(x + dx, y + dy),
+                        Point::new(x + dx - dy, y + dy + dx),
+                    ]
+                };
+                layer.add_object(kind, 10, Nm::new(200_000), &points, &[]);
+            }
+            board.push(layer);
+        }
+        board
+    }
+
+    /// The scan this replaced: every object of every visible layer, every
+    /// segment, no box reject.
+    fn slow_crossings(
+        board: &Board,
+        visible: &[bool],
+        from: [f32; 2],
+        to: [f32; 2],
+    ) -> Vec<[f32; 2]> {
+        let mut crossings: Vec<[f32; 2]> = Vec::new();
+        for (layer_index, layer) in board.layers.iter().enumerate() {
+            if !visible.get(layer_index).copied().unwrap_or(true) {
+                continue;
+            }
+            for object in &layer.objects {
+                if !matches!(
+                    object.kind,
+                    ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon | ObjectKind::Region
+                ) {
+                    continue;
+                }
+                for pair in layer.object_points(object).windows(2) {
+                    let a = world_mm(pair[0]);
+                    let b = world_mm(pair[1]);
+                    let Some(crossing) = segment_crossing(a, b, from, to) else {
+                        continue;
+                    };
+                    if !crossings.iter().any(|known| {
+                        (known[0] - crossing[0]).abs() < 1e-6
+                            && (known[1] - crossing[1]).abs() < 1e-6
+                    }) {
+                        crossings.push(crossing);
+                    }
+                }
+            }
+        }
+        crossings
+    }
+
+    fn sorted(mut crossings: Vec<[f32; 2]>) -> Vec<[f32; 2]> {
+        crossings.sort_by(|left, right| {
+            left[0]
+                .total_cmp(&right[0])
+                .then(left[1].total_cmp(&right[1]))
+        });
+        crossings
+    }
+
+    #[test]
+    fn the_indexed_scan_finds_the_same_crossings_as_the_full_walk() {
+        let board = fixture(6, 120);
+        let index = PickIndex::build(&board);
+        // One layer hidden, so visibility is part of the answer too.
+        let mut visible = vec![true; board.layers.len()];
+        visible[2] = false;
+        for line in [
+            ([10.0, 10.0], [250.0, 240.0]),
+            ([0.0, 150.0], [300.0, 150.0]),
+            ([150.0, 5.0], [150.0, 295.0]),
+            ([5.0, 5.0], [15.0, 9.0]),
+        ] {
+            let before = slow_crossings(&board, &visible, line.0, line.1);
+            let after = crossings(&board, &index, &visible, line.0, line.1);
+            assert_eq!(
+                sorted(before),
+                sorted(after),
+                "the indexed scan must find the same crossings for {line:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_line_that_crosses_nothing_finds_nothing() {
+        let board = fixture(2, 20);
+        let index = PickIndex::build(&board);
+        let visible = vec![true; board.layers.len()];
+        assert!(
+            crossings(&board, &index, &visible, [-5.0, -5.0], [-4.0, -4.0]).is_empty(),
+            "no object lies outside the fixture's own box"
+        );
+    }
+
+    /// The measurement behind `docs/metrics-log.md` 0.0.833.
+    ///
+    /// The full walk against the indexed scan, on a fixture of the audit's size,
+    /// for the same line. Debug figures are the ones the audit quotes.
+    #[test]
+    #[ignore]
+    fn a_trim_line_measures_the_full_walk_against_the_index() {
+        let board = fixture(8, 4_000);
+        let objects = board.object_count();
+        let index = PickIndex::build(&board);
+        let visible = vec![true; board.layers.len()];
+        let line = ([0.0, 150.0], [300.0, 150.0]);
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let found = slow_crossings(&board, &visible, line.0, line.1);
+            before.push(start.elapsed().as_secs_f64() * 1e3);
+            let start = std::time::Instant::now();
+            let indexed = crossings(&board, &index, &visible, line.0, line.1);
+            after.push(start.elapsed().as_secs_f64() * 1e3);
+            assert_eq!(sorted(found), sorted(indexed));
+        }
+        before.sort_by(f64::total_cmp);
+        after.sort_by(f64::total_cmp);
+        println!(
+            "{objects} objects, one trim line: {:.3} ms -> {:.4} ms",
+            before[5], after[5]
+        );
     }
 
     #[test]

@@ -13731,3 +13731,21 @@ and the same with `--release`, no fixture; median of three. Also
 `cargo fmt --all && cargo xtask check` (debug, default features). Default tests
 1421 (14 ignored); locale keys 3288; `xtask/style-baseline.txt` unchanged and
 empty.
+
+## 0.0.833 — The Trim preview asks the index instead of walking the board
+
+`trim_crossings` walked every object of every visible layer and every segment of
+each on every frame while the second trim point followed the pointer; the audit
+put it at 11–38 ms on a 32 000-object board. It now asks the pick index for the
+line's own box, rejects a segment by its own box before the intersection test,
+and keeps the same crossings: hits are sorted by layer and object, so the same
+points come out in the same order and the preview draws the same circles. On a
+synthetic dense board of 8 layers and 32 000 small objects, one line across the
+field measures 5.781 → 0.3305 ms in debug and 1.364 → 0.0651 ms in release;
+median of ten, and the test asserts both scans return the same list on the same
+fixture.
+
+Command: `cargo test -p etcharion-ui a_trim_line_measures -- --ignored
+--nocapture`, and the same with `--release`; no fixture. Also `cargo fmt --all &&
+cargo xtask check` (debug, default features). Default tests 1423 (15 ignored);
+locale keys 3288; `xtask/style-baseline.txt` unchanged and empty.
