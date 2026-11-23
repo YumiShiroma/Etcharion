@@ -63,3 +63,58 @@ pub enum EditError {
     #[error("the shape is degenerate: it needs a positive size and three non-collinear points")]
     InvalidShape,
 }
+
+impl EditError {
+    /// The Fluent key that says the same thing in the interface language.
+    ///
+    /// The error's `Display` text is for a log; a status line is user-facing and
+    /// must be localised, so the interface asks for this key and the arguments
+    /// below instead of printing the English sentence.
+    #[must_use]
+    pub fn key(&self) -> &'static str {
+        match self {
+            Self::NoLayer(_) => "edit-error-no-layer",
+            Self::NoObject { .. } => "edit-error-no-object",
+            Self::EmptyLayerName => "edit-error-empty-layer-name",
+            Self::DuplicateLayerName => "edit-error-duplicate-layer-name",
+            Self::NoAperture { .. } => "edit-error-no-aperture",
+            Self::EmptyReference => "edit-error-empty-reference",
+            Self::DuplicateReference(_) => "edit-error-duplicate-reference",
+            Self::NotAFlash { .. } => "edit-error-not-a-flash",
+            Self::InvalidVia => "edit-error-invalid-via",
+            Self::DrillCodeConflict { .. } => "edit-error-drill-code-conflict",
+            Self::InvalidCut => "edit-error-invalid-cut",
+            Self::NoPads => "edit-error-no-pads",
+            Self::InvalidShape => "edit-error-invalid-shape",
+        }
+    }
+
+    /// The arguments the message for [`Self::key`] names.
+    ///
+    /// Numbers are passed as text so no message is assembled by gluing
+    /// translated fragments; the words and the number's place are Fluent's.
+    #[must_use]
+    pub fn args(&self) -> Vec<(&'static str, String)> {
+        match self {
+            Self::NoLayer(layer) => vec![("layer", layer.to_string())],
+            Self::NoObject { layer, object } => {
+                vec![("layer", layer.to_string()), ("object", object.to_string())]
+            }
+            Self::NoAperture { layer, code } => {
+                vec![("layer", layer.to_string()), ("code", code.to_string())]
+            }
+            Self::DuplicateReference(reference) => vec![("reference", reference.clone())],
+            Self::DrillCodeConflict { code } => vec![("code", code.to_string())],
+            Self::NotAFlash { layer, object } => {
+                vec![("layer", layer.to_string()), ("object", object.to_string())]
+            }
+            Self::EmptyLayerName
+            | Self::DuplicateLayerName
+            | Self::EmptyReference
+            | Self::InvalidVia
+            | Self::InvalidCut
+            | Self::NoPads
+            | Self::InvalidShape => Vec::new(),
+        }
+    }
+}

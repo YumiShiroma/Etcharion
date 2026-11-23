@@ -13846,3 +13846,20 @@ names the declared and the actual size. Both are bounds checks on file data, not
 timings.
 
 Command: `cargo fmt --all && cargo xtask check`.
+
+## 0.0.839 — A refused edit speaks the interface language, and a card has a name
+
+The audit's i18n/a11y group had four live findings. Seven status-line sites
+printed `EditError`'s English `Display`, so a Russian interface explained a
+refused cut in English; `EditError::key`/`args` now name a Fluent message and
+`Shell::edit_error_text` formats it, with a test that walks every variant in both
+locales. The Russian prose used decimal commas for measurements the live fields
+print with a point (`0,0254`, `0,1`, `0,05`, `0,2`, the panel feature numbers), so
+those strings and `docs/help-guide.md` now use a point. The five export format
+cards were painted rectangles with no role or name; each is an accessible
+`RadioButton` labelled with its format, and a kittest asks the accessibility tree
+for all five. The aperture `‹`/`›` buttons are named `aperture-code-prev`/`next`
+instead of announcing a glyph.
+
+Command: `cargo fmt --all && cargo xtask check`. Locale keys and the tests that
+read them are the check; no timing.

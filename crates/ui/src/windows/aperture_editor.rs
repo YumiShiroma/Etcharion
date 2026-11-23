@@ -258,16 +258,30 @@ impl Shell {
                 let next = next.rem_euclid(codes.len() as isize) as usize;
                 codes.get(next).copied()
             };
-            if ui
-                .add(egui::Button::new("‹").min_size(egui::vec2(22.0, 20.0)))
+            let previous = ui.add(egui::Button::new("‹").min_size(egui::vec2(22.0, 20.0)));
+            previous.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    ui.is_enabled(),
+                    self.localizer.tr("aperture-code-prev"),
+                )
+            });
+            if previous
                 .on_hover_text(self.localizer.tr("aperture-code-prev"))
                 .clicked()
                 && let Some(next) = step(-1)
             {
                 self.choose_code(next);
             }
-            if ui
-                .add(egui::Button::new("›").min_size(egui::vec2(22.0, 20.0)))
+            let next_button = ui.add(egui::Button::new("›").min_size(egui::vec2(22.0, 20.0)));
+            next_button.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    ui.is_enabled(),
+                    self.localizer.tr("aperture-code-next"),
+                )
+            });
+            if next_button
                 .on_hover_text(self.localizer.tr("aperture-code-next"))
                 .clicked()
                 && let Some(next) = step(1)

@@ -32,6 +32,9 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **i18n:** localise every refused edit's status line through `EditError::key`/`args`, and print the Russian measurements with the point the fields use
+- **ui:** give each export format card an accessible radio-button name and each aperture arrow an action label, with kittest coverage of the export cards
+
 - **model:** widen the object point and hole ranges to `usize`, so a layer past `u32::MAX` points cannot alias a neighbour, and refuse an archive member that yields fewer bytes than it declares
 
 - **app:** give the ODB++ unzip root and the print PDF unpredictable names, refuse a non-positive `%SF`/`%LS` scale and drop an unrepresentable offset instead of saturating it, and neutralise the owner's board and path names in the docs and test names

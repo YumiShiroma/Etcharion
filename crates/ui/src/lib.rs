@@ -26,6 +26,7 @@ mod dfm_marks;
 mod documents;
 mod draw;
 mod draw_trace;
+mod edit_status;
 mod files;
 mod fonts;
 mod hatch;

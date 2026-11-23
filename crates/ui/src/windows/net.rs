@@ -90,7 +90,7 @@ impl Shell {
                     self.saved = Some(self.localizer.tr("net-set"));
                     self.ui.net.open = false;
                 }
-                Err(error) => self.saved = Some(error.to_string()),
+                Err(error) => self.saved = Some(self.edit_error_text(&error)),
             }
         }
     }

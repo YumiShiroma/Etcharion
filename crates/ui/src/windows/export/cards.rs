@@ -174,6 +174,13 @@ pub(super) fn format_card(
         egui::Sense::hover()
     };
     let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 76.0), sense);
+    let title = localizer.tr(info.title);
+    // The card is painted, not a `Button`, so its role and name are set by
+    // hand: a screen reader and the Tab order use them, and the click sense
+    // above already makes it focusable.
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(egui::WidgetType::RadioButton, enabled, title.as_str())
+    });
     paint_card(
         ui,
         rect,
@@ -186,7 +193,7 @@ pub(super) fn format_card(
     painter.text(
         egui::pos2(rect.left() + pad, rect.top() + pad),
         egui::Align2::LEFT_TOP,
-        localizer.tr(info.title),
+        &title,
         egui::FontId::proportional(11.5),
         if enabled {
             theme.text()
@@ -362,4 +369,41 @@ pub(super) fn tri_box(ui: &mut egui::Ui, theme: Theme, state: Tri) -> egui::Resp
         }
     }
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    /// The audit found the cards were bare painted rectangles: no role, no name,
+    /// so a keyboard or screen-reader user could not choose a format. This test
+    /// asks the accessibility tree for the control the dialog offers.
+    #[test]
+    fn a_format_card_is_a_named_radio_button() {
+        let localizer = Localizer::new("en").expect("the locale loads");
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(640.0, 120.0))
+            .build_ui(|ui| {
+                ui.horizontal(|ui| {
+                    for info in &FORMATS {
+                        format_card(ui, Theme::Dark, &localizer, info, 190.0, false, true);
+                    }
+                });
+            });
+        harness.run();
+        let card = harness.get_by_role_and_label(egui::accesskit::Role::RadioButton, "Gerber X2");
+        assert!(
+            !card.accesskit_node().is_disabled(),
+            "the Gerber card is an enabled control"
+        );
+        assert!(
+            harness
+                .get_all_by_role(egui::accesskit::Role::RadioButton)
+                .count()
+                == FORMATS.len(),
+            "every format is a radio button, not a painted rectangle"
+        );
+    }
 }

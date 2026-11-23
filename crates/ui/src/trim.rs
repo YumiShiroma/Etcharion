@@ -226,7 +226,7 @@ impl Shell {
                     self.localizer.tr("trim-nothing")
                 });
             }
-            Err(error) => self.saved = Some(error.to_string()),
+            Err(error) => self.saved = Some(self.edit_error_text(&error)),
         }
         self.leave_trim();
     }

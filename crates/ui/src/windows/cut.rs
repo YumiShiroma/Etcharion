@@ -261,7 +261,7 @@ impl Shell {
                 self.ui.trim_object.region = false;
                 self.ui.trim_object.region_ready = false;
             }
-            Err(error) => self.saved = Some(error.to_string()),
+            Err(error) => self.saved = Some(self.edit_error_text(&error)),
         }
     }
 
@@ -423,7 +423,7 @@ impl Shell {
                     self.ui.trim_object.open = false;
                     self.ui.trim_object.armed = false;
                 }
-                Err(error) => self.saved = Some(error.to_string()),
+                Err(error) => self.saved = Some(self.edit_error_text(&error)),
             }
         }
     }
