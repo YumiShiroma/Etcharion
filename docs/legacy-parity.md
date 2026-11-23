@@ -3,7 +3,7 @@
 > **Status: frozen golden files.** The corpus under `tests/legacy/` records what
 > this build wrote on a given day. It detects an accidental byte change; it does
 > not prove that the output is correct. Correctness comes from `standards/` and
-> the external KiCad DRC; ADR 0011 explains the decision.
+> the external KiCad DRC; ADR 0013 explains the decision.
 
 ## What the corpus is
 
