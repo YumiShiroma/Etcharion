@@ -7,12 +7,15 @@ use etcharion_model::{Aperture, ApertureShape, DrillKind, DrillTool, HoleKind, P
 ///
 /// The via is a circle pad on every copper layer and a flash on the first drill
 /// layer, with a `Via` tool entry. The apertures an undo leaves behind are
-/// unused and harmless; the same rule already applies to Draw to flash.
+/// unused and harmless; the same rule already applies to Draw to flash. The
+/// drill tool is part of the commit, because it decides how the hole is
+/// exported and a reused D-code may already describe a component hole.
 ///
 /// # Errors
 ///
 /// Returns [`EditError::InvalidVia`] when the board has no copper or drill
-/// layer, or a diameter is not positive.
+/// layer, or a diameter is not positive, and [`EditError::DrillCodeConflict`]
+/// when the drill D-code of that size already names a different tool.
 pub fn place_via(
     board: &mut Board,
     history: &mut History,
@@ -44,6 +47,26 @@ pub fn place_via(
     else {
         return Err(EditError::InvalidVia);
     };
+    let tool = DrillTool {
+        plating: Plating::Plated,
+        kind: DrillKind::Drill,
+        hole: HoleKind::Via,
+    };
+    // `ensure_circle` reuses a circle of the same diameter, so the drill code
+    // may already be a component hole's tool. Relabelling it would make the
+    // Excellon writer emit every PTH of that size as a via, so the whole
+    // placement is refused before anything is written.
+    let drill_code = circle_code(&board.layers[drill_layer], drill);
+    let drill_tools = match board.layers[drill_layer].drill_tools.get(&drill_code) {
+        Some(existing) if *existing == tool => Vec::new(),
+        Some(_) => return Err(EditError::DrillCodeConflict { code: drill_code }),
+        None => vec![DrillToolEdit {
+            layer: drill_layer,
+            code: drill_code,
+            before: None,
+            after: Some(tool),
+        }],
+    };
     let mut base_len = Vec::new();
     let mut added = Vec::new();
     for layer_index in copper {
@@ -60,14 +83,8 @@ pub fn place_via(
         });
     }
     let code = ensure_circle(&mut board.layers[drill_layer], drill);
-    board.layers[drill_layer].drill_tools.insert(
-        code,
-        DrillTool {
-            plating: Plating::Plated,
-            kind: DrillKind::Drill,
-            hole: HoleKind::Via,
-        },
-    );
+    debug_assert_eq!(code, drill_code);
+    board.layers[drill_layer].drill_tools.insert(code, tool);
     let base = board.layers[drill_layer].objects.len();
     let object =
         board.layers[drill_layer].add_object(ObjectKind::Flash, code, Nm::ZERO, &[at], &[]);
@@ -83,13 +100,17 @@ pub fn place_via(
         label: "add via".to_owned(),
         base_len,
         added,
+        drill_tools,
         ..Commit::default()
     });
     Ok(1)
 }
 
-/// Reuses a circle of the same diameter or adds the next free D-code.
-fn ensure_circle(layer: &mut Layer, diameter: Nm) -> u32 {
+/// The D-code [`ensure_circle`] would reuse or allocate, without writing.
+///
+/// The next free code clears both tables: a drill layer may carry a tool at a
+/// code no aperture uses, and allocating under it would overwrite the tool.
+fn circle_code(layer: &Layer, diameter: Nm) -> u32 {
     if let Some(aperture) = layer.apertures.values().find(|aperture| {
         matches!(
             aperture.shape,
@@ -98,20 +119,23 @@ fn ensure_circle(layer: &mut Layer, diameter: Nm) -> u32 {
     }) {
         return aperture.code;
     }
-    let code = layer
+    layer
         .apertures
         .keys()
-        .next_back()
+        .chain(layer.drill_tools.keys())
+        .max()
         .copied()
         .unwrap_or(0)
-        .saturating_add(1);
-    layer.apertures.insert(
+        .saturating_add(1)
+}
+
+/// Reuses a circle of the same diameter or adds the next free D-code.
+fn ensure_circle(layer: &mut Layer, diameter: Nm) -> u32 {
+    let code = circle_code(layer, diameter);
+    layer.apertures.entry(code).or_insert(Aperture {
         code,
-        Aperture {
-            code,
-            shape: ApertureShape::Circle { diameter },
-        },
-    );
+        shape: ApertureShape::Circle { diameter },
+    });
     code
 }
 
@@ -162,9 +186,70 @@ mod tests {
 
         history.undo(&mut board).expect("undo");
         assert!(board.layers.iter().all(|layer| layer.objects.is_empty()));
+        assert!(
+            board.layers[2].drill_tools.is_empty(),
+            "the via tool goes back out with the via"
+        );
         history.redo(&mut board).expect("redo");
         assert_eq!(board.layers[0].objects.len(), 1);
         assert_eq!(board.layers[2].objects.len(), 1);
+        assert_eq!(
+            board.layers[2]
+                .drill_tools
+                .values()
+                .next()
+                .copied()
+                .expect("tool")
+                .hole,
+            HoleKind::Via
+        );
+    }
+
+    #[test]
+    fn a_via_refuses_a_drill_code_that_describes_a_component_hole() {
+        let mut board = board();
+        board.layers[2].apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(300_000),
+                },
+            },
+        );
+        board.layers[2].drill_tools.insert(
+            10,
+            DrillTool {
+                plating: Plating::Plated,
+                kind: DrillKind::Drill,
+                hole: HoleKind::Component,
+            },
+        );
+        let before = format!("{board:?}");
+        let mut history = History::new(4);
+
+        let result = place_via(
+            &mut board,
+            &mut history,
+            Point::new(Nm::new(1_000_000), Nm::new(2_000_000)),
+            Nm::new(600_000),
+            Nm::new(300_000),
+            &[0, 1],
+        );
+
+        assert!(matches!(
+            result,
+            Err(EditError::DrillCodeConflict { code: 10 })
+        ));
+        assert_eq!(
+            format!("{board:?}"),
+            before,
+            "a refused via leaves the apertures, the tools and the pads alone"
+        );
+        assert_eq!(history.depth(), 0);
+        let tool = board.layers[2].drill_tools.get(&10).copied().expect("tool");
+        assert_eq!(tool.hole, HoleKind::Component, "the PTH keeps its class");
+        assert_eq!(tool.plating, Plating::Plated, "and its plating");
     }
 
     #[test]

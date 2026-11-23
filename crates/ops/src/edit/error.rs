@@ -47,6 +47,12 @@ pub enum EditError {
     /// A via needs copper, a drill layer and positive sizes.
     #[error("a via needs copper, a drill layer and positive sizes")]
     InvalidVia,
+    /// A via would overwrite a drill tool that describes another hole.
+    #[error("D{code} already names a different drill tool, so a via cannot reuse it")]
+    DrillCodeConflict {
+        /// The drill D-code the new via would have reused.
+        code: u32,
+    },
     /// A cut needs a trace and a gap that leaves two parts.
     #[error("a cut needs a trace and a gap that leaves two parts")]
     InvalidCut,

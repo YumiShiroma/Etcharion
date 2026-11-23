@@ -132,6 +132,22 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
             layer.truncate_objects(*len);
         }
     }
+    // A drill tool is not part of an object: a via that reused a D-code has to
+    // put the previous plating and hole class back, or the undo leaves every
+    // hole of that tool labelled as a via.
+    for edit in direction.order(&commit.drill_tools) {
+        let tool = direction.state(&edit.before, &edit.after);
+        if let Some(layer) = board.layers.get_mut(edit.layer) {
+            match tool {
+                Some(tool) => {
+                    layer.drill_tools.insert(edit.code, *tool);
+                }
+                None => {
+                    layer.drill_tools.remove(&edit.code);
+                }
+            }
+        }
+    }
     for object in direction.objects(&commit.removed, &commit.added) {
         if let Some(layer) = board.layers.get_mut(object.layer) {
             let holes = object.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();

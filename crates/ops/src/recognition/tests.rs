@@ -255,6 +255,34 @@ fn a_scan_finds_the_same_code_on_every_layer_and_one_undo_reverts_both() {
 }
 
 #[test]
+fn a_finding_on_a_missing_layer_changes_nothing() {
+    let custom = ApertureShape::Macro {
+        shapes: vec![etcharion_model::MacroShape::Rectangle {
+            centre: Point::ORIGIN,
+            width: Nm::new(mm(1.2)),
+            height: Nm::new(mm(0.8)),
+            rotation: Deg::new(45.0),
+        }],
+    };
+    let mut board = board_with(custom);
+    let mut history = History::new(10);
+    let mut found = scan(&board, &all_layers(&board), TOLERANCE_NM);
+    assert_eq!(found.len(), 2, "{found:?}");
+    found[1].layer = 9;
+    let before = format!("{board:?}");
+
+    let result = apply(&mut board, &mut history, &found);
+
+    assert!(matches!(result, Err(EditError::NoLayer(9))));
+    assert_eq!(
+        format!("{board:?}"),
+        before,
+        "the first layer must not be rewritten when a later finding is bad"
+    );
+    assert_eq!(history.depth(), 0, "a refused scan writes no step");
+}
+
+#[test]
 fn a_scan_skips_shapes_that_are_already_standard() {
     let board = board_with(ApertureShape::Circle {
         diameter: Nm::new(mm(1.0)),

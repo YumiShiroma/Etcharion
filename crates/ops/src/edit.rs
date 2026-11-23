@@ -17,8 +17,8 @@
 use std::collections::VecDeque;
 
 use etcharion_model::{
-    ArcSpec, Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerColors, LayerKind,
-    LayerSide, Library, Nm, ObjectKind, Point,
+    ArcSpec, Board, Component, ComponentPin, DrillTool, Extent, GraphicObject, Layer, LayerColors,
+    LayerKind, LayerSide, Library, Nm, ObjectKind, Point,
 };
 
 use crate::panel::PanelSpec;
@@ -229,6 +229,24 @@ pub enum ComponentEdit {
     },
 }
 
+/// A drill tool a command inserted, replaced or removed.
+///
+/// The drill table decides whether a hole is exported as a via or a component
+/// hole, so a command that writes it has to record both sides like any other
+/// change: an undo that restored only the flash would leave the hole labelled
+/// as a via.
+#[derive(Clone, Copy, Debug)]
+pub struct DrillToolEdit {
+    /// Layer index.
+    pub layer: usize,
+    /// D-code the tool belongs to.
+    pub code: u32,
+    /// The tool before the command, absent when the code had none.
+    pub before: Option<DrillTool>,
+    /// The tool after the command, absent when the code has none again.
+    pub after: Option<DrillTool>,
+}
+
 /// One undoable step.
 #[derive(Clone, Debug, Default)]
 pub struct Commit {
@@ -254,6 +272,8 @@ pub struct Commit {
     pub removed: Vec<Added>,
     /// Objects appended by a structural change.
     pub added: Vec<Added>,
+    /// Drill tools a command inserted or replaced, for undo.
+    pub drill_tools: Vec<DrillToolEdit>,
     /// Component deltas recorded by a placement or table command.
     pub components: Vec<ComponentEdit>,
 }
@@ -319,6 +339,7 @@ impl Commit {
             && self.base_len.is_empty()
             && self.removed.is_empty()
             && self.added.is_empty()
+            && self.drill_tools.is_empty()
             && self.components.is_empty()
     }
 

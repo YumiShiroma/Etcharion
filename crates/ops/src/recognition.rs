@@ -173,22 +173,28 @@ pub fn apply(
     if found.is_empty() {
         return Ok(0);
     }
-    // One snapshot per layer, taken before any aperture changes. The layer is
-    // then changed where it lives; the history keeps one copy of the result, so
-    // each touched layer is copied twice rather than three times.
+    // One snapshot per layer, taken before any aperture changes. Every layer is
+    // resolved first: a finding that names a layer the board lost must refuse
+    // the whole scan instead of leaving the earlier layers rewritten with no
+    // history step. The layer is then changed where it lives; the history keeps
+    // one copy of the result, so each touched layer is copied twice rather than
+    // three times.
     let mut edits: Vec<LayerEdit> = Vec::new();
     for finding in found {
-        if !edits.iter().any(|edit| edit.index == finding.layer) {
-            let layer = board
-                .layers
-                .get(finding.layer)
-                .ok_or(EditError::NoLayer(finding.layer))?;
-            edits.push(LayerEdit {
-                index: finding.layer,
-                before: Some(layer.clone()),
-                after: None,
-            });
+        if edits.iter().any(|edit| edit.index == finding.layer) {
+            continue;
         }
+        let layer = board
+            .layers
+            .get(finding.layer)
+            .ok_or(EditError::NoLayer(finding.layer))?;
+        edits.push(LayerEdit {
+            index: finding.layer,
+            before: Some(layer.clone()),
+            after: None,
+        });
+    }
+    for finding in found {
         if let Some(layer) = board.layers.get_mut(finding.layer) {
             layer.apertures.insert(
                 finding.code,

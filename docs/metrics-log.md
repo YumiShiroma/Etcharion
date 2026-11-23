@@ -13645,3 +13645,25 @@ back.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1407 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+## 0.0.830 — A refused edit leaves the board as it was
+
+Three commands wrote while they were still checking. `set_net` assigned the
+attribute inside the target loop, so a later object index that did not exist
+returned `EditError::NoObject` after the earlier objects had been relabelled,
+and no history step was ever pushed; the attributes are now built and checked
+first and written in a second pass. The aperture scan inserted each replacement
+before it had resolved every layer, so a finding that named a missing layer
+left the earlier layers rewritten with no way back; it now snapshots every
+layer before the first insert. Placing a via overwrote whatever `DrillTool` the
+reused D-code already carried, so a via whose drill matched a component hole
+relabelled every PTH of that size as a via and the undo restored only the
+flashes; the tool is now checked before anything is written, a code that names a
+different tool is refused by name (`EditError::DrillCodeConflict`), and the
+tool's before and after state is part of the commit so a valid via undoes
+cleanly. Tests compare the whole board after a refused net assignment and a
+refused scan, and place a via onto a component drill tool and check that the
+hole keeps its class and plating.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1410 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.
