@@ -13708,3 +13708,26 @@ stackup edit each mark the previous findings stale while the revision stays put.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1414 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.832 — An edit no longer freezes the frame
+
+`Shell::refresh_nets` and `Shell::rebuild` ran the connectivity extraction, the
+pin report, `Scene::build`, `BoardGpu::new` and `PickIndex::build` inside the
+click frame, so every edit, undo, layer move and drill-tool toggle froze the
+window: 1 230 ms for the nets pass alone on the 0.0.772 fixture, 30–200 ms for
+the scene and the index. Both now run in `crates/ui/src/refresh.rs` on
+`crossbeam-channel` workers with an `Arc<Board>` snapshot, and the answer is
+installed by `poll_refresh` when it is read. A worker serves the newest board
+only: a newer request drops the older receiver and raises its stop flag, so an
+answer about the board that just left cannot be installed, and a failed build
+clears the old answers and says so on the status line. On a synthetic board
+shaped like the working project (11 layers, 38 060 objects) the old edit path
+measured 904.2 ms on the frame and 66.9 ms in release; handing the same work to
+a worker measures 0.062 ms and 0.043 ms. The pass upload needs a device and is
+not in the test, so the before figure is a lower bound.
+
+Command: `cargo test -p etcharion-ui an_edit_measures -- --ignored --nocapture`
+and the same with `--release`, no fixture; median of three. Also
+`cargo fmt --all && cargo xtask check` (debug, default features). Default tests
+1421 (14 ignored); locale keys 3288; `xtask/style-baseline.txt` unchanged and
+empty.

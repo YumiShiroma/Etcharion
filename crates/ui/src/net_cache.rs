@@ -5,6 +5,13 @@
 //! connectivity on each question would make the pointer lag, so the answer is
 //! computed once per board and thrown away on the next edit.
 //!
+//! The extraction itself is not cheap either: one pass over a 38 060-object
+//! board measured 1 230 ms in debug, and it used to run inside the frame that
+//! followed every edit. It now runs in [`crate::refresh`] on a worker, so this
+//! type is the place the answer is kept, not the place it is made: the frame
+//! installs a finished answer, records a failure, or forgets answers that name
+//! another board.
+//!
 //! The first cache holds what the picking question needs and nothing else: the
 //! identifier per object, and how many objects each identifier has. The second
 //! holds the pin report the nets table prints, which formats a reference per pin
@@ -13,14 +20,16 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use crate::shared::SharedBoard;
+use crate::shared::{BoardKey, SharedBoard};
 
 /// Object-to-net answers for one version of a board.
 #[derive(Debug, Default)]
 pub(crate) struct NetCache {
-    /// The board the answers belong to, by identity and revision; `None` until
-    /// the first build.
-    key: Option<(usize, u64)>,
+    /// The board the answers belong to, by identity; `None` until a board has
+    /// been adopted.
+    identity: Option<usize>,
+    /// The revision of that board the answers were built from.
+    revision: Option<u64>,
     /// Net identifier per `(layer, object)`.
     map: BTreeMap<(usize, usize), u32>,
     /// Objects in each net, indexed by the identifier.
@@ -40,28 +49,54 @@ impl NetCache {
         &self.sizes
     }
 
-    /// Rebuilds the answers when the board has changed since they were made.
+    /// Whether the answers describe the board in front.
     ///
-    /// Called from the frame, which is the only place that knows the board may
-    /// have moved; picking only reads. A document switch and a fresh load keep
-    /// the revision at zero, so the board's identity is half of the key.
-    pub(crate) fn refresh(&mut self, board: &SharedBoard) {
-        let key = (board.identity(), board.revision());
-        if self.key == Some(key) {
-            return;
+    /// A failure is recorded under its key too, so a board whose extraction
+    /// failed is asked about once, not on every frame.
+    #[must_use]
+    pub(crate) fn covers(&self, board: &SharedBoard) -> bool {
+        self.identity == Some(board.identity()) && self.revision == Some(board.revision())
+    }
+
+    /// Forgets answers that name another board.
+    ///
+    /// The map is keyed by object index, so it only means anything on the board
+    /// it was built from: a loaded board and a document switch must not read the
+    /// previous one's nets, even at revision zero. An edit of the same board
+    /// keeps the answers until the worker's new ones land — a net that no longer
+    /// exists cannot be picked, because the object that named it is gone.
+    pub(crate) fn adopt(&mut self, board: &SharedBoard) {
+        if self.identity != Some(board.identity()) {
+            self.map.clear();
+            self.sizes.clear();
+            self.identity = Some(board.identity());
+            self.revision = None;
         }
-        let netlist = etcharion_netlist::extract(board);
-        self.map = netlist.net_map();
-        let mut sizes = vec![0; netlist.nets.len()];
-        for net in &netlist.nets {
-            let index = net.id as usize;
-            if index >= sizes.len() {
-                sizes.resize(index + 1, 0);
-            }
-            sizes[index] = net.objects.len();
-        }
+    }
+
+    /// Takes the answers a worker built.
+    pub(crate) fn install(
+        &mut self,
+        key: BoardKey,
+        map: BTreeMap<(usize, usize), u32>,
+        sizes: Vec<usize>,
+    ) {
+        self.map = map;
         self.sizes = sizes;
-        self.key = Some(key);
+        self.identity = Some(key.identity());
+        self.revision = Some(key.revision());
+    }
+
+    /// Records that an extraction failed.
+    ///
+    /// The old answers describe a board that is no longer in front, so they go:
+    /// the filter then allows every net instead of gating on nets that may have
+    /// moved, and the status line says why the table is empty.
+    pub(crate) fn fail(&mut self, key: BoardKey) {
+        self.map.clear();
+        self.sizes.clear();
+        self.identity = Some(key.identity());
+        self.revision = Some(key.revision());
     }
 }
 
@@ -69,14 +104,14 @@ impl NetCache {
 ///
 /// `etcharion_ops::netlist_report` builds a reference string per pin and joins
 /// the references of every net, and the nets table asked for it on each frame it
-/// was open. The report is kept here, keyed like the answers above by the board's
-/// identity and revision, and the footer count reads its rows instead of walking
-/// the pins a second time.
+/// was open. It is built by the same worker as the answers above and installed
+/// here, keyed by the board's identity and revision, and the footer count reads
+/// its rows instead of walking the pins a second time.
 #[derive(Debug, Default)]
 pub(crate) struct NetReportCache {
-    /// The board the report belongs to, by identity and revision; `None` until
-    /// the first build.
-    key: Option<(usize, u64)>,
+    /// The board the report belongs to, by identity and revision.
+    identity: Option<usize>,
+    revision: Option<u64>,
     /// The report; shared so a panel can hold it across its borrow of the shell.
     report: Arc<etcharion_ops::Report>,
 }
@@ -88,19 +123,28 @@ impl NetReportCache {
         Arc::clone(&self.report)
     }
 
-    /// Rebuilds the report when the board has changed since it was made.
-    ///
-    /// Called beside [`NetCache::refresh`], from the same frame, load, document
-    /// switch and panel build, so a panel drawn this frame never prints the
-    /// previous board's pins. A fresh load and a document switch both start at
-    /// revision zero, which is why the identity is half of the key.
-    pub(crate) fn refresh(&mut self, board: &SharedBoard) {
-        let key = (board.identity(), board.revision());
-        if self.key == Some(key) {
-            return;
+    /// Forgets the report of another board.
+    pub(crate) fn adopt(&mut self, board: &SharedBoard) {
+        if self.identity != Some(board.identity()) {
+            self.report = Arc::new(etcharion_ops::Report::default());
+            self.identity = Some(board.identity());
+            self.revision = None;
         }
-        self.report = Arc::new(etcharion_ops::netlist_report(board));
-        self.key = Some(key);
+    }
+
+    /// Takes the report a worker built.
+    pub(crate) fn install(&mut self, key: BoardKey, report: etcharion_ops::Report) {
+        self.report = Arc::new(report);
+        self.identity = Some(key.identity());
+        self.revision = Some(key.revision());
+    }
+
+    /// Records that the report could not be built: the old one described
+    /// another board and is not shown as if it were this one's.
+    pub(crate) fn fail(&mut self, key: BoardKey) {
+        self.report = Arc::new(etcharion_ops::Report::default());
+        self.identity = Some(key.identity());
+        self.revision = Some(key.revision());
     }
 }
 
@@ -152,16 +196,30 @@ mod tests {
         board
     }
 
+    fn answers(board: &Board, key: BoardKey) -> NetCache {
+        let netlist = etcharion_netlist::extract(board);
+        let sizes = netlist
+            .nets
+            .iter()
+            .map(|net| net.objects.len())
+            .collect::<Vec<_>>();
+        let mut cache = NetCache::default();
+        cache.install(key, netlist.net_map(), sizes);
+        cache
+    }
+
     #[test]
     fn a_new_board_at_the_same_revision_gets_its_own_answers() {
         let first = SharedBoard::new(board());
-        let mut cache = NetCache::default();
-        cache.refresh(&first);
+        let mut cache = answers(&first, first.key());
         assert!(cache.net_of(0, 0).is_some(), "the pad is in the only net");
+        assert!(cache.covers(&first));
+
         // A board that was loaded or built starts at revision zero too, so the
         // revision alone would keep the previous board's nets and sizes.
         let second = SharedBoard::new(Board::new());
-        cache.refresh(&second);
+        cache.adopt(&second);
+        assert!(!cache.covers(&second), "the new board has no answers yet");
         assert_eq!(cache.net_of(0, 0), None, "the answers are the new board's");
         assert!(
             cache.sizes().is_empty(),
@@ -170,19 +228,41 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_the_board_in_front_rebuilds_the_answers() {
+    fn an_edit_of_the_board_in_front_asks_for_new_answers() {
         let mut front = SharedBoard::new(board());
-        let mut cache = NetCache::default();
-        cache.refresh(&front);
-        let first = cache.net_of(0, 0);
-        assert!(first.is_some(), "the pad is in the only net");
-        // The same board is not recomputed for the same revision.
-        cache.refresh(&front);
-        assert_eq!(cache.net_of(0, 0), first);
-        // An edit bumps the revision, which is the other half of the key.
+        let mut cache = answers(&front, front.key());
+        assert!(cache.covers(&front), "the answers describe this board");
+        // An edit bumps the revision, which is half of the key.
         front.layers.clear();
-        cache.refresh(&front);
+        cache.adopt(&front);
+        assert!(!cache.covers(&front), "the edit needs a fresh pass");
+        // The answers of the previous revision stay readable until it lands, and
+        // a net that no longer exists cannot be picked because its object is gone.
+        assert!(cache.net_of(0, 0).is_some());
+        let rebuilt = answers(&front, front.key());
+        cache = rebuilt;
         assert_eq!(cache.net_of(0, 0), None, "the edit changed the answer");
+    }
+
+    #[test]
+    fn a_failed_extraction_drops_the_old_answers() {
+        let mut front = SharedBoard::new(board());
+        let mut cache = answers(&front, front.key());
+        assert!(cache.net_of(0, 0).is_some());
+
+        front.layers.clear();
+        cache.fail(front.key());
+
+        assert_eq!(
+            cache.net_of(0, 0),
+            None,
+            "the old net belonged to the old board, so it is not installed as the new one's"
+        );
+        assert!(cache.sizes().is_empty());
+        assert!(
+            cache.covers(&front),
+            "a failure is recorded, so the frame does not retry every frame"
+        );
     }
 
     /// A board with one component whose only pin names a net.
@@ -207,11 +287,17 @@ mod tests {
     fn a_new_board_at_the_same_revision_gets_its_own_pin_report() {
         let first = SharedBoard::new(board_with_pin("VCC"));
         let mut cache = NetReportCache::default();
-        cache.refresh(&first);
+        cache.install(first.key(), etcharion_ops::netlist_report(&first));
         assert_eq!(cache.report().rows[0][0], "VCC", "the one net is listed");
+
         // A board that was loaded or switched to starts at revision zero too.
         let second = SharedBoard::new(board_with_pin("GND"));
-        cache.refresh(&second);
+        cache.adopt(&second);
+        assert!(
+            cache.report().rows.is_empty(),
+            "the old board's rows are not shown as the new one's"
+        );
+        cache.install(second.key(), etcharion_ops::netlist_report(&second));
         assert_eq!(
             cache.report().rows[0][0],
             "GND",
@@ -220,17 +306,16 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_the_board_in_front_rebuilds_the_pin_report() {
-        let mut front = SharedBoard::new(board_with_pin("VCC"));
+    fn a_report_that_failed_to_build_leaves_no_rows() {
+        let front = SharedBoard::new(board_with_pin("VCC"));
         let mut cache = NetReportCache::default();
-        cache.refresh(&front);
-        let first = cache.report();
-        // The same board is not rebuilt for the same revision.
-        cache.refresh(&front);
-        assert!(Arc::ptr_eq(&first, &cache.report()), "the report is reused");
-        // An edit bumps the revision, which is the other half of the key.
-        front.components.clear();
-        cache.refresh(&front);
-        assert!(cache.report().rows.is_empty(), "the edit removed the pin");
+        cache.install(front.key(), etcharion_ops::netlist_report(&front));
+        assert!(!cache.report().rows.is_empty());
+
+        cache.fail(front.key());
+        assert!(
+            cache.report().rows.is_empty(),
+            "a failed pass does not leave the previous net table on screen"
+        );
     }
 }

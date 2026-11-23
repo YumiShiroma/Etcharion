@@ -590,6 +590,10 @@ impl Shell {
                 .origins
                 .set(etcharion_model::OriginKind::Space, Some(corner));
         }
+        // A build of the board that was just replaced has nothing to say about
+        // this one, and the loader brought its own scene and pass.
+        self.frame.scene_worker.abandon();
+        self.frame.nets_worker.abandon();
         self.board = shared::SharedBoard::new(board);
         self.index = PickIndex::build(&self.board);
         self.frame.objects = self.board.object_count();

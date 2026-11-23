@@ -53,6 +53,12 @@ pub(crate) struct FrameState {
     pub(crate) job_key: Option<BoardKey>,
     /// Close the window after this many frames, for measurement runs.
     pub(crate) exit_after: Option<u32>,
+    /// The scene, pass and pick index rebuild of the board, off the frame
+    /// thread: the click that edits the board starts one and returns.
+    pub(crate) scene_worker: crate::refresh::Worker<crate::refresh::Geometry>,
+    /// The connectivity and pin report of the board, off the frame thread. A
+    /// full extraction measured 1 230 ms in debug, so it cannot run in a frame.
+    pub(crate) nets_worker: crate::refresh::Worker<crate::refresh::Nets>,
 }
 
 /// How many recent frame times the camera HUD's median reads.
@@ -134,6 +140,8 @@ impl Default for FrameState {
             job_rx: None,
             job_key: None,
             exit_after: None,
+            scene_worker: crate::refresh::Worker::default(),
+            nets_worker: crate::refresh::Worker::default(),
         }
     }
 }

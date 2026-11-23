@@ -32,6 +32,18 @@ pub(crate) struct BoardKey {
     stackup: u64,
 }
 
+impl BoardKey {
+    /// The board this key names.
+    pub(crate) fn identity(self) -> usize {
+        self.identity
+    }
+
+    /// The revision of that board, which the art-derived caches key on.
+    pub(crate) fn revision(self) -> u64 {
+        self.revision
+    }
+}
+
 /// A board behind an `Arc`, copy-on-write on mutation.
 ///
 /// The revision counts mutable accesses. A panel compares it with the revision

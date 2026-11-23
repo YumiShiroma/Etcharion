@@ -49,37 +49,6 @@ impl Shell {
         self.layout.layer_visibility = layer_row::remember_visibility(&self.layers);
     }
 
-    /// Recomputes which net each object is on for the board in front.
-    ///
-    /// The frame calls this once, but a load, a document switch and a panel
-    /// build call it as well: the panels drawn later in that same frame must not
-    /// show the previous board's nets. Both caches key on the board itself, so a
-    /// second call for the same board costs nothing.
-    pub(crate) fn refresh_nets(&mut self) {
-        self.net_cache.refresh(&self.board);
-        self.net_report.refresh(&self.board);
-    }
-
-    /// Rebuilds the scene, the pick index and the GPU buffers after an edit.
-    pub(crate) fn rebuild(&mut self) {
-        self.scene = Scene::build_with(&self.board, &self.ui.drill.hidden);
-        let gpu = BoardGpu::new(
-            &self.render_state.device,
-            &self.render_state.queue,
-            self.render_state.target_format,
-            &self.scene,
-        );
-        self.buffers = Some(gpu.buffers());
-        self.frame.bounds = gpu.bounds();
-        self.frame.objects = self.board.object_count();
-        self.index = PickIndex::build(&self.board);
-        self.rebuild_layers();
-        if let Ok(mut pending) = self.pending_gpu.lock() {
-            *pending = Some(gpu);
-        }
-        self.refresh_overlay();
-    }
-
     /// Whether a colour change belongs to the step the current press opened.
     ///
     /// A picker reports a change on every frame of a drag, so the frames of one

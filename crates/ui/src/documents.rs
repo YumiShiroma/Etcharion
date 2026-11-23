@@ -288,6 +288,10 @@ impl Shell {
                 self.ui.documents.active = DocumentId::Source;
             }
         }
+        // A build of the document that just left is not this document's scene,
+        // and the parked view already carries the pixels this one needs.
+        self.frame.scene_worker.abandon();
+        self.frame.nets_worker.abandon();
         let view = match self.ui.documents.active {
             DocumentId::Source => self.ui.documents.source_view.take(),
             DocumentId::Panel => self.ui.documents.panel_view.take(),

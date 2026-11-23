@@ -635,3 +635,28 @@ five runs:
 
 The draw was never the cost: the per-frame cache rebuilds were. The first frame
 now builds the cached copy once (19 slabs) and every frame after reads it.
+
+## The edit path leaves the frame thread, headless, 2026-11-23
+
+The click that edited the board ran the connectivity extraction, the pin report,
+`Scene::build`, `BoardGpu::new` and `PickIndex::build` before the frame could
+end. Both now go to a worker with an `Arc<Board>` snapshot; the frame requests
+and returns.
+
+Command: `cargo test -p etcharion-ui an_edit_measures -- --ignored --nocapture`,
+and the same with `--release`; median of three, synthetic board of 11 layers and
+38 060 objects, the shape of the 0.0.772 fixture. The GPU upload needs a device
+and is not in the test, so the before column is a lower bound.
+
+| One edit, 38 060 objects | Before, on the frame | After, request to worker |
+|---|---:|---:|
+| debug | 904.2 ms | 0.062 ms |
+| release | 66.9 ms | 0.043 ms |
+
+A stubbed worker that sleeps 120 ms returns from `Worker::start` in under
+16.7 ms, which is the frame budget; the test asserts it. Two edits in a row leave
+only the newer answer readable, and a failed nets pass empties the answers and
+reports the reason instead of leaving the previous net table on screen. What
+stays synchronous: `rebuild_layers` (one row per layer, 11), `refresh_overlay`
+(the selection boxes), and the status line, which is why the frame still draws
+while a build runs.

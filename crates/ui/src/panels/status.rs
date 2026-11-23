@@ -189,6 +189,16 @@ impl Shell {
         if self.round_armed() {
             self.round_status_line(ui);
         }
+        // The scene and the connectivity are built off this thread, so the line
+        // says a refresh is running instead of freezing while it happens.
+        if let Some(text) = self.refresh_status() {
+            ui.separator();
+            ui.label(
+                egui::RichText::new(text)
+                    .size(12.0)
+                    .color(self.theme.accent()),
+            );
+        }
         if let Some(text) = self.text_status() {
             ui.separator();
             ui.label(

@@ -157,6 +157,10 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **project:** expose the guarded zip reader for non-project archives
 - **ui:** lay the shortcut reference out as a fixed two-column table with every group header
 
+### Performance
+
+- **ui:** build the scene, the GPU pass, the pick index, the connectivity and the pin report after an edit on workers that serve the newest board only, so the click returns inside a frame (904 → 0.06 ms debug on 38 060 objects)
+
 ### Fixes
 
 - **ui:** start the Panelize array step expanded, and let every panel length field take a fraction (three decimals, 0.05 mm step) while the counts stay whole numbers

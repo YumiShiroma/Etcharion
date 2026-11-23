@@ -63,6 +63,7 @@ mod preferences;
 mod profile_book;
 mod properties;
 mod recipe;
+mod refresh;
 mod round;
 mod scene3d;
 mod shared;
