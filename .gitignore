@@ -11,8 +11,31 @@
 
 # Test and project output
 *.etcharion
-!tests/fixtures/**/*.etcharion
 /out/
+
+# Local scratch, captures and exported tables
+/tmp/
+/screenshots/
+*.screenshot.png
+*.ppm
+report.csv
+
+# Editor, OS and shell droppings
+*.swp
+*.swo
+*.swx
+*.kate-swp
+*~
+.~lock.*
+*.bak
+*.orig
+*.rej
+.DS_Store
+Thumbs.db
+desktop.ini
+.directory
+.fleet/
+.venv/
 
 # Real customer fabrication data is never committed.
 fixtures-private/
