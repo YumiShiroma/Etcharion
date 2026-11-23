@@ -436,20 +436,20 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.424 | **done** — pours stay solid, drills draw over them: build 15.1 s → 3.8 s |
 | 0.0.425 | **done** — IPC-2581 pads outside a layer feature are kept: 0 → 3 023 shapes |
 | 0.0.426 | **done** — one board in three formats is held to one box by a test |
-| 0.0.427 | **done** — P-CAD ASCII is tokenized into a tree (crate `etcharion-pcad`) |
-| 0.0.428 | **done** — P-CAD pad styles become apertures (1 978 in the real board) |
-| 0.0.429 | **done** — P-CAD layers are read: 11 layers, 2 copper, as in the Gerber set |
-| 0.0.430 | **done** — P-CAD apertures and vias, with 123 net names on the vias |
-| 0.0.431 | **done** — a P-CAD design assembles into a board: 11 layers, 528 vias flashed |
-| 0.0.432 | **done** — P-CAD placements: 312 components, 147 on the bottom |
-| 0.0.433 | **done** — P-CAD traces: 4 832 segments and 528 vias reach the board |
-| 0.0.434 | **done** — a P-CAD board opens in the app: 4 832 traces, 1.0 ms a frame |
-| 0.0.435 | **done** — P-CAD footprints and pours: pads, silk and copper areas in place |
-| 0.0.436 | **done** — P-CAD pad styles by exact name; placements become components |
+| 0.0.427 | **abandoned** — P-CAD ASCII is tokenized into a tree (crate `etcharion-pcad`), ADR 0010 |
+| 0.0.428 | **abandoned** — P-CAD pad styles become apertures (1 978 in the real board), ADR 0010 |
+| 0.0.429 | **abandoned** — P-CAD layers are read: 11 layers, 2 copper, as in the Gerber set, ADR 0010 |
+| 0.0.430 | **abandoned** — P-CAD apertures and vias, with 123 net names on the vias, ADR 0010 |
+| 0.0.431 | **abandoned** — a P-CAD design assembles into a board: 11 layers, 528 vias flashed, ADR 0010 |
+| 0.0.432 | **abandoned** — P-CAD placements: 312 components, 147 on the bottom, ADR 0010 |
+| 0.0.433 | **abandoned** — P-CAD traces: 4 832 segments and 528 vias reach the board, ADR 0010 |
+| 0.0.434 | **abandoned** — a P-CAD board opens in the app: 4 832 traces, 1.0 ms a frame, ADR 0010 |
+| 0.0.435 | **abandoned** — P-CAD footprints and pours: pads, silk and copper areas in place, ADR 0010 |
+| 0.0.436 | **abandoned** — P-CAD pad styles by exact name; placements become components, ADR 0010 |
 | 0.0.437 | **done** — cut pads draw under flashes; draw colour dimmed to tell it apart |
 | 0.0.438 | **done** — ODB++ square and rounded pads: 244 and 324 lost pads recovered |
 | 0.0.439 | **done** — IPC-2581 pads rotate and its drill holes draw |
-| 0.0.440 | **done** — the import dialog lists P-CAD ASCII as a supported format |
+| 0.0.440 | **abandoned** — the import dialog lists P-CAD ASCII as a supported format, ADR 0010 |
 | 0.0.441 | **done** — IPC-2581 pads take their own location, not the component origin |
 | 0.0.442 | **done** — `shot` renders a board to an image without a window |
 | 0.0.443 | **done** — IPC-2581 drill layers cut the copper above them |
@@ -478,20 +478,20 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.466 | **done** — Gerber reads the deprecated image offset and the layer name |
 | 0.0.467 | **done** — a macro that draws one ring becomes an outline aperture |
 | 0.0.468 | **done** — ODB++ text draws with the job’s own font |
-| 0.0.469 | **done** — a P-CAD ASCII measure is read with its unit |
-| 0.0.470 | **done** — P-CAD builds its drill, mask and paste layers |
-| 0.0.471 | **done** — P-CAD turns pads with their part and reads the pour outlines |
-| 0.0.472 | **done** — a P-CAD pour is filled with clearance |
-| 0.0.473 | **done** — a P-CAD pour outline is no longer copper on its own |
-| 0.0.474 | **done** — a P-CAD pad turns with its own rotation and reads RndRect |
-| 0.0.475 | **done** — a flipped P-CAD placement draws on the other side |
-| 0.0.476 | **done** — P-CAD text and reference designators are drawn |
-| 0.0.477 | **done** — P-CAD text keeps its angle, mirror and justification |
+| 0.0.469 | **abandoned** — a P-CAD ASCII measure is read with its unit, ADR 0010 |
+| 0.0.470 | **abandoned** — P-CAD builds its drill, mask and paste layers, ADR 0010 |
+| 0.0.471 | **abandoned** — P-CAD turns pads with their part and reads the pour outlines, ADR 0010 |
+| 0.0.472 | **abandoned** — a P-CAD pour is filled with clearance, ADR 0010 |
+| 0.0.473 | **abandoned** — a P-CAD pour outline is no longer copper on its own, ADR 0010 |
+| 0.0.474 | **abandoned** — a P-CAD pad turns with its own rotation and reads RndRect, ADR 0010 |
+| 0.0.475 | **abandoned** — a flipped P-CAD placement draws on the other side, ADR 0010 |
+| 0.0.476 | **abandoned** — P-CAD text and reference designators are drawn, ADR 0010 |
+| 0.0.477 | **abandoned** — P-CAD text keeps its angle, mirror and justification, ADR 0010 |
 | 0.0.478 | **done** — the import conventions have a shared home and a checklist |
 | 0.0.479 | **done** — the working readers are audited against the checklist |
 | 0.0.480 | **done** — a Gerber clear area over a trace is counted |
-| 0.0.481 | **done** — a calibration tool for P-CAD text, and the angle rule it found |
-| 0.0.482 | **done** — P-CAD reports what it could not model |
+| 0.0.481 | **abandoned** — a calibration tool for P-CAD text, and the angle rule it found, ADR 0010 |
+| 0.0.482 | **abandoned** — P-CAD reports what it could not model, ADR 0010 |
 | 0.0.483 | **done** — an import can add to the open board |
 | 0.0.484 | **done** — a merged layer is tinted, and `shot --add` renders a merge |
 | 0.0.485 | **done** — the import box sits at the end of the row |
@@ -500,12 +500,12 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.488 | **done** — a designator’s angle is stated against the board |
 | 0.0.489 | **done** — photographs of the made board sort the export from the reader |
 | 0.0.490 | **done** — the stroke font steps 0.875 heights, so a caption fits its frame |
-| 0.0.491 | **done** — the P-CAD original is the file to read, and `pcad.md` says why |
+| 0.0.491 | **abandoned** — the P-CAD original is the file to read, and `pcad.md` says why, ADR 0010 |
 | 0.0.492 | **done** — a layer counts flashes, draws, arcs and regions like a report |
 | 0.0.493 | **done** — a drill drawing is a picture, not drill data |
 | 0.0.494 | **done** — a rounded-rectangle pad is read and tested |
 | 0.0.495 | **done** — a glyph steps by its own width, not a cell |
-| 0.0.496 | **done** — the step is the one the P-CAD captions measure |
+| 0.0.496 | **abandoned** — the step is the one the P-CAD captions measure, ADR 0010 |
 | 0.0.497 | **done** — the drawing fits the photograph, and what that can and cannot show |
 | 0.0.498 | **done** — a style states a line height; the capitals reach 0.8 of it |
 | 0.0.499 | **done** — the glyphs are drawn as a face, and the step is monospaced |
