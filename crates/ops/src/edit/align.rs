@@ -50,7 +50,7 @@ pub fn align_layer(
     if targets.is_empty() {
         return Ok(None);
     }
-    super::transform_targets(board, history, "align layers", &targets, |point| {
+    super::transform_targets(board, history, "align layers", &targets, false, |point| {
         Point::new(point.x + shift.dx, point.y + shift.dy)
     })?;
     Ok(Some(shift))

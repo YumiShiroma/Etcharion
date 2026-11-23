@@ -143,12 +143,13 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
                 &holes,
                 object.object.clear,
             );
-            // The hint is not part of the geometry the call above writes, so a
-            // redone arc would otherwise reopen as a polyline.
-            if object.object.arc.is_some() {
-                let index = layer.objects.len() - 1;
-                layer.set_arc(index, object.object.arc);
-            }
+            // The call above writes geometry and polarity only, so the exact
+            // record has to be put back by hand: the hint, or a redone arc
+            // would reopen as a polyline, and the attributes, or an undo of a
+            // pour would strip every `.N` net from the layer.
+            let index = layer.objects.len() - 1;
+            layer.set_arc(index, object.object.arc);
+            layer.assign_attributes(index, object.object.attributes);
         }
     }
 }

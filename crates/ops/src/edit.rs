@@ -17,7 +17,7 @@
 use std::collections::VecDeque;
 
 use etcharion_model::{
-    Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerColors, LayerKind,
+    ArcSpec, Board, Component, ComponentPin, Extent, GraphicObject, Layer, LayerColors, LayerKind,
     LayerSide, Library, Nm, ObjectKind, Point,
 };
 
@@ -61,8 +61,11 @@ impl Snapshot {
             &self.points,
             &holes,
         );
-        // `replace_object` rebuilds the record and leaves attributes at zero;
-        // a move must not drop the object's net.
+        // `replace_object` rebuilds the record and leaves the arc hint and the
+        // attributes at zero. A move must not reopen an arc as chords or drop
+        // the object's net; a hint that no longer fits the points is refused by
+        // the writer, so restoring it is safe either way.
+        layer.set_arc(index, self.object.arc);
         layer.assign_attributes(index, self.object.attributes);
     }
 }
@@ -534,11 +537,15 @@ fn capture_in(board: &Board, layer: usize, object: usize) -> Result<(&Layer, Sna
 }
 
 /// Applies a pure point transform to objects on any layer, as one commit.
+///
+/// `flips_arc` says the transform reverses orientation, which a mirror does:
+/// the arc hint has to follow its samples or the arc reopens as chords.
 fn transform_targets(
     board: &mut Board,
     history: &mut History,
     label: &str,
     targets: &[(usize, usize)],
+    flips_arc: bool,
     apply: impl Fn(Point) -> Point,
 ) -> Result<usize, EditError> {
     let mut changes = Vec::with_capacity(targets.len());
@@ -555,9 +562,16 @@ fn transform_targets(
             .iter()
             .map(|ring| ring.iter().copied().map(&apply).collect::<Vec<_>>())
             .collect::<Vec<_>>();
+        let arc = before.object.arc.map(|spec| ArcSpec {
+            centre: apply(spec.centre),
+            clockwise: spec.clockwise != flips_arc,
+        });
 
         let after = Snapshot {
-            object: before.object,
+            object: GraphicObject {
+                arc,
+                ..before.object
+            },
             points,
             holes,
         };
@@ -597,7 +611,7 @@ fn transform(
         .iter()
         .map(|&object| (layer_index, object))
         .collect::<Vec<_>>();
-    transform_targets(board, history, label, &targets, apply)
+    transform_targets(board, history, label, &targets, false, apply)
 }
 
 /// Translates objects by a delta in nanometres.
@@ -650,6 +664,8 @@ pub fn duplicate(
     if attributes != 0 {
         layer.assign_attributes(index, attributes);
     }
+    // The copy shares the points, so the hint still describes it.
+    layer.set_arc(index, before.object.arc);
 
     history.push(Commit {
         label: "copy".to_owned(),
@@ -677,7 +693,7 @@ pub fn translate_many(
     dx: Nm,
     dy: Nm,
 ) -> Result<usize, EditError> {
-    transform_targets(board, history, "move", targets, |point| {
+    transform_targets(board, history, "move", targets, false, |point| {
         Point::new(point.x + dx, point.y + dy)
     })
 }
@@ -694,7 +710,7 @@ pub fn rotate_many(
     pivot: Point,
     degrees: f64,
 ) -> Result<usize, EditError> {
-    transform_targets(board, history, "rotate", targets, |point| {
+    transform_targets(board, history, "rotate", targets, false, |point| {
         rotate_point(point, pivot, degrees)
     })
 }
@@ -711,7 +727,7 @@ pub fn mirror_many(
     pivot: Point,
     horizontal: bool,
 ) -> Result<usize, EditError> {
-    transform_targets(board, history, "mirror", targets, |point| {
+    transform_targets(board, history, "mirror", targets, true, |point| {
         if horizontal {
             Point::new(point.x, Nm::new(2 * pivot.y.get() - point.y.get()))
         } else {

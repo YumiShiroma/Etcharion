@@ -13625,3 +13625,23 @@ sanitise alike, and a matrix with a `..` step and a `..` layer.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1414 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.825 — Undo restores the object, arc hints and nets included
+
+`Snapshot::restore` rebuilt the record through `Layer::replace_object` with
+kind, aperture, width and polarity only, and that call leaves `arc` at `None`,
+so every move, rotate, mirror, cut, trim, oversize and width change rewrote an
+arc-hinted edge as `G01` chords on export, and the undo wrote the `before`
+snapshot through the same path and could not bring the hint back. The transform
+now moves the hint's centre with the samples and flips its direction under a
+mirror, and `restore` sets the hint after `replace_object`. Replay of a
+structural commit re-added objects with `add_object_with_polarity`, which also
+zeroes `attributes`, so a pour followed by `Ctrl+Z` stripped the `.N` net from
+every object of the layer; replay now assigns the recorded attribute id beside
+the hint. Tests move, re-width and trim an arc and compare points and hint after
+the undo, and pour two nets through the `removed` path and check that both come
+back.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1407 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.
