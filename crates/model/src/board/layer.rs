@@ -122,16 +122,16 @@ impl Layer {
         holes: &[&[Point]],
         clear: bool,
     ) -> GraphicObject {
-        let start = self.points.len() as u32;
+        let start = self.points.len();
         self.points.extend_from_slice(points);
 
-        let hole_start = self.hole_ranges.len() as u32;
+        let hole_start = self.hole_ranges.len();
         for hole in holes {
-            let hole_offset = self.holes.len() as u32;
+            let hole_offset = self.holes.len();
             self.holes.extend_from_slice(hole);
             self.hole_ranges.push(HoleRange {
                 start: hole_offset,
-                len: hole.len() as u32,
+                len: hole.len(),
             });
         }
 
@@ -140,9 +140,9 @@ impl Layer {
             aperture,
             width,
             start,
-            len: points.len() as u32,
+            len: points.len(),
             hole_start,
-            hole_count: holes.len() as u32,
+            hole_count: holes.len(),
             clear,
             bounds_index: self.object_extents.len() as u32,
             attributes: 0,
@@ -190,8 +190,8 @@ impl Layer {
     /// Returns the points of an object.
     #[must_use]
     pub fn object_points(&self, object: &GraphicObject) -> &[Point] {
-        let start = object.start as usize;
-        let end = start + object.len as usize;
+        let start = object.start;
+        let end = start + object.len;
         self.points.get(start..end).unwrap_or(&[])
     }
 
@@ -236,15 +236,15 @@ impl Layer {
         &'a self,
         object: &'a GraphicObject,
     ) -> impl Iterator<Item = &'a [Point]> + 'a {
-        let start = object.hole_start as usize;
-        let end = start + object.hole_count as usize;
+        let start = object.hole_start;
+        let end = start + object.hole_count;
         self.hole_ranges
             .get(start..end)
             .unwrap_or(&[])
             .iter()
             .filter_map(move |range| {
-                let from = range.start as usize;
-                let to = from + range.len as usize;
+                let from = range.start;
+                let to = from + range.len;
                 self.holes.get(from..to)
             })
     }
@@ -318,16 +318,16 @@ impl Layer {
             return None;
         }
 
-        let start = self.points.len() as u32;
+        let start = self.points.len();
         self.points.extend_from_slice(points);
 
-        let hole_start = self.hole_ranges.len() as u32;
+        let hole_start = self.hole_ranges.len();
         for hole in holes {
-            let offset = self.holes.len() as u32;
+            let offset = self.holes.len();
             self.holes.extend_from_slice(hole);
             self.hole_ranges.push(HoleRange {
                 start: offset,
-                len: hole.len() as u32,
+                len: hole.len(),
             });
         }
 
@@ -342,9 +342,9 @@ impl Layer {
             aperture: spec.aperture,
             width: spec.width,
             start,
-            len: points.len() as u32,
+            len: points.len(),
             hole_start,
-            hole_count: holes.len() as u32,
+            hole_count: holes.len(),
             clear: spec.clear,
             bounds_index: self.object_extents.len() as u32,
             attributes: 0,

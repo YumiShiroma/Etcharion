@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **model:** widen the object point and hole ranges to `usize`, so a layer past `u32::MAX` points cannot alias a neighbour, and refuse an archive member that yields fewer bytes than it declares
+
 - **app:** give the ODB++ unzip root and the print PDF unpredictable names, refuse a non-positive `%SF`/`%LS` scale and drop an unrepresentable offset instead of saturating it, and neutralise the owner's board and path names in the docs and test names
 
 - **gerber:** cap the objects `SR` and `AB` can produce, and saturate `Nm` arithmetic so an extreme coordinate cannot panic; cap the panel grid a manifest may ask for

@@ -435,8 +435,8 @@ pub struct ObjectSpec {
 /// A range of hole points in the layer buffer.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) struct HoleRange {
-    pub(crate) start: u32,
-    pub(crate) len: u32,
+    pub(crate) start: usize,
+    pub(crate) len: usize,
 }
 
 /// Sorts the stack into the default rendering order.

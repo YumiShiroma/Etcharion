@@ -13834,3 +13834,15 @@ present, so no change was made for them.
 
 Command: `cargo fmt --all && cargo xtask check`. No measurement; the change is a
 name and a bound, not a timing.
+
+## 0.0.838 — A point index and an archive member cannot alias
+
+`GraphicObject` and `HoleRange` kept point and hole indices in `u32`, so a layer
+past 4.29e9 points wrapped a range and an object read its neighbour's geometry;
+they are `usize` now, matching the buffers they index. The project archive reader
+also accepted a member that declared more bytes than it yielded, because only
+`written > limit` was refused; a short member is now an `Archive` error that
+names the declared and the actual size. Both are bounds checks on file data, not
+timings.
+
+Command: `cargo fmt --all && cargo xtask check`.

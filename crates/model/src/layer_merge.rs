@@ -14,9 +14,9 @@ impl Layer {
     /// this layer already holds, so a pad keeps the position it was read at
     /// instead of borrowing a neighbour's.
     pub fn absorb(&mut self, other: Self) {
-        let points = self.points.len() as u32;
-        let hole_ranges = self.hole_ranges.len() as u32;
-        let holes = self.holes.len() as u32;
+        let points = self.points.len();
+        let hole_ranges = self.hole_ranges.len();
+        let holes = self.holes.len();
         let extents = self.object_extents.len() as u32;
         let objects = self.objects.len();
 

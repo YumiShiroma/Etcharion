@@ -50,13 +50,13 @@ pub struct GraphicObject {
     /// Stroke width for traces and arcs.
     pub width: Nm,
     /// First point index in the layer buffer.
-    pub start: u32,
+    pub start: usize,
     /// Number of points.
-    pub len: u32,
+    pub len: usize,
     /// First hole-range index.
-    pub hole_start: u32,
+    pub hole_start: usize,
     /// Number of holes.
-    pub hole_count: u32,
+    pub hole_count: usize,
     /// True when the object was drawn with clear polarity.
     pub clear: bool,
     /// Index into the layer's cached extents.

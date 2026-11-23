@@ -18,6 +18,16 @@ iterative, so the guard itself cannot overflow the stack. This covers
 `layout.json`, the aperture library, the recipe, the DFM profile and its
 waivers, settings written by hand, and the project manifest.
 
+## Project archive
+
+| Limit | Value | Above it |
+|---|---:|---|
+| Member shorter than its declared size | declared bytes | `ProjectError::Archive`, names both counts |
+
+`crates/project/src/guard.rs` reads at most the declared size plus one byte and
+refuses both a member that inflates past it and one that yields fewer bytes than
+its central-directory size: a truncated zip is an error, not a short file.
+
 ## Gerber
 
 Implemented in `crates/gerber`.

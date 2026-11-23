@@ -183,6 +183,12 @@ impl Guard {
                 &format!("inflates past the {limit}-byte limit"),
             ));
         }
+        if written < declared {
+            return Err(refused(
+                name,
+                &format!("declares {declared} bytes but the member yielded {written}"),
+            ));
+        }
         if ratio_exceeded(written, compressed) {
             return Err(refused(
                 name,
