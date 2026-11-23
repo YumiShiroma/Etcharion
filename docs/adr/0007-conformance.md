@@ -1,8 +1,9 @@
 # 0007. Replace the behavioural oracle with a conformance system
 
 Status: accepted
-**Superseded by 0011.** The conformance layers below stand; the legacy regression
-is now a frozen corpus with no second implementation behind it.
+**Superseded by [0011](0011-frozen-parity-corpus.md).** The conformance layers
+below stand; the legacy regression is now a frozen corpus with no second
+implementation behind it.
 Date: 2026-10-29
 
 ## Context
