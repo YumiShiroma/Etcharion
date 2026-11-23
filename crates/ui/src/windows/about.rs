@@ -1,9 +1,10 @@
 //! The About window: the finished brand, the build identity and the two links.
 //!
-//! The compact v3 mockup in `design/about/index.html`: the wordmark, one version
-//! line, the author, two inline link rows and a footer pinned to the bottom. The
-//! window follows the shared size rule, so the adapter is clipped with an
-//! ellipsis at the minimum width instead of asking for a wider frame.
+//! The compact v3 mockup (in the private `etcharion-internal` repository): the
+//! wordmark, one version line, the author, two inline link rows and a footer
+//! pinned to the bottom. The window follows the shared size rule, so the adapter
+//! is clipped with an ellipsis at the minimum width instead of asking for a
+//! wider frame.
 
 use std::time::{Duration, Instant};
 

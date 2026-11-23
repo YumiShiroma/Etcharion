@@ -41,6 +41,10 @@ toolkit-independent and are reused.
 - The reminder lives in `docs/backlog.md` (#22) and in this ADR. A closed UI list
   without that line would lose the branch.
 
+> Note (2026-11-23): `docs/backlog.md` now lives in the private
+> `etcharion-internal` repository. This ADR is not otherwise edited; the decision
+> above stands, and the planning files it names are no longer in the public tree.
+
 ## Resume criteria
 
 1. The UI items in `docs/backlog.md` that touch the shell and panels are closed.

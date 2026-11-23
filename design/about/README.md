@@ -5,11 +5,8 @@ can pick a direction before any Rust changes. Nothing on the page is wired: both
 links are `href="#"`, the copy buttons write nothing, and the page says so
 outside the frames.
 
-Open it with:
-
-```bash
-xdg-open design/about/index.html
-```
+Open it from a checkout of the private `etcharion-internal` repository, where the
+page lives: window mockups are not part of the public tree.
 
 ## Variants
 

@@ -806,7 +806,8 @@ When the command comes, the version and the annotated tag change together.
 
 ## Open work
 
-The consolidated list is [backlog.md](backlog.md). What remains after 0.0.124:
+The consolidated list lives in the private `etcharion-internal` repository, not
+here. What remains after 0.0.124:
 the CAM window and the panels inside it (#45 with #23, #28, #39), the aperture
 model and editor (#30, #31, #32, #38), the Tools menu and its tools (#29, #33,
 #34, #35, #36), export and import formats (#27, #26), the Stencil and Panel

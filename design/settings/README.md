@@ -10,15 +10,11 @@ for the per-mode ribbon alone.
 
 ## Open
 
-```sh
-cd design/settings
-xdg-open index.html
-```
-
-`index.html` links all five, and the ribbon section below. Every page is
-self-contained: no build step, no external fonts, no CDN, no network. Search
-filtering, topic switching, tabs, segmented controls, toggles, steppers and the
-range read-out are plain inline JavaScript.
+The gallery (`index.html`) is in the private `etcharion-internal` repository, not
+in the public tree. The variant pages below stay here and are self-contained: no
+build step, no external fonts, no CDN, no network. Search filtering, topic
+switching, tabs, segmented controls, toggles, steppers and the range read-out are
+plain inline JavaScript.
 
 ## Files
 

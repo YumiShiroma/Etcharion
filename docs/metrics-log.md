@@ -10,6 +10,9 @@ can be compared against the starting point instead of against memory.
   without those is deleted, not quoted.
 - `docs/benchmarks.md` stays the curated summary; this file is the raw history,
   including the runs that were later improved.
+- Entries keep their original wording. Earlier entries name internal planning
+  files and window mockups that have since moved to the private
+  `etcharion-internal` repository; those files are not in the public tree.
 - When a stage closes, copy its headline rows into **Baseline** below. That table
   is what "before and after" compares against.
 

@@ -30,12 +30,10 @@ letters occupy 70–1530 × 40–360 (centre 800); the mark’s ink reaches
 - `icons/mark-16.png` … `mark-512.png` — transparent amber marks at 16, 24, 32,
   48, 64, 128, 256 and 512 px.
 - `icons/etcharion.ico` — 16, 32 and 48 px entries embedded.
-- `preview/wordmark.png` — 1600 × 400 on `#101014`.
-- `preview/mark.png` — 512 × 512 on `#101014`.
-- `preview/mark-32.png` — 32 × 32 on `#101014`.
-- `preview/mono.png` — the mono pair on `#eceae3`.
-- `index.html` — the finished gallery; all links resolve.
 - `README.md` — this note.
+
+The gallery (`index.html`) and the `preview/` renders have moved to the private
+`etcharion-internal` repository; they are not part of the public tree.
 
 ## Use
 
