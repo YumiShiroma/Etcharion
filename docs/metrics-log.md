@@ -13521,7 +13521,7 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1382 (13 ignored); locale keys 3342;
 `xtask/style-baseline.txt` unchanged and empty.
 
-## 0.0.818 — The About block is one centred column
+## 0.0.824 — The About block is one centred column
 
 The author and the two links filled the whole window width while the wordmark
 and the version were centred, so the composition leaned left. They are now one
@@ -13645,6 +13645,28 @@ back.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1407 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+## 0.0.826 — A number from a file cannot size work or overflow
+
+A manifest `panel_spec` of 65 536 × 65 536 cells made `panel_cells` allocate one
+box per cell and loop until the process died; `MAX_PANEL_CELLS` is 100 000 and
+`measure`, called by both `panelize` and `panel_cells`, refuses above it with
+`PanelError::TooManyCells { cells, max }`. Gerber `SR` and `AB` amplified objects
+without a cap, so a 2 MB file could ask for 2e9; `MAX_OBJECTS` is 2 000 000,
+`Parser::within_object_budget` checks the projected count before a copy, and the
+total step-and-repeat copies rose to 1 000 000 so a 1 000 × 1 000 array of one
+flash still builds (999 999 copies, 1 000 000 objects). The model's `Nm` `+`,
+`-`, `+=`, `-=` and unary `-` now saturate, `polarity::inside` uses saturating
+subtraction and the clear-aperture translation saturating addition, so a clear
+flash at `i64::MIN` returns a result instead of panicking. Tests cover the
+4 294 967 296-cell manifest, the 3-object × 1 000 × 1 000 repeat, the legitimate
+million-object array, the shared block budget and the exact `%LPC*%` coordinate
+from the audit.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1410 (13 ignored); locale keys 3282;
+`xtask/style-baseline.txt` unchanged and empty.
+
+
 ## 0.0.830 — A refused edit leaves the board as it was
 
 Three commands wrote while they were still checking. `set_net` assigned the

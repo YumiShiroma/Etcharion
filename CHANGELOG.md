@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **gerber:** cap the objects `SR` and `AB` can produce, and saturate `Nm` arithmetic so an extreme coordinate cannot panic; cap the panel grid a manifest may ask for
+
 - **ui:** key the DFM report on the board the job ran against, so an edit during the run or a part or stackup change keeps the findings stale
 
 - **app:** sanitise a layer name before it becomes an output file, so `%LN` and a manifest cannot write outside `-o`, and refuse an ODB++ matrix name that leaves the job root
