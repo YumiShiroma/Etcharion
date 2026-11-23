@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# Build the Windows x64 package on Linux.
+#
+#   packaging/windows/build.sh [--no-build]
+#
+# Outputs, all in dist/windows/:
+#   Etcharion-<version>-x64-setup.exe       NSIS installer (7-Zip SFX fallback)
+#   Etcharion-<version>-x64-portable.zip    the same program, no installer
+#   staging/                                payload used by both
+#
+# Needs cargo-xwin, clang/lld (llvm-rc and llvm-cvtres), 7z and the MSVC target.
+# The installer is compiled by makensis, either the system one or the portable
+# NSIS compiler under wine; set MAKENSIS to its full path to skip the search.
+# Only when neither compiler runs does the script build a self-extracting
+# 7-Zip setup instead.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+cd "$ROOT"
+
+VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+TARGET=x86_64-pc-windows-msvc
+OUT="$ROOT/dist/windows"
+STAGE="$OUT/staging"
+PORTABLE="$OUT/portable"
+WORK="$OUT/.work"
+SETUP="$OUT/Etcharion-$VERSION-x64-setup.exe"
+NSIS="${MAKENSIS:-}"
+SKIP_BUILD=0
+
+for argument in "$@"; do
+    case "$argument" in
+        --no-build) SKIP_BUILD=1 ;;
+        *) echo "unknown argument: $argument" >&2; exit 2 ;;
+    esac
+done
+
+mkdir -p "$STAGE" "$PORTABLE" "$WORK"
+rm -f "$SETUP"
+
+if [ "$SKIP_BUILD" -eq 0 ]; then
+    echo "== resources =="
+    llvm-rc /fo "$WORK/etcharion.res" packaging/windows/etcharion.rc
+    llvm-cvtres /machine:x64 /out:"$WORK/etcharion.obj" "$WORK/etcharion.res"
+
+    echo "== cargo xwin build =="
+    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=$WORK/etcharion.obj"
+    cargo xwin build --release --target "$TARGET" -p etcharion-app
+fi
+
+EXE="target/$TARGET/release/etcharion-app.exe"
+[ -f "$EXE" ] || { echo "missing $EXE" >&2; exit 1; }
+
+echo "== payload =="
+cp "$EXE" "$STAGE/Etcharion.exe"
+sed "s/@VERSION@/$VERSION/g" packaging/windows/README.txt > "$STAGE/README.txt"
+sed "s/@VERSION@/$VERSION/g" packaging/windows/install.cmd > "$STAGE/install.cmd"
+cp packaging/windows/uninstall.cmd "$STAGE/uninstall.cmd"
+# cmd.exe is happiest with CRLF; the sources are stored with LF.
+for file in README.txt install.cmd uninstall.cmd; do
+    sed -i 's/\r$//; s/$/\r/' "$STAGE/$file"
+done
+
+cp "$STAGE/Etcharion.exe" "$PORTABLE/Etcharion.exe"
+cp "$STAGE/README.txt" "$PORTABLE/README.txt"
+
+echo "== portable zip =="
+rm -f "$OUT/Etcharion-$VERSION-x64-portable.zip"
+( cd "$PORTABLE" && 7z a -tzip -mx=9 "$OUT/Etcharion-$VERSION-x64-portable.zip" \
+    ./Etcharion.exe ./README.txt >/dev/null )
+
+if [ -z "$NSIS" ]; then
+    if command -v makensis >/dev/null 2>&1; then
+        NSIS=$(command -v makensis)
+    elif [ -x /tmp/scratch/nsis-3.11/Bin/makensis.exe ]; then
+        NSIS=/tmp/scratch/nsis-3.11/Bin/makensis.exe
+    fi
+fi
+
+if [ -n "$NSIS" ]; then
+    echo "== NSIS installer: $NSIS =="
+    case "$NSIS" in
+        *.exe)
+            if ! ( cd packaging/windows \
+                && WINEDEBUG=-all wine "$NSIS" -V2 "-DVERSION=$VERSION" etcharion.nsi ); then
+                echo "NSIS under wine failed" >&2
+                rm -f "$SETUP"
+            fi
+            ;;
+        *)
+            if ! ( cd packaging/windows && "$NSIS" -V2 "-DVERSION=$VERSION" etcharion.nsi ); then
+                echo "NSIS failed" >&2
+                rm -f "$SETUP"
+            fi
+            ;;
+    esac
+fi
+
+if [ ! -f "$SETUP" ]; then
+    echo "== NSIS did not produce $SETUP; falling back to a 7-Zip SFX =="
+    SFX="${SEVENZIP_SFX:-}"
+    if [ -z "$SFX" ]; then
+        for candidate in \
+            /usr/lib/7zip/7z.sfx /usr/lib/p7zip/7z.sfx \
+            /usr/lib/7zip/7zCon.sfx /usr/lib/p7zip/7zCon.sfx; do
+            [ -f "$candidate" ] && { SFX="$candidate"; break; }
+        done
+    fi
+    if [ -z "$SFX" ]; then
+        echo "== fetching the 7-Zip SFX module =="
+        curl -fsSL -o "$WORK/7z-installer.exe" \
+            https://github.com/ip7z/7zip/releases/download/26.06/7z2606-x64.exe
+        7z e -y -o"$WORK/sfx" "$WORK/7z-installer.exe" 7z.sfx >/dev/null
+        SFX="$WORK/sfx/7z.sfx"
+    fi
+    sed "s/@VERSION@/$VERSION/g" packaging/windows/sfx-config.txt > "$STAGE/config.txt"
+    ( cd "$STAGE" && 7z a -sfx"$SFX" -mx=9 "$SETUP" \
+        ./Etcharion.exe ./README.txt ./install.cmd ./uninstall.cmd ./config.txt >/dev/null )
+    rm -f "$STAGE/config.txt"
+fi
+
+echo
+ls -l "$SETUP" "$OUT/Etcharion-$VERSION-x64-portable.zip"

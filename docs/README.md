@@ -17,6 +17,7 @@
 | [libraries.md](libraries.md) | Reusable apertures, footprints, stencils and symbols |
 | [automation.md](automation.md) | JSON recipes that run the pipeline headlessly |
 | [shell.md](shell.md) | Modes, overlay panels, layout persistence and keys |
+| [windows.md](windows.md) | The Windows x64 build: cross-compilation, GPU backend, settings, installer |
 | [icons.md](icons.md) | The `.zip` icon pack: manifest, keys, refusal rules and where it lives |
 | [panelization.md](panelization.md) | Panel specification and fabrication features |
 | [formats/](formats/) | What must round-trip for each input format |

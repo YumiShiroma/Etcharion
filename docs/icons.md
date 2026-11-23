@@ -67,7 +67,8 @@ preview, a README or drawings for a newer build without effect.
 ## Where it lives
 
 The pack is `icons.zip` beside the layout, in the platform config directory
-(`$XDG_CONFIG_HOME/etcharion/icons.zip`, or `~/.config/etcharion/icons.zip`).
+(`$XDG_CONFIG_HOME/etcharion/icons.zip`, or `~/.config/etcharion/icons.zip`; on
+Windows, `%APPDATA%\etcharion\icons.zip`).
 It is read at startup.
 
 Preferences → Icons shows the pack's name and version, the number of icons it

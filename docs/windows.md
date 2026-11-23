@@ -1,0 +1,121 @@
+# Windows
+
+Etcharion 0.0.1 is developed and tested on Linux. This page describes the
+Windows 10/11 x64 build: how it is cross-compiled, what it expects from the GPU,
+where it stores state, and what the word "tested" means for it.
+
+The package contains `Etcharion.exe`, built from the same source as the Linux
+binary, and `README.txt`. Two shapes are produced:
+
+| File | What it is |
+|---|---|
+| `Etcharion-<version>-x64-setup.exe` | NSIS installer for the current user |
+| `Etcharion-<version>-x64-portable.zip` | the same two files, unpack anywhere |
+
+## Building the target
+
+The build host is Linux with `clang`, `lld`, `llvm-rc`, `llvm-cvtres` and
+`7z`. MSVC itself is not needed: `cargo-xwin` downloads the Windows SDK and CRT
+headers and links with `rust-lld`.
+
+```bash
+cargo install --locked cargo-xwin
+rustup target add x86_64-pc-windows-msvc
+packaging/windows/build.sh
+```
+
+`build.sh` compiles `packaging/windows/etcharion.rc` with `llvm-rc`, converts it
+to a COFF object with `llvm-cvtres`, and passes that object to the linker with
+`-C link-arg=...`. The resource block gives the executable its icon from
+`design/logo/icons/etcharion.ico` and its version strings. It then stages the
+payload in `dist/windows/staging`, writes the portable zip, and compiles
+`packaging/windows/etcharion.nsi` with `makensis`.
+
+`build.sh` uses the system `makensis` when it is on `PATH`, otherwise the
+portable NSIS compiler under `wine`, and only falls back to a self-extracting
+7-Zip archive when neither compiler runs. `MAKENSIS=/path/to/makensis` overrides
+the search. The NSIS script uses only relative Windows paths and `File
+/oname=...` entries from the staging directory, so the same file compiles on
+Windows later.
+
+To rebuild only the packaging around an already built executable:
+
+```bash
+packaging/windows/build.sh --no-build
+```
+
+Artifacts are written to `dist/windows/`, which is ignored by git: a build
+output is never committed.
+
+## GPU backends
+
+The renderer is wgpu. Both the window (`crates/ui/src/lib.rs`) and the probe
+(`crates/render/src/{adapter,probe}.rs`) ask wgpu for the **Vulkan** backend
+only; DX12, OpenGL and Metal are not requested, even though wgpu can provide
+them on other platforms. `etcharion gpu-probe --list` prints exactly the
+adapters the Vulkan loader exposes:
+
+```text
+#0 Intel(R) HD Graphics 520 [Vulkan, integrated, driver ...]
+#1 NVIDIA GeForce 940M [Vulkan, discrete, driver ...]
+```
+
+`--gpu discrete|integrated|software|index:N` picks one by device type or by its
+position in that list. If the loader reports no adapter, the window stops at
+adapter selection with `no Vulkan adapter is available`; it does not fall back
+to DX12 or to a software rasteriser. NVIDIA, AMD and Intel graphics drivers
+normally install a Vulkan runtime; the Microsoft Basic Display Adapter does not.
+The headless commands (`info`, `export`, `diff`, `dfm`, ...) need no GPU at all.
+
+## Where state lives
+
+| What | Where |
+|---|---|
+| Settings | `%APPDATA%\etcharion\` |
+| Layout and preferences | `%APPDATA%\etcharion\layout.json` |
+| Icon pack | `%APPDATA%\etcharion\icons.zip` |
+| DFM profiles and waivers | `%APPDATA%\etcharion\dfm-profiles.json`, `dfm-waivers.json` |
+| Stencil recipes, workspaces | `%APPDATA%\etcharion\stencil-recipes.json`, `workspaces.json` |
+| New project default | `%USERPROFILE%\Documents\Etcharion\Projects\<name>\<name>.etchio` |
+| Program (installed) | `%LOCALAPPDATA%\Programs\Etcharion\` |
+| Program (portable) | wherever the zip was unpacked |
+
+Settings and projects are per-user files, not registry state. The uninstaller
+removes the program, the Start Menu and desktop shortcuts and the uninstall
+entry, and deliberately leaves `%APPDATA%\etcharion\` in place.
+
+## What "tested" means here
+
+The 0.0.1 Windows binary is **cross-compiled on Linux and smoke-tested under
+wine 11.22**, not on real Windows hardware. The checks that were run are:
+
+- `Etcharion.exe --help` and `Etcharion.exe version` under wine;
+- `Etcharion.exe info <fixture>` on `tests/legacy/simple/input/simple.ger`;
+- `Etcharion.exe gpu-probe --list`;
+- `Etcharion.exe view <fixture> --frames 3`, which enumerates the host Vulkan
+  adapters through wine, draws the board and exits;
+- the NSIS installer, run silently under wine, including its uninstaller.
+
+A pass under wine proves the PE loads, the CLI works and the renderer reaches a
+real Vulkan device. It does **not** prove Windows font rendering, native file
+dialogs, DPI handling, printing, or behaviour on a machine without Vulkan. Those
+need a run on the owner's Windows 10/11 x64 machine.
+
+## Printing
+
+`Print` writes a PDF through the built-in writer on every platform. Sending the
+plot straight to a system printer uses CUPS's `lp` on Unix and is reported as
+unavailable on Windows: save the PDF and print it from a viewer.
+
+## Rebuilding and reporting
+
+```bash
+packaging/windows/build.sh            # exe, zip, setup.exe in dist/windows/
+packaging/windows/build.sh --no-build # re-package the existing exe
+```
+
+To report a Windows bug, include the output of `Etcharion.exe version`,
+`Etcharion.exe gpu-probe --list`, the failing board or Gerber, and the steps.
+The Windows-specific code lives in `packaging/windows/` and the cfg guards in
+`crates/ui/src/layout.rs` (settings folder) and `crates/app/src/print.rs`
+(CUPS).

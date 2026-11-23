@@ -1,0 +1,5 @@
+;!@Install@!UTF-8!
+Title="Etcharion @VERSION@ (x64)"
+BeginPrompt="Install Etcharion @VERSION@ for the current user?"
+RunProgram="\"%%T\\install.cmd\""
+;!@InstallEnd@!

@@ -40,14 +40,14 @@ pub(crate) fn short_folder(path: &std::path::Path, home: Option<&std::path::Path
     };
     match path.strip_prefix(home) {
         Ok(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
-        Ok(rest) => format!("~/{}", rest.display()),
+        Ok(rest) => format!("~{}{}", std::path::MAIN_SEPARATOR, rest.display()),
         Err(_) => path.display().to_string(),
     }
 }
 
 /// The folder a path lives in, written the way the interface shows it.
 pub(crate) fn folder_of(path: &std::path::Path) -> String {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let home = crate::layout::home_folder();
     path.parent()
         .map_or_else(String::new, |folder| short_folder(folder, home.as_deref()))
 }
@@ -206,8 +206,7 @@ fn default_project_path_in(folder: Option<&std::path::Path>, name: &str) -> std:
         .filter(|path| !path.as_os_str().is_empty())
         .map(std::path::Path::to_path_buf)
         .unwrap_or_else(|| {
-            std::env::var_os("HOME")
-                .map(std::path::PathBuf::from)
+            crate::layout::home_folder()
                 .unwrap_or_default()
                 .join("Documents")
                 .join("Etcharion")

@@ -1,0 +1,85 @@
+; NSIS script for the Windows x64 installer.
+;
+; Build on Windows with NSIS 3.x installed:
+;   makensis /DVERSION=0.0.1 packaging\windows\etcharion.nsi
+; or on the Linux host with the portable compiler under wine:
+;   (cd packaging/windows && WINEDEBUG=-all wine .../makensis.exe /DVERSION=0.0.1 etcharion.nsi)
+;
+; The payload is dist/windows/staging: Etcharion.exe and README.txt. Paths are
+; relative to this script and use backslashes, so the same script compiles with
+; a native makensis and with the portable one under wine. build.sh stages the
+; payload and picks whichever compiler is available.
+
+Unicode true
+!include "MUI2.nsh"
+
+!ifndef VERSION
+  !define VERSION "0.0.1"
+!endif
+
+!define APP "Etcharion"
+!define PUBLISHER "Etcharion contributors"
+!define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Etcharion"
+!define REGAPP "Software\Etcharion"
+
+Name "${APP} ${VERSION}"
+OutFile "..\..\dist\windows\${APP}-${VERSION}-x64-setup.exe"
+InstallDir "$LOCALAPPDATA\Programs\Etcharion"
+InstallDirRegKey HKCU "${REGAPP}" "InstallDir"
+RequestExecutionLevel user
+SetCompressor /SOLID lzma
+BrandingText "${APP} ${VERSION}"
+
+Icon "..\..\design\logo\icons\etcharion.ico"
+UninstallIcon "..\..\design\logo\icons\etcharion.ico"
+
+VIProductVersion "0.0.1.0"
+VIAddVersionKey "ProductName" "${APP}"
+VIAddVersionKey "ProductVersion" "${VERSION}"
+VIAddVersionKey "FileDescription" "${APP} CAM/DFM workstation"
+VIAddVersionKey "FileVersion" "${VERSION}"
+VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
+
+!define MUI_ABORTWARNING
+!insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!define MUI_FINISHPAGE_RUN "$INSTDIR\Etcharion.exe"
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_LANGUAGE "English"
+
+Section "Etcharion" SecMain
+  SectionIn RO
+  SetOutPath "$INSTDIR"
+  File /oname=Etcharion.exe "..\..\dist\windows\staging\Etcharion.exe"
+  File /oname=README.txt "..\..\dist\windows\staging\README.txt"
+  WriteUninstaller "$INSTDIR\uninstall.exe"
+
+  CreateShortCut "$SMPROGRAMS\Etcharion.lnk" "$INSTDIR\Etcharion.exe" "" \
+    "$INSTDIR\Etcharion.exe" 0 SW_SHOWNORMAL "" "Etcharion CAM/DFM workstation"
+  CreateShortCut "$DESKTOP\Etcharion.lnk" "$INSTDIR\Etcharion.exe" "" \
+    "$INSTDIR\Etcharion.exe" 0 SW_SHOWNORMAL "" "Etcharion CAM/DFM workstation"
+
+  WriteRegStr HKCU "${REGAPP}" "InstallDir" "$INSTDIR"
+  WriteRegStr HKCU "${REGKEY}" "DisplayName" "${APP} ${VERSION}"
+  WriteRegStr HKCU "${REGKEY}" "DisplayVersion" "${VERSION}"
+  WriteRegStr HKCU "${REGKEY}" "Publisher" "${PUBLISHER}"
+  WriteRegStr HKCU "${REGKEY}" "InstallLocation" "$INSTDIR"
+  WriteRegStr HKCU "${REGKEY}" "DisplayIcon" "$INSTDIR\Etcharion.exe,0"
+  WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
+  WriteRegDWORD HKCU "${REGKEY}" "NoModify" 1
+  WriteRegDWORD HKCU "${REGKEY}" "NoRepair" 1
+SectionEnd
+
+Section "Uninstall"
+  Delete "$SMPROGRAMS\Etcharion.lnk"
+  Delete "$DESKTOP\Etcharion.lnk"
+  Delete "$INSTDIR\Etcharion.exe"
+  Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\uninstall.exe"
+  RMDir "$INSTDIR"
+
+  DeleteRegKey HKCU "${REGKEY}"
+  DeleteRegKey HKCU "${REGAPP}"
+  ; Settings in %APPDATA%\etcharion are left alone on purpose.
+SectionEnd

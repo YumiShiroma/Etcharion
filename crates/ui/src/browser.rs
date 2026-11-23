@@ -69,7 +69,7 @@ impl Browser {
             .filter(|path| path.is_dir())
             .or_else(|| path.parent().map(std::path::Path::to_path_buf))
             .filter(|path| path.is_dir())
-            .or_else(|| std::env::var_os("HOME").map(std::path::PathBuf::from));
+            .or_else(crate::layout::home_folder);
         self.selection.clear();
     }
 

@@ -1,6 +1,7 @@
 # Build output
 /target
 **/target
+/dist/
 
 # Local tooling
 .direnv/

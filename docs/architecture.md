@@ -97,7 +97,8 @@ matrix is generated from the same data.
 There is no global mutable state. The document is owned by the application,
 immutable layer snapshots are handed to worker threads as `Arc`, and the
 renderer owns the GPU state. Settings are a single versioned struct loaded from
-the XDG configuration directory.
+the platform configuration directory (`$XDG_CONFIG_HOME` on Unix,
+`%APPDATA%` on Windows).
 
 ## Enforcing it
 

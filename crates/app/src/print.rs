@@ -7,8 +7,11 @@
 
 use etcharion_model::{Board, Layer, ObjectKind, Point};
 use std::fmt::Write as _;
+#[cfg(unix)]
 use std::io::Write as _;
+#[cfg(unix)]
 use std::sync::atomic::{AtomicU64, Ordering};
+#[cfg(unix)]
 use std::time::{SystemTime, UNIX_EPOCH};
 
 /// What the print dialog asks for.
@@ -66,6 +69,7 @@ pub(crate) fn write_pdf(board: &Board, options: &PrintOptions) -> Result<usize, 
 /// CUPS is the print system on every Linux this program runs on, and `lp` is its
 /// command; the plot goes through a temporary file because that is the form
 /// every CUPS client understands.
+#[cfg(unix)]
 fn send_to_printer(board: &Board, options: &PrintOptions) -> Result<usize, String> {
     let (pdf, pages) = build_pdf(board, options)?;
     let (path, mut file) = temporary_pdf()?;
@@ -90,11 +94,22 @@ fn send_to_printer(board: &Board, options: &PrintOptions) -> Result<usize, Strin
     Ok(pages)
 }
 
+/// Printing to a system printer needs CUPS on Unix; elsewhere the caller writes
+/// the PDF and prints it from a viewer instead of failing on a missing command.
+#[cfg(not(unix))]
+fn send_to_printer(_board: &Board, _options: &PrintOptions) -> Result<usize, String> {
+    Err(
+        "printing to a system printer is not available on this platform; write the PDF instead"
+            .to_owned(),
+    )
+}
+
 /// Opens a fresh temporary PDF no other local user can have prepared.
 ///
 /// The name used to be `etcharion-print-<pid>.pdf`, so a symlink planted at that
 /// path received the plot. The name now carries a clock and a serial, and
 /// `create_new` refuses to open anything that already exists.
+#[cfg(unix)]
 fn temporary_pdf() -> Result<(std::path::PathBuf, std::fs::File), String> {
     static SERIAL: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now()

@@ -852,18 +852,37 @@ pub(crate) fn default_theme() -> String {
 
 /// The folder this program keeps its settings in.
 ///
-/// `XDG_CONFIG_HOME` is used only when it is absolute: the specification says a
-/// relative value must be ignored, and a value of `""` would otherwise put the
-/// icons folder of a program launched from a menu in `/`.
+/// On Unix, `XDG_CONFIG_HOME` is used only when it is absolute: the specification
+/// says a relative value must be ignored, and a value of `""` would otherwise put
+/// the icons folder of a program launched from a menu in `/`. On Windows the
+/// roaming application-data folder is the place for settings, so `%APPDATA%` is
+/// used and XDG variables are ignored.
+#[cfg(not(windows))]
 fn config_base() -> Option<PathBuf> {
     base_of(
         std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from),
-        std::env::var_os("HOME").map(PathBuf::from),
+        home_folder(),
     )
+}
+
+/// The folder this program keeps its settings in: `%APPDATA%` on Windows.
+#[cfg(windows)]
+fn config_base() -> Option<PathBuf> {
+    std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .filter(|dir| dir.is_absolute())
+}
+
+/// The user's home folder, as the platform names it.
+pub(crate) fn home_folder() -> Option<PathBuf> {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
 }
 
 /// The rule itself, apart from the environment: a relative or empty
 /// `XDG_CONFIG_HOME` is ignored, as the specification says.
+#[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn base_of(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
     match xdg {
         Some(dir) if dir.is_absolute() => Some(dir),
