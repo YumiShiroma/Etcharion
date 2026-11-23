@@ -13769,3 +13769,26 @@ Command: `cargo test -p etcharion-ui a_long_table_measures -- --ignored
 420 × 700. Also `cargo fmt --all && cargo xtask check` (debug, default
 features). Default tests 1424 (16 ignored); locale keys 3288;
 `xtask/style-baseline.txt` unchanged and empty.
+
+## 0.0.835 — The D-code labels stop re-uploading on every pan frame
+
+The anchors were queried from the exact viewport on every frame, and the label
+buffer key hashed the whole anchor list, so every pan frame found a different set
+and re-created a 0.6–2 MB buffer: the audit measured 16.2 ms of query and sort on
+2 000 accepted anchors. `crates/ui/src/label_cache.rs` now queries the viewport
+grown by a quarter and snapped outward to that growth, so a pan inside one cell
+asks the index nothing, and the buffer key is the anchor set with the zoom and
+the display scale, never the camera's centre. On a dense pad field (80 × 160
+flashes, 2 000 accepted anchors) twenty frames of a slow pan measured 20.774 →
+0.0004 ms per frame in debug and 2.993 → 0.0001 ms in release, with the upload
+falling from 1 500 KiB on every frame to 1 500 KiB once, and one query instead of
+twenty. Invalidation is tested per input: a board edit (identity and revision), a
+zoom (the scale, which sets the glyph box), a layer toggle (the visible flags) and
+a hidden drill tool (a fingerprint of the dock's hidden codes) each re-query;
+a pan inside a cell does not.
+
+Command: `cargo test -p etcharion-ui a_pan_measures -- --ignored --nocapture`,
+and the same with `--release`; no fixture. The render crate pins the key itself:
+a pan keeps it, a zoom and a display-scale change do not. Also `cargo fmt --all
+&& cargo xtask check` (debug, default features). Default tests 1431 (17
+ignored); locale keys 3288; `xtask/style-baseline.txt` unchanged and empty.

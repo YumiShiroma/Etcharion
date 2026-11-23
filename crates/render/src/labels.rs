@@ -168,21 +168,38 @@ pub fn label_segments(
     halo
 }
 
-/// A cheap fingerprint of the anchors and the display scale.
+/// A cheap fingerprint of one anchor set, and of nothing else.
 ///
-/// The buffer is rebuilt only when the set, the zoom or the display scale
-/// changes; panning with the same set leaves it alone.
+/// This is what the interface caches: the anchors of a view are expensive to
+/// find, and two views that show the same labels must hash the same even when
+/// their cameras differ.
 #[must_use]
-pub fn label_key(anchors: &[LabelAnchor], camera: Camera, pixels_per_point: f32) -> u64 {
+pub fn anchor_set_key(anchors: &[LabelAnchor]) -> u64 {
     let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    camera.scale.to_bits().hash(&mut hasher);
-    pixels_per_point.to_bits().hash(&mut hasher);
     anchors.len().hash(&mut hasher);
     for anchor in anchors {
         anchor.position[0].to_bits().hash(&mut hasher);
         anchor.position[1].to_bits().hash(&mut hasher);
         anchor.code.hash(&mut hasher);
+        for channel in anchor.colour {
+            channel.to_bits().hash(&mut hasher);
+        }
     }
+    hasher.finish()
+}
+
+/// The buffer key of an anchor set: the set, the zoom and the display scale.
+///
+/// The camera's centre is deliberately absent. The glyphs are stroke segments
+/// in world space, so the same anchors at the same zoom produce the same
+/// segments wherever the camera points: a pan that keeps the set and the zoom
+/// must not rebuild or upload the buffer.
+#[must_use]
+pub fn label_key(set: u64, camera: Camera, pixels_per_point: f32) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    set.hash(&mut hasher);
+    camera.scale.to_bits().hash(&mut hasher);
+    pixels_per_point.to_bits().hash(&mut hasher);
     hasher.finish()
 }
 
@@ -267,21 +284,59 @@ mod tests {
             centre: [0.0, 0.0],
             scale: 10.0,
         };
-        let first = [anchor(0.0, 1)];
-        let second = [anchor(0.0, 2)];
-        assert_eq!(
-            label_key(&first, camera, 1.0),
-            label_key(&first, camera, 1.0)
-        );
+        let first = anchor_set_key(&[anchor(0.0, 1)]);
+        let second = anchor_set_key(&[anchor(0.0, 2)]);
+        assert_eq!(label_key(first, camera, 1.0), label_key(first, camera, 1.0));
         assert_ne!(
-            label_key(&first, camera, 1.0),
-            label_key(&second, camera, 1.0)
+            label_key(first, camera, 1.0),
+            label_key(second, camera, 1.0)
         );
         let mut scaled = camera;
         scaled.scale = 20.0;
-        assert_ne!(
-            label_key(&first, camera, 1.0),
-            label_key(&first, scaled, 1.0)
+        assert_ne!(label_key(first, camera, 1.0), label_key(first, scaled, 1.0));
+    }
+
+    #[test]
+    fn a_pan_keeps_the_key_and_a_zoom_does_not() {
+        // The reported cost: every pan frame re-created and uploaded the label
+        // buffer. The key is the set, the zoom and the display scale; where the
+        // camera points is not part of it.
+        let first = anchor_set_key(&[anchor(0.0, 12), anchor(4.0, 13)]);
+        let here = Camera {
+            centre: [10.0, 10.0],
+            scale: 40.0,
+        };
+        let there = Camera {
+            centre: [50.0, 30.0],
+            scale: 40.0,
+        };
+        assert_eq!(
+            label_key(first, here, 2.0),
+            label_key(first, there, 2.0),
+            "a pan that keeps the same labels uploads nothing"
         );
+        let closer = Camera {
+            centre: [50.0, 30.0],
+            scale: 80.0,
+        };
+        assert_ne!(
+            label_key(first, there, 2.0),
+            label_key(first, closer, 2.0),
+            "a zoom changes the glyph size, so the segments are new"
+        );
+        assert_ne!(
+            label_key(first, there, 2.0),
+            label_key(first, there, 1.0),
+            "the display scale is part of the geometry too"
+        );
+    }
+
+    #[test]
+    fn two_sets_of_the_same_labels_hash_alike() {
+        let one = [anchor(0.0, 7), anchor(3.0, 8)];
+        let same = [anchor(0.0, 7), anchor(3.0, 8)];
+        let colour_changed = [anchor(0.0, 7), anchor(3.0, 9)];
+        assert_eq!(anchor_set_key(&one), anchor_set_key(&same));
+        assert_ne!(anchor_set_key(&one), anchor_set_key(&colour_changed));
     }
 }

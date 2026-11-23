@@ -4,9 +4,7 @@ use eframe::egui;
 use eframe::egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu};
 use std::sync::{Arc, Mutex};
 
-use etcharion_render::{
-    BoardGpu, Camera, CursorMark, GridSpec, LabelAnchor, OverlayLine, label_key,
-};
+use etcharion_render::{BoardGpu, Camera, CursorMark, GridSpec, LabelAnchor, OverlayLine};
 
 /// Selection and measurement lines, shared with the paint callback.
 #[derive(Clone, Default)]
@@ -33,7 +31,10 @@ pub(crate) struct BoardPaint {
     /// A rebuilt board to install before drawing.
     pub(crate) pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
     /// D-code anchors in view, empty when labels are off.
-    pub(crate) labels: Vec<LabelAnchor>,
+    pub(crate) labels: Arc<Vec<LabelAnchor>>,
+    /// Fingerprint of that set and of the zoom, which are what the glyph
+    /// geometry depends on; the camera centre is not part of it.
+    pub(crate) labels_key: u64,
     /// Whether the stack is drawn from the top down or the bottom up.
     pub(crate) under: bool,
 }
@@ -61,10 +62,10 @@ impl CallbackTrait for BoardPaint {
             gpu.set_labels(
                 _device,
                 queue,
-                label_key(&self.labels, self.camera, ppp),
+                self.labels_key,
                 self.camera,
                 ppp,
-                &self.labels,
+                self.labels.as_slice(),
             );
             gpu.set_overlay(
                 _device,

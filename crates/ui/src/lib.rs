@@ -43,6 +43,7 @@ mod api;
 pub use api::*;
 pub use jobs::Progress;
 pub(crate) use jobs::{IoResult, IoStart, JobKind, JobResult};
+mod label_cache;
 mod language;
 mod layer_row;
 mod layout;
@@ -738,6 +739,8 @@ struct Shell {
     drill_rows: panels::DrillRows,
     /// The pad outline under each hole the pad stack has shown.
     pad_outlines: view_labels::PadOutlines,
+    /// The D-code anchors of one view and the key their buffer follows.
+    label_cache: label_cache::LabelCache,
     saved: Option<String>,
     title: String,
     sources: Vec<etcharion_project::SourceFile>,
@@ -841,9 +844,7 @@ impl Shell {
         let (mut layout, localizer) = language::start(&mut board, options, localizer);
         // `--labels` asks for the labels on this run; once on, the layout keeps
         // the choice like any other view switch.
-        if options.labels {
-            layout.show_labels = true;
-        }
+        layout.show_labels |= options.labels;
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         // A bare launch opens on the empty scene with no board and no report to
         // explain it: the status line says what is missing.
@@ -894,6 +895,7 @@ impl Shell {
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),
             pad_outlines: view_labels::PadOutlines::default(),
+            label_cache: label_cache::LabelCache::default(),
             saved,
             title: options.title.clone(),
             sources: options.sources.clone(),

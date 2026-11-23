@@ -707,3 +707,34 @@ the last page rather than an empty stretch. Row content, the Show checkboxes,
 the group toggles and the row clicks are the same widgets in the same order; the
 stripe a grid painted is drawn by `striped_row` so the tables keep their banded
 look.
+
+## The label buffer stops following the camera, headless, 2026-11-23
+
+The D-code anchors were queried from the exact viewport every frame and the
+buffer key hashed the anchor list, so a pan frame found a new set, rebuilt the
+segments and uploaded 0.6–2 MB; the audit measured 16.2 ms of query and sort on
+2 000 accepted anchors. `label_cache.rs` queries the viewport grown by a quarter
+and snapped to that cell, so a pan inside a cell changes nothing, and the buffer
+keys on the anchor set, the zoom and the display scale.
+
+Command: `cargo test -p etcharion-ui a_pan_measures -- --ignored --nocapture`,
+and the same with `--release`; twenty frames of a 0.05 mm pan at 40 points/mm on
+a dense field of 80 × 160 flashes, 2 000 accepted anchors. The upload is counted
+as segments × 32 B, the size of one instance.
+
+| 20 pan frames, 2 000 anchors | Per-frame query | Cached |
+|---|---:|---:|
+| debug, per frame | 20.774 ms | 0.0004 ms |
+| release, per frame | 2.993 ms | 0.0001 ms |
+| buffer uploaded, total | 30 000 KiB | 1 500 KiB |
+| index queries | 20 | 1 |
+
+What invalidates what: a **board edit** changes the identity and the revision,
+so the labels are queried again on the new flashes; a **zoom** changes the scale,
+which sets the glyph box and the spacing test, so both the query and the upload
+are redone; a **layer toggle** changes the visible flags, so a hidden layer's
+codes disappear at once; a **hidden drill tool** changes a fingerprint of the
+dock's hidden codes. A **pan** is in the key only as the snapped box: inside a
+cell it invalidates nothing, and crossing one re-queries once while the labels
+keep their world positions, because the box always covers the viewport and the
+spacing distance around it.

@@ -32,7 +32,7 @@ pub use bench::{BenchOptions, BenchReport, run_bench};
 pub use board_gpu::{BoardBuffers, BoardGpu, CLEAR, Camera, default_visibility};
 pub use error::RenderError;
 pub use grid::{CursorKind, CursorMark, GridSpec};
-pub use labels::{LabelAnchor, label_key, label_segments};
+pub use labels::{LabelAnchor, anchor_set_key, label_key, label_segments};
 pub use pick::{Hit, PickIndex, Snap, SnapKind};
 pub use probe::{ProbeOptions, ProbeReport, run_probe};
 pub use scene::{

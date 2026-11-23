@@ -72,107 +72,52 @@ impl Shell {
     /// is the zoom where a pad actually has room for its D-code on screen. The
     /// index does the culling, so the cost scales with what is visible, not
     /// with the board.
-    /// Collects the D-code labels in view for the paint callback.
     ///
-    /// The text is drawn as stroke segments in the board pass; the anchors are
-    /// rebuilt on every frame because the viewport query is cheap, and the
-    /// callback skips the upload when the set did not change.
-    fn label_anchors(&mut self) -> Vec<LabelAnchor> {
+    /// The anchors come from [`LabelCache`], which queries the viewport grown by
+    /// a quarter and snapped to that cell: a pan inside one cell asks the index
+    /// nothing and re-uploads nothing, and the labels outside the viewport are
+    /// closed by the pass. The second value is the fingerprint of the set alone,
+    /// which is what the label buffer keys on.
+    fn label_anchors(&mut self) -> (u64, std::sync::Arc<Vec<LabelAnchor>>) {
         // While a layer row is being dragged the labels cost a viewport query
         // per frame and mean nothing; the drop matters, the numbers do not.
-        if self.cursor.drag_row.is_some() {
-            return Vec::new();
-        }
         let scale = self.camera.scale;
-        if scale / self.editors.ppp.max(0.01) < 25.0 {
-            return Vec::new();
+        if self.cursor.drag_row.is_some() || scale / self.editors.ppp.max(0.01) < 25.0 {
+            self.label_cache.clear();
+            return (0, std::sync::Arc::new(Vec::new()));
         }
-
-        let half = [
-            self.frame.viewport[0] * 0.5 / scale,
-            self.frame.viewport[1] * 0.5 / scale,
-        ];
-        let min = Point::new(
-            Nm::new(((self.camera.centre[0] - half[0]) * 1_000_000.0) as i64),
-            Nm::new(((self.camera.centre[1] - half[1]) * 1_000_000.0) as i64),
-        );
-        let max = Point::new(
-            Nm::new(((self.camera.centre[0] + half[0]) * 1_000_000.0) as i64),
-            Nm::new(((self.camera.centre[1] + half[1]) * 1_000_000.0) as i64),
-        );
-
         let visible = self.visible_flags();
-        let mut hits = self.index.query(
-            &self.board,
-            min,
-            max,
+        let hidden = crate::label_cache::drill_hidden_key(&self.ui.drill.hidden);
+        let centre = self.camera.centre;
+        // The closure needs the index and the board, which the cache's own
+        // mutable borrow would otherwise cover: the fields are split here.
+        let Shell {
+            label_cache,
+            index,
+            board,
+            ui,
+            ..
+        } = self;
+        let (anchors, set) = label_cache.anchors(
+            board,
             &visible,
-            Some(ObjectKind::Flash),
-            2000,
+            hidden,
+            etcharion_render::Camera { centre, scale },
+            self.frame.viewport,
+            |min, max| {
+                crate::label_cache::collect_anchors(
+                    board,
+                    index,
+                    &visible,
+                    &ui.drill.hidden,
+                    min,
+                    max,
+                    scale,
+                )
+            },
         );
-        // A mask opening, a paste pad and the copper pad under them sit on the
-        // same centre with three different D-codes. Copper is the pad the
-        // technician reads, so it wins the position; the rest of the tie-break
-        // keeps the result stable from frame to frame.
-        hits.sort_by_key(|hit| {
-            let layer = &self.board.layers[hit.layer];
-            (
-                layer.kind() != LayerKind::Copper,
-                layer.ty.render_rank(),
-                layer.objects[hit.object].aperture,
-            )
-        });
-        self.frame.labels_drawn += hits.len() as u64;
-
-        // Two labels closer than a glyph box read as one smear, so a spot takes
-        // one label and the neighbours give way. The threshold is in world
-        // millimetres, which is a screen distance scaled by the zoom.
-        let near = (18.0 / scale, 10.0 / scale);
-        let mut placed: Vec<[f32; 2]> = Vec::new();
-        // One code belongs to one layer, but which layer that is depends on what
-        // is visible: a code shared by the copper pad and a mask opening must
-        // label the pad when the mask is hidden. The owner is decided from the
-        // hits of this frame, never from a map built for another view.
-        let mut owner: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
-        let mut anchors = Vec::with_capacity(hits.len());
-        for hit in hits {
-            let Some(layer) = self.board.layers.get(hit.layer) else {
-                continue;
-            };
-            let Some(object) = layer.objects.get(hit.object) else {
-                continue;
-            };
-            if self.tool_hidden(&layer.name, object.aperture) {
-                continue;
-            }
-            if owner
-                .get(&object.aperture)
-                .is_some_and(|layer| *layer != hit.layer)
-            {
-                continue;
-            }
-            let Some(centre) = layer.object_points(object).first() else {
-                continue;
-            };
-            let world = [
-                centre.x.get() as f32 / 1_000_000.0,
-                centre.y.get() as f32 / 1_000_000.0,
-            ];
-            if placed.iter().any(|other| {
-                (other[0] - world[0]).abs() < near.0 && (other[1] - world[1]).abs() < near.1
-            }) {
-                continue;
-            }
-            placed.push(world);
-            owner.insert(object.aperture, hit.layer);
-            let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
-            anchors.push(LabelAnchor {
-                position: world,
-                code: object.aperture,
-                colour: [r, g, b, 1.0],
-            });
-        }
-        anchors
+        self.frame.labels_drawn += anchors.len() as u64;
+        (set, anchors)
     }
 
     pub(crate) fn refresh_overlay(&mut self) {
@@ -353,10 +298,10 @@ viewport {:.0} x {:.0}
         let grid = self.board.origins.grid();
         let space = self.board.origins.space();
         let [r, g, b, a] = self.theme.accent_line().to_array();
-        let labels = if self.layout.show_labels {
+        let (labels_key, labels) = if self.layout.show_labels {
             self.label_anchors()
         } else {
-            Vec::new()
+            (0, std::sync::Arc::new(Vec::new()))
         };
         let cursor = self.cursor.world.map(|point| CursorMark {
             point,
@@ -391,6 +336,7 @@ viewport {:.0} x {:.0}
                 overlay: self.overlay.clone(),
                 overlay_px: self.layout.selection_px,
                 labels,
+                labels_key,
                 under: self.layout.compositing == crate::layout::Compositing::Under,
                 pending_gpu: std::sync::Arc::clone(&self.pending_gpu),
             },
