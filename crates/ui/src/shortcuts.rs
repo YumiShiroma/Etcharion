@@ -645,27 +645,7 @@ impl Shell {
             self.redo_last();
         }
         if keys.has(Shortcut::Delete) {
-            // In Panel mode Delete arms the tab tool; it never acts on the tab
-            // that happened to be selected before the key.
-            if self.mode == Mode::Panelize {
-                self.delete_selected_tab();
-            } else {
-                // Objects first: a part is made of pads, so when both are
-                // highlighted the newer board click wins. With neither, the key
-                // is a no-op — it never arms a command or opens a dialog.
-                match delete::key_target(
-                    self.selection_count(),
-                    self.editors.component_selection.is_some(),
-                ) {
-                    delete::DeleteTarget::Objects => {
-                        self.delete_selected_objects();
-                    }
-                    delete::DeleteTarget::Part => {
-                        self.delete_selected_part();
-                    }
-                    delete::DeleteTarget::None => {}
-                }
-            }
+            self.delete_current();
         }
         self.apply_selection_shortcuts(keys);
         if keys.has(Shortcut::CycleForward) {
@@ -699,6 +679,31 @@ impl Shell {
         // While a finding is located, the left and right arrows walk the list
         // instead of nudging: the board is a report at that point, not a drawing.
         self.apply_nudge_shortcuts(keys, modifiers);
+    }
+
+    /// Deletes the selection now, or arms the Panel tab tool.
+    ///
+    /// Objects first: a part is made of pads, so when both are highlighted the
+    /// newer board click wins. With neither, this is a no-op — it never arms a
+    /// board command or opens a dialog. The Edit menu calls the same method, so
+    /// the item and the key cannot drift apart.
+    pub(crate) fn delete_current(&mut self) {
+        if self.mode == Mode::Panelize {
+            self.delete_selected_tab();
+            return;
+        }
+        match delete::key_target(
+            self.selection_count(),
+            self.editors.component_selection.is_some(),
+        ) {
+            delete::DeleteTarget::Objects => {
+                self.delete_selected_objects();
+            }
+            delete::DeleteTarget::Part => {
+                self.delete_selected_part();
+            }
+            delete::DeleteTarget::None => {}
+        }
     }
 
     /// The arrow nudges and the widen/narrow pair, with DFM list walking.

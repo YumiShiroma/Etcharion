@@ -32,6 +32,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** make Delete and Edit → Delete one path, so both act on the selection and both arm the Panel tab tool, instead of the key deleting and the menu arming
+
 - **i18n:** localise every refused edit's status line through `EditError::key`/`args`, and print the Russian measurements with the point the fields use
 - **ui:** give each export format card an accessible radio-button name and each aperture arrow an action label, with kittest coverage of the export cards
 

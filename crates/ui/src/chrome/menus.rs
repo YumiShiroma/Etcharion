@@ -269,10 +269,11 @@ impl Shell {
                     self.localizer.tr("action-delete"),
                     self.shortcut_hint(Shortcut::Delete).as_deref(),
                 )
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.arm_command(Command::Delete);
+                // The key and the menu item are one command: both delete the
+                // selection now, and both arm the Panel tab tool in Panel mode.
+                self.delete_current();
                 ui.close();
             }
             if self

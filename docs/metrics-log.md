@@ -13863,3 +13863,15 @@ instead of announcing a glyph.
 
 Command: `cargo fmt --all && cargo xtask check`. Locale keys and the tests that
 read them are the check; no timing.
+
+## 0.0.840 — Delete does the same thing from the menu and the key
+
+The audit's consistency group had two findings. `Delete` acted on the selection
+from the keyboard but `Edit → Delete` armed a tool that waited for clicks, while
+the item displayed the `Delete` hint; both now call `Shell::delete_current`, so
+with a selection they delete it and with none the key stays the no-op it was, and
+Panel mode arms its tab tool from either one. `Ctrl+R` was already consistent:
+the Panel branch calls `rotate_selected_tab`, which arms `PanelTool::Rotate`
+rather than turning a stale tab, so nothing changed for C2.
+
+Command: `cargo fmt --all && cargo xtask check`. No measurement.
