@@ -119,11 +119,7 @@ pub fn run(board: &mut Board, recipe: &Recipe, dry_run: bool) -> Result<JobRepor
 
     for step in &recipe.steps {
         let result = if dry_run {
-            StepResult {
-                op: step_name(step).to_owned(),
-                ok: true,
-                detail: "skipped (dry run)".to_owned(),
-            }
+            dry_step(board, step)
         } else {
             run_step(board, step)?
         };
@@ -135,6 +131,58 @@ pub fn run(board: &mut Board, recipe: &Recipe, dry_run: bool) -> Result<JobRepor
     }
 
     Ok(report)
+}
+
+/// Validates one step without running it.
+///
+/// A dry run must catch the mistakes the real run would: an unknown DFM
+/// profile, a layer index that is not on the board, a panel grid above the cap.
+/// It resolves those against the board in front and writes nothing; a step whose
+/// only failures are in the data it would produce is reported as ready.
+fn dry_step(board: &Board, step: &Step) -> StepResult {
+    let (ok, detail) = match step {
+        Step::Dfm { profile } => match etcharion_dfm::Profile::built_in(profile) {
+            Ok(_) => (true, format!("profile {profile} found")),
+            Err(error) => (false, error.to_string()),
+        },
+        Step::Pour { layer } => match board.layers.get(*layer) {
+            Some(_) => (true, format!("layer {layer} found")),
+            None => (false, etcharion_ops::EditError::NoLayer(*layer).to_string()),
+        },
+        Step::Panel { columns, rows } => {
+            let cells = u64::from(*columns) * u64::from(*rows);
+            if *columns == 0 || *rows == 0 {
+                (
+                    false,
+                    "a panel needs a positive column and row count".to_owned(),
+                )
+            } else if cells > etcharion_ops::MAX_PANEL_CELLS {
+                (
+                    false,
+                    format!(
+                        "panel grid of {cells} cells is above the limit of {}",
+                        etcharion_ops::MAX_PANEL_CELLS
+                    ),
+                )
+            } else {
+                (true, format!("{cells} cells fit the limit"))
+            }
+        }
+        Step::Netlist => (true, "would extract connectivity".to_owned()),
+        Step::Export { dir } => (
+            true,
+            format!(
+                "would write {} files to {}",
+                board.layers.len(),
+                dir.display()
+            ),
+        ),
+    };
+    StepResult {
+        op: step_name(step).to_owned(),
+        ok,
+        detail,
+    }
 }
 
 /// One recipe step, which may change the board or write files.
@@ -332,5 +380,48 @@ mod tests {
         let report = run(&mut board, &recipe, true).unwrap();
         assert!(report.passed);
         assert_eq!(board.object_count(), before);
+    }
+
+    #[test]
+    fn a_dry_run_refuses_what_the_real_run_would_refuse() {
+        let mut board = board();
+        let recipe = Recipe {
+            steps: vec![
+                Step::Dfm {
+                    profile: "nope".to_owned(),
+                },
+                Step::Pour { layer: 99 },
+                Step::Panel {
+                    columns: 65_536,
+                    rows: 65_536,
+                },
+            ],
+        };
+        let report = run(&mut board, &recipe, true).unwrap();
+        assert!(!report.passed);
+        assert_eq!(report.steps.len(), 1);
+        assert_eq!(report.steps[0].op, "dfm");
+
+        let recipe = Recipe {
+            steps: vec![Step::Pour { layer: 99 }],
+        };
+        let report = run(&mut board, &recipe, true).unwrap();
+        assert!(!report.passed);
+        assert!(report.steps[0].detail.contains("99"));
+
+        let recipe = Recipe {
+            steps: vec![Step::Panel {
+                columns: 65_536,
+                rows: 65_536,
+            }],
+        };
+        let before = board.object_count();
+        let report = run(&mut board, &recipe, true).unwrap();
+        assert!(!report.passed);
+        assert_eq!(
+            board.object_count(),
+            before,
+            "validation left the board alone"
+        );
     }
 }

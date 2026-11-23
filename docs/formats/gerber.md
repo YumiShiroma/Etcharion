@@ -19,8 +19,9 @@ pours and the report — are on [import-conventions.md](import-conventions.md). 
 
 ## Write
 
-- RS-274X with standard apertures and evaluated outlines; sampled arcs become
-  `G01` polylines.
+- RS-274X with standard apertures and evaluated outlines. An arc that kept its
+  centre and direction is written as `G02`/`G03`; an arc whose samples no longer
+  fit its circle, or one built from samples alone, falls back to `G01` chords.
 - Layer and object attributes preserved, polarity preserved.
 - Per-layer include/exclude, filename, mirror, negative and scale controls.
 - Deterministic output: the same board always produces the same bytes.

@@ -13890,3 +13890,21 @@ index and the overlay walk were left as measured/refused by 0.0.836 and 0.0.832.
 
 Command: `cargo fmt --all && cargo xtask check`; the ignored drill benchmark and
 the report tests cover the rows.
+
+## 0.0.842 — The shell, panel and automation pages describe the program again
+
+The documentation-truth group had six live findings. `docs/shell.md` still called
+export CLI-only, though File → Export opens the five-card dialog with per-layer
+selection and a destination browser; it also had no Component mode (parts live in
+the Parts window), a keys table that listed unbound `Shift+R`/`X`/`Y` and omitted
+`Ctrl+Z`/`Ctrl+U`, and a closing line that said opening a board uses a native
+dialog. Those are now the dialog's real coverage, the Parts window, the bindings
+from `shortcuts/bindings.rs`, and no native picker. The same page gained the DFM
+staleness rule, the Help → About window and the export/About facts this week's
+commits added. `docs/automation.md` said `--dry-run` validated a recipe; it ran
+nothing, so `job::dry_step` now resolves the profile, the pour layer and the panel
+cell cap without writing and tests each refusal. `docs/formats/gerber.md` said arcs
+become `G01`, which is only true for an unhinted arc; `docs/panelization.md` now
+states `MAX_PANEL_CELLS`. `cargo xtask check-links` stays green.
+
+Command: `cargo fmt --all && cargo xtask check`.

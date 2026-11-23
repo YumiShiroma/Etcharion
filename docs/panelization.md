@@ -243,6 +243,11 @@ Two properties make this safe:
 - the whole application is one undo step, and the specification is restored with
   it.
 
+The grid is capped: `MAX_PANEL_CELLS` is 100 000 (a 316 × 316 array), and
+`measure` refuses a larger `columns × rows` with `PanelError::TooManyCells`
+before the first cell is built or an instance copied. `panel_spec` is a manifest
+field, so a hand-written `.etchio` is checked like any other input.
+
 ## Checks
 
 DFM is a check on the single board, run **before** panelization: it is the board

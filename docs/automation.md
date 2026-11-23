@@ -26,8 +26,11 @@ a failing step must stop the run unless the caller asks otherwise.
 | `export` | `dir` | writes every layer as Gerber or Excellon |
 
 Steps run in order and the first failure stops the run; the report says which
-step failed and why. `--dry-run` walks the recipe without touching the board, so
-a recipe can be validated without side effects.
+step failed and why. `--dry-run` resolves each step against the board in front
+and writes nothing: an unknown DFM profile, a `pour` layer that is not on the
+board and a panel grid above `MAX_PANEL_CELLS` (100 000) fail the dry run exactly
+as they fail the real one. A step whose failure depends on the geometry it would
+produce still reports as ready.
 
 ## Measured
 

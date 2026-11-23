@@ -13,8 +13,13 @@ aperture library and the parts window open from `Tools`, and placing a library
 item writes an aperture or a footprint depending on what the item is. 2D and 3D
 are a `View` toggle, and the theme is chosen in `Preferences` only.
 
-In Component mode a placed component's pins are selectable and the selected pin's
-net can be edited or cleared from the inspector.
+In the Parts window a placed component's pins are selectable and the selected
+pin's net can be edited or cleared from the inspector.
+
+DFM is a report over the board revision it ran on, not a live view: an edit, an
+undo, a part change or a stackup change made after the check marks the findings
+stale, and the window says so until the check runs again. A result that arrives
+after the board moved is kept stale instead of being shown as current.
 
 The grid is drawn through the board, not under a painted fill: a substrate
 rectangle read as a black box covering the grid. Layers composite by kind, not
@@ -164,7 +169,12 @@ the final window.
 | `Ctrl+S` | save the project to its current path |
 | `F1` | help and this key table |
 | `Esc` | close the palette, help or workspace window |
-| `R`, `Shift+R`, `X`, `Y`, `Delete`, arrows, `+`/`-` | editing |
+| `Ctrl+Z` / `Ctrl+U` | undo / redo |
+| `R` | rotate the selected panel tab (Panel mode) |
+| `Ctrl+R` / `Shift+Ctrl+R` | rotate the selection clockwise / anticlockwise |
+| `Ctrl+T` / `Shift+Ctrl+T` | mirror the selection in X / Y |
+| `Delete` | delete the selection (Panel mode arms its tab tool) |
+| arrows, `+`/`-` | nudge by 0.1 mm (1 mm with `Shift`), widen or narrow |
 
 ## Help
 
@@ -194,6 +204,12 @@ freezes with them.
 The search field filters the topic list by any word on a page: title, keywords,
 intro, every section body, step, check line, term and the windows list, in the
 interface language. There is no separate index to keep in step.
+
+`Help → About` opens the compact About window: the wordmark, the version and the
+build identity, the author, and the repository and sponsorship links. Each link
+row has its own copy button, which puts that URL on the clipboard and says so for
+a second. The window is 400 × 340 by default, may be dragged between 360 × 320
+and 480 × 420, and clips the adapter line with an ellipsis rather than growing.
 
 ## Snapping and the grid
 
@@ -253,11 +269,12 @@ separate control — the colour dot — so hiding a layer does not move the targ
 
 - The 3D view draws outer copper only; inner layers, components and real
   material colours are not drawn, and the OBJ/STL export stays geometry-only.
-- Export (Gerber, Excellon, ODB++, IPC-2581, release) is CLI-only; the interface
-  has no export dialog yet.
+- Export (Gerber, Excellon, ODB++, IPC-2581, release) is available from the
+  command line; File → Export opens the same writers as a dialog with a format
+  card for each, per-layer selection and a destination browser. The release
+  package stays command-line only.
 - Stencil and symbol authoring have operations but no dialogs, and there is no
   Library Manager window (backlog #12).
 
 Worker threads share an `Arc<Board>`; a rebuild snapshots it once. Edited layer
-geometry is stored in the project archive (ADR 0006), and opening a board uses
-the file dialog, not a typed path.
+geometry is stored in the project archive (ADR 0006).

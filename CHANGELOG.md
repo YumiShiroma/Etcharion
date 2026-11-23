@@ -14,6 +14,10 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Documentation
 
+- **shell:** describe the export dialog, the Parts window, the real key bindings, the DFM staleness rule and Help → About, and drop the native-picker claim
+- **automation:** make `--dry-run` resolve the profile, pour layer and panel cap, and say so
+- **formats:** say a hinted arc is written as `G02`/`G03`, and record the panel cell cap
+
 - **help:** the first-run guide and its clips match the program, claim by claim
 
 - keep an append-only metrics log
