@@ -7,8 +7,11 @@ by the roadmap: a closed backlog or a green gate does not start it, and no tag,
 version bump or `publish = false` removal happens before that explicit command.
 When the command comes, the version and the annotated tag change together.
 
-## Status
+Stage numbers are labels, not a contract: a gap is a stage that was renumbered
+or dropped, not missing work. 0.0.806, 0.0.811, 0.0.827–0.0.829 and
+0.0.850–0.0.860 were never assigned, and the table below is the one chronology.
 
+## Status
 | Stage | Status |
 |---|---|
 | 0.0.1 | **done** — Gerber and Excellon parse, the egui shell draws the board at 198.9 fps offscreen and 60 fps in a window |
@@ -653,17 +656,13 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.641 | **done** — the plain dialog footer is one helper, shared by the cut, connect, net and via dialogs |
 | 0.0.642 | **done** — every aperture shape is exported: symbols where the format agrees, one contour per outline ring otherwise, and only `Unsupported` is counted |
 | 0.0.643 | **done** — the criterion set after the perf queue |
-| 0.0.644 | **done** — a board opens fitted, not as a thumbnail |
+| 0.0.644 | **done** — a board opens fitted, not as a thumbnail; ODB++ writes regions, every polyline segment, arcs with hints, clear flags and zero-width lines; sample round-trips 3407 of 3407 objects |
 | 0.0.645 | **done** — a bottom part is a bottom part |
 | 0.0.646 | **done** — the parts table names the side |
 | 0.0.647 | **done** — a centroid is the middle of the pads |
-| 0.0.648 | **done** — a part's frame is the box of its pads |
-| 0.0.649 | **done** — the datum dialog can take the board's corner |
-| 0.0.650 | **done** — an imported job opens datumed at its outline |
-| 0.0.644 | **done** — ODB++ writes regions, every polyline segment, arcs with hints, clear flags and zero-width lines; sample round-trips 3407 of 3407 objects |
-| 0.0.648 | **done** — the data dock keeps its width: a long value scrolls in its fixed cell instead of widening the table |
-| 0.0.649 | **done** — the parts table builds the rows its viewport shows, not all 312 |
-| 0.0.650 | **done** — a long layer name or net reference scrolls in its column instead of widening the dock |
+| 0.0.648 | **done** — a part's frame is the box of its pads; the data dock keeps its width: a long value scrolls in its fixed cell instead of widening the table |
+| 0.0.649 | **done** — the datum dialog can take the board's corner; the parts table builds the rows its viewport shows, not all 312 |
+| 0.0.650 | **done** — an imported job opens datumed at its outline; a long layer name or net reference scrolls in its column instead of widening the dock |
 | 0.0.651 | **done** — a long layer name truncates in its column and the colour swatches keep the row's right edge |
 | 0.0.652 | **done** — a pad that misses its pin's flash by a nanometre still frames the part |
 | 0.0.653 | **done** — the wheel over a panel scrolls that panel, and a drag ends when its button does |
@@ -698,11 +697,11 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.689 | **done** — the Info selected summary ends with the sizes `info` prints: a `Board` row from the outline's centre line and a `Drawing` row from every layer's geometry, the second only when it differs; `Board::drawing_bounds` holds the shared fold and both the CLI and the panel call it, a board without an outline reads as its drawing, an empty board has neither, and the values follow the mm / mil switch; on `project.etchio` the rows read 191.800 × 172.000 and 191.980 × 172.180 mm |
 | 0.0.690 | **done** — the Selection Filter's search draws only the active tab instead of stacking Layers, Apertures, Drill, Parts and Nets under five headings; `panels::sections::sections_for` returns one table for every tab with a query and one without, Findings keep their own text, a table emptied by the query says `Nothing matches the search` in its own section, and the footer's parts case counts components instead of layers |
 | 0.0.691 | **done** — `Ctrl+F` opens the search and no longer fits the board: the matcher reads the platform command key instead of only the derived `Modifiers::command`, and every modifier a binding does not name blocks it, so bare `F` fits only with no Ctrl, Alt or Super held, `Ctrl+F` fires only `Shortcut::Find`, `Ctrl+Shift+Z` does not fall back to `Undo`, and a held key stops when Ctrl is released |
+| 0.0.692 | **done** — a designator, name or angle commit writes one component through `SharedBoard::edit_component` and does not move the board revision, so the frame after leaving a cell extracts no connectivity (28 s debug on a 30 002-object board before, 0.4 µs after); rows are 24 points tall with the editor filling its cell and a 26-point band pitch, and the dock's search row is a full-width click target at the row height |
 | 0.0.693 | **done** — a write card hangs at the bottom centre of the stage instead of the window's top-right corner and no longer covers Info selected; `layout::card_rect` keeps it above the hint line, slides it inside a narrow stage and holds a tall card's bottom above the hint, the loading card shares the anchor, and both draw under the panels and windows |
 | 0.0.694 | **done** — the Selection Filter's fields centre their line on a 24-point row, and the row of the selected part is a full-height band instead of a one-point line under the header; `text_edit` sets `vertical_align` so the value and the hint share the field's centre line, `row_band` paints the row's own box edge to edge with a one-point accent line, `banded_edit` lets that band show through the designator and name fields, and a click on a row selects its part |
 | 0.0.695 | **done** — a part centroid is one number in one document: the Reports table, its CSV Save, `positions` and `parts` read the middle of the pads from the space origin, Save rebuilds a report whose document is not the one in front, an open report follows a project open and a source/panel switch, and the centroid CSV names the datum and `document: source\|panel`; `C142` reads 13.230, 64.580 mm in all four on `board-A` and 45.750, 2.840 mm on `board-B` |
 | 0.0.697 | **done** — the pointer is never moved without a gesture: `Shell::goto`, the one warp site behind the Coords fields, arms `Cursor::warp_armed` only on a typed coordinate or a button/wheel since the last load, a project open, a source/panel switch and a new document disarm it, `pointer::should_warp` refuses the first three frames and a target over a panel, `settle_warp` also refuses a pointer outside the window and takes the request away whether it warps or not |
-| 0.0.692 | **done** — a designator, name or angle commit writes one component through `SharedBoard::edit_component` and does not move the board revision, so the frame after leaving a cell extracts no connectivity (28 s debug on a 30 002-object board before, 0.4 µs after); rows are 24 points tall with the editor filling its cell and a 26-point band pitch, and the dock's search row is a full-width click target at the row height |
 | 0.0.698 | **done** — the first production cycle: a placement program written from this app matched every coordinate |
 | 0.0.700 | **done** — `Delete` is the only key that removes a selected object or part; the binding table carries `Delete` alone, the shortcut reference prints it alone, and `Backspace` stays with text fields |
 | 0.0.701 | **done** — `Tools → Stages` is gone: the submenu, its row builder, the stage icons and the state string it alone read are removed, and the five stage controls are reached where they already live, in Board, DFM, Panel, Stencil and CAM |
@@ -774,83 +773,6 @@ When the command comes, the version and the annotated tag change together.
 | 0.0.768 | **done** — the Stencil override list stops rebuilding every frame: `StencilApertures` keys the `(layer, code, name)` rows by board identity and revision and the body asks for them only when the header is open, so two copper layers with 4 000 codes go from 1.752 ms and 8 000 name clones per frame to 0.00005 ms warm, with the 1.492 ms build once per board edit |
 | 0.0.769 | **done** — `visible_flags` is measured and left alone: three calls on the working project's 11 layers cost 0.00248 ms per frame, 0.015% of a 60 fps budget, so a vector kept in the frame state would need invalidation on every visibility write, mode switch and load for less than that; the measurement stays as an ignored test |
 | 0.0.770 | **done** — the four content-sized windows open at one size: `windows/stable_window.rs` holds the `WindowSize` rule (default, minimum, maximum, remembered rect clamped and snapped, the frame forced until it converges) and saves the clamped target instead of egui's rect, so Reports is 760 × 520 in 600 × 380 … 1100 × 780, Shortcuts 470 × 540 in 380 × 340 … 760 × 820, Datum 400 × 320 in 340 × 260 … 560 × 480 and Quick part 392 × 260 in 360 × 220 … 520 × 420, with each body bounded and the warning drawn in the form's own frame |
-
-## Stages
-
-| Version | Scope | Accepted when |
-|---|---|---|
-| **0.0.1** | Workspace, `model`, `gerber`, `excellon`, window, wgpu viewer | a real board opens; 1M objects at 1080p full fit holds 60 FPS; the discrete GPU is selected explicitly and reported in About |
-| 0.0.2 | `columnar`, tiles, LOD, selection, measurement, D-code labels | a pick lands on the clicked object in a 1M-object board; a fit frame builds under 30 ms |
-| 0.0.3 | Layer, drill and aperture tables; layer properties; themes; `.etcharion` v6 read and write | a project written by Rust opens in the Python oracle, and the reverse |
-| 0.0.4 | Editing: transforms, apertures, undo/redo, tool-first picking, vertex tools | a typical CAM repair runs end to end in the new UI |
-| 0.0.5 | Booleans, offsets, pours, Gerber and Excellon writers | output is byte-identical to the oracle across the corpus |
-| 0.0.6 | ODB++ and IPC-2581 read and write | round-trip loses no layer, drill, net or stackup entry |
-| 0.0.7 | DFM engine, JLCPCB and Rezonit profiles, streams, Error Explorer | the report matches the oracle on the corpus |
-| 0.0.757 | **done** — the defaults are a touchpad and a quiet HUD |
-| 0.0.8 | Panelization, fiducials, venting, V-cut, mouse bites | a panel exports and passes panel DFM |
-| 0.0.9 | Stackup and materials, 3D preview on wgpu | stackup edits persist and feed DFM and 3D |
-| 0.0.10 | Netlist extraction, IPC-D-356 comparison, test points | extracted nets match the oracle netlist |
-| 0.0.11 | Libraries: apertures, stencils, parts, symbols | the editors work without editing files by hand |
-| 0.0.12 | CLI, automation recipes, API, JSON schemas | every Python CLI command is reproduced |
-| 0.0.13 | Ribbon, workspaces, command palette, in-app help | a user can customise the ribbon and finish core flows by keyboard |
-
-## Decisions
-
-- **Columnar and cli retired (0.0.53).** Both crates were headers with no code;
-  ADR 0005 records the removal and ADR 0003 remains as the design.
-- **Tiles deferred (0.0.2).** Tiling was in the stage scope as a way to skip
-  draws. Measurement showed the frame is not draw-bound at the boards we have,
-  and the vertex-shader level of detail removes the sub-pixel cost that tiling
-  was meant to address. Tiles return when a board appears whose off-screen
-  geometry dominates the frame.
-
-## Open work
-
-The consolidated list is kept privately by the maintainer, not
-here. What remains after 0.0.124:
-the CAM window and the panels inside it (#45 with #23, #28, #39), the aperture
-model and editor (#30, #31, #32, #38), the Tools menu and its tools (#29, #33,
-#34, #35, #36), export and import formats (#27, #26), the Stencil and Panel
-modes (#40, #41), Preferences, View toggles and Help (#43, #24, #44), and the
-DFM mode, which is built last (#42). The parked tail is #12 (stencil and symbol
-authoring dialogs, a part editor), #18, and the deferred iced migration in #22
-(ADR 0009) — resume it when the interface work here is done.
-The per-stage notes that used to live here were removed because they described
-work that had since been done; a list that says "unfinished" about finished work
-is worse than no list.
-
-## Rules
-
-- A stage is not "mostly done". Its acceptance block is met or the version does
-  not move.
-- The roadmap is updated in the same commit as the behaviour it describes, and
-  so is [metrics-log.md](metrics-log.md): one stage row here, one entry and one
-  table row there. A version that exists in only one of the two files is a docs
-  bug, and 0.0.116–0.0.119 were exactly that until it was fixed.
-- Work discovered inside a stage but outside its scope becomes a follow-up line
-  under the next stage, not a silent expansion.
-- Performance acceptance is a measured number on a named machine, recorded in
-  [benchmarks.md](benchmarks.md).
-
-## Ported from the Python roadmap
-
-The previous roadmap (phases `0` … `8L` plus `8U`) is fully burned down in the
-Python implementation. Its scope maps onto the stages above:
-
-| Old phase | New stage |
-|---|---|
-| 1 viewer, 8K native parser | 0.0.1 |
-| 8L array model | 0.0.2 |
-| 5A editing core, 8A layer semantics | 0.0.3, 0.0.4 |
-| 5B booleans, 8B.1 export | 0.0.5 |
-| 5C import, 6 connectivity, 8B.2–8B.3 | 0.0.6 |
-| 3 DFM, 8E streams | 0.0.7 |
-| 4 panelization, 8F | 0.0.8 |
-| 8G stackup, 7 preview | 0.0.9 |
-| 8C netlist, 8J test data | 0.0.10 |
-| 8H editors | 0.0.11 |
-| 8I automation | 0.0.12 |
-| 8U interface | 0.0.13 |
 | 0.0.771 | **done** — the ribbon is one arrangement for every mode: `ribbon::RibbonAction` is the union of CAM, DFM, Panel and Stencil commands with one stored `ribbon_order` and `ribbon_hidden`, `ribbon::actions_for(layout, mode)` is the one function each row calls and it skips a command the mode lacks without changing the stored lists, Preferences -> Tools edits the union, a ribbon right-click opens that page or resets both lists, Panel mode draws the shared row again, and tests pin the shared order, the skipped command, a hidden entry through a mode switch and a JSON restart, and the Preferences list against the union |
 | 0.0.772 | **done** — the Stackup window stops invalidating the board: the row grid took `&mut` on `SharedBoard`, which moved `revision()` and rebuilt the nets, the sizes, the drill and aperture rows and every other per-board cache on every frame it was open (one bump measured 1 230 ms of net extraction + 8.6 ms of sizes on a synthetic 38 060-object board), so rows now draw from a `StackupView` draft and write through `SharedBoard::edit_stackup` without a revision move, the preview slabs, labels, issues and copper list are cached by board, revision, row fingerprint, bounds and language and capped at 256 slabs, an idle frame rebuilds nothing, and the title cross still closes the window on the first frames |
 | 0.0.773 | **done** — no draw path takes the board mutably: the Info panel's pin net field read `self.board.components.get_mut(...)`, which moved `revision()` on every drawn frame and rebuilt every per-board cache, so the field now reads a cloned pin and sends a changed net through `SharedBoard::edit_component` (revision unchanged, one `components_epoch`), `DerefMut` records its call site under `#[cfg(debug_assertions)]`, a KitTest draws three frames with no bump, and the other mutable board borrows are click or commit handlers while `artwork(&mut self)` is measured and kept because it never moves the revision |
@@ -891,17 +813,16 @@ Python implementation. Its scope maps onto the stages above:
 | 0.0.812 | **done** — a saved project carries the board's name and not the window title: the archive's `title` was written as `Etcharion — name`, read back as the name and prefixed again, so the owner's panel job had accumulated eight copies; `project::display_name` is now the one rule — it strips every leading `Etcharion — ` on read and falls back to `project` — the UI saves `document_name()` through it, and `info`, the JSON reports and the conversions take the cleaned name from the same field, so a legacy archive opens with the name it meant and a reopen no longer stacks a prefix |
 | 0.0.813 | **done** — the first-run guide describes the program as it is: an audit of 170 claims against the code found 47 wrong, 18 unverifiable and 8 partly wrong, so the wheel now pans and `Ctrl`+wheel zooms, layers are toggled by a dot and paint bottom-first with drills on top, `Esc` erases a measurement, the cut is `Правка → Обрезать` with `Объект | Линия`, the datum is `Правка → Начало координат → Опорная точка…`, and every quoted label, status line and count was re-checked against the locale or the `format!` that prints it; all twelve clips were redrawn to match (`Ctrl`+wheel, three tab holes, `4 фрагментов`, `8 находок`), four passages were added for 3D/OBJ, the stackup and film compensation, pour and the join/via/net repairs with oversize and align, and manual tabs with Print, the ribbon editor, icon pack, test points and workspaces, while claims the program never supported were removed instead of softened |
 | 0.0.814 | **done** — the Help window draws its own twelve animated clips with the board painter instead of pointing at the browser mockup: `HelpClip` has a caption key, a 4.5–5.5 s loop and a pure `state(progress)` returning a small `ClipFrame` of labels, counts, cursor and status key, `draw` paints that frame into 360 × 220 points, and the pages map each clip to exactly one topic (window: zoom, layers; camera: measure, trace; edit: select, move, trim, quick part; apertures, panel, DFM and files take the rest) with a single `HelpUi::clips_paused` flag that freezes motion and stops the repaint request; tests compare frames rather than pixels, so trim ends at four pieces, panel at three holes and one fiducial, export at twelve files, and no clip can drift with the clock |
-
 | 0.0.815 | **done** — the Help window carries the whole guide: sixteen topics hold fifty-nine named sections, each with a heading, one or two paragraphs, numbered steps, an optional `Как понять, что получилось` line, the terms it introduces and at most one clip; `docs/help-guide.md` maps chapter by chapter, selection and measuring share a topic and troubleshooting gained one, every clip sits at the end of the section it demonstrates while one pause still stops them all, the search indexes every section body, step and term in the interface language, and a kittest renders every page at 620 points and at the 520-point minimum without widening the pane |
 | 0.0.816 | **done** — the About window is the owner-approved compact v3 mockup: `brand.rs` compiles `design/logo/etcharion-wordmark.svg` and `etcharion-mark.svg` into the binary, parses each tree once with `resvg` and rasterises the wordmark at 60 % of the content width, with the shell's `WordmarkCache` keeping the texture beside the pixel width and `pixels_per_point`, while the same mark becomes the 256 px viewport icon and a failed icon only logs and starts without one; the window opens at 400 × 340 (360 × 320 minimum, 480 × 420 maximum), forces its rect for two frames, remembers it in `layout.json` as `about`, and at the minimum drops the link notes and elides the adapter with `…` instead of widening; the main line is `Etcharion <version>`, the build sub-line is `<short hash> · <commit date> · debug|release` from `crates/app/build.rs` (`unknown` without git), the author row, the two real hyperlinks with copy buttons whose tooltip says the URL was copied for a second, and the footer are the v3 content, the repository and sponsor URLs are one constant each, and tests pin the opening size, the narrow clipping, the texture widths, the re-forced reopen, the displayed URLs and both locales |
 | 0.0.817 | **done** — every glyph the interface quotes has a face to draw it: About drew an empty box for its copy button and the guide printed `Файл □ Открыть`, because the copy glyph `⧉` and the arrow `→` exist in neither Ubuntu Light nor Hack; `SymbolsPlane-Regular.ttf` is a 30 KB Noto Sans Mono subset for arrows, operators, shapes and symbols installed after the icon face at the lowest priority, the copy button uses the icon face's glyph, a test asks all six fallback faces whether every character in both locales has a glyph, and the guide's backticked menu paths render in monospace instead of printing ticks |
 | 0.0.818 | **done** — the twelve Help clips share one grammar: every clip draws on the board background with the faint grid, the real status strip, one haloed pointer, a ring pulse per click and a two-finger right-click mark; `Layers` has three equal rows, a dashed insertion slot and a board pane whose stack reorders with the dragged drill row, the hidden dot is hollow and struck through; `Panel` puts the tab bridge on the seam with three 0.5 mm holes on 0.75 mm pitch, the fiducial on the far rail and a value on every row; `Zoom` labels its percentage, anchors the traces to the board and fits to 90 %; `Trim` leaves four visibly separated pieces and the crossing marks; no text is below 9.5 pt, no field is empty and nothing leaves the 360 × 220 or 320 × 200 frame, and twelve tests compare the pictures at 0.3 and 0.6 with the cursor removed |
-| 0.0.824 | **done** — the About block is one centred column: the author and the two links were as wide as the window while the wordmark was centred, so the composition leaned left; they are now `min(content, 300)` wide, centred by `block_offset` (half the leftover, never negative), and the link badges use the icon face's external-link and heart glyphs instead of characters an emoji fallback happened to carry |
 | 0.0.819 | **done** — Help has one animation system, not two: the guide page drew its sections and clips and then, below them, the old still picture and its caption, so every page ended with a static drawing made before the clips existed; `windows/help_diagram.rs`, the `Diagram` enum, `HelpTopic::diagram`/`demo`, the sixteen `help-*-demo` captions and fourteen unreferenced help keys are gone, the body no longer allocates the 170-point still or its 2.4-second phase, and a test fails if a `-demo` key returns |
 | 0.0.820 | **done** — a dragged tab field is one undo step: the placed-tab fields in Panel mode wrote a `Commit::tabs` on every frame a `DragValue` moved, so a 2.0 → 2.5 mm drag left dozens of steps and one `Ctrl+Z` barely moved the value; `widgets::DragField` reads `drag_started`/`dragged`/`drag_stopped`, the value still writes through every frame, and `TabTool::field_edit_commit` keeps the specification from the press and returns it once on release, while a typed value, an arrow key, a chip and a checkbox settle at once; the lengths through `widgets::mm_drag` and the plain hole-count `DragValue` share the reading, and a test drags one field across eight frames and expects one step whose undo restores 2.0, then types 2.5 and presses ArrowUp and expects one step each |
 | 0.0.821 | **done** — a tab drag starts on the press that selects it: picking a tab in Panel mode selected it on the release, so the first press on an unselected tab only selected and the pointer had to be lifted and pressed again before it would move; `TabTool::begin_drag_at` picks the tab under the press and arms the drag for a hand-placed hit, and `drag_tab` runs it before its selected-tab guard, so one motion moves an unselected tab while the ghost, seam snapping and the one release commit stay as they were; a click without motion still selects and writes nothing, a generated bridge is selected without a drag, and tests cover both gestures |
 | 0.0.822 | **done** — the About rows are centred by the layout instead of by an offset: the author group was left at the block's edge with 165 pt of empty space on the right and the copy buttons followed the URL text, ending 79.9 and 85.0 pt short of the right edge; the body draws its rows in `top_down(Align::Center)` with `set_max_width(block)`, the author row is allocated at its measured width so the monogram tile and the last text keep equal margins, and a link row reserves a fixed copy slot and takes its body width with `set_min_width`, so both buttons end on the block's edge; `block_offset` and its test are gone, and a kittest at 400 × 340 and at 360 × 320 asserts the author group's two margins agree within 1 pt, the buttons' margin, and that nothing leaves the content |
 | 0.0.823 | **done** — a layer name taken from `%LN` or a manifest cannot choose a directory: one sanitiser in `crates/project/src/naming.rs` keeps letters, digits, dot, dash and underscore, drops leading dots and names a dots-only value `layer`; the export, `etch release` and a recipe `export` step use it, `unique` numbers a collision instead of overwriting, and ODB++ matrix names are refused at the boundary by `matrix_component` and checked against the canonical job root by `under_root`; tests cover traversal, backslashes, absolute and drive names, a dots-only name, Unicode, a sanitised collision and a `..` matrix step and layer |
+| 0.0.824 | **done** — the About block is one centred column: the author and the two links were as wide as the window while the wordmark was centred, so the composition leaned left; they are now `min(content, 300)` wide, centred by `block_offset` (half the leftover, never negative), and the link badges use the icon face's external-link and heart glyphs instead of characters an emoji fallback happened to carry |
 | 0.0.825 | **done** — undo restores the whole object: `Snapshot::restore` passed kind, aperture, width and polarity to `replace_object`, which clears `arc`, so a move, rotate, cut, trim or width change exported an arc as `G01` chords and the undo could not bring the hint back, and replay re-added `removed` objects with zero attributes, so a pour and `Ctrl+Z` dropped every `.N` net; the snapshot now sets the hint (transformed with its samples, direction flipped by a mirror) and the attribute id, and tests move, re-width and trim a hinted arc and pour two nets, comparing both after the undo |
 | 0.0.826 | **done** — a number from a file cannot size work or overflow: `panel_spec` is capped at `MAX_PANEL_CELLS` = 100 000 by `measure` before a cell is built, Gerber `SR`/`AB` share `MAX_OBJECTS` = 2 000 000 and refuse a 2e9-object amplification with the count and the cap while a 1 000 × 1 000 array of one flash still builds, and every `Nm` `+`/`-`/`+=`/`-=`/unary `-` plus `polarity::inside` saturates, so a clear flash at `i64::MIN` returns geometry instead of panicking; tests pin the 4.3e9-cell manifest, the over-budget repeat, the million-object array, the block budget and the audit's `%LPC*%` input |
 | 0.0.830 | **done** — a refused edit leaves the board as it was: `set_net` assigned attributes inside the target loop and the aperture scan inserted inside the finding loop, so a later missing target returned `Err` with earlier objects already changed and no history step, and placing a via overwrote the `DrillTool` behind a reused D-code, relabelling every PTH of that size as a via with no undo; both loops now validate and build first and write only once, a via either matches the existing tool exactly or is refused by name with `EditError::DrillCodeConflict`, its tool change is part of the commit and undoes with it, and tests compare the board after a refused net and scan and check a component hole's class and plating after a refused via |
@@ -925,3 +846,86 @@ Python implementation. Its scope maps onto the stages above:
 | 0.0.848 | **done** — the portable zip is the same program with nothing beside it: the installer-only `install.cmd`/`uninstall.cmd` were the whole payload difference and the exe reads no sibling, while the silent death was the loader refusing `VCRUNTIME140.dll` (wine status `c0000135`) before `main`; the static-CRT build now runs from a fresh `%APPDATA%` and a directory with a space under wine with every CRT override off, `build.sh` cleans both payloads and refuses a portable zip without the exe or README, and the README says to unblock a downloaded zip; new sizes are exe 21 013 504, zip 9 177 453, setup 7 070 598 bytes, subsystem `Windows GUI` |
 | 0.0.849 | **done** — mounted filesystems are places in the file dialog: on Linux the browser could only walk from `$HOME` to `/`, so `crates/ui/src/places.rs` now turns `/proc/mounts` (or `/etc/mtab`) and the Windows drive probe into one `Volume` list, keeps ext/btrfs/xfs/f2fs/vfat/exfat/ntfs/iso9660/udf mounts, unescapes octal mount-point escapes, drops pseudo filesystems, snap paths, duplicate mount points and bind mounts, labels removable media by its last component, and orders root → removable → the rest by label; `Home`, `/` and every volume show the drive glyph with device/filesystem on hover, up from a volume root returns to the list, an unreadable table leaves `Home` and `/`, and pure parser tests cover the synthetic table and the empty case |
 | 0.0.861 | **done** — the side panels open at the width the owner works at: a fresh layout gave the left panel 300 points and the right 336 while the working layout had settled at 430 and 400, so `LEFT_WIDTH` and `RIGHT_WIDTH` are the opening widths, the splitter test reads the constants instead of the literals 324 and 360, and a saved layout keeps its own widths because only a first run or a reset takes the defaults |
+
+## Stages
+
+| Version | Scope | Accepted when |
+|---|---|---|
+| **0.0.1** | Workspace, `model`, `gerber`, `excellon`, window, wgpu viewer | a real board opens; 1M objects at 1080p full fit holds 60 FPS; the discrete GPU is selected explicitly and reported in About |
+| 0.0.2 | `columnar`, tiles, LOD, selection, measurement, D-code labels | a pick lands on the clicked object in a 1M-object board; a fit frame builds under 30 ms |
+| 0.0.3 | Layer, drill and aperture tables; layer properties; themes; `.etcharion` v6 read and write | at the time, a project written by Rust opened in the Python oracle and the reverse; the oracle has since been removed (ADR 0013), and the archive is checked by round-trip and the frozen corpus |
+| 0.0.4 | Editing: transforms, apertures, undo/redo, tool-first picking, vertex tools | a typical CAM repair runs end to end in the new UI |
+| 0.0.5 | Booleans, offsets, pours, Gerber and Excellon writers | output was byte-identical to the oracle across the corpus at the time; the corpus is now frozen as a change detector, and correctness comes from `standards/` and the KiCad DRC (ADR 0013) |
+| 0.0.6 | ODB++ and IPC-2581 read and write | round-trip loses no layer, drill, net or stackup entry |
+| 0.0.7 | DFM engine, JLCPCB and Rezonit profiles, streams, Error Explorer | the report matched the oracle on the corpus at the time; the oracle is gone (ADR 0013), and DFM outcomes are checked by cited `standards/` requirements and cases |
+| 0.0.8 | Panelization, fiducials, venting, V-cut, mouse bites | a panel exports and passes panel DFM |
+| 0.0.9 | Stackup and materials, 3D preview on wgpu | stackup edits persist and feed DFM and 3D |
+| 0.0.10 | Netlist extraction, IPC-D-356 comparison, test points | extracted nets matched the then-Python netlist; the oracle has since been removed (ADR 0013), and nets are checked by round-trip and the frozen corpus |
+| 0.0.11 | Libraries: apertures, stencils, parts, symbols | the editors work without editing files by hand |
+| 0.0.12 | CLI, automation recipes, API, JSON schemas | every Python CLI command was reproduced at the time; the Python oracle is no longer part of the tree (ADR 0013) |
+| 0.0.13 | Ribbon, workspaces, command palette, in-app help | a user can customise the ribbon and finish core flows by keyboard |
+
+The acceptance rows above record how each stage was judged when it closed. The
+Python oracle they name no longer exists (ADR 0013): the corpus under
+`tests/legacy/` is frozen as a byte-change detector, and independence comes from
+the cited requirements in `standards/` and the KiCad DRC in `cargo xtask
+conformance --external`.
+
+## Decisions
+
+- **Columnar and cli retired (0.0.53).** Both crates were headers with no code;
+  ADR 0005 records the removal and ADR 0003 remains as the design.
+- **Tiles deferred (0.0.2).** Tiling was in the stage scope as a way to skip
+  draws. Measurement showed the frame is not draw-bound at the boards we have,
+  and the vertex-shader level of detail removes the sub-pixel cost that tiling
+  was meant to address. Tiles return when a board appears whose off-screen
+  geometry dominates the frame.
+
+## Open work
+
+The consolidated list is kept privately by the maintainer, not
+here. What remains after 0.0.124:
+the CAM window and the panels inside it (#45 with #23, #28, #39), the aperture
+model and editor (#30, #31, #32, #38), the Tools menu and its tools (#29, #33,
+#34, #35, #36), export and import formats (#27, #26), the Stencil and Panel
+modes (#40, #41), Preferences, View toggles and Help (#43, #24, #44), and the
+DFM mode, which is built last (#42). The parked tail is #12 (stencil and symbol
+authoring dialogs, a part editor), #18, and the deferred iced migration in #22
+(ADR 0009) — resume it when the interface work here is done.
+The per-stage notes that used to live here were removed because they described
+work that had since been done; a list that says "unfinished" about finished work
+is worse than no list.
+
+## Rules
+
+- A stage is not "mostly done". Its acceptance block is met or the version does
+  not move.
+- The roadmap is updated in the same commit as the behaviour it describes, and
+  so is [metrics-log.md](metrics-log.md): one stage row here, one entry and one
+  table row there. A version that exists in only one of the two files is a docs
+  bug, and 0.0.116–0.0.119 were exactly that until it was fixed.
+- Work discovered inside a stage but outside its scope becomes a follow-up line
+  under the next stage, not a silent expansion.
+- Performance acceptance is a measured number on a named machine, recorded in
+  [benchmarks.md](benchmarks.md).
+
+## Python roadmap mapping
+
+The previous roadmap (phases `0` … `8L` plus `8U`) was fully burned down in the
+Python implementation. This table covers only the old phase names and the stages
+they map onto; the stages themselves are in Status above.
+
+| Old phase | New stage |
+|---|---|
+| 1 viewer, 8K native parser | 0.0.1 |
+| 8L array model | 0.0.2 |
+| 5A editing core, 8A layer semantics | 0.0.3, 0.0.4 |
+| 5B booleans, 8B.1 export | 0.0.5 |
+| 5C import, 6 connectivity, 8B.2–8B.3 | 0.0.6 |
+| 3 DFM, 8E streams | 0.0.7 |
+| 4 panelization, 8F | 0.0.8 |
+| 8G stackup, 7 preview | 0.0.9 |
+| 8C netlist, 8J test data | 0.0.10 |
+| 8H editors | 0.0.11 |
+| 8I automation | 0.0.12 |
+| 8U interface | 0.0.13 |
