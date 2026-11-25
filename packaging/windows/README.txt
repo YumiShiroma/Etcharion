@@ -28,9 +28,22 @@ Requirements
 - No Visual C++ redistributable is needed: the binary links the MSVC runtime
   statically.
 
+If nothing happens
+------------------
+A downloaded portable zip carries the Mark of the Web, and Windows can block
+the extracted exe without a message. Right-click the zip, choose Properties,
+tick Unblock before extracting, or run this once from the unpacked folder:
+
+    powershell -NoProfile -Command "Unblock-File .\Etcharion.exe"
+
+Then read %LOCALAPPDATA%\etcharion\startup.log: it records the startup step
+that failed, including every GPU adapter wgpu saw and the full error. If that
+file does not exist, the Windows loader stopped the exe before it could run.
+
 Reporting a bug
 ---------------
 Run `Etcharion.exe version` and `Etcharion.exe gpu-probe --list` in a terminal,
-then send the output, the board or Gerber that failed, and the steps to the
-project maintainer (or open an issue in the project repository). Settings and
-project files never leave the machine unless you attach them yourself.
+then send the output, the startup log, the board or Gerber that failed, and the
+steps to the project maintainer (or open an issue in the project repository).
+Settings and project files never leave the machine unless you attach them
+yourself.

@@ -13989,3 +13989,26 @@ non-UTF-8 path, and it is display-only.
 Command: `cargo test -p etcharion-app non_ascii_file_names_are_read`; it writes
 `плата.gbr`, `Плата 1.gbr`, `top – копия.gbr` and `схема (2).drl` into one
 folder and expects all four layers by name.
+
+## 0.0.848 — The portable zip is the same program, with nothing beside it
+
+The portable payload was `Etcharion.exe` plus `README.txt`; the installer
+staged the same two files and added `install.cmd`/`uninstall.cmd`, which the exe
+never reads. No icon, font, config seed or DLL sits beside the exe, so the
+installer-only scripts are the whole difference and no missing sibling explains
+the silent death. The cause was the loader: with `vcruntime140=n` under wine the
+old exe printed `err:module:import_dll Library VCRUNTIME140.dll ... not found`
+and exited with status `c0000135` before `main`. The static-CRT build now runs
+from a fresh `%APPDATA%` and a directory with a space in its name with every
+`vcruntime`/`msvcp`/`api-ms-win-crt` override switched off.
+
+`build.sh` now deletes both staging folders before staging and refuses a
+portable payload without the exe or README; `README.txt` and `docs/windows.md`
+say that a downloaded zip carries the Mark of the Web and may be blocked
+silently. New artefacts: exe 21 013 504 bytes, portable zip 9 177 453 bytes,
+setup 7 070 598 bytes; the exe reports subsystem `Windows GUI` and imports no
+`VCRUNTIME`/`MSVCP`/`api-ms-win-crt`.
+
+Command: `packaging/windows/build.sh`, then unzip to
+`/tmp/scratch/portable final` and run under wine 11 with a fresh `APPDATA`,
+`LOCALAPPDATA` and `WINEDLLOVERRIDES` for the CRT.

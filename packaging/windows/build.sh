@@ -35,6 +35,9 @@ for argument in "$@"; do
     esac
 done
 
+# Both payloads are rebuilt from scratch: a file left by an earlier layout
+# would otherwise be zipped or installed as if this build produced it.
+rm -rf "$STAGE" "$PORTABLE"
 mkdir -p "$STAGE" "$PORTABLE" "$WORK"
 rm -f "$SETUP"
 
@@ -82,8 +85,14 @@ for file in README.txt install.cmd uninstall.cmd; do
     sed -i 's/\r$//; s/$/\r/' "$STAGE/$file"
 done
 
+# The portable payload is the same program and README. install.cmd and
+# uninstall.cmd belong to the installer only; the exe loads nothing beside
+# itself, so leaving them out changes no runtime dependency.
 cp "$STAGE/Etcharion.exe" "$PORTABLE/Etcharion.exe"
 cp "$STAGE/README.txt" "$PORTABLE/README.txt"
+for required in Etcharion.exe README.txt; do
+    [ -f "$PORTABLE/$required" ] || { echo "portable payload lacks $required" >&2; exit 1; }
+done
 
 echo "== portable zip =="
 rm -f "$OUT/Etcharion-$VERSION-x64-portable.zip"

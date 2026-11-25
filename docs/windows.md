@@ -55,6 +55,21 @@ packaging/windows/build.sh --no-build
 Artifacts are written to `dist/windows/`, which is ignored by git: a build
 output is never committed.
 
+## Portable package
+
+The portable zip holds exactly `Etcharion.exe` and `README.txt`; the installer
+adds `install.cmd` and `uninstall.cmd`, which the executable never loads. There
+is no icon, config seed or DLL beside the exe: the icons and fonts are compiled
+in, and settings are created under `%APPDATA%` on first use. A portable copy
+therefore does not depend on the install folder or the working directory, and
+the only files it can miss are the ones Windows supplies.
+
+A downloaded zip is marked as coming from the internet, and Windows may block
+the extracted exe with no message at all. Unblock the zip before extracting
+(Properties → Unblock) or run `powershell Unblock-File .\Etcharion.exe` once. If
+the process still exits before writing the startup log, the loader failed before
+`main`; the static CRT removes the usual cause.
+
 ## GPU backends
 
 The renderer is wgpu. On Windows the window (`crates/ui/src/lib.rs`) and the

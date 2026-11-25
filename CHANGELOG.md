@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **windows:** rebuild the portable payload from an empty folder and tell the reader to unblock a downloaded zip, so the portable copy matches the installer's program and is not blocked silently
+
 - **app:** read file names as `OsStr`/`Path` end to end, keep Unicode in the default save name, and pin the owner's Cyrillic Gerber and drill names with a test
 
 - **ui:** offer the drives at a Windows volume root, so the file dialog is not limited to the drive it opened on, while Unix navigation stays unchanged
