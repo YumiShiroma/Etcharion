@@ -114,6 +114,16 @@ real Vulkan device. It does **not** prove Windows font rendering, native file
 dialogs, DPI handling, printing, or behaviour on a machine without Vulkan. Those
 need a run on the owner's Windows 10/11 x64 machine.
 
+## File dialogs and drives
+
+The open, import and save dialogs use the built-in browser, not a native
+picker. At a drive root the up button has no parent to show, so it opens a list
+of the volumes instead: `A:` through `Z:` are probed with `is_dir` (no new
+dependency), and the list shows every root that answered. `Home` still goes to
+`%USERPROFILE%`, and clicking a drive shows its folder. On Unix the up button
+and the path row behave exactly as before; the drive list exists only on
+Windows.
+
 ## When it does not start: read the startup log first
 
 A Windows GUI launch has no console, so a crash or a refused GPU leaves nothing

@@ -47,6 +47,47 @@ pub(crate) struct Browser {
     loaded: Option<(std::path::PathBuf, Vec<Entry>)>,
     /// A folder being read on its own thread.
     loading: Option<(std::path::PathBuf, crossbeam_channel::Receiver<Vec<Entry>>)>,
+    /// Windows only: the drive roots on screen, or `None` when a folder is.
+    drives: Option<Vec<std::path::PathBuf>>,
+}
+
+/// Where the up button goes from `dir`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+enum Up {
+    /// The folder above.
+    Folder(std::path::PathBuf),
+    /// A drive root: there is no parent, so offer the volumes instead.
+    Drives,
+}
+
+/// The drive roots for the letters the probe found, in letter order.
+///
+/// The probe is separate so the state machine is a pure function: a test
+/// supplies the letters instead of depending on which drives exist.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn drive_roots(probed: impl IntoIterator<Item = char>) -> Vec<std::path::PathBuf> {
+    probed
+        .into_iter()
+        .filter(|letter| letter.is_ascii_alphabetic())
+        .map(|letter| std::path::PathBuf::from(format!("{}:\\", letter.to_ascii_uppercase())))
+        .collect()
+}
+
+/// What the up button does at `dir`.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn up_target(dir: &std::path::Path) -> Up {
+    if dir.parent().is_none() {
+        return Up::Drives;
+    }
+    dir.parent()
+        .map_or(Up::Drives, |parent| Up::Folder(parent.to_path_buf()))
+}
+
+/// Probes `A:` through `Z:`; a letter is a drive when its root is a folder.
+#[cfg(windows)]
+fn probed_drives() -> Vec<std::path::PathBuf> {
+    drive_roots(('A'..='Z').filter(|letter| std::path::Path::new(&format!("{letter}:\\")).is_dir()))
 }
 
 impl Browser {
@@ -60,6 +101,7 @@ impl Browser {
         self.dir = std::env::var_os("HOME")
             .or_else(|| std::env::var_os("USERPROFILE"))
             .map(std::path::PathBuf::from);
+        self.drives = None;
     }
 
     /// Points at the folder of `path`, or at home when it is empty.
@@ -70,7 +112,49 @@ impl Browser {
             .or_else(|| path.parent().map(std::path::Path::to_path_buf))
             .filter(|path| path.is_dir())
             .or_else(crate::layout::home_folder);
+        self.drives = None;
         self.selection.clear();
+    }
+
+    /// Shows `dir` and leaves the drive list, if it was open.
+    fn go_to(&mut self, dir: std::path::PathBuf) {
+        self.dir = Some(dir);
+        self.drives = None;
+    }
+
+    /// Draws the drive list and returns the root that was clicked.
+    #[cfg(windows)]
+    fn drive_rows(
+        &mut self,
+        ui: &mut egui::Ui,
+        theme: Theme,
+        localizer: &etcharion_i18n::Localizer,
+    ) -> Option<std::path::PathBuf> {
+        let roots = self.drives.clone()?;
+        let mut picked = None;
+        egui::ScrollArea::vertical()
+            .id_salt("browser-drives")
+            .max_height((ui.available_height() - 4.0).clamp(80.0, 260.0))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                self.header(ui, theme, localizer);
+                for root in roots {
+                    let entry = Entry {
+                        name: root.display().to_string(),
+                        path: root.clone(),
+                        folder: true,
+                        size: 0,
+                        modified: None,
+                    };
+                    if self.row(ui, theme, localizer, &entry, false).clicked() {
+                        picked = Some(root);
+                    }
+                }
+            });
+        if picked.is_some() {
+            self.drives = None;
+        }
+        picked
     }
 
     /// Records the folder `dir` as shown, keeping the newest first.
@@ -110,6 +194,13 @@ impl Browser {
         if self.breadcrumb(ui, theme, localizer, &dir, folder_label.as_deref()) {
             self.selection = vec![dir.clone()];
         }
+        #[cfg(windows)]
+        if self.drives.is_some() {
+            if let Some(root) = self.drive_rows(ui, theme, localizer) {
+                self.go_to(root);
+            }
+            return None;
+        }
         self.search_row(ui, localizer);
         self.recent_row(ui, theme, localizer, recent);
         let entries = self.entries(&dir);
@@ -140,7 +231,7 @@ impl Browser {
                     let selected = !entry.folder && self.selection.contains(&entry.path);
                     if self.row(ui, theme, localizer, &entry, selected).clicked() {
                         if entry.folder {
-                            self.dir = Some(entry.path.clone());
+                            self.go_to(entry.path.clone());
                         } else if multi {
                             if let Some(position) =
                                 self.selection.iter().position(|path| path == &entry.path)
@@ -177,6 +268,14 @@ impl Browser {
         target: &std::path::Path,
     ) -> Option<SaveChoice> {
         let dir = self.dir.clone()?;
+        #[cfg(windows)]
+        if self.drives.is_some() {
+            if let Some(root) = self.drive_rows(ui, theme, localizer) {
+                self.go_to(root.clone());
+                return Some(SaveChoice::Navigate(root));
+            }
+            return None;
+        }
         self.search_row(ui, localizer);
         let entries = self
             .entries(&dir)
@@ -214,7 +313,7 @@ impl Browser {
                     let response = self.row(ui, theme, localizer, &entry, highlighted);
                     if entry.folder {
                         if response.double_clicked() {
-                            self.dir = Some(entry.path.clone());
+                            self.go_to(entry.path.clone());
                             choice = Some(SaveChoice::Navigate(entry.path.clone()));
                         } else if response.clicked() {
                             choice = Some(SaveChoice::Folder(entry.path.clone()));
@@ -239,6 +338,7 @@ impl Browser {
         trailing: Option<&str>,
     ) -> bool {
         let mut trailing_clicked = false;
+        let mut up_clicked = false;
         ui.horizontal(|ui| {
             let arrow = crate::fonts::arrow_up();
             let up = if arrow.is_empty() {
@@ -246,29 +346,43 @@ impl Browser {
             } else {
                 format!("{arrow} {}", localizer.tr("browser-up"))
             };
-            if ui
+            up_clicked = ui
                 .button(up)
                 .on_hover_text(localizer.tr("browser-parent"))
-                .clicked()
-                && let Some(parent) = dir.parent()
-            {
-                self.dir = Some(parent.to_path_buf());
-            }
+                .clicked();
             if let Some(label) = trailing {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     trailing_clicked = ui.button(label).clicked();
                 });
             }
         });
+        #[cfg(windows)]
+        if up_clicked {
+            match up_target(dir) {
+                Up::Folder(parent) => self.go_to(parent),
+                Up::Drives => self.drives = Some(probed_drives()),
+            }
+        }
+        #[cfg(not(windows))]
+        if up_clicked && let Some(parent) = dir.parent() {
+            self.go_to(parent.to_path_buf());
+        }
         // The path gets a row of its own: a long one used to run under the
         // folder button.
         let mut jump = None;
         ui.horizontal_wrapped(|ui| {
             let ancestors = dir.ancestors().collect::<Vec<_>>();
             for ancestor in ancestors.into_iter().rev() {
-                let name = ancestor
-                    .file_name()
-                    .map_or_else(|| "/".to_owned(), |name| name.to_string_lossy().to_string());
+                let name = ancestor.file_name().map_or_else(
+                    || {
+                        if cfg!(windows) && ancestor.parent().is_none() {
+                            ancestor.display().to_string()
+                        } else {
+                            "/".to_owned()
+                        }
+                    },
+                    |name| name.to_string_lossy().to_string(),
+                );
                 if ui
                     .selectable_label(
                         ancestor == dir,
@@ -294,7 +408,7 @@ impl Browser {
             }
         });
         if let Some(path) = jump {
-            self.dir = Some(path);
+            self.go_to(path);
         }
         trailing_clicked
     }
@@ -339,9 +453,10 @@ impl Browser {
                     .clicked()
                 {
                     if path.is_dir() {
-                        self.dir = Some(path.to_path_buf());
+                        self.go_to(path.to_path_buf());
                     } else {
                         self.dir = path.parent().map(std::path::Path::to_path_buf);
+                        self.drives = None;
                         self.selection = vec![path.to_path_buf()];
                     }
                 }
@@ -702,6 +817,26 @@ mod tests {
         assert!(names.contains(&"nested"));
         assert!(!names.contains(&".hidden"));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_drive_list_comes_from_the_probed_letters() {
+        let probes = ['A', 'c', 'Z'];
+        assert_eq!(
+            drive_roots(probes),
+            [
+                std::path::PathBuf::from("A:\\"),
+                std::path::PathBuf::from("C:\\"),
+                std::path::PathBuf::from("Z:\\"),
+            ]
+        );
+        assert!(drive_roots(['1', '-']).is_empty());
+        // At a volume root the up button offers drives instead of a parent.
+        assert_eq!(up_target(std::path::Path::new("/")), Up::Drives);
+        assert_eq!(
+            up_target(std::path::Path::new("/tmp")),
+            Up::Folder(std::path::PathBuf::from("/"))
+        );
     }
 
     #[test]

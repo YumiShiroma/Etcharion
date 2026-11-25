@@ -13956,3 +13956,18 @@ read.
 Command: `cargo fmt --all && cargo xtask check`, plus
 `target/debug/etcharion-app view /no/such/file` with a temporary `HOME`, whose
 log ends at `view: load: cannot read ...`.
+
+## 0.0.846 — A Windows file dialog can leave the drive it opened on
+
+`crates/ui/src/browser.rs` walked with `Path::parent()`, which returns `None`
+at a drive root, so `C:\` had no up step and no other volume was reachable.
+Windows now probes `A:` through `Z:` with `is_dir` (no new dependency) and the
+up button at a volume root opens that list; `Home` still goes to
+`%USERPROFILE%`, a click shows the drive, and the breadcrumb names `C:\`
+instead of `/`. The probe and the up decision are pure functions
+(`drive_roots`, `up_target`) with a test that supplies the letters, so no real
+drive is needed. Unix keeps its old parent walk behind `cfg(not(windows))`.
+
+Command: `cargo fmt --all && cargo xtask check`; the browser test and a
+`cargo xwin check --target x86_64-pc-windows-msvc -p etcharion-ui` compile the
+Windows branch.

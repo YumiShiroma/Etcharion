@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** offer the drives at a Windows volume root, so the file dialog is not limited to the drive it opened on, while Unix navigation stays unchanged
+
 - **windows:** write a startup log before the window and log panics, so a launch that dies without a console leaves the step and the full error on disk
 
 - **windows:** link the MSVC runtime statically and ask wgpu for Vulkan before DX12, so the exe starts on a clean system and names a missing driver instead of saying "no adapter"
