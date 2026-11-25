@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **app:** read file names as `OsStr`/`Path` end to end, keep Unicode in the default save name, and pin the owner's Cyrillic Gerber and drill names with a test
+
 - **ui:** offer the drives at a Windows volume root, so the file dialog is not limited to the drive it opened on, while Unix navigation stays unchanged
 
 - **windows:** write a startup log before the window and log panics, so a launch that dies without a console leaves the step and the full error on disk

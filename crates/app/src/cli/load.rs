@@ -89,11 +89,10 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
         parsed.stats.components,
         parsed.stats.component_pins
     );
-    let board_name = path
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or("job")
-        .to_owned();
+    let board_name = path.file_stem().map_or_else(
+        || "job".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     Ok(Loaded::new(parsed.board, board_name, summary))
 }
 
@@ -193,11 +192,10 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
         parsed.stats.components,
         parsed.stats.component_pins
     );
-    let board_name = path
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or("document")
-        .to_owned();
+    let board_name = path.file_stem().map_or_else(
+        || "document".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     Ok(Loaded::new(parsed.board, board_name, summary))
 }
 
@@ -211,11 +209,10 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
         board.layers.len(),
         board.object_count()
     );
-    let board_name = path
-        .file_stem()
-        .and_then(|name| name.to_str())
-        .unwrap_or("drawing")
-        .to_owned();
+    let board_name = path.file_stem().map_or_else(
+        || "drawing".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
     Ok(Loaded::new(board, board_name, summary))
 }
 
@@ -393,15 +390,15 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
     };
     let bytes =
         std::fs::read(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
-    let name = file
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("layer");
+    let name = file.file_name().map_or_else(
+        || "layer".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
 
     // The content decides, whatever the extension says: CAM350 numbers its
     // drill and Gerber output (`drl1`, `GRB_6`) past any table of names.
     let head = &bytes[..bytes.len().min(source::PROBE)];
-    let Some(artwork) = source::classify(name, head) else {
+    let Some(artwork) = source::classify(&name, head) else {
         if as_file {
             // A single report, rule or image file is not a board; say so
             // instead of drawing an empty layer.
@@ -413,7 +410,7 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
         )));
     };
     if artwork == Artwork::Drill {
-        return Ok(match parse_drill(name, &bytes) {
+        return Ok(match parse_drill(&name, &bytes) {
             Ok(parsed) => ParsedFile {
                 note: format!(
                     "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
@@ -437,10 +434,10 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
             Err(error) => empty(format!("  {}: {error}", file.display())),
         });
     }
-    Ok(match parse(name, &bytes) {
+    Ok(match parse(&name, &bytes) {
         Ok(mut parsed) => {
             apply_file_function(&mut parsed.layer);
-            apply_name_hint(&mut parsed.layer, name);
+            apply_name_hint(&mut parsed.layer, &name);
             ParsedFile {
                 note: format!(
                     "  {:<48} {:>9} objects  {:>4} apertures{}",
@@ -637,10 +634,10 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
 
 /// The document name of a path: its file name, or a fallback for a directory.
 fn document_name(path: &Path) -> String {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("board")
-        .to_owned()
+    path.file_name().map_or_else(
+        || "board".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    )
 }
 
 /// Why a path produced no layers, with a hint for known Altium reports.

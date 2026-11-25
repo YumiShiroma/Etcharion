@@ -13971,3 +13971,21 @@ drive is needed. Unix keeps its old parent walk behind `cfg(not(windows))`.
 Command: `cargo fmt --all && cargo xtask check`; the browser test and a
 `cargo xwin check --target x86_64-pc-windows-msvc -p etcharion-ui` compile the
 Windows branch.
+
+## 0.0.847 — A file name is a path, not a string
+
+The audit found no conversion that drops valid UTF-8: `source::probe` already
+used `to_string_lossy`, and `PathBuf` was kept from `read_dir` through the
+browser click. The lossy points were the `to_str()` fallbacks in
+`crates/app/src/cli/load.rs` (ODB++, IPC-2581, DXF stems, `parse_one` and
+`document_name`), which turn a name Windows can represent into `"layer"` for an
+unpaired surrogate, and `save_name` (`crates/ui/src/files.rs`), whose
+`is_ascii_alphanumeric` filter turned every Cyrillic board title into `board`.
+The loaders now take `to_string_lossy` for the name only and keep the `Path`
+for the read; `save_name` keeps any Unicode alphanumeric and still maps
+separators to `-`; the recent list stays `String` because JSON cannot carry a
+non-UTF-8 path, and it is display-only.
+
+Command: `cargo test -p etcharion-app non_ascii_file_names_are_read`; it writes
+`плата.gbr`, `Плата 1.gbr`, `top – копия.gbr` and `схема (2).drl` into one
+folder and expects all four layers by name.

@@ -255,6 +255,43 @@ fn a_cancelled_export_writes_no_files() {
     let _ = std::fs::remove_dir_all(&out);
 }
 
+/// A name with Cyrillic letters is valid UTF-8 on every platform; every file
+/// the owner tried must still open from one folder, layer for layer.
+#[test]
+fn non_ascii_file_names_are_read() {
+    const GERBER: &[u8] =
+        b"G04 test*\n%FSLAX44Y44*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n";
+    const DRILL: &[u8] = b"M48\nMETRIC\nT1C0.800\n%\nT1\nX10.0Y5.0\nM30\n";
+    let dir = std::env::temp_dir().join(format!("etcharion-unicode-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("the test owns this folder");
+    for name in ["плата.gbr", "Плата 1.gbr", "top – копия.gbr"] {
+        std::fs::write(dir.join(name), GERBER).expect("write a Gerber");
+    }
+    std::fs::write(dir.join("схема (2).drl"), DRILL).expect("write a drill");
+
+    let loaded = crate::cli::load(&dir).expect("every Unicode name is read");
+    assert_eq!(loaded.board.layers.len(), 4, "{}", loaded.summary);
+    let names = loaded
+        .board
+        .layers
+        .iter()
+        .map(|layer| layer.name.as_str())
+        .collect::<Vec<_>>();
+    for expected in [
+        "плата.gbr",
+        "Плата 1.gbr",
+        "top – копия.gbr",
+        "схема (2).drl",
+    ] {
+        assert!(
+            names.contains(&expected),
+            "{expected} missing from {names:?}"
+        );
+    }
+    std::fs::remove_dir_all(&dir).ok();
+}
+
 /// Three exports of one board describe the same copper, and a reader that only
 /// understands one of them silently loses whole layers. The fixture is the
 /// sample project output folder, which holds Gerber X2, ODB++ and IPC-2581B of

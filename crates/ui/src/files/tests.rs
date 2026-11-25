@@ -129,6 +129,7 @@ fn a_save_target_has_one_extension_and_no_slashes() {
 fn a_save_name_comes_from_the_board_part_of_the_title() {
     assert_eq!(save_name("Etcharion — openair-max"), "openair-max.etchio");
     assert_eq!(save_name("Etcharion — Board 1/2"), "Board-1-2.etchio");
+    assert_eq!(save_name("Etcharion — плата 1"), "плата-1.etchio");
     assert_eq!(save_name("Etcharion — "), "board.etchio");
     assert_eq!(save_name(""), "board.etchio");
 }

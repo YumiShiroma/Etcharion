@@ -113,7 +113,7 @@ fn save_name(title: &str) -> String {
     let stem = name
         .chars()
         .map(|character| {
-            if character.is_ascii_alphanumeric() {
+            if character.is_alphanumeric() {
                 character
             } else {
                 '-'
