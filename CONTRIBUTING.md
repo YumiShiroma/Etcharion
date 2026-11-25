@@ -1,66 +1,74 @@
-# Contributing to Etcharion
+# Contributing
 
-## Before anything else
+Etcharion is a CAM/DFM workstation for PCB fabrication: it reads Gerber,
+Excellon, ODB++, IPC-2581 and its own project archive, shows the board on the
+GPU, edits it, panelises it and prepares stencils and reports. It is written in
+Rust on `egui` + `wgpu`, and the canonical model is integer nanometres.
 
-Read [`AGENTS.md`](AGENTS.md). It is the project law: crate boundaries, unit
-types, error policy, commit style and the definition of done. A pull request that
-breaks it is rejected regardless of how useful the feature is.
+The rules the code must follow are in [`AGENTS.md`](AGENTS.md) — they are the
+project's law, not advice for assistants only. This page covers what that file
+does not: how to get a working build and what a pull request has to contain.
 
-## Sign your work
-
-Every commit needs a `Signed-off-by` line certifying the
-[Developer Certificate of Origin](DCO.txt):
-
-```bash
-git config --global format.signoff true
-git commit -s
-```
-
-CI rejects a pull request with an unsigned commit. Squash merges drop the
-sign-off unless the pull request description carries it, so this repository uses
-rebase merges only.
-
-## Branches and commits
-
-- Branch from `master`, keep it short-lived: `feat/0.0.2-columnar`,
-  `fix/gerber-macro-rotation`, `perf/render-lod`, `docs/render-adapter`.
-- Conventional Commits, scope is the crate: `feat(gerber):`, `perf(render):`,
-  `docs(roadmap):`.
-- The body explains **why**, not what. The diff already shows what.
-- Linear history. No merge commits.
-
-## Definition of done
+## Building
 
 ```bash
-cargo fmt --check
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-cargo xtask check-arch
-cargo xtask i18n-check
+rustup show                     # the pinned toolchain comes from rust-toolchain.toml
+cargo xtask install-hooks       # DCO and the same gate as CI, once per clone
+cargo run --package etcharion-app -- view
 ```
 
-Plus, for the change itself:
+A bare launch opens the window with no board. To open a job:
 
-- public items carry doc comments; modules explain their invariants;
-- new behaviour has a test, and geometry changes have a `proptest` case;
-- user-visible strings are Fluent keys, never literals;
-- `docs/roadmap.md` is updated in the same commit as the behaviour;
-- a performance commit carries a number measured on a named machine.
+```bash
+cargo run --package etcharion-app -- view path/to/project.etchio
+cargo run --package etcharion-app -- info path/to/folder/of/gerbers
+```
 
-## Adding a crate
+The program has no service, no database and no network access; everything it
+reads is a file you point it at.
 
-A new crate is an architectural change. It needs the row added to the table in
-`AGENTS.md`, the same table in `docs/architecture.md`, the allowlist in
-`xtask/src/main.rs`, and an ADR if the decision is hard to reverse.
+## Before you send a change
 
-## Test data
+```bash
+cargo fmt --all
+cargo xtask check
+```
 
-Never commit real customer fabrication data. Public fixtures must be synthetic
-or redistributable; real boards live in `fixtures-private/`, which is ignored by
-git. Large sets are pointed at with `ETCHARION_FIXTURES`.
+`check` is the gate CI runs: architecture, file and function size, i18n key
+parity, formatting, clippy with warnings denied, the test suite, and the
+dependency audit. It must print `check: all gates passed`. A change that cannot
+carry a test says why in the commit body instead of leaving it to the reviewer.
 
-## Translation
+## A pull request
 
-Interface strings live in `crates/i18n/locales/<lang>/*.ftl`. Adding a key means
-adding it to every locale in the same commit; `cargo xtask i18n-check` fails
-otherwise.
+- One logical change: either a refactor without behaviour change, or behaviour
+  without a refactor. A mixed commit is reviewed whole and therefore reviewed
+  badly.
+- Conventional Commits: `feat(gerber): …`, `fix(panel): …`, `docs(shell): …`,
+  `perf(render): …`. The scope is the crate or the area (`ui`, `ops`, `model`,
+  `docs`, `build`). The body says *why*, not *what*: the diff already says what.
+- `Signed-off-by` is required (DCO): `git commit -s`. There is no CLA.
+- New user-visible text goes through the locale files (`crates/i18n/locales`)
+  in both languages, never as a literal in the drawing code; `i18n-check` fails
+  otherwise.
+- New geometry behaviour comes with a test that asserts coordinates, not
+  "looks right": the model is deterministic and every editing command is
+  reversible, and both are contracts.
+- Documentation that the change invalidates is updated in the same commit:
+  `docs/roadmap.md`, `docs/metrics-log.md` and the page the behaviour lives in.
+
+## What not to send
+
+- Real customer fabrication data, board files from a production job, or
+  anything that identifies a customer. Use a synthetic fixture; large sets are
+  read from `ETCHARION_FIXTURES` instead of being committed.
+- Interface mockups or work queues — the repository holds code, user
+  documentation and the assets that are compiled into the binary.
+- An optimisation without a measurement, or a dependency added without a reason
+  in the body.
+
+## Asking
+
+Open an issue with the file that fails and what you expected. For a format
+problem, a minimal input is worth more than a description: the parsers take
+files, and a file that reproduces is a file that can become a test.
