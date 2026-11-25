@@ -57,7 +57,8 @@ output is never committed.
 
 ## Portable package
 
-The portable zip holds exactly `Etcharion.exe` and `README.txt`; the installer
+The portable zip holds exactly `Etcharion.exe` and `README.txt`; the NSIS
+installer writes those plus its own `uninstall.exe`; only the 7-Zip SFX fallback
 adds `install.cmd` and `uninstall.cmd`, which the executable never loads. There
 is no icon, config seed or DLL beside the exe: the icons and fonts are compiled
 in, and settings are created under `%APPDATA%` on first use. A portable copy

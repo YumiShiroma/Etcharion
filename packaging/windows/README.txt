@@ -6,14 +6,17 @@ workstation. It is an early build: expect missing features and rough edges.
 
 Where things live
 -----------------
-Program:   %LOCALAPPDATA%\Programs\Etcharion\Etcharion.exe
+Program:   %LOCALAPPDATA%\Programs\Etcharion\Etcharion.exe (installer), or
+           the folder you unpacked the portable zip into
 Settings:  %APPDATA%\etcharion\
            layout.json, icons.zip, dfm-profiles.json, dfm-waivers.json,
            stencil-recipes.json, workspaces.json
 Projects:  wherever you save an .etchio file; the first save defaults to
            %USERPROFILE%\Documents\Etcharion\Projects\
-Uninstall: Settings > Apps > Installed apps > Etcharion
-           (or %LOCALAPPDATA%\Programs\Etcharion\uninstall.cmd)
+Shortcuts: Start Menu and Desktop, created by the installer
+Uninstall: Settings > Apps > Installed apps > Etcharion, or
+           %LOCALAPPDATA%\Programs\Etcharion\uninstall.exe
+           A portable copy has no uninstaller; delete its folder.
 
 Settings are kept when the program is uninstalled. Delete the
 %APPDATA%\etcharion folder by hand if you want a clean slate.
