@@ -13911,3 +13911,14 @@ become `G01`, which is only true for an unhinted arc; `docs/panelization.md` now
 states `MAX_PANEL_CELLS`. `cargo xtask check-links` stays green.
 
 Command: `cargo fmt --all && cargo xtask check`.
+
+## 0.0.843 — The Windows release starts without a console
+
+`crates/app/src/main.rs` carried no subsystem attribute, so every Windows build
+was a console program and a release launch flashed a terminal before the
+window. The crate now sets `windows_subsystem = "windows"` only when
+`debug_assertions` is off: a release exe has no console, a debug exe keeps one
+so `cargo run` and the headless commands still print. The attribute is inert on
+other platforms.
+
+Command: `cargo fmt --all && cargo xtask check`. No measurement.

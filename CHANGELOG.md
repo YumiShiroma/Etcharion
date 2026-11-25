@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **app:** build the release Windows binary as a window program, so no console window opens before the interface, while debug builds keep the terminal
+
 - **ui:** make Delete and Edit → Delete one path, so both act on the selection and both arm the Panel tab tool, instead of the key deleting and the menu arming
 
 - **i18n:** localise every refused edit's status line through `EditError::key`/`args`, and print the Russian measurements with the point the fields use

@@ -6,7 +6,14 @@
 //!
 //! The GUI opens on a bare launch and on the `view` command; the rest is
 //! headless.
+//!
+//! The Windows subsystem attribute is conditional on the build profile: a
+//! release binary is a window program, so Windows does not open a console
+//! before the interface, while a debug binary stays a console program so
+//! `cargo run` and the headless commands keep printing to the terminal.
+//! `windows_subsystem` has no effect on other platforms.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
