@@ -1,0 +1,250 @@
+//! The startup log: the one artefact a launch that dies must leave behind.
+//!
+//! A Windows GUI launch has no console: a loader failure, a missing driver or
+//! a panic before the first frame leaves nothing on screen. This module writes
+//! a short log, truncated at each launch, recording the build, the executable,
+//! the working directory and each startup step. It never panics and never
+//! fails the launch when the log itself cannot be written.
+//!
+//! The file is `%LOCALAPPDATA%\etcharion\startup.log` on Windows and
+//! `$XDG_STATE_HOME/etcharion/startup.log` (or
+//! `~/.local/state/etcharion/startup.log`) elsewhere. Every line is written and
+//! flushed at once, so a release build with `panic = "abort"` still leaves the
+//! panic line on disk.
+
+use std::fmt::Write as _;
+use std::io::Write as _;
+use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::Instant;
+
+/// The open log, and the instant its relative timestamps count from.
+struct Log {
+    file: Option<std::fs::File>,
+    started: Instant,
+}
+
+static LOG: Mutex<Option<Log>> = Mutex::new(None);
+
+/// The log path for this platform, whether or not it can be written.
+#[must_use]
+pub fn path() -> PathBuf {
+    state_folder()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("etcharion")
+        .join("startup.log")
+}
+
+#[cfg(windows)]
+fn state_folder() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .or_else(|| {
+            std::env::var_os("USERPROFILE")
+                .map(PathBuf::from)
+                .map(|home| home.join("AppData").join("Local"))
+        })
+}
+
+#[cfg(not(windows))]
+fn state_folder() -> Option<PathBuf> {
+    std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|folder| folder.is_absolute())
+        .or_else(|| {
+            std::env::var_os("HOME")
+                .map(PathBuf::from)
+                .map(|home| home.join(".local").join("state"))
+        })
+}
+
+/// Starts a fresh log and records the launch that is about to happen.
+///
+/// The previous log is truncated: the file describes this launch, not a
+/// history, and a crash loop would otherwise hide the newest failure at the
+/// bottom of an ever-growing file.
+pub fn begin(version: &str) {
+    begin_at(&path(), version);
+}
+
+/// Starts a fresh log at `path`, for tests that must not touch the real one.
+fn begin_at(path: &Path, version: &str) {
+    let file = prepare(path).and_then(|()| std::fs::File::create(path).ok());
+    if let Ok(mut log) = LOG.lock() {
+        *log = Some(Log {
+            file,
+            started: Instant::now(),
+        });
+    }
+    note(&format!("etcharion {version}"));
+    note(&format!("log: {}", path.display()));
+    note(&format!(
+        "exe: {}",
+        std::env::current_exe().map_or_else(
+            |error| format!("<unavailable: {error}>"),
+            |path| path.display().to_string()
+        )
+    ));
+    note(&format!(
+        "cwd: {}",
+        std::env::current_dir().map_or_else(
+            |error| format!("<unavailable: {error}>"),
+            |path| path.display().to_string()
+        )
+    ));
+    note(&format!(
+        "host: {} {}",
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    ));
+}
+
+/// Creates the log's folder, ignoring a filesystem that cannot hold it.
+fn prepare(path: &Path) -> Option<()> {
+    let parent = path.parent()?;
+    std::fs::create_dir_all(parent).ok()
+}
+
+/// Appends one line, with the milliseconds since `begin`.
+pub fn note(line: &str) {
+    let Ok(mut log) = LOG.lock() else {
+        return;
+    };
+    let Some(log) = log.as_mut() else {
+        return;
+    };
+    let Some(file) = log.file.as_mut() else {
+        return;
+    };
+    let elapsed = log.started.elapsed().as_millis();
+    let _ = writeln!(file, "[+{elapsed} ms] {line}");
+    let _ = file.flush();
+}
+
+/// Writes every adapter the loader exposed, one line each.
+pub(crate) fn note_adapters(seen: &[etcharion_render::AdapterChoice]) {
+    if seen.is_empty() {
+        note("gpu: no adapters enumerated");
+        return;
+    }
+    for adapter in seen {
+        note(&format!("gpu: adapter {}", adapter.describe()));
+    }
+}
+
+/// Writes where the layout came from and the theme and language it chose.
+pub(crate) fn note_config(layout: &crate::layout::Layout, language: &str) {
+    note(&format!(
+        "config: {} (theme {}, language {language})",
+        crate::layout::config_path()
+            .map_or_else(|| "<default>".to_owned(), |path| path.display().to_string()),
+        layout.theme
+    ));
+}
+
+/// Records a failure whose `Display` is all there is (a `String` error).
+pub fn message(context: &str, error: &str) {
+    note(&format!("{context}: {error}"));
+}
+
+/// Records a failure and every `source` below it, outermost first.
+pub fn failure(context: &str, error: &(dyn std::error::Error + 'static)) {
+    let mut line = format!("{context}: {error}");
+    let mut source = error.source();
+    while let Some(cause) = source {
+        let _ = write!(line, ": {cause}");
+        source = cause.source();
+    }
+    note(&line);
+}
+
+/// Writes a panic line before the default hook prints it.
+pub fn panic(info: &std::panic::PanicHookInfo<'_>) {
+    let payload = info.payload();
+    let message = payload
+        .downcast_ref::<&str>()
+        .copied()
+        .or_else(|| payload.downcast_ref::<String>().map(String::as_str))
+        .unwrap_or("<non-string panic payload>");
+    let location = info.location().map_or_else(
+        || "<unknown location>".to_owned(),
+        |location| {
+            format!(
+                "{}:{}:{}",
+                location.file(),
+                location.line(),
+                location.column()
+            )
+        },
+    );
+    note(&format!("panic at {location}: {message}"));
+}
+
+/// Installs a hook that logs the panic, then runs the default hook.
+///
+/// The write and flush happen inside `panic`, before the default hook, so the
+/// log exists even when the release profile aborts on the panic.
+pub fn install_panic_hook() {
+    let default = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        panic(info);
+        default(info);
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(Debug)]
+    struct Cause(&'static str);
+
+    impl std::fmt::Display for Cause {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.pad(self.0)
+        }
+    }
+
+    impl std::error::Error for Cause {}
+
+    #[derive(Debug)]
+    struct Outer(Cause);
+
+    impl std::fmt::Display for Outer {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.pad("outer")
+        }
+    }
+
+    impl std::error::Error for Outer {
+        fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+            Some(&self.0)
+        }
+    }
+
+    #[test]
+    fn the_log_is_truncated_and_keeps_the_whole_source_chain() {
+        let folder = std::env::temp_dir().join(format!("etcharion-startup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&folder);
+        let file = folder.join("startup.log");
+
+        begin_at(&file, "first");
+        note("one");
+        begin_at(&file, "second");
+        failure("window", &Outer(Cause("device lost")));
+        let first = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(first.contains("etcharion second"), "{first}");
+        assert!(!first.contains("etcharion first"), "{first}");
+        assert!(!first.contains("one"), "{first}");
+        assert!(first.contains("window: outer: device lost"), "{first}");
+
+        begin_at(&file, "third");
+        note("three");
+        let second = std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(second.contains("etcharion third"), "{second}");
+        assert!(!second.contains("etcharion second"), "{second}");
+        assert!(second.contains("three"), "{second}");
+        std::fs::remove_dir_all(&folder).ok();
+    }
+}

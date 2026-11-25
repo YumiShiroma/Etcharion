@@ -13938,3 +13938,21 @@ machine; the no-adapter message names the missing driver or Vulkan runtime.
 Command: `cargo xwin build --release --target x86_64-pc-windows-msvc -p
 etcharion-app`. The exe went from 20 805 120 bytes with `VCRUNTIME140.dll` to
 20 993 536 bytes with no `VCRUNTIME`/`MSVCP`/`api-ms-win-crt` import.
+
+## 0.0.845 — A Windows launch that dies leaves a startup log
+
+A GUI launch has no console, and a clean-system death left the owner with a
+terminal that flashed or nothing at all. `crates/ui/src/startup.rs` now opens
+and truncates `%LOCALAPPDATA%\etcharion\startup.log` (or
+`$XDG_STATE_HOME/etcharion/startup.log` / `~/.local/state/etcharion/startup.log`)
+before anything can fail, writes version, executable, working directory, locale,
+config, every enumerated adapter with its backend, font installation, window
+creation, and each early-return error with its `source` chain; `main` installs a
+panic hook that writes and flushes before the default hook, which survives
+`panic = "abort"`. The `view` command and its load hook log the same failures
+they print to stderr, and `docs/windows.md` says the log is the first thing to
+read.
+
+Command: `cargo fmt --all && cargo xtask check`, plus
+`target/debug/etcharion-app view /no/such/file` with a temporary `HOME`, whose
+log ends at `view: load: cannot read ...`.

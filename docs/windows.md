@@ -114,6 +114,25 @@ real Vulkan device. It does **not** prove Windows font rendering, native file
 dialogs, DPI handling, printing, or behaviour on a machine without Vulkan. Those
 need a run on the owner's Windows 10/11 x64 machine.
 
+## When it does not start: read the startup log first
+
+A Windows GUI launch has no console, so a crash or a refused GPU leaves nothing
+on screen. Every launch therefore truncates and writes
+`%LOCALAPPDATA%\etcharion\startup.log` (on Unix,
+`$XDG_STATE_HOME/etcharion/startup.log`, or
+`~/.local/state/etcharion/startup.log`) before the window is created. It records
+the version, the executable path, the working directory, the requested locale,
+the config file and theme, every adapter wgpu saw with its backend and driver,
+the adapter actually used, font installation, window creation and, on an early
+return or a panic, the full message with its source chain. The panic hook writes
+and flushes before the default hook, so the line survives `panic = "abort"` in
+release builds.
+
+If the file itself is missing, the process died before `main`: most often the
+Windows loader could not find a DLL. The packaged exe links the CRT statically
+for exactly that reason; check the import table before suspecting anything
+inside the program.
+
 ## Printing
 
 `Print` writes a PDF through the built-in writer on every platform. Sending the

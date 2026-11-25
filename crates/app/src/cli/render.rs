@@ -99,8 +99,12 @@ pub(crate) fn gpu_probe(args: &[String]) -> i32 {
 pub(crate) fn view(args: &[String]) -> i32 {
     let parsed = match parse_view_args(args) {
         Ok(parsed) => parsed,
-        Err(code) => return code,
+        Err(code) => {
+            etcharion_ui::startup::note(&format!("view: argument error, exit {code}"));
+            return code;
+        }
     };
+    etcharion_ui::startup::note("view: arguments parsed");
     // A window that waits two minutes for a board is the block the interface
     // rule forbids. The board is loaded after the window is up, unless this run
     // exits after a fixed number of frames, where the loaded board is the point.
@@ -108,6 +112,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
     let startup = match startup(parsed.path.as_deref(), deferred) {
         Ok(startup) => startup,
         Err(message) => {
+            etcharion_ui::startup::message("view: startup", &message);
             eprintln!("{message}");
             return 1;
         }
@@ -115,7 +120,8 @@ pub(crate) fn view(args: &[String]) -> i32 {
     let open: etcharion_ui::OpenHook = std::sync::Arc::new(
         |paths: &[std::path::PathBuf],
          open: Option<(std::sync::Arc<etcharion_model::Board>, String)>| {
-            let mut loaded = crate::cli::load_many(paths)?;
+            let mut loaded = crate::cli::load_many(paths)
+                .inspect_err(|error| etcharion_ui::startup::message("view: load", error))?;
             if let Some((board, name)) = open {
                 loaded = crate::cli::merge_into((*board).clone(), name, loaded);
             }
@@ -159,8 +165,12 @@ pub(crate) fn view(args: &[String]) -> i32 {
         options.title = "Etcharion".to_owned();
     }
     match etcharion_ui::run(board, options, open, export_hook(), print_hook()) {
-        Ok(()) => 0,
+        Ok(()) => {
+            etcharion_ui::startup::note("view: window closed");
+            0
+        }
         Err(message) => {
+            etcharion_ui::startup::message("view", &message);
             eprintln!("view: {message}");
             1
         }

@@ -75,6 +75,7 @@ mod shell_state;
 mod shell_update;
 mod shortcuts;
 mod stack_order;
+pub mod startup;
 mod text_outline;
 mod theme;
 mod tool_strip;
@@ -500,7 +501,16 @@ pub fn run(
     export: ExportHook,
     print: PrintHook,
 ) -> Result<(), String> {
-    let localizer = Localizer::new(&options.language).map_err(|error| error.to_string())?;
+    let localizer = Localizer::new(&options.language).map_err(|error| {
+        startup::message("locale", &error.to_string());
+        error.to_string()
+    })?;
+    startup::note(&format!("locale: {}", options.language));
+    startup::note(&format!(
+        "gpu: requesting {:?}",
+        etcharion_render::backends()
+    ));
+    startup::note_adapters(&etcharion_render::list_adapters());
 
     let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
     wgpu_options.surface.present_mode = if options.vsync && Layout::load().vsync {
@@ -562,13 +572,16 @@ pub fn run(
         ..Default::default()
     };
 
+    startup::note("window: creating");
     eframe::run_native(
         "etcharion",
         native,
         Box::new(move |cc| {
+            startup::note("fonts: installing");
             fonts::install(&cc.egui_ctx);
+            startup::note("fonts: installed");
             let mut app = Shell::new(cc, board, localizer, &options, open, export, print)
-                .map_err(|error| error.to_string())?;
+                .inspect_err(|error| startup::message("shell", error))?;
             // The window is up before the board is read: a large job takes
             // minutes, and the card says what is happening.
             if !options.open.is_empty() {
@@ -577,7 +590,10 @@ pub fn run(
             Ok(Box::new(app))
         }),
     )
-    .map_err(|error| error.to_string())
+    .map_err(|error| {
+        startup::message("window", &error.to_string());
+        error.to_string()
+    })
 }
 
 /// Which file dialog the shell is showing.
@@ -821,6 +837,7 @@ impl Shell {
             info.driver_info.clone()
         };
         let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
+        startup::note(&format!("gpu: using {adapter}"));
         (gpu, scene, lit_pixels, drawn_instances, adapter)
     }
 
@@ -860,6 +877,7 @@ impl Shell {
         let camera = camera::initial(gpu.bounds(), options.zoom);
         let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let (mut layout, localizer) = language::start(&mut board, options, localizer);
+        startup::note_config(&layout, &localizer.language().to_string());
         // `--labels` asks for the labels on this run; once on, the layout keeps
         // the choice like any other view switch.
         layout.show_labels |= options.labels;

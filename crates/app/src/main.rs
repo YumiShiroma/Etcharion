@@ -54,10 +54,16 @@ fn command_of(args: &[String]) -> Command<'_> {
 }
 
 fn main() {
+    // Windows GUI launches have no console. The log is opened before anything
+    // can fail, and the panic hook writes and flushes before the default hook.
+    etcharion_ui::startup::begin(env!("CARGO_PKG_VERSION"));
+    etcharion_ui::startup::install_panic_hook();
     let requested = cli::offered_language();
+    etcharion_ui::startup::note(&format!("locale: requested {requested:?}"));
     let localizer = match Localizer::new(&requested) {
         Ok(localizer) => localizer,
         Err(error) => {
+            etcharion_ui::startup::message("locale", &error.to_string());
             eprintln!("etcharion: {error}");
             std::process::exit(1);
         }
