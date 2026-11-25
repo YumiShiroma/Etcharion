@@ -14,13 +14,13 @@ in `standards/`; see [`docs/legacy-parity.md`](docs/legacy-parity.md) and
 
 ## Status
 
-Stages 0.0.1–0.531 are complete: the viewer, the canonical model, Gerber and
-Excellon writers, ODB++ and IPC-2581, editing with undo, DFM against cited
-fabricator requirements, panelization, stackup, connectivity, libraries,
-recipes, the release package, conformance cases and the test machinery.
+Stages up to the current one are complete: the viewer, the canonical model,
+Gerber and Excellon writers, ODB++ and IPC-2581, editing with undo, DFM against
+cited fabricator requirements, panelization, stackup, connectivity, libraries,
+recipes, the release package, conformance cases and the test machinery. What
+each stage accepted is in [`docs/roadmap.md`](docs/roadmap.md).
 
-The stage history and what each one accepted is in
-[`docs/roadmap.md`](docs/roadmap.md); what remains is tracked privately by the maintainer and is not part
+What remains is tracked privately by the maintainer and is not part
 of this repository. `0.1.0` is not declared:
 it waits for an explicit decision from the maintainer.
 
