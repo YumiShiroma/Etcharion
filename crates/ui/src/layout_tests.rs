@@ -7,12 +7,12 @@ fn the_visible_rect_excludes_the_chrome() {
     let layout = Layout::default();
     let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1600.0, 900.0));
     let visible = layout.visible_rect(screen);
-    assert_eq!(visible.min.x, 324.0);
+    assert_eq!(visible.min.x, LEFT_WIDTH + 2.0 * CHROME_MARGIN);
     assert_eq!(
         visible.min.y,
         CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_h + CHROME_GAP
     );
-    assert_eq!(visible.max.x, 1600.0 - 360.0);
+    assert_eq!(visible.max.x, 1600.0 - (RIGHT_WIDTH + 2.0 * CHROME_MARGIN));
     assert_eq!(visible.max.y, 900.0 - 12.0);
 }
 

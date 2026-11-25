@@ -14027,3 +14027,17 @@ list. An unreadable or empty table leaves `Home` and `/`, and the parser is pure
 so the tests use synthetic tables.
 
 Command: `cargo fmt --all && cargo xtask check`.
+
+## 0.0.861 — The panels open at the width the owner works at
+
+A fresh layout opened both sides narrower than the working one did: the left
+panel at 300 points and the right at 336, while the owner's own layout had
+settled at 430 and 400. `LEFT_WIDTH` and `RIGHT_WIDTH` are the opening widths
+now, and the splitter test reads them instead of the literal 324 and 360 it
+carried, so the geometry assertion follows the default rather than a number
+copied from one. A layout already saved keeps its own widths; only a first run
+or a reset sees the new pair.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests 1391 (13 ignored); locale keys unchanged;
+`xtask/style-baseline.txt` empty.

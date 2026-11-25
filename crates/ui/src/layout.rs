@@ -20,6 +20,10 @@ pub(crate) const CHROME_MARGIN: f32 = 12.0;
 pub(crate) const CHROME_GAP: f32 = 12.0;
 /// Narrowest a side stack may be dragged to, in points.
 pub(crate) const SIDE_MIN: f32 = 240.0;
+/// The left panel's opening width, as the owner set it while working.
+pub(crate) const LEFT_WIDTH: f32 = 430.0;
+/// The right panel's opening width.
+pub(crate) const RIGHT_WIDTH: f32 = 400.0;
 /// Widest a side stack may be dragged to, in points.
 pub(crate) const SIDE_MAX: f32 = 560.0;
 /// Layout file revision; older files are replaced, not migrated.
@@ -432,12 +436,12 @@ impl Default for Layout {
             topbar_h: 44.0,
             toolbar_h: 50.0,
             left: Side {
-                width: 300.0,
+                width: LEFT_WIDTH,
                 split: 0.72,
                 collapsed: false,
             },
             right: Side {
-                width: 336.0,
+                width: RIGHT_WIDTH,
                 split: 0.60,
                 collapsed: false,
             },
