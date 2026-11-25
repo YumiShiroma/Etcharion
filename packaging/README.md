@@ -9,6 +9,7 @@ executables, archives and installers live in `dist/`, which is ignored by git.
 | `windows/etcharion.nsi` | NSIS installer: per-user install, Start Menu and desktop shortcuts, uninstall entry |
 | `windows/etcharion.rc` | Windows resource script: executable icon and version block |
 | `windows/README.txt` | the `README.txt` shipped in the package; `@VERSION@` is substituted by `build.sh` |
+| `../LICENSE`, `../THIRD-PARTY.md` | the GPL text and the third-party notices staged into both payloads |
 | `windows/install.cmd`, `windows/uninstall.cmd` | the self-extracting 7-Zip fallback when no NSIS compiler exists |
 | `windows/sfx-config.txt` | configuration for that fallback |
 
@@ -30,7 +31,8 @@ Outputs:
 ```text
 dist/windows/Etcharion-0.0.1-x64-setup.exe
 dist/windows/Etcharion-0.0.1-x64-portable.zip
-dist/windows/staging/                 payload: Etcharion.exe, README.txt
+dist/windows/staging/                 payload: Etcharion.exe, README.txt, LICENSE,
+                                      THIRD-PARTY.md, install.cmd, uninstall.cmd
 ```
 
 `build.sh` compiles the resource script and links the resulting object into the

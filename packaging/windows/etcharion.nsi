@@ -5,7 +5,8 @@
 ; or on the Linux host with the portable compiler under wine:
 ;   (cd packaging/windows && WINEDEBUG=-all wine .../makensis.exe /DVERSION=0.0.1 etcharion.nsi)
 ;
-; The payload is dist/windows/staging: Etcharion.exe and README.txt. Paths are
+; The payload is dist/windows/staging: Etcharion.exe, README.txt, LICENSE and
+; THIRD-PARTY.md. Paths are
 ; relative to this script and use backslashes, so the same script compiles with
 ; a native makensis and with the portable one under wine. build.sh stages the
 ; payload and picks whichever compiler is available.
@@ -42,6 +43,7 @@ VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
 
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_LICENSE "..\..\dist\windows\staging\LICENSE"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Etcharion.exe"
@@ -53,6 +55,8 @@ Section "Etcharion" SecMain
   SetOutPath "$INSTDIR"
   File /oname=Etcharion.exe "..\..\dist\windows\staging\Etcharion.exe"
   File /oname=README.txt "..\..\dist\windows\staging\README.txt"
+  File /oname=LICENSE "..\..\dist\windows\staging\LICENSE"
+  File /oname=THIRD-PARTY.md "..\..\dist\windows\staging\THIRD-PARTY.md"
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateShortCut "$SMPROGRAMS\Etcharion.lnk" "$INSTDIR\Etcharion.exe" "" \
@@ -76,6 +80,8 @@ Section "Uninstall"
   Delete "$DESKTOP\Etcharion.lnk"
   Delete "$INSTDIR\Etcharion.exe"
   Delete "$INSTDIR\README.txt"
+  Delete "$INSTDIR\LICENSE"
+  Delete "$INSTDIR\THIRD-PARTY.md"
   Delete "$INSTDIR\uninstall.exe"
   RMDir "$INSTDIR"
 

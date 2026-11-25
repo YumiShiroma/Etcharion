@@ -5,12 +5,12 @@ Windows 10/11 x64 build: how it is cross-compiled, what it expects from the GPU,
 where it stores state, and what the word "tested" means for it.
 
 The package contains `Etcharion.exe`, built from the same source as the Linux
-binary, and `README.txt`. Two shapes are produced:
+binary, `README.txt`, `LICENSE` and `THIRD-PARTY.md`. Two shapes are produced:
 
 | File | What it is |
 |---|---|
 | `Etcharion-<version>-x64-setup.exe` | NSIS installer for the current user |
-| `Etcharion-<version>-x64-portable.zip` | the same two files, unpack anywhere |
+| `Etcharion-<version>-x64-portable.zip` | the same program and notices, unpack anywhere |
 
 ## Building the target
 
@@ -57,9 +57,10 @@ output is never committed.
 
 ## Portable package
 
-The portable zip holds exactly `Etcharion.exe` and `README.txt`; the NSIS
-installer writes those plus its own `uninstall.exe`; only the 7-Zip SFX fallback
-adds `install.cmd` and `uninstall.cmd`, which the executable never loads. There
+The portable zip holds `Etcharion.exe`, `README.txt`, `LICENSE` and
+`THIRD-PARTY.md`, and nothing else. The NSIS installer writes those files plus
+its own `uninstall.exe`; only the 7-Zip SFX fallback adds `install.cmd` and
+`uninstall.cmd`, which the executable never loads. There
 is no icon, config seed or DLL beside the exe: the icons and fonts are compiled
 in, and settings are created under `%APPDATA%` on first use. A portable copy
 therefore does not depend on the install folder or the working directory, and

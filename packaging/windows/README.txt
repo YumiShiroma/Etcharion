@@ -8,6 +8,7 @@ Where things live
 -----------------
 Program:   %LOCALAPPDATA%\Programs\Etcharion\Etcharion.exe (installer), or
            the folder you unpacked the portable zip into
+Licence:   LICENSE and THIRD-PARTY.md beside the program
 Settings:  %APPDATA%\etcharion\
            layout.json, icons.zip, dfm-profiles.json, dfm-waivers.json,
            stencil-recipes.json, workspaces.json
@@ -20,6 +21,15 @@ Uninstall: Settings > Apps > Installed apps > Etcharion, or
 
 Settings are kept when the program is uninstalled. Delete the
 %APPDATA%\etcharion folder by hand if you want a clean slate.
+
+Licence and source
+------------------
+Etcharion is free software under the GNU General Public License, version 3 or
+later; the full text is in LICENSE. THIRD-PARTY.md lists every bundled font,
+icon and logo with its licence and copyright, and reproduces the non-GPL terms.
+
+Corresponding source for this binary: the annotated tag v@VERSION@ at
+https://github.com/yumi_shiroma/etcharion/tree/v@VERSION@
 
 Requirements
 ------------

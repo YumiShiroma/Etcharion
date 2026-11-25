@@ -80,24 +80,28 @@ cp "$EXE" "$STAGE/Etcharion.exe"
 sed "s/@VERSION@/$VERSION/g" packaging/windows/README.txt > "$STAGE/README.txt"
 sed "s/@VERSION@/$VERSION/g" packaging/windows/install.cmd > "$STAGE/install.cmd"
 cp packaging/windows/uninstall.cmd "$STAGE/uninstall.cmd"
+cp LICENSE "$STAGE/LICENSE"
+cp THIRD-PARTY.md "$STAGE/THIRD-PARTY.md"
 # cmd.exe is happiest with CRLF; the sources are stored with LF.
 for file in README.txt install.cmd uninstall.cmd; do
     sed -i 's/\r$//; s/$/\r/' "$STAGE/$file"
 done
 
-# The portable payload is the same program and README. install.cmd and
-# uninstall.cmd belong to the installer only; the exe loads nothing beside
-# itself, so leaving them out changes no runtime dependency.
+# The portable payload is the same program, README and licence documents.
+# install.cmd and uninstall.cmd belong to the installer only; the exe loads
+# nothing beside itself, so leaving them out changes no runtime dependency.
 cp "$STAGE/Etcharion.exe" "$PORTABLE/Etcharion.exe"
 cp "$STAGE/README.txt" "$PORTABLE/README.txt"
-for required in Etcharion.exe README.txt; do
+cp "$STAGE/LICENSE" "$PORTABLE/LICENSE"
+cp "$STAGE/THIRD-PARTY.md" "$PORTABLE/THIRD-PARTY.md"
+for required in Etcharion.exe README.txt LICENSE THIRD-PARTY.md; do
     [ -f "$PORTABLE/$required" ] || { echo "portable payload lacks $required" >&2; exit 1; }
 done
 
 echo "== portable zip =="
 rm -f "$OUT/Etcharion-$VERSION-x64-portable.zip"
 ( cd "$PORTABLE" && 7z a -tzip -mx=9 "$OUT/Etcharion-$VERSION-x64-portable.zip" \
-    ./Etcharion.exe ./README.txt >/dev/null )
+    ./Etcharion.exe ./README.txt ./LICENSE ./THIRD-PARTY.md >/dev/null )
 
 if [ -z "$NSIS" ]; then
     if command -v makensis >/dev/null 2>&1; then
@@ -145,7 +149,8 @@ if [ ! -f "$SETUP" ]; then
     fi
     sed "s/@VERSION@/$VERSION/g" packaging/windows/sfx-config.txt > "$STAGE/config.txt"
     ( cd "$STAGE" && 7z a -sfx"$SFX" -mx=9 "$SETUP" \
-        ./Etcharion.exe ./README.txt ./install.cmd ./uninstall.cmd ./config.txt >/dev/null )
+        ./Etcharion.exe ./README.txt ./LICENSE ./THIRD-PARTY.md \
+        ./install.cmd ./uninstall.cmd ./config.txt >/dev/null )
     rm -f "$STAGE/config.txt"
 fi
 

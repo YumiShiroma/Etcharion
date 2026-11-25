@@ -13,6 +13,8 @@ if errorlevel 1 goto failed
 copy /Y "%SRC%Etcharion.exe" "%DEST%\Etcharion.exe" >nul
 if errorlevel 1 goto failed
 copy /Y "%SRC%README.txt" "%DEST%\README.txt" >nul
+copy /Y "%SRC%LICENSE" "%DEST%\LICENSE" >nul
+copy /Y "%SRC%THIRD-PARTY.md" "%DEST%\THIRD-PARTY.md" >nul
 copy /Y "%SRC%uninstall.cmd" "%DEST%\uninstall.cmd" >nul
 
 rem A .lnk needs WScript.Shell. Windows PowerShell is part of Windows 10/11;
