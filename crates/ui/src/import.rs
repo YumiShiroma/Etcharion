@@ -233,7 +233,10 @@ impl Shell {
                     let _ = self.files.import.browser.show(
                         ui,
                         self.theme,
-                        &self.localizer,
+                        crate::browser::Look {
+                            localizer: &self.localizer,
+                            icons: &self.icons,
+                        },
                         true,
                         &self.layout.recent,
                         true,

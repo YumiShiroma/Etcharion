@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** offer mounted filesystems and removable media as places beside `Home` and `/`, so a Linux file dialog can enter a stick or a second disk instead of typing its path, while Windows drives reach the same list
+
 - **windows:** rebuild the portable payload from an empty folder and tell the reader to unblock a downloaded zip, so the portable copy matches the installer's program and is not blocked silently
 
 - **app:** read file names as `OsStr`/`Path` end to end, keep Unicode in the default save name, and pin the owner's Cyrillic Gerber and drill names with a test

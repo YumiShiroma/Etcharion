@@ -8,6 +8,9 @@
 
 use super::*;
 
+use crate::icons::{Icon, IconPack};
+use crate::places::Volume;
+
 /// One directory entry as the list shows it.
 #[derive(Clone, Debug)]
 struct Entry {
@@ -32,6 +35,15 @@ pub(crate) enum SaveChoice {
 /// How many folders a browser keeps as jump targets.
 const HISTORY_LIMIT: usize = 6;
 
+/// The copy and drawings a browser needs besides the theme.
+#[derive(Clone, Copy)]
+pub(crate) struct Look<'a> {
+    /// Localised labels.
+    pub(crate) localizer: &'a etcharion_i18n::Localizer,
+    /// The icon pack in force.
+    pub(crate) icons: &'a IconPack,
+}
+
 /// Browsing state for one dialog.
 #[derive(Debug, Default)]
 pub(crate) struct Browser {
@@ -47,18 +59,18 @@ pub(crate) struct Browser {
     loaded: Option<(std::path::PathBuf, Vec<Entry>)>,
     /// A folder being read on its own thread.
     loading: Option<(std::path::PathBuf, crossbeam_channel::Receiver<Vec<Entry>>)>,
-    /// Windows only: the drive roots on screen, or `None` when a folder is.
-    drives: Option<Vec<std::path::PathBuf>>,
+    /// The places list on screen: the root and the mounted volumes, or `None`
+    /// when a folder is.
+    places: Option<Vec<Volume>>,
 }
 
 /// Where the up button goes from `dir`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-#[cfg_attr(not(windows), allow(dead_code))]
 enum Up {
     /// The folder above.
     Folder(std::path::PathBuf),
-    /// A drive root: there is no parent, so offer the volumes instead.
-    Drives,
+    /// A volume root: there is no useful parent, so offer the places instead.
+    Places,
 }
 
 /// The drive roots for the letters the probe found, in letter order.
@@ -75,19 +87,30 @@ fn drive_roots(probed: impl IntoIterator<Item = char>) -> Vec<std::path::PathBuf
 }
 
 /// What the up button does at `dir`.
-#[cfg_attr(not(windows), allow(dead_code))]
 fn up_target(dir: &std::path::Path) -> Up {
     if dir.parent().is_none() {
-        return Up::Drives;
+        return Up::Places;
     }
     dir.parent()
-        .map_or(Up::Drives, |parent| Up::Folder(parent.to_path_buf()))
+        .map_or(Up::Places, |parent| Up::Folder(parent.to_path_buf()))
 }
 
 /// Probes `A:` through `Z:`; a letter is a drive when its root is a folder.
 #[cfg(windows)]
 fn probed_drives() -> Vec<std::path::PathBuf> {
     drive_roots(('A'..='Z').filter(|letter| std::path::Path::new(&format!("{letter}:\\")).is_dir()))
+}
+
+/// Every entry point this system offers, in one model.
+fn all_volumes() -> Vec<Volume> {
+    #[cfg(windows)]
+    {
+        crate::places::drive_volumes(probed_drives())
+    }
+    #[cfg(not(windows))]
+    {
+        crate::places::system_volumes()
+    }
 }
 
 impl Browser {
@@ -101,7 +124,7 @@ impl Browser {
         self.dir = std::env::var_os("HOME")
             .or_else(|| std::env::var_os("USERPROFILE"))
             .map(std::path::PathBuf::from);
-        self.drives = None;
+        self.places = None;
     }
 
     /// Points at the folder of `path`, or at home when it is empty.
@@ -112,49 +135,94 @@ impl Browser {
             .or_else(|| path.parent().map(std::path::Path::to_path_buf))
             .filter(|path| path.is_dir())
             .or_else(crate::layout::home_folder);
-        self.drives = None;
+        self.places = None;
         self.selection.clear();
     }
 
-    /// Shows `dir` and leaves the drive list, if it was open.
+    /// Shows `dir` and leaves the places list, if it was open.
     fn go_to(&mut self, dir: std::path::PathBuf) {
         self.dir = Some(dir);
-        self.drives = None;
+        self.places = None;
     }
 
-    /// Draws the drive list and returns the root that was clicked.
-    #[cfg(windows)]
-    fn drive_rows(
+    /// Draws the places list and returns the path that was clicked.
+    fn place_rows(
         &mut self,
         ui: &mut egui::Ui,
         theme: Theme,
-        localizer: &etcharion_i18n::Localizer,
+        look: Look<'_>,
     ) -> Option<std::path::PathBuf> {
-        let roots = self.drives.clone()?;
+        let volumes = self.places.clone()?;
         let mut picked = None;
         egui::ScrollArea::vertical()
-            .id_salt("browser-drives")
+            .id_salt("browser-places")
             .max_height((ui.available_height() - 4.0).clamp(80.0, 260.0))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                self.header(ui, theme, localizer);
-                for root in roots {
-                    let entry = Entry {
-                        name: root.display().to_string(),
-                        path: root.clone(),
-                        folder: true,
-                        size: 0,
-                        modified: None,
-                    };
-                    if self.row(ui, theme, localizer, &entry, false).clicked() {
-                        picked = Some(root);
+                if let Some(home) = crate::layout::home_folder() {
+                    let label = look.localizer.tr("browser-home");
+                    let detail = home.display().to_string();
+                    if self
+                        .place_row(ui, theme, look.icons, &label, &detail)
+                        .clicked()
+                    {
+                        picked = Some(home);
+                    }
+                }
+                for volume in volumes {
+                    if self
+                        .place_row(ui, theme, look.icons, &volume.label, &volume.detail)
+                        .clicked()
+                    {
+                        picked = Some(volume.path);
                     }
                 }
             });
-        if picked.is_some() {
-            self.drives = None;
-        }
         picked
+    }
+
+    /// One place row: the drive glyph, a clipped label and the device on hover.
+    fn place_row(
+        &self,
+        ui: &mut egui::Ui,
+        theme: Theme,
+        icons: &IconPack,
+        label: &str,
+        detail: &str,
+    ) -> egui::Response {
+        let width = (ui.available_width() - 2.0).max(200.0);
+        let (rect, response) =
+            ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::click());
+        let painter = ui.painter_at(rect);
+        if response.hovered() {
+            painter.rect_filled(rect, egui::CornerRadius::same(3), theme.hover());
+        }
+        let icon = egui::Rect::from_min_size(
+            rect.left_top() + egui::vec2(8.0, 5.0),
+            egui::vec2(10.0, 10.0),
+        );
+        icons
+            .image(ui.ctx(), Icon::Drive)
+            .fit_to_exact_size(egui::vec2(11.0, 11.0))
+            .tint(theme.text_secondary())
+            .paint_at(ui, icon);
+        // A long label is clipped instead of widening the dialog.
+        let name_rect = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + 24.0, rect.top()),
+            egui::pos2(rect.right() - 6.0, rect.bottom()),
+        );
+        painter.with_clip_rect(name_rect).text(
+            egui::pos2(rect.left() + 24.0, rect.center().y),
+            egui::Align2::LEFT_CENTER,
+            label,
+            egui::FontId::proportional(11.0),
+            theme.text(),
+        );
+        if detail.is_empty() {
+            response
+        } else {
+            response.on_hover_text(detail)
+        }
     }
 
     /// Records the folder `dir` as shown, keeping the newest first.
@@ -183,26 +251,25 @@ impl Browser {
         &mut self,
         ui: &mut egui::Ui,
         theme: Theme,
-        localizer: &etcharion_i18n::Localizer,
+        look: Look<'_>,
         multi: bool,
         recent: &[String],
         allow_folder: bool,
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
         self.visit(&dir);
-        let folder_label = allow_folder.then(|| localizer.tr("import-use-folder"));
-        if self.breadcrumb(ui, theme, localizer, &dir, folder_label.as_deref()) {
+        let folder_label = allow_folder.then(|| look.localizer.tr("import-use-folder"));
+        if self.breadcrumb(ui, theme, look.localizer, &dir, folder_label.as_deref()) {
             self.selection = vec![dir.clone()];
         }
-        #[cfg(windows)]
-        if self.drives.is_some() {
-            if let Some(root) = self.drive_rows(ui, theme, localizer) {
-                self.go_to(root);
+        if self.places.is_some() {
+            if let Some(path) = self.place_rows(ui, theme, look) {
+                self.go_to(path);
             }
             return None;
         }
-        self.search_row(ui, localizer);
-        self.recent_row(ui, theme, localizer, recent);
+        self.search_row(ui, look.localizer);
+        self.recent_row(ui, theme, look.localizer, recent);
         let entries = self.entries(&dir);
         if self.is_loading() {
             ui.ctx()
@@ -213,8 +280,8 @@ impl Browser {
         ui.label(
             egui::RichText::new(format!(
                 "{}: {folders} · {}: {files}",
-                localizer.tr("browser-folders"),
-                localizer.tr("browser-files")
+                look.localizer.tr("browser-folders"),
+                look.localizer.tr("browser-files")
             ))
             .size(9.5)
             .color(theme.text_tertiary()),
@@ -226,10 +293,13 @@ impl Browser {
             .max_height((ui.available_height() - 4.0).clamp(80.0, 260.0))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                self.header(ui, theme, localizer);
+                self.header(ui, theme, look.localizer);
                 for entry in entries {
                     let selected = !entry.folder && self.selection.contains(&entry.path);
-                    if self.row(ui, theme, localizer, &entry, selected).clicked() {
+                    if self
+                        .row(ui, theme, look.localizer, &entry, selected)
+                        .clicked()
+                    {
                         if entry.folder {
                             self.go_to(entry.path.clone());
                         } else if multi {
@@ -263,20 +333,19 @@ impl Browser {
         &mut self,
         ui: &mut egui::Ui,
         theme: Theme,
-        localizer: &etcharion_i18n::Localizer,
+        look: Look<'_>,
         selected: &std::path::Path,
         target: &std::path::Path,
     ) -> Option<SaveChoice> {
         let dir = self.dir.clone()?;
-        #[cfg(windows)]
-        if self.drives.is_some() {
-            if let Some(root) = self.drive_rows(ui, theme, localizer) {
-                self.go_to(root.clone());
-                return Some(SaveChoice::Navigate(root));
+        if self.places.is_some() {
+            if let Some(path) = self.place_rows(ui, theme, look) {
+                self.go_to(path.clone());
+                return Some(SaveChoice::Navigate(path));
             }
             return None;
         }
-        self.search_row(ui, localizer);
+        self.search_row(ui, look.localizer);
         let entries = self
             .entries(&dir)
             .into_iter()
@@ -291,8 +360,8 @@ impl Browser {
         ui.label(
             egui::RichText::new(format!(
                 "{}: {folders} · {}: {files}",
-                localizer.tr("browser-folders"),
-                localizer.tr("browser-files")
+                look.localizer.tr("browser-folders"),
+                look.localizer.tr("browser-files")
             ))
             .size(9.5)
             .color(theme.text_tertiary()),
@@ -303,14 +372,14 @@ impl Browser {
             .max_height((ui.available_height() - 4.0).clamp(80.0, 220.0))
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                self.header(ui, theme, localizer);
+                self.header(ui, theme, look.localizer);
                 for entry in entries {
                     let highlighted = if entry.folder {
                         entry.path == selected
                     } else {
                         entry.path == target
                     };
-                    let response = self.row(ui, theme, localizer, &entry, highlighted);
+                    let response = self.row(ui, theme, look.localizer, &entry, highlighted);
                     if entry.folder {
                         if response.double_clicked() {
                             self.go_to(entry.path.clone());
@@ -356,16 +425,14 @@ impl Browser {
                 });
             }
         });
-        #[cfg(windows)]
         if up_clicked {
+            let volumes = all_volumes();
+            let at_volume = volumes.iter().any(|volume| volume.path == dir);
             match up_target(dir) {
+                Up::Places => self.places = Some(volumes),
+                Up::Folder(_) if at_volume => self.places = Some(volumes),
                 Up::Folder(parent) => self.go_to(parent),
-                Up::Drives => self.drives = Some(probed_drives()),
             }
-        }
-        #[cfg(not(windows))]
-        if up_clicked && let Some(parent) = dir.parent() {
-            self.go_to(parent.to_path_buf());
         }
         // The path gets a row of its own: a long one used to run under the
         // folder button.
@@ -456,7 +523,7 @@ impl Browser {
                         self.go_to(path.to_path_buf());
                     } else {
                         self.dir = path.parent().map(std::path::Path::to_path_buf);
-                        self.drives = None;
+                        self.places = None;
                         self.selection = vec![path.to_path_buf()];
                     }
                 }
@@ -831,8 +898,8 @@ mod tests {
             ]
         );
         assert!(drive_roots(['1', '-']).is_empty());
-        // At a volume root the up button offers drives instead of a parent.
-        assert_eq!(up_target(std::path::Path::new("/")), Up::Drives);
+        // At a volume root the up button offers places instead of a parent.
+        assert_eq!(up_target(std::path::Path::new("/")), Up::Places);
         assert_eq!(
             up_target(std::path::Path::new("/tmp")),
             Up::Folder(std::path::PathBuf::from("/"))

@@ -238,6 +238,15 @@ all land in the same field, because the parsers live in `etcharion-app` and the
 interface only receives an `OpenHook` — a function that turns a path into a
 board, a name and its sources.
 
+The browser's places list is the way out of a tree that has no useful parent:
+`Home`, `/` and every mounted volume, each with the drive glyph and the device
+and filesystem on hover. On Windows the same list carries the probed drive
+letters. The list puts the root first, then removable media under
+`/run/media/<user>` or `/media`, then the rest by label; a long label is clipped
+so the dialog keeps its width. Up from a volume root returns to this list
+instead of stopping, and a click enters the volume. The open, import, save and
+export dialogs all use the same browser and therefore the same places.
+
 A dropped file opens the same way: the first dropped path of the frame goes
 through `open_board`, which rebuilds the scene, the pick index and the layer
 rows, resets the camera to fit and drops the history. Opening a board is not an

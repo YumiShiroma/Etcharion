@@ -127,7 +127,10 @@ impl Shell {
                 chosen = self.editors.aperture_state.import.browser.show(
                     ui,
                     theme,
-                    &self.localizer,
+                    crate::browser::Look {
+                        localizer: &self.localizer,
+                        icons: &self.icons,
+                    },
                     false,
                     &[],
                     false,

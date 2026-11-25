@@ -41,7 +41,10 @@ impl Shell {
                 if let Some(choice) = self.files.browser.show_save(
                     ui,
                     self.theme,
-                    &self.localizer,
+                    crate::browser::Look {
+                        localizer: &self.localizer,
+                        icons: &self.icons,
+                    },
                     &selected,
                     &target,
                 ) {

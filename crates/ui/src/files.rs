@@ -810,7 +810,10 @@ impl Shell {
                     chosen = self.files.browser.show(
                         ui,
                         self.theme,
-                        &self.localizer,
+                        crate::browser::Look {
+                            localizer: &self.localizer,
+                            icons: &self.icons,
+                        },
                         false,
                         &self.layout.recent,
                         false,

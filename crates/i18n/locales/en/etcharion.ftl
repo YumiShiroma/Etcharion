@@ -158,6 +158,7 @@ browser-column-type = Type
 browser-column-size = Size
 browser-column-modified = Modified
 browser-parent = Parent folder
+browser-home = Home
 import-format = Import type
 import-use-path = Use path
 import-use-folder = Use this folder

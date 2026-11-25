@@ -158,6 +158,7 @@ browser-column-type = Тип
 browser-column-size = Размер
 browser-column-modified = Изменён
 browser-parent = Родительская папка
+browser-home = Домашняя папка
 import-format = Тип импорта
 import-use-path = Использовать путь
 import-use-folder = Использовать эту папку

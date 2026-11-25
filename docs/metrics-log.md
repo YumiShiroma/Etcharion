@@ -14012,3 +14012,19 @@ setup 7 070 598 bytes; the exe reports subsystem `Windows GUI` and imports no
 Command: `packaging/windows/build.sh`, then unzip to
 `/tmp/scratch/portable final` and run under wine 11 with a fresh `APPDATA`,
 `LOCALAPPDATA` and `WINEDLLOVERRIDES` for the CRT.
+
+## 0.0.849 — Mounted filesystems are places in the file dialog
+
+On Linux the browser could only walk up from `$HOME` to `/`: the Windows drive
+list added in 0.0.846 had no Unix counterpart, so a mounted stick or a second
+disk was reachable only by typing its path. `crates/ui/src/places.rs` now parses
+`/proc/mounts` (falling back to `/etc/mtab`) into one `Volume` model with the
+Windows drive probe, keeps the real filesystems a person can use, unescapes
+`\040`/`\011`/`\134` in mount points, drops pseudo filesystems, snap mounts,
+repeated mount points and bind mounts, and names removable media by its last
+component. The places list shows `Home`, `/` and those volumes with the drive
+glyph and the device/filesystem on hover; up from a volume root returns to the
+list. An unreadable or empty table leaves `Home` and `/`, and the parser is pure
+so the tests use synthetic tables.
+
+Command: `cargo fmt --all && cargo xtask check`.

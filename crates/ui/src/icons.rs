@@ -102,6 +102,7 @@ pack! {
     Redo => "redo", "A redo arrow.";
     New => "new", "A page with a plus: a new project.";
     Open => "open", "An open folder.";
+    Drive => "drive", "A storage drive: a root, a volume or a stick.";
     Recent => "recent", "A clock: recently opened files.";
     Save => "save", "A floppy: save the project.";
     Import => "import", "An arrow into a tray.";

@@ -60,6 +60,7 @@ mod part_frame;
 mod parts_view;
 mod picking;
 mod placement;
+mod places;
 mod pointer;
 mod polygon;
 mod preferences;

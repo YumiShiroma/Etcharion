@@ -132,12 +132,15 @@ need a run on the owner's Windows 10/11 x64 machine.
 ## File dialogs and drives
 
 The open, import and save dialogs use the built-in browser, not a native
-picker. At a drive root the up button has no parent to show, so it opens a list
-of the volumes instead: `A:` through `Z:` are probed with `is_dir` (no new
-dependency), and the list shows every root that answered. `Home` still goes to
-`%USERPROFILE%`, and clicking a drive shows its folder. On Unix the up button
-and the path row behave exactly as before; the drive list exists only on
-Windows.
+picker. At a volume root the up button has no useful parent to show, so it opens
+the places list: `Home`, `/` and every mounted volume. On Windows `A:` through
+`Z:` are probed with `is_dir` (no new dependency) and each root that answered
+becomes a row; on Unix the same rows come from `/proc/mounts` (falling back to
+`/etc/mtab`), with removable media under `/run/media/<user>` and `/media` named
+by their last path component. Both platforms feed one `Volume` list and one
+drawing path, described in [the browser's places
+list](shell.md#files). `Home` still goes to `%USERPROFILE%`, and clicking a
+drive or volume shows its folder.
 
 ## When it does not start: read the startup log first
 

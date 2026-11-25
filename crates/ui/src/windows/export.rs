@@ -474,11 +474,17 @@ impl Shell {
             .show(ui, |ui| {
                 ui.set_height(200.0);
                 ui.set_min_width(480.0);
-                let _ = self
-                    .ui
-                    .export
-                    .browse
-                    .show(ui, theme, &self.localizer, false, &[], true);
+                let _ = self.ui.export.browse.show(
+                    ui,
+                    theme,
+                    crate::browser::Look {
+                        localizer: &self.localizer,
+                        icons: &self.icons,
+                    },
+                    false,
+                    &[],
+                    true,
+                );
                 if let Some(dir) = self.ui.export.browse.selection.first().cloned() {
                     chosen = Some(dir);
                 }
