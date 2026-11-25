@@ -34,8 +34,8 @@ being copied into the table.
 
 Machine: Intel Core i5-6200U (4 threads), 12 GB, CachyOS, release profile.
 Command: `cargo xtask bench`, criterion's default sample, median. This is the run
-that closes the perf queue (that queue now lives in the private
-`etcharion-internal` repository): the two writers had just
+that closes the perf queue (kept privately, outside this repository): the two
+writers had just
 learned to append coordinates instead of formatting each into a `String`, and the
 DFM hole rule had just learned to ask an rstar tree instead of every other hole.
 

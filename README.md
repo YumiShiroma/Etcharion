@@ -20,8 +20,8 @@ fabricator requirements, panelization, stackup, connectivity, libraries,
 recipes, the release package, conformance cases and the test machinery.
 
 The stage history and what each one accepted is in
-[`docs/roadmap.md`](docs/roadmap.md); what remains is tracked in the private
-`etcharion-internal` repository, which is not published. `0.1.0` is not declared:
+[`docs/roadmap.md`](docs/roadmap.md); what remains is tracked privately by the maintainer and is not part
+of this repository. `0.1.0` is not declared:
 it waits for an explicit decision from the maintainer.
 
 ## Requirements
@@ -77,8 +77,8 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check,
 - [Architecture and crate boundaries](docs/architecture.md)
 - [Geometry, units and determinism](docs/geometry.md)
 - [Renderer and GPU selection](docs/render.md)
-- [Roadmap](docs/roadmap.md). Remaining work and the current agreed plan live in
-  the private `etcharion-internal` repository.
+- [Roadmap](docs/roadmap.md). Remaining work and the current agreed plan are
+  kept privately by the maintainer.
 - [A practical DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))
 - [Conformance matrix](docs/conformance.md)
 - [Frozen parity corpus](docs/legacy-parity.md)

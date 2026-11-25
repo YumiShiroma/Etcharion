@@ -10,9 +10,8 @@ can be compared against the starting point instead of against memory.
   without those is deleted, not quoted.
 - `docs/benchmarks.md` stays the curated summary; this file is the raw history,
   including the runs that were later improved.
-- Entries keep their original wording. Earlier entries name internal planning
-  files and window mockups that have since moved to the private
-  `etcharion-internal` repository; those files are not in the public tree.
+- Entries keep their original wording. Earlier entries name planning files and window mockups that have since
+  moved out of this repository; those files are not part of the public tree.
 - When a stage closes, copy its headline rows into **Baseline** below. That table
   is what "before and after" compares against.
 
@@ -4594,7 +4593,7 @@ Default tests 549; locale keys 1684.
 The backlog still described panel settings and the DFM mode as missing, listed
 #24, #28 and #29 as open after they had landed, and knew nothing about the
 document/view split, the Stencil target or the layout-persisted PanelSpec.
-`docs/status.md` is the audit: what is in the code, what is really left, which
+The private status page is the audit: what is in the code, what is really left, which
 backlog rows are historical, and the order the maintainer approved — Stencil
 tail, Preferences, panel follow-ups, aperture recognition, help and polish,
 PADS when a sample arrives. The backlog points at it and its order list is the
