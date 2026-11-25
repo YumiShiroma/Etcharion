@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **windows:** link the MSVC runtime statically and ask wgpu for Vulkan before DX12, so the exe starts on a clean system and names a missing driver instead of saying "no adapter"
+
 - **app:** build the release Windows binary as a window program, so no console window opens before the interface, while debug builds keep the terminal
 
 - **ui:** make Delete and Edit → Delete one path, so both act on the selection and both arm the Panel tab tool, instead of the key deleting and the menu arming

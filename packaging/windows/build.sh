@@ -44,12 +44,33 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     llvm-cvtres /machine:x64 /out:"$WORK/etcharion.obj" "$WORK/etcharion.res"
 
     echo "== cargo xwin build =="
-    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=$WORK/etcharion.obj"
+    # RUSTFLAGS is exclusive: setting it here would hide the target rustflags
+    # in .cargo/config.toml, so the static CRT flag is repeated on purpose.
+    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=$WORK/etcharion.obj -C target-feature=+crt-static"
     cargo xwin build --release --target "$TARGET" -p etcharion-app
 fi
 
 EXE="target/$TARGET/release/etcharion-app.exe"
 [ -f "$EXE" ] || { echo "missing $EXE" >&2; exit 1; }
+
+# A clean Windows has no Visual C++ redistributable. Refuse to package an exe
+# that still imports it, because the loader would kill the process before the
+# interface (and before any log could be written).
+OBJDUMP=${OBJDUMP:-}
+if [ -z "$OBJDUMP" ]; then
+    for candidate in llvm-objdump x86_64-w64-mingw32-objdump objdump; do
+        if command -v "$candidate" >/dev/null 2>&1; then OBJDUMP=$candidate; break; fi
+    done
+fi
+if [ -n "$OBJDUMP" ]; then
+    if "$OBJDUMP" -p "$EXE" | grep -Eiq 'VCRUNTIME|MSVCP[0-9]+|api-ms-win-crt'; then
+        echo "error: $EXE still imports the dynamic MSVC/UCRT runtime" >&2
+        "$OBJDUMP" -p "$EXE" | grep -Ei 'DLL Name:.*(VCRUNTIME|MSVCP|api-ms-win-crt)' >&2 || true
+        exit 1
+    fi
+else
+    echo "warning: no objdump found; static CRT import check skipped" >&2
+fi
 
 echo "== payload =="
 cp "$EXE" "$STAGE/Etcharion.exe"

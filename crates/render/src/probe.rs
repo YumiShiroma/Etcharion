@@ -267,7 +267,7 @@ impl ApplicationHandler for ProbeApp {
         let mut descriptor = wgpu::InstanceDescriptor::new_with_display_handle(Box::new(
             event_loop.owned_display_handle(),
         ));
-        descriptor.backends = wgpu::Backends::VULKAN;
+        descriptor.backends = adapter::backends();
         let instance = wgpu::Instance::new(descriptor);
 
         let surface = match instance.create_surface(window.clone()) {
@@ -278,7 +278,7 @@ impl ApplicationHandler for ProbeApp {
             }
         };
 
-        let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+        let adapters = pollster::block_on(instance.enumerate_adapters(adapter::backends()));
         let descriptions = adapters
             .iter()
             .enumerate()

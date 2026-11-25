@@ -113,6 +113,35 @@ pub fn adapter_pairs(adapters: &[Adapter]) -> Vec<AdapterChoice> {
         .collect()
 }
 
+/// The backends wgpu is asked for, in preference order.
+///
+/// Windows offers Vulkan and DX12. Vulkan comes first because DX12 needs
+/// `dxcompiler.dll` at runtime and a clean Windows install does not have it;
+/// DX12 stays as the second choice for a machine whose graphics driver ships
+/// its own Vulkan loader but no matching runtime. On Unix the renderer has
+/// only ever asked for Vulkan.
+#[must_use]
+pub fn backends() -> wgpu::Backends {
+    #[cfg(windows)]
+    {
+        wgpu::Backends::VULKAN | wgpu::Backends::DX12
+    }
+    #[cfg(not(windows))]
+    {
+        wgpu::Backends::VULKAN
+    }
+}
+
+/// Lower is better when two adapters otherwise rank alike.
+#[must_use]
+pub fn backend_rank(backend: wgpu::Backend) -> u8 {
+    match backend {
+        wgpu::Backend::Vulkan => 0,
+        wgpu::Backend::Dx12 => 1,
+        _ => 2,
+    }
+}
+
 /// Creates an instance and enumerates every adapter it can see.
 ///
 /// Enumeration does not create a surface, so it works headless: this is what
@@ -120,9 +149,9 @@ pub fn adapter_pairs(adapters: &[Adapter]) -> Vec<AdapterChoice> {
 #[must_use]
 pub fn list_adapters() -> Vec<AdapterChoice> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::VULKAN;
+    descriptor.backends = backends();
     let instance = wgpu::Instance::new(descriptor);
-    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+    let adapters = pollster::block_on(instance.enumerate_adapters(backends()));
     adapter_pairs(&adapters)
 }
 
@@ -147,7 +176,14 @@ pub fn select_index(adapters: &[Adapter], preference: GpuPreference) -> Result<u
     adapters
         .iter()
         .enumerate()
-        .min_by_key(|(index, adapter)| (preference.rank(adapter.get_info().device_type), *index))
+        .min_by_key(|(index, adapter)| {
+            let info = adapter.get_info();
+            (
+                backend_rank(info.backend),
+                preference.rank(info.device_type),
+                *index,
+            )
+        })
         .map(|(index, _)| index)
         .ok_or(RenderError::NoAdapter(preference))
 }

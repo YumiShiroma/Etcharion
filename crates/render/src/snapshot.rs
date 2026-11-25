@@ -52,9 +52,9 @@ pub fn run_snapshot(
     path: &Path,
 ) -> Result<(), RenderError> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::VULKAN;
+    descriptor.backends = adapter::backends();
     let instance = wgpu::Instance::new(descriptor);
-    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+    let adapters = pollster::block_on(instance.enumerate_adapters(adapter::backends()));
     let chosen = adapter::select_index(&adapters, options.preference)?;
     let adapter = &adapters[chosen];
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {

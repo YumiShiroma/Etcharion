@@ -509,7 +509,7 @@ pub fn run(
         wgpu::PresentMode::AutoNoVsync
     };
     if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
-        setup.instance_descriptor.backends = wgpu::Backends::VULKAN;
+        setup.instance_descriptor.backends = etcharion_render::backends();
         setup.power_preference = wgpu::PowerPreference::HighPerformance;
         let preference = options.preference;
         setup.native_adapter_selector =
@@ -518,10 +518,26 @@ pub fn run(
                     .iter()
                     .enumerate()
                     .min_by_key(|(index, adapter)| {
-                        (preference.rank(adapter.get_info().device_type), *index)
+                        let info = adapter.get_info();
+                        (
+                            etcharion_render::backend_rank(info.backend),
+                            preference.rank(info.device_type),
+                            *index,
+                        )
                     })
                     .map(|(_, adapter)| adapter.clone())
-                    .ok_or_else(|| "no Vulkan adapter is available".to_owned())
+                    .ok_or_else(|| {
+                        // A clean Windows machine has neither a Vulkan runtime
+                        // nor the DX12 shader compiler; saying "no adapter"
+                        // sends the reader looking in the wrong place.
+                        format!(
+                            "no usable GPU adapter: wgpu asked for Vulkan first and DX12 second, \
+                             and found none. Install the graphics driver from the GPU vendor \
+                             (NVIDIA, AMD or Intel); that driver supplies the Vulkan runtime. \
+                             A Microsoft Basic Display Adapter or a remote desktop session \
+                             supplies neither. Preference: {preference}."
+                        )
+                    })
             }));
     }
 

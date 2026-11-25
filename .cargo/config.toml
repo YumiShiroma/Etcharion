@@ -1,2 +1,8 @@
 [alias]
 xtask = "run --package xtask --"
+
+# A Windows package must start on a machine without the Visual C++
+# redistributable: link the CRT into the executable instead of importing
+# VCRUNTIME140.dll and the api-ms-win-crt-* forwarders.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

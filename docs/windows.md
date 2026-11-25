@@ -31,6 +31,14 @@ to a COFF object with `llvm-cvtres`, and passes that object to the linker with
 payload in `dist/windows/staging`, writes the portable zip, and compiles
 `packaging/windows/etcharion.nsi` with `makensis`.
 
+The Windows target links the C runtime statically
+(`-C target-feature=+crt-static`, set in `.cargo/config.toml` and repeated by
+`build.sh`, because `RUSTFLAGS` overrides the config): a clean Windows install
+has no `vcruntime140.dll` or UCRT forwarders, and importing them makes the
+loader kill the process before `main`, with no window and no log. `build.sh`
+reads the finished exe's import table and refuses to package one that still
+imports `VCRUNTIME`, `MSVCP` or `api-ms-win-crt`.
+
 `build.sh` uses the system `makensis` when it is on `PATH`, otherwise the
 portable NSIS compiler under `wine`, and only falls back to a self-extracting
 7-Zip archive when neither compiler runs. `MAKENSIS=/path/to/makensis` overrides
@@ -49,11 +57,14 @@ output is never committed.
 
 ## GPU backends
 
-The renderer is wgpu. Both the window (`crates/ui/src/lib.rs`) and the probe
-(`crates/render/src/{adapter,probe}.rs`) ask wgpu for the **Vulkan** backend
-only; DX12, OpenGL and Metal are not requested, even though wgpu can provide
-them on other platforms. `etcharion gpu-probe --list` prints exactly the
-adapters the Vulkan loader exposes:
+The renderer is wgpu. On Windows the window (`crates/ui/src/lib.rs`) and the
+probe (`crates/render/src/{adapter,probe}.rs`) ask for **Vulkan first and DX12
+second** (`Backends::VULKAN | Backends::DX12`); an adapter's backend ranks
+before its device type, so a Vulkan adapter is chosen even when a DX12 one is
+discrete. Vulkan is preferred because DX12 wants `dxcompiler.dll`, which a
+clean Windows does not carry; shipping that DLL was rejected as a licence and
+payload burden. On Unix only Vulkan is requested, as before. `etcharion
+gpu-probe --list` prints every adapter it sees, with its backend:
 
 ```text
 #0 Intel(R) HD Graphics 520 [Vulkan, integrated, driver ...]
@@ -61,11 +72,13 @@ adapters the Vulkan loader exposes:
 ```
 
 `--gpu discrete|integrated|software|index:N` picks one by device type or by its
-position in that list. If the loader reports no adapter, the window stops at
-adapter selection with `no Vulkan adapter is available`; it does not fall back
-to DX12 or to a software rasteriser. NVIDIA, AMD and Intel graphics drivers
-normally install a Vulkan runtime; the Microsoft Basic Display Adapter does not.
-The headless commands (`info`, `export`, `diff`, `dfm`, ...) need no GPU at all.
+position in that list. If neither backend reports an adapter, the window stops
+at adapter selection and the message names both backends, the missing graphics
+driver or Vulkan runtime, and the preference that was asked for; it does not
+fall back to a software rasteriser. NVIDIA, AMD and Intel graphics drivers
+normally install a Vulkan runtime; the Microsoft Basic Display Adapter and a
+remote desktop session do not. The headless commands (`info`, `export`, `diff`,
+`dfm`, ...) need no GPU at all.
 
 ## Where state lives
 

@@ -13922,3 +13922,19 @@ so `cargo run` and the headless commands still print. The attribute is inert on
 other platforms.
 
 Command: `cargo fmt --all && cargo xtask check`. No measurement.
+
+## 0.0.844 — The Windows exe no longer needs the Visual C++ redistributable
+
+The released exe imported `VCRUNTIME140.dll` and the `api-ms-win-crt-*`
+forwarders, so the Windows loader would kill it on a clean machine before
+`main` ran. `.cargo/config.toml` now sets `-C target-feature=+crt-static` for
+`x86_64-pc-windows-msvc`, `build.sh` repeats the flag (an environment
+`RUSTFLAGS` hides target rustflags) and refuses to package an exe that still
+imports the dynamic runtime. The same build asks wgpu for
+`VULKAN | DX12` and ranks an adapter's backend before its device type, so a
+Vulkan adapter is preferred and DX12 does not need `dxcompiler.dll` on a clean
+machine; the no-adapter message names the missing driver or Vulkan runtime.
+
+Command: `cargo xwin build --release --target x86_64-pc-windows-msvc -p
+etcharion-app`. The exe went from 20 805 120 bytes with `VCRUNTIME140.dll` to
+20 993 536 bytes with no `VCRUNTIME`/`MSVCP`/`api-ms-win-crt` import.

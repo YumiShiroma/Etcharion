@@ -109,10 +109,10 @@ impl BenchReport {
 /// Returns [`RenderError`] when no adapter matches or the device is refused.
 pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, RenderError> {
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
-    descriptor.backends = wgpu::Backends::VULKAN;
+    descriptor.backends = adapter::backends();
     let instance = wgpu::Instance::new(descriptor);
 
-    let adapters = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN));
+    let adapters = pollster::block_on(instance.enumerate_adapters(adapter::backends()));
     let chosen = adapter::select_index(&adapters, options.preference)?;
     let adapter = &adapters[chosen];
     let adapter_name = adapter::describe(chosen, &adapter.get_info());
