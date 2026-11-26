@@ -51,7 +51,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
 | `via.microvia_aspect` | a microvia whose dielectric depth the model cannot give | info |
 | `outline.missing` | no outline layer at all | warning |
-| `copper.pour_spacing` | clearance between a pour's boundary and copper (this port only) | error |
+| `copper.pour_spacing` | clearance between a pour's boundary and copper; a same-net or unattributed touch is a connection, a known different-net zero gap is a short | error |
 
 Panel handling rules run on the array rather than on the artwork, through
 `dfm::panel::check`, which takes the panel outline, one box per image and the
@@ -108,8 +108,13 @@ segments costs a binary search rather than a full sweep.
 Pours are separate. A pour's box covers the layer, so a box query cannot narrow
 anything; the rule indexes the pour's boundary segments instead, including hole
 rings. A trace inside a pour hole is therefore measured against the hole, which
-is exactly where a clearance violation lives. Pour-to-pour spacing is not checked
-yet: adjacent pours of different nets need their own pass.
+is exactly where a clearance violation lives. The rule is net-aware: a pair on
+one net is a connection and stays quiet, and so does a touch where one object
+carries no net, because the extractor has not attributed it and calling the
+touch a second net would invent a short. A zero gap between two **known** nets
+is reported and named a short, at the point where the copper edges meet. When a
+measured shape is a stroked trace, the finding points at the stroke edge, not
+at the centreline.
 
 `mask.bridging` and `drill.hole_to_hole` are pairwise rules over openings and holes. The
 hole rule is a plain sweep: drill counts are small enough that an R-tree would

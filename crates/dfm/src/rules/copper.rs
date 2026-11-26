@@ -242,13 +242,7 @@ struct PourSpacing<'a> {
 impl PourSpacing<'_> {
     /// Copper on the same net is not a clearance problem.
     fn same_net(&self, left: usize, right: usize) -> bool {
-        let Some(nets) = self.nets else {
-            return false;
-        };
-        match (
-            nets.get(&(self.layer_index, left)),
-            nets.get(&(self.layer_index, right)),
-        ) {
+        match (self.net_of(left), self.net_of(right)) {
             (Some(left), Some(right)) => left == right,
             _ => false,
         }
@@ -270,6 +264,15 @@ impl PourSpacing<'_> {
     }
 
     /// Pads and traces against every pour boundary.
+    ///
+    /// A zero gap has two meanings: two nets touching (a short) and one shape
+    /// continuing into the other (a connection). The net map decides, but only
+    /// when both objects carry a net. An object the extractor left without one
+    /// is copper the pour already owns: a pad on the pour's own boundary, for
+    /// example, which the connectivity pass could not attribute because the
+    /// touch happens on an edge it did not index. Calling that a short would
+    /// invent a second net that does not exist, so an unattributed touch is
+    /// skipped; a pair of known, different nets at zero is reported.
     fn against_copper(&self, tree: &rstar::RTree<PourSegment>, findings: &mut Vec<Finding>) {
         for (index, object) in self.layer.objects.iter().enumerate() {
             if !matches!(
@@ -296,37 +299,43 @@ impl PourSpacing<'_> {
                 ],
             );
             let reach = object.width.get() / 2;
+            let own_net = self.net_of(index);
 
             for segment in tree.locate_in_envelope_intersecting(query) {
-                if segment.object as usize == index || self.same_net(index, segment.object as usize)
-                {
+                let pour = segment.object as usize;
+                if pour == index {
                     continue;
                 }
-                let mut best = i64::MAX;
-                for (c, d) in ring_segments(&ring) {
-                    best = best.min(segment_distance(c, d, segment.a, segment.b));
-                }
-                if best == i64::MAX {
+                let pour_net = self.net_of(pour);
+                if own_net.is_some() && own_net == pour_net {
                     continue;
                 }
+                let (best, on_copper, on_pour) = closest_to_segment(&ring, segment);
                 let gap = (best - reach).max(0);
                 if gap >= self.limit_nm {
                     continue;
                 }
-                let position = self
-                    .layer
-                    .object_points(object)
-                    .first()
-                    .copied()
-                    .unwrap_or(Point::ORIGIN);
-                findings.push(self.finding(
-                    gap,
-                    [position.x.get(), position.y.get()],
-                    "copper is closer to a pour than the profile allows",
-                ));
+                if gap == 0 && (own_net.is_none() || pour_net.is_none()) {
+                    continue;
+                }
+                // Point at the copper edge, not at the object's first vertex: a
+                // short is only explainable where the two outlines meet.
+                let position = copper_edge(on_copper, on_pour, reach, best);
+                let message = if gap == 0 {
+                    "copper touches a pour of another net (short)"
+                } else {
+                    "copper is closer to a pour than the profile allows"
+                };
+                findings.push(self.finding(gap, position, message));
                 break;
             }
         }
+    }
+
+    /// Net of one object on this layer, when the caller supplied connectivity.
+    fn net_of(&self, index: usize) -> Option<u32> {
+        self.nets
+            .and_then(|nets| nets.get(&(self.layer_index, index)).copied())
     }
 
     /// Pour against pour: one finding per pair of region objects.
@@ -370,6 +379,51 @@ impl PourSpacing<'_> {
             }
         }
     }
+}
+
+/// The closest pair between a ring and one indexed pour segment.
+///
+/// The returned points are ordered: the first is on the copper being measured,
+/// the second on the pour.
+fn closest_to_segment(ring: &[Point], segment: &PourSegment) -> (i64, Point, Point) {
+    let mut best = (i64::MAX, Point::ORIGIN, Point::ORIGIN);
+    for (c, d) in ring_segments(ring) {
+        for endpoint in [segment.a, segment.b] {
+            let (distance, on_copper) = point_segment_closest(endpoint, c, d);
+            if distance < best.0 {
+                best = (distance, on_copper, endpoint);
+            }
+        }
+        for endpoint in [c, d] {
+            let (distance, on_pour) = point_segment_closest(endpoint, segment.a, segment.b);
+            if distance < best.0 {
+                best = (distance, endpoint, on_pour);
+            }
+        }
+    }
+    best
+}
+
+/// The copper edge nearest the pour, moving a stroked centreline out by `reach`.
+///
+/// A finding must point at the metal, not at the middle of a trace. When the
+/// stroke already covers the distance, the edge stops on the pour point.
+fn copper_edge(point: Point, other: Point, reach: i64, distance: i64) -> [i64; 2] {
+    let origin = [point.x.get(), point.y.get()];
+    if reach <= 0 || distance <= 0 {
+        return origin;
+    }
+    let dx = (other.x.get() - point.x.get()) as f64;
+    let dy = (other.y.get() - point.y.get()) as f64;
+    let length = dx.hypot(dy);
+    if length <= f64::EPSILON {
+        return origin;
+    }
+    let step = (reach as f64).min(length);
+    [
+        (point.x.get() as f64 + dx / length * step).round() as i64,
+        (point.y.get() as f64 + dy / length * step).round() as i64,
+    ]
 }
 
 /// Approximates copper-to-edge with bounding boxes.

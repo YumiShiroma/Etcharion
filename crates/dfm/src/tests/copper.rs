@@ -162,8 +162,71 @@ fn a_same_net_trace_in_a_pour_is_not_reported() {
         !report
             .findings
             .iter()
-            .any(|finding| finding.rule == "copper.spacing")
+            .any(|finding| finding.rule == "copper.pour_spacing")
     );
+}
+
+#[test]
+fn a_same_net_trace_touching_a_pour_is_not_reported() {
+    // The centreline lies on the pour edge, so the stroke overlaps it: copper
+    // meeting copper of one net is a connection.
+    let (board, nets) = pour_and_trace(10.0, true);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pour_spacing"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_different_net_trace_touching_a_pour_is_reported() {
+    let (board, mut nets) = pour_and_trace(10.0, true);
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 8);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.pour_spacing")
+        .expect("a zero-gap pair of different nets is a short");
+    assert_eq!(finding.measured_nm, 0);
+    assert!(finding.message.contains("short"));
+}
+
+#[test]
+fn a_trace_without_a_net_touching_a_pour_is_not_reported() {
+    // The extractor could not attribute the trace. Treating the touch as a
+    // short would invent a net: the trace is copper the pour already owns.
+    let (board, mut nets) = pour_and_trace(10.0, false);
+    nets.insert((0, 0), 7);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pour_spacing"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_trace_without_a_net_and_a_positive_gap_is_still_reported() {
+    // Unknown connectivity excuses only the zero gap; a real clearance is
+    // still closer than the profile allows.
+    let (board, mut nets) = pour_and_trace(10.06, false);
+    nets.insert((0, 0), 7);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.pour_spacing")
+        .expect("a positive gap is a clearance, not a connection");
+    assert_eq!(finding.measured_nm, 10_000);
 }
 
 #[test]

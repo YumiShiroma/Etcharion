@@ -14371,3 +14371,23 @@ the log off measures `/proc/<pid>/stat` over the same ten seconds. No fixture:
 the empty stage is the subject. The tests are the kittest idle frame, the help
 clip request and the `--frames 3` run (`crates/ui/src/frame_end_tests.rs`,
 `crates/ui/src/windows/help_clips/tests.rs`).
+
+## 0.0.878 — a pour touch is a short only when both nets are known
+
+`copper.pour_spacing` reported 12 findings at 0.0000 mm on a 2 × 2 panel of a
+368-net, 38 063-object board with the Rezonit advanced profile at 18 µm foil.
+Eight were pads that the connectivity pass left without a net where they cross
+a pour boundary; they are copper the pour already owns, not a second net. Four
+were genuine 0.1 µm overlaps between a signal trace and a region of another
+net, and remain. A finding now points at the copper edge where the pair meets,
+not at the object's first vertex.
+
+| Rule | Before | After |
+|---|---:|---:|
+| `copper.pour_spacing` | 12 | 4 |
+
+Command: `cargo run -p etcharion-app -- dfm <panel> --profile <advanced-18µm>`.
+Fixture: the owner's 2 × 2 panel, not in the repository. The four remaining
+sites are the two long fanout traces in each of the two rows, where the stroke
+edge crosses a neighbouring region by 0.1 µm.
+
