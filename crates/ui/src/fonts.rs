@@ -70,6 +70,45 @@ pub(crate) fn arrow_down() -> &'static str {
 /// Adds the bundled icon font after the built-in families.
 pub(crate) fn install(ctx: &egui::Context) {
     egui_extras::install_image_loaders(ctx);
+    add_faces(ctx);
+}
+
+/// Replaces every font with the defaults and adds the bundled faces again.
+///
+/// Used by the recovery path: a driver reset can leave the egui atlas texture
+/// describing glyphs the new device never received. Replacing the definitions
+/// makes egui lay the atlas out from scratch and send a full texture delta, so
+/// the interface cannot keep drawing from a stale atlas.
+///
+/// The faces are inserted into the [`egui::FontDefinitions`] directly rather
+/// than through [`egui::Context::add_font`]: `set_fonts` is applied at the
+/// start of the next pass, while `add_font` reads the definitions still in
+/// force and would see the old names and skip the insert.
+pub(crate) fn rebuild(ctx: &egui::Context) {
+    ctx.set_fonts(definitions());
+}
+
+/// The default definitions plus both bundled faces at the end of the two
+/// families the interface uses.
+fn definitions() -> egui::FontDefinitions {
+    let mut definitions = egui::FontDefinitions::default();
+    for (name, data) in [("SymbolsNerdFont", SYMBOLS), ("SymbolsPlane", PLANE)] {
+        definitions.font_data.insert(
+            name.to_owned(),
+            std::sync::Arc::new(egui::FontData::from_static(data)),
+        );
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            definitions
+                .families
+                .entry(family)
+                .or_default()
+                .push(name.to_owned());
+        }
+    }
+    definitions
+}
+
+fn add_faces(ctx: &egui::Context) {
     use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
     ctx.add_font(FontInsert {
         name: "SymbolsNerdFont".to_owned(),
@@ -104,6 +143,21 @@ pub(crate) fn install(ctx: &egui::Context) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_rebuilt_atlas_still_carries_both_icon_faces() {
+        // `rebuild` replaces the definitions; a typo that dropped a face would
+        // show a box for every icon only after a suspend, which is the worst
+        // moment to discover it.
+        let definitions = definitions();
+        assert!(definitions.font_data.contains_key("SymbolsNerdFont"));
+        assert!(definitions.font_data.contains_key("SymbolsPlane"));
+        for family in [egui::FontFamily::Proportional, egui::FontFamily::Monospace] {
+            let names = &definitions.families[&family];
+            assert!(names.iter().any(|name| name == "SymbolsNerdFont"));
+            assert!(names.iter().any(|name| name == "SymbolsPlane"));
+        }
+    }
 
     #[test]
     fn the_icon_font_is_compiled_in() {

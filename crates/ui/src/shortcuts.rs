@@ -619,6 +619,12 @@ impl Shell {
         if keys.has(Shortcut::FitWindow) {
             self.fit_window();
         }
+        if keys.has(Shortcut::RebuildGpu) {
+            // The rebuild needs the context and a frame; the request is
+            // consumed once in `frame_start`, so holding the key cannot rebuild
+            // on every frame.
+            self.rebuild_request = true;
+        }
         if keys.has(Shortcut::Labels) {
             self.layout.show_labels = !self.layout.show_labels;
         }

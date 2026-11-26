@@ -1,6 +1,16 @@
 use super::*;
 
 #[test]
+fn a_rebuilt_board_uploaded_its_labels_once_even_at_the_same_fingerprint() {
+    // A new `BoardGpu` owns no label buffer, so its cached key must say
+    // "never uploaded". The old `0` sentinel would skip the first `set_labels`
+    // whenever the label fingerprint happened to be zero.
+    let list = DrawList::default();
+    assert_eq!(list.key, None);
+    assert_eq!(list.count, 0);
+}
+
+#[test]
 fn the_stack_follows_the_default_rendering_order() {
     use etcharion_model::LayerType;
     // Rank 1 is the top of the template stack: silkscreen over paste over

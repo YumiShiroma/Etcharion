@@ -148,6 +148,144 @@ buy nothing that LOD does not already deliver. When a board appears whose
 off-screen geometry dominates the frame, tiles come back as a way to skip draws
 rather than to skip fragments.
 
+## Suspend, resume and device loss
+
+A Wayland window that is entirely black after the laptop wakes is not a
+missing board draw: the egui pass is not reaching the compositor either, so
+the panels and menus are gone as well. Two failures look like that, and the
+startup log distinguishes them.
+
+### What eframe 0.36.2 already handles
+
+`egui-wgpu` 0.36.2 calls `WgpuConfiguration::on_surface_status` for every
+acquisition that is not `Success` (`egui-wgpu-0.36.2/src/lib.rs:346-352`). The
+default action map is `Outdated` → reconfigure, `Lost` → recreate the surface,
+`Occluded` and everything else → skip the frame
+(`egui-wgpu-0.36.2/src/lib.rs:389-413`). A recreation is deferred to the next
+paint: `Painter::paint_and_update_textures` checks `needs_recreate` and calls
+`recreate_surface` (`egui-wgpu-0.36.2/src/winit.rs:516-524`), which drops the
+old `wgpu::Surface`, calls `Instance::create_surface(Arc::clone(window))` and
+configures the new one (`egui-wgpu-0.36.2/src/winit.rs:141-168`). On Wayland
+that is a new `VkSurfaceKHR` for the same `wl_surface`, so the surface path is
+not the missing piece: eframe does recreate it after `Lost`, and again after
+`Outdated`.
+
+`Suboptimal` and `Success` never reach the callback, and eframe ignores the
+return value of `paint_and_update_textures`, so an application cannot see a
+present from the integration. That is why the log records every failure and a
+watchdog records the absence of frames, rather than claiming to know every
+successful present.
+
+### What nothing handles: a lost device
+
+eframe 0.36.2 does not read `device.lost` anywhere. wgpu 30 exposes it as
+`Device::set_device_lost_callback`, not as a future
+(`wgpu-30.0.1/src/api/device.rs:681-687`; the reason is `DeviceLostReason` in
+`wgpu-types-30.0.1/src/lib.rs:554-558`). On the NVIDIA Vulkan driver a suspend
+can lose the device: `get_current_texture` then fails or returns a buffer
+nothing can write, every submit is dropped, and the compositor keeps showing
+the last committed surface — black after the wake. No amount of redraw
+requests helps, which is the owner's report: moving, resizing and switching
+windows leave it black.
+
+This is the suspected cause. The confirming line on the next resume is:
+
+```text
+gpu [NVIDIA GeForce 940M [Vulkan, ...]] device lost: frame 1234, surface 1600x900: Unknown: ...
+```
+
+Surface trouble without that line has a different meaning: repeated
+`surface: ... Lost -> recreate surface` means the surface object keeps dying;
+repeated `Outdated -> reconfigure` means the compositor keeps invalidating the
+configuration; `no frame for ...` means the event loop stopped painting before
+any acquisition ran. If the file ends at the last frame before sleep with none
+of these lines, the process never got a frame after the wake, and the
+compositor or session is the place to look.
+
+### Detection
+
+All of it goes to the startup log (`~/.local/state/etcharion/startup.log`,
+`%LOCALAPPDATA%\etcharion\startup.log` on Windows), which is truncated at each
+launch:
+
+- `gpu [adapter] surface:` one line per non-`Success` acquisition, with the
+  frame number, the surface size, the status, the action and the length of the
+  failure streak. `Occluded` is written once per streak, because a hidden
+  window acquires nothing on purpose and a line per hidden frame would bury the
+  evidence;
+- `gpu [adapter] device lost:` the reason wgpu delivered, once;
+- `gpu [adapter] window:` focus lost/gained and occluded/visible transitions.
+  egui 0.36 has no `WindowFocused` viewport event — `ViewportEvent` only has
+  `Close` — so the shell watches `ViewportInfo::focused` and `occluded`;
+- `gpu [adapter] resume:` a frame gap of five seconds or more, with its length;
+- `gpu [adapter] watchdog:` no frame for ten seconds, plus a repaint request
+  so a stuck loop gets another chance;
+- `gpu [adapter] rebuild:` every recovery rebuild, with the object count, the
+  board revision and whether the device was already lost.
+
+The surface callback is installed in `crates/ui/src/lib.rs` before
+`eframe::run_native`; the device callback and the watchdog are installed in
+`gpu_watch::GpuWatch::attach`. The series after a suspend therefore reads
+`suspend/resume` → `surface ...` and/or `device lost` → `rebuild`.
+
+### Recovery
+
+`crates/ui/src/recovery.rs` is a pure state machine: events are
+`FocusLost`, `FocusGained`, `Suspend`, `Resume`, `PresentFailed { seconds }`,
+`DeviceLost(reason)` and `Rebuild`; actions are `Nothing`, `Repaint`,
+`RecreateSurface`, `RecreateResources` and `ShowOverlay`.
+
+| Event | Condition | Action |
+|---|---|---|
+| `Suspend` | a frame gap of at least 5 s | `Nothing` (the gap is recorded) |
+| `Resume` | after `Suspend` | `RecreateResources` |
+| `FocusGained` | while still marked asleep | `RecreateResources` |
+| `FocusGained` | ordinary focus change | `Repaint` |
+| `PresentFailed` | focused, no device loss, ≥10 s | `RecreateSurface` |
+| `DeviceLost` | any | `ShowOverlay` |
+| `Rebuild` | menu, shortcut or overlay button | `RecreateResources` |
+
+`RecreateResources` rebuilds `BoardGpu`, the label buffers, clears the label
+cache and lays out the egui glyph atlas again, from
+`SharedBoard::snapshot()` — never from `&mut SharedBoard`, so recovery does not
+move the debug revision. It runs once per event: a repeated `Resume` without a
+new `Suspend` returns `Nothing`, and the shortcut sets a one-shot request.
+
+A true device loss cannot be repaired inside eframe 0.36.2. The painter owns
+its `RenderState` privately, and `egui_wgpu::winit::Painter` has no method to
+replace the device or its surfaces; the `WgpuConfiguration` only offers the
+surface policy. The program therefore rebuilds what it owns, draws the
+device-lost panel over the stage, and says in the panel and in the log that the
+program must be restarted. This is not a workaround hidden in the callback: an
+in-process recovery needs an eframe change (or a fork) that exposes device
+replacement, and the log is written so that decision has evidence. If the loss
+is surface-only, `RecreateSurface` is enough and no restart is needed.
+
+### The overlay and the manual escape hatch
+
+When `DeviceLost` fires, a panel covers the board area (not the panels or
+menus) with the reason, the number of rebuilds attempted, a **Rebuild the
+renderer** button and the log path. The menus keep working, so a project can
+still be saved and written. A lost Vulkan device will also prevent that panel
+from reaching the screen; in that case the log is the artifact and the panel is
+a best effort, as stated above.
+
+The same rebuild is always available as **View → Rebuild GPU resources** and
+`Ctrl+Shift+G`, with strings in both locales. It rebuilds the board pass,
+labels and atlas from the current board without restarting.
+
+### What to look at after the next resume
+
+```bash
+grep -E 'gpu \[|watchdog' "$HOME/.local/state/etcharion/startup.log"
+```
+
+The first failing line names the surface status or the device loss; the last
+`rebuild` line says whether the recovery ran. `journalctl -k -b |
+grep -iE 'nvidia|nvrm|drm'` shows whether the kernel logged a GPU reset at the
+same time; `vulkaninfo --summary` after the wake says whether the adapter is
+still enumerated.
+
 ## Hit testing
 
 Picking never reads the GPU. A bulk-loaded R-tree over object bounding boxes

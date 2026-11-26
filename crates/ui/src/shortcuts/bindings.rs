@@ -38,6 +38,8 @@ pub(crate) enum Shortcut {
     Fit,
     /// Fit the whole window.
     FitWindow,
+    /// Rebuild the GPU resources from the current board.
+    RebuildGpu,
     /// Toggle D-code labels.
     Labels,
     /// Toggle part reference designators.
@@ -157,6 +159,12 @@ pub(crate) const BINDINGS: &[Binding] = &[
         help: "help-fit-window",
         group: "shortcut-group-view",
         shortcut: Shortcut::FitWindow,
+    },
+    Binding {
+        keys: &["Shift+Ctrl+G"],
+        help: "action-rebuild-gpu",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::RebuildGpu,
     },
     Binding {
         keys: &["L"],
@@ -368,6 +376,7 @@ impl Shortcut {
             Self::RightStack => "right_stack",
             Self::Fit => "fit",
             Self::FitWindow => "fit_window",
+            Self::RebuildGpu => "rebuild_gpu",
             Self::Labels => "labels",
             Self::PartReferences => "part_references",
             Self::Measure => "measure",

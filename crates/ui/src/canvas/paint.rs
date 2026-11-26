@@ -295,6 +295,12 @@ viewport {:.0} x {:.0}
     /// The callback carries the grid and space origin too: they are drawn in
     /// the same wgpu pass as the board, so they cannot lag a frame behind it.
     pub(super) fn paint_board(&mut self, ui: &mut egui::Ui, rect: egui::Rect) {
+        // With a lost device every buffer write and draw is a no-op that wgpu
+        // reports as an error. The recovery panel owns the stage until the
+        // program restarts; drawing a dead pass only adds noise to the log.
+        if self.recovery.device_lost().is_some() {
+            return;
+        }
         let grid = self.board.origins.grid();
         let space = self.board.origins.space();
         let [r, g, b, a] = self.theme.accent_line().to_array();

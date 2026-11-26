@@ -74,10 +74,10 @@ impl BoardGpu {
         pixels_per_point: f32,
         anchors: &[LabelAnchor],
     ) {
-        if key == self.labels.key {
+        if self.labels.key == Some(key) {
             return;
         }
-        self.labels.key = key;
+        self.labels.key = Some(key);
         let instances = label_segments(anchors, camera, pixels_per_point);
         match upload_segments(device, queue, "labels", &instances) {
             Some((buffer, count)) => {

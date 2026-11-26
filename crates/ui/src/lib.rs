@@ -29,6 +29,7 @@ mod draw_trace;
 mod edit_status;
 mod files;
 mod fonts;
+mod gpu_watch;
 mod hatch;
 mod icons;
 mod import;
@@ -49,6 +50,7 @@ mod language;
 mod layer_row;
 mod layout;
 mod object_info;
+mod options;
 mod oriented;
 mod origins_ui;
 mod pad_shapes;
@@ -67,11 +69,14 @@ mod preferences;
 mod profile_book;
 mod properties;
 mod recipe;
+mod recovery;
+mod recovery_ui;
 mod refresh;
 mod round;
 mod scene3d;
 mod shared;
 mod shell;
+mod shell_build;
 mod shell_state;
 mod shell_update;
 mod shortcuts;
@@ -91,11 +96,11 @@ use camera::CameraController;
 pub(crate) use commands::{Command, Picks};
 use etcharion_ops::History;
 use etcharion_render::{
-    BoardBuffers, BoardGpu, Camera, GpuPreference, Hit, PickIndex, Scene, default_visibility,
-    layer_colour, linear,
+    BoardBuffers, BoardGpu, Camera, Hit, PickIndex, Scene, default_visibility, layer_colour, linear,
 };
 use files::Files;
 pub use layout::{Density, InputProfile, Layout, Mode, RibbonArrangement, ToolbarWidth};
+pub use options::ViewOptions;
 use panels::{ApertureRows, FindingCounts, FindingGroups, PartSearch, StencilApertures};
 pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
@@ -104,57 +109,6 @@ use shortcuts::shortcuts_with;
 pub(crate) use trim::TrimMode;
 use windows::StackupView;
 use workspace::WorkspaceBook;
-
-/// Options for the shell.
-#[derive(Clone, Debug)]
-pub struct ViewOptions {
-    /// Which GPU to ask for.
-    pub preference: GpuPreference,
-    /// Window title.
-    pub title: String,
-    /// Interface language.
-    pub language: String,
-    /// Request vertical sync.
-    pub vsync: bool,
-    /// Close the window after this many frames and print a summary, for
-    /// measurement runs.
-    pub exit_after: Option<u32>,
-    /// Multiplier applied to the fit scale, so a run can start zoomed in.
-    pub zoom: f32,
-    /// Show D-code labels at startup.
-    pub labels: bool,
-    /// Short git hash the binary was built from, or `unknown`.
-    pub commit: &'static str,
-    /// Date of that commit, or `unknown`.
-    pub built: &'static str,
-    /// Sources that came with the board, for saving a project.
-    pub sources: Vec<etcharion_project::SourceFile>,
-    /// Where the board came from, if the command line named it.
-    pub path: Option<std::path::PathBuf>,
-    /// Paths to open once the window exists, instead of before it: a large
-    /// board takes minutes to read, so the window opens empty and shows the
-    /// load in progress.
-    pub open: Vec<std::path::PathBuf>,
-}
-
-impl Default for ViewOptions {
-    fn default() -> Self {
-        Self {
-            preference: GpuPreference::default(),
-            title: "Etcharion".to_owned(),
-            language: "en".to_owned(),
-            vsync: true,
-            exit_after: None,
-            zoom: 1.0,
-            labels: false,
-            commit: "unknown",
-            built: "unknown",
-            sources: Vec::new(),
-            path: None,
-            open: Vec::new(),
-        }
-    }
-}
 
 /// One editing action from a menu item or a key.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -514,6 +468,11 @@ pub fn run(
     startup::note_adapters(&etcharion_render::list_adapters());
 
     let mut wgpu_options = egui_wgpu::WgpuConfiguration::default();
+    // eframe 0.36.2 installs no policy of its own through `NativeOptions`, so
+    // the surface hook is ours: the log must name an acquisition that failed
+    // after suspend, and the recovery state machine can ask for a recreation.
+    let gpu_watch = Arc::new(gpu_watch::GpuWatch::new());
+    wgpu_options.on_surface_status = gpu_watch.surface_policy();
     wgpu_options.surface.present_mode = if options.vsync && Layout::load().vsync {
         wgpu::PresentMode::AutoVsync
     } else {
@@ -574,6 +533,7 @@ pub fn run(
     };
 
     startup::note("window: creating");
+    let shell_watch = Arc::clone(&gpu_watch);
     eframe::run_native(
         "etcharion",
         native,
@@ -581,8 +541,19 @@ pub fn run(
             startup::note("fonts: installing");
             fonts::install(&cc.egui_ctx);
             startup::note("fonts: installed");
-            let mut app = Shell::new(cc, board, localizer, &options, open, export, print)
-                .inspect_err(|error| startup::message("shell", error))?;
+            let mut app = Shell::new(
+                cc,
+                board,
+                localizer,
+                &options,
+                open,
+                Hooks {
+                    export,
+                    print,
+                    watch: shell_watch,
+                },
+            )
+            .inspect_err(|error| startup::message("shell", error))?;
             // The window is up before the board is read: a large job takes
             // minutes, and the card says what is happening.
             if !options.open.is_empty() {
@@ -620,6 +591,8 @@ struct Hooks {
     export: ExportHook,
     /// Writes the selected layers as a PDF.
     print: PrintHook,
+    /// What happened to the surface and the device before the shell existed.
+    watch: Arc<gpu_watch::GpuWatch>,
 }
 
 /// The window and tool states, grouped so `Shell::new` stays one field per
@@ -810,172 +783,20 @@ struct Shell {
     hooks: Hooks,
     /// What the frame measured: timing, counters and the fitted viewport.
     frame: FrameState,
+    /// What happened to the surface and the device, and what to do about it.
+    gpu_watch: Arc<gpu_watch::GpuWatch>,
+    recovery: recovery::Recovery,
+    /// The focus and occlusion the last frame saw, for transition logging.
+    focused: Option<bool>,
+    occluded: Option<bool>,
+    /// Whether the present-failure timer has already fired for this streak.
+    present_trouble: bool,
+    /// Set by the shortcut, consumed once by the frame.
+    rebuild_request: bool,
     /// Which menus, tabs and palettes are open.
     menus: MenuState,
     /// The draft state of the manufacturing editors.
     editors: EditorState,
-}
-
-impl Shell {
-    /// Builds the board pass for the opened file and reports what it produced.
-    fn build_gpu(
-        render_state: &egui_wgpu::RenderState,
-        board: &Board,
-    ) -> (BoardGpu, Scene, (u32, u32), usize, String) {
-        let scene = Scene::build(board);
-        let gpu = BoardGpu::new(
-            &render_state.device,
-            &render_state.queue,
-            render_state.target_format,
-            &scene,
-        );
-        let lit_pixels = gpu.verify(&render_state.device, &render_state.queue);
-        let drawn_instances = gpu.drawn_instances();
-        let info = render_state.adapter.get_info();
-        let driver = if info.driver_info.is_empty() {
-            info.driver.clone()
-        } else {
-            info.driver_info.clone()
-        };
-        let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
-        startup::note(&format!("gpu: using {adapter}"));
-        (gpu, scene, lit_pixels, drawn_instances, adapter)
-    }
-
-    /// The layout for this board, with its origins adopted from the saved data.
-    pub(crate) fn initial_layout(board: &mut Board, options: &ViewOptions) -> Layout {
-        let layout = Layout::load_for(options.path.as_deref());
-        origins_ui::OriginsUi::adopt_layout(board, &layout);
-        layout
-    }
-
-    /// Hands the built scene to the paint callback, and keeps the state the
-    /// frame needs.
-    fn install_gpu(render_state: &egui_wgpu::RenderState, gpu: BoardGpu) -> egui_wgpu::RenderState {
-        render_state.renderer.write().callback_resources.insert(gpu);
-        (*render_state).clone()
-    }
-
-    fn new(
-        cc: &eframe::CreationContext<'_>,
-        mut board: Board,
-        localizer: Localizer,
-        options: &ViewOptions,
-        open: OpenHook,
-        export: ExportHook,
-        print: PrintHook,
-    ) -> Result<Self, String> {
-        let Some(render_state) = cc.wgpu_render_state.as_ref() else {
-            return Err("the wgpu render state is unavailable".to_owned());
-        };
-        // The wheel is ours: egui's zoom classification is what kept a Control
-        // bit alive after one Ctrl+wheel and stopped every panel scrolling.
-        input::disable_scroll_zoom(&cc.egui_ctx);
-        let (gpu, scene, lit_pixels, drawn_instances, adapter) =
-            Self::build_gpu(render_state, &board);
-        let visible = default_visibility(gpu.layers());
-        let bounds = scene.bounds;
-        let camera = camera::initial(gpu.bounds(), options.zoom);
-        let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
-        let (mut layout, localizer) = language::start(&mut board, options, localizer);
-        startup::note_config(&layout, &localizer.language().to_string());
-        // `--labels` asks for the labels on this run; once on, the layout keeps
-        // the choice like any other view switch.
-        layout.show_labels |= options.labels;
-        crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
-        // A bare launch opens on the empty scene with no board and no report to
-        // explain it: the status line says what is missing.
-        let saved = options
-            .path
-            .is_none()
-            .then(|| localizer.tr("status-no-board").to_owned());
-        let buffers = Some(gpu.buffers());
-        let render_state = Self::install_gpu(render_state, gpu);
-        let mut shell = Self {
-            localizer,
-            open,
-            active_layer: None,
-            files: Files::new(options.path.as_deref()),
-            layers,
-            camera: CameraController::new(camera),
-            scene,
-            buffers,
-            index: PickIndex::build(&board),
-            board: shared::SharedBoard::new(board),
-            render_state,
-            pending: None,
-            pending_gpu: Arc::new(Mutex::new(None)),
-            selection: None,
-            pick_cycle: canvas::PickCycle::default(),
-            drag_select: None,
-            multi_selection: Vec::new(),
-            measure: Vec::new(),
-            tool_mode: ToolMode::Select,
-            theme: Theme::from_name(&layout.theme),
-            icons: icons::IconPack::load(),
-            build_commit: options.commit,
-            build_date: options.built,
-            layout: layout.clone(),
-            mode: layout.mode,
-            view3d: false,
-            selected_finding: None,
-            dfm_filter: None,
-            nets: None,
-            dfm: None,
-            finding_groups: FindingGroups::default(),
-            finding_counts: FindingCounts::default(),
-            aperture_rows: ApertureRows::default(),
-            part_search: PartSearch::default(),
-            stencil_apertures: StencilApertures::default(),
-            stackup_view: StackupView::default(),
-            board_sizes: panels::BoardSizes::default(),
-            part_frames: parts_view::PartFrames::default(),
-            drill_rows: panels::DrillRows::default(),
-            pad_outlines: pad_stack::PadOutlines::default(),
-            label_cache: label_cache::LabelCache::default(),
-            saved,
-            title: options.title.clone(),
-            sources: options.sources.clone(),
-            renaming: None,
-            filter: SelectionFilter::default(),
-            net_cache: NetCache::default(),
-            net_report: NetReportCache::default(),
-            preferences: preferences::PreferencesUi::default(),
-            cursor: canvas::Cursor::default(),
-            overlay: paint::Overlay::default(),
-            units_mil: layout.units_mil,
-            filters: Filters::default(),
-            orbit_yaw: -0.7,
-            orbit_pitch: 0.9,
-            orbit_zoom: 1.0,
-            origins_ui: origins_ui::OriginsUi::default(),
-            applied_theme: None,
-            persisted: layout.clone(),
-            workspace_name: String::new(),
-            workspaces: WorkspaceBook::load(),
-            recipes: RecipeBook::load(),
-            recipe_name: String::new(),
-            history: History::new(100),
-            ui: ShellUi::default(),
-            hooks: Hooks { export, print },
-            frame: FrameState::measured(
-                adapter,
-                objects,
-                drawn_instances,
-                lit_pixels,
-                bounds,
-                camera.scale,
-                options.exit_after,
-            ),
-            menus: MenuState::default(),
-            editors: EditorState {
-                panel_spec: layout.panel_spec.clone(),
-                ..EditorState::default()
-            },
-        };
-        shell.adopt_tool_defaults();
-        Ok(shell)
-    }
 }
 
 /// One millimetre in mils: a mil is a thousandth of an inch, so a millimetre is

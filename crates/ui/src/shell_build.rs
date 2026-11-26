@@ -1,0 +1,173 @@
+//! Building the shell: the board pass, the startup log and the field list.
+//!
+//! The constructor is large because the shell is one owned struct; it lives
+//! here rather than in `lib.rs` so the crate root stays a type and module map.
+
+use super::*;
+
+/// The status-line note for a launch with no board.
+fn saved_status(options: &ViewOptions, localizer: &Localizer) -> Option<String> {
+    options
+        .path
+        .is_none()
+        .then(|| localizer.tr("status-no-board").to_owned())
+}
+
+impl Shell {
+    /// Builds the board pass for the opened file and reports what it produced.
+    fn build_gpu(
+        render_state: &egui_wgpu::RenderState,
+        board: &Board,
+    ) -> (BoardGpu, Scene, (u32, u32), usize, String) {
+        let scene = Scene::build(board);
+        let gpu = BoardGpu::new(
+            &render_state.device,
+            &render_state.queue,
+            render_state.target_format,
+            &scene,
+        );
+        let lit_pixels = gpu.verify(&render_state.device, &render_state.queue);
+        let drawn_instances = gpu.drawn_instances();
+        let info = render_state.adapter.get_info();
+        let driver = if info.driver_info.is_empty() {
+            info.driver.clone()
+        } else {
+            info.driver_info.clone()
+        };
+        let adapter = format!("{} [{:?}, {driver}]", info.name, info.backend);
+        startup::note(&format!("gpu: using {adapter}"));
+        (gpu, scene, lit_pixels, drawn_instances, adapter)
+    }
+
+    /// The layout for this board, with its origins adopted from the saved data.
+    pub(crate) fn initial_layout(board: &mut Board, options: &ViewOptions) -> Layout {
+        let layout = Layout::load_for(options.path.as_deref());
+        origins_ui::OriginsUi::adopt_layout(board, &layout);
+        layout
+    }
+
+    /// Hands the built scene to the paint callback, and keeps the state the
+    /// frame needs.
+    fn install_gpu(render_state: &egui_wgpu::RenderState, gpu: BoardGpu) -> egui_wgpu::RenderState {
+        render_state.renderer.write().callback_resources.insert(gpu);
+        (*render_state).clone()
+    }
+
+    pub(crate) fn new(
+        cc: &eframe::CreationContext<'_>,
+        mut board: Board,
+        localizer: Localizer,
+        options: &ViewOptions,
+        open: OpenHook,
+        hooks: Hooks,
+    ) -> Result<Self, String> {
+        let Some(render_state) = cc.wgpu_render_state.as_ref() else {
+            return Err("the wgpu render state is unavailable".to_owned());
+        };
+        hooks.watch.attach(render_state, cc.egui_ctx.clone());
+        input::disable_scroll_zoom(&cc.egui_ctx);
+        let (gpu, scene, lit_pixels, drawn_instances, adapter) =
+            Self::build_gpu(render_state, &board);
+        let visible = default_visibility(gpu.layers());
+        let bounds = scene.bounds;
+        let camera = camera::initial(gpu.bounds(), options.zoom);
+        let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
+        let (mut layout, localizer) = language::start(&mut board, options, localizer);
+        startup::note_config(&layout, &localizer.language().to_string());
+        layout.show_labels |= options.labels;
+        crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
+        let saved = saved_status(options, &localizer);
+        let buffers = Some(gpu.buffers());
+        let render_state = Self::install_gpu(render_state, gpu);
+        let mut shell = Self {
+            localizer,
+            open,
+            active_layer: None,
+            files: Files::new(options.path.as_deref()),
+            layers,
+            camera: CameraController::new(camera),
+            scene,
+            buffers,
+            index: PickIndex::build(&board),
+            board: shared::SharedBoard::new(board),
+            render_state,
+            pending: None,
+            pending_gpu: Arc::new(Mutex::new(None)),
+            selection: None,
+            pick_cycle: canvas::PickCycle::default(),
+            drag_select: None,
+            multi_selection: Vec::new(),
+            measure: Vec::new(),
+            tool_mode: ToolMode::Select,
+            theme: Theme::from_name(&layout.theme),
+            icons: icons::IconPack::load(),
+            build_commit: options.commit,
+            build_date: options.built,
+            layout: layout.clone(),
+            mode: layout.mode,
+            view3d: false,
+            selected_finding: None,
+            dfm_filter: None,
+            nets: None,
+            dfm: None,
+            finding_groups: FindingGroups::default(),
+            finding_counts: FindingCounts::default(),
+            aperture_rows: ApertureRows::default(),
+            part_search: PartSearch::default(),
+            stencil_apertures: StencilApertures::default(),
+            stackup_view: StackupView::default(),
+            board_sizes: panels::BoardSizes::default(),
+            part_frames: parts_view::PartFrames::default(),
+            drill_rows: panels::DrillRows::default(),
+            pad_outlines: pad_stack::PadOutlines::default(),
+            label_cache: label_cache::LabelCache::default(),
+            saved,
+            title: options.title.clone(),
+            sources: options.sources.clone(),
+            renaming: None,
+            filter: SelectionFilter::default(),
+            net_cache: NetCache::default(),
+            net_report: NetReportCache::default(),
+            preferences: preferences::PreferencesUi::default(),
+            cursor: canvas::Cursor::default(),
+            overlay: paint::Overlay::default(),
+            units_mil: layout.units_mil,
+            filters: Filters::default(),
+            orbit_yaw: -0.7,
+            orbit_pitch: 0.9,
+            orbit_zoom: 1.0,
+            origins_ui: origins_ui::OriginsUi::default(),
+            applied_theme: None,
+            persisted: layout.clone(),
+            workspace_name: String::new(),
+            workspaces: WorkspaceBook::load(),
+            recipes: RecipeBook::load(),
+            recipe_name: String::new(),
+            history: History::new(100),
+            ui: ShellUi::default(),
+            gpu_watch: Arc::clone(&hooks.watch),
+            hooks,
+            frame: FrameState::measured(
+                adapter,
+                objects,
+                drawn_instances,
+                lit_pixels,
+                bounds,
+                camera.scale,
+                options.exit_after,
+            ),
+            recovery: recovery::Recovery::default(),
+            focused: None,
+            occluded: None,
+            present_trouble: false,
+            rebuild_request: false,
+            menus: MenuState::default(),
+            editors: EditorState {
+                panel_spec: layout.panel_spec.clone(),
+                ..EditorState::default()
+            },
+        };
+        shell.adopt_tool_defaults();
+        Ok(shell)
+    }
+}

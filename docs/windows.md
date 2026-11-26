@@ -145,6 +145,21 @@ real Vulkan device. It does **not** prove Windows font rendering, native file
 dialogs, DPI handling, printing, or behaviour on a machine without Vulkan. Those
 need a run on the owner's Windows 10/11 x64 machine.
 
+## Suspend, resume and device removal
+
+The same monitor described in [render.md](render.md#suspend-resume-and-device-loss)
+runs on Windows. A sleep or a driver reset can make DX12 report
+`DXGI_ERROR_DEVICE_REMOVED`, and Vulkan a lost device; wgpu delivers either as
+a device-lost callback, which eframe 0.36.2 does not read. The startup log gets
+the same lines (`gpu [adapter] device lost:`, `surface:`, `resume:`,
+`rebuild:`), in `%LOCALAPPDATA%\etcharion\startup.log`.
+
+A monitor power-off, a Remote Desktop disconnect or a GPU driver update can
+lose the surface or the device in exactly the same way. The recovery state
+machine, the `View → Rebuild GPU resources` action and `Ctrl+Shift+G` are the
+same on both platforms; a lost device still needs a program restart, because
+eframe 0.36.2 has no API to replace the device in a running painter.
+
 ## File dialogs and drives
 
 The open, import and save dialogs use the built-in browser, not a native

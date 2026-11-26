@@ -14185,3 +14185,30 @@ and the snapshot directory actually contain.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture.
+
+## 0.0.870 — A suspend that ends in a black window leaves a log
+
+The owner's report is a whole-window black rectangle after a Wayland suspend,
+with panels and menus gone too, so the egui pass is not presented. Reading the
+pinned crates separates the surface from the device: `egui-wgpu` 0.36.2 maps
+`Lost` to a fresh `Instance::create_surface(window)` on the next paint
+(`winit.rs:141-168`, `winit.rs:516-524`), so a lost surface is handled, while
+neither eframe 0.36.2 nor `egui-wgpu` reads `device.lost`; wgpu 30 exposes it
+only as `Device::set_device_lost_callback` (`wgpu-30.0.1/src/api/device.rs:681-687`).
+The suspected cause is therefore a Vulkan device lost during suspend, with a
+surface-loop failure as the alternative; the log now says which.
+
+Added: `crates/ui/src/gpu_watch.rs` (surface policy replacing the default with
+the same mapping plus a timestamped line, device-lost callback, focus and
+occlusion transitions, frame-gap resume, watchdog), the pure recovery machine
+in `crates/ui/src/recovery.rs`, a label-key `Option` so a rebuilt `BoardGpu`
+always uploads its labels, the device-lost overlay, `View → Rebuild GPU
+resources` / `Ctrl+Shift+G`, and the documentation in `render.md` and
+`windows.md`. A real device loss cannot be repaired in-process: eframe 0.36.2
+has no device replacement, so the panel says restart and the log is the
+artifact when even that cannot be presented.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features), and
+`cargo test -p etcharion-ui -p etcharion-render -p etcharion-i18n`. No fixture:
+the suspend cannot be produced on this host, so the evidence is the state
+machine tests and the log lines, not a measurement.

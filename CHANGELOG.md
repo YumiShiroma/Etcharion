@@ -59,6 +59,8 @@ are in `docs/metrics-log.md`.
 
 ### Fixes
 
+- **render:** log every surface failure and device loss, rebuild the board pass and atlas once after a resume or focus regain, and offer `View → Rebuild GPU resources` / `Ctrl+Shift+G` plus a device-lost panel, so a black window after Wayland suspend leaves a startup-log reason and a way out instead of silence
+
 - **app:** send `ETCHARION_LANG` through `language_of`, so an unknown value opens in English instead of exiting with `unsupported locale`
 
 - **xtask:** resolve the build directory from `CARGO_TARGET_DIR` in one helper for `legacy`, both binary-backed `conformance` runs and the Windows packaging script, so an external target directory no longer reports "build the app first"

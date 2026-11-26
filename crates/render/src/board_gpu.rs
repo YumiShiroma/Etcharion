@@ -128,7 +128,10 @@ fn camera_bindings(
 struct DrawList {
     buffer: Option<wgpu::Buffer>,
     count: u32,
-    key: u64,
+    /// `None` until the list has been uploaded. A rebuilt [`BoardGpu`] starts
+    /// empty even when the fingerprint is the same, so it cannot skip the
+    /// first upload after recovery.
+    key: Option<u64>,
 }
 
 /// The board, ready to draw into any render pass.

@@ -9,6 +9,7 @@ use super::*;
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.poll_gpu(ui.ctx());
         self.poll_load();
         self.poll_write();
         self.poll_io(ui.ctx());
@@ -56,8 +57,17 @@ impl eframe::App for Shell {
         self.writing_card(&ctx, visible);
 
         self.draw_stage(&ctx, screen, &layout);
+        self.draw_recovery_overlay(&ctx, visible);
         self.draw_windows(&ctx);
         self.frame_end(ui);
+    }
+
+    /// Called instead of [`Self::ui`] while eframe considers the window
+    /// hidden. It still ticks the watch, so a resume is noticed and logged
+    /// even when no egui pass runs, and it never requests a frame of its own:
+    /// a logic pass that always asked for another would spin while hidden.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_gpu(ctx);
     }
 
     fn on_exit(&mut self) {
@@ -147,6 +157,9 @@ impl Shell {
         };
 
         self.apply_shortcuts(keys, modifiers);
+        if std::mem::take(&mut self.rebuild_request) {
+            self.rebuild_gpu(ui.ctx(), "shortcut");
+        }
     }
 
     /// The chrome, the left and right stacks, and the edge stubs.

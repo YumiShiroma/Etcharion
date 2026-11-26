@@ -27,6 +27,7 @@ pub(super) enum ViewAction {
     Stackup,
     Workspaces,
     ResetLayout,
+    RebuildGpu,
     Labels,
     NetNames,
     PinNumbers,
@@ -80,6 +81,7 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
             ViewRow::Action(ViewAction::Stackup),
             ViewRow::Action(ViewAction::Workspaces),
             ViewRow::Action(ViewAction::ResetLayout),
+            ViewRow::Action(ViewAction::RebuildGpu),
         ],
     },
     ViewGroup {
@@ -257,6 +259,7 @@ impl Shell {
             ViewAction::Stackup => self.view_command(ui, Command::Stackup),
             ViewAction::Workspaces => self.view_command(ui, Command::Workspaces),
             ViewAction::ResetLayout => self.view_command(ui, Command::ResetLayout),
+            ViewAction::RebuildGpu => self.view_rebuild(ui),
             ViewAction::Labels => self.view_annotation(ui, Annotation::Labels),
             ViewAction::NetNames => self.view_annotation(ui, Annotation::Nets),
             ViewAction::PinNumbers => self.view_annotation(ui, Annotation::Pins),
@@ -370,6 +373,29 @@ impl Shell {
         }
     }
 
+    /// The escape hatch for a black or stale board: rebuild what we own.
+    ///
+    /// It runs on the click, not while the menu is open, and the shortcut is
+    /// printed from the same binding table the rest of the menu reads.
+    fn view_rebuild(&mut self, ui: &mut egui::Ui) {
+        let shortcut = crate::shortcuts::label(
+            crate::shortcuts::Shortcut::RebuildGpu,
+            &self.layout.shortcut_overrides,
+        );
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Reset),
+                self.localizer.tr("action-rebuild-gpu"),
+                Some(&shortcut),
+            )
+            .on_hover_text(self.localizer.tr("action-rebuild-gpu-hint"))
+            .clicked()
+        {
+            self.rebuild_gpu(ui.ctx(), "view menu");
+        }
+    }
+
     /// A command row: the panel to open, or the layout to reset.
     fn view_command(&mut self, ui: &mut egui::Ui, command: Command) {
         let (icon, key) = match command {
@@ -441,6 +467,7 @@ mod tests {
             ViewAction::Stackup,
             ViewAction::Workspaces,
             ViewAction::ResetLayout,
+            ViewAction::RebuildGpu,
             ViewAction::Labels,
             ViewAction::NetNames,
             ViewAction::PinNumbers,
@@ -479,6 +506,7 @@ mod tests {
                 ViewAction::Stackup,
                 ViewAction::Workspaces,
                 ViewAction::ResetLayout,
+                ViewAction::RebuildGpu,
             ]
         );
         assert_eq!(

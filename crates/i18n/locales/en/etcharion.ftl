@@ -1726,3 +1726,12 @@ help-trouble-term-11-def = Opening a project or importing a job clears the histo
 help-trouble-status-title = The status line
 help-trouble-status-body = The status line speaks in the program's words: `Ready`, `Loading`, `No board`, `Selected: N`, `RMB or a two-finger tap confirms`.
 help-trouble-status-body-2 = If it is silent while behaviour is strange, turn on the camera HUD: its camera and origin numbers answer most questions about the view.
+
+# Suspend, resume and a lost GPU device. The startup log carries the reason;
+# these strings are the overlay that retries the rebuild.
+action-rebuild-gpu = Rebuild GPU resources
+action-rebuild-gpu-hint = Rebuild the board pass, the label buffers and the glyph atlas from the current board. Does not restart the program.
+gpu-lost-title = The GPU device was lost
+gpu-lost-body = Rebuilds attempted: { $attempts }. This window cannot draw on a lost device; save the project, then restart the program. The startup log names the reason and the adapter.
+gpu-lost-retry = Rebuild the renderer
+gpu-lost-log = The startup log is the record after a resume like this:
