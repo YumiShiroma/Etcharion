@@ -12,9 +12,9 @@ Generated with `git-cliff` from Conventional Commits:
 git cliff -o CHANGELOG.md
 ```
 
-No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.81 are described in `docs/roadmap.md`; the measurements behind them are in
-`docs/metrics-log.md`.
+No release tags exist yet, so the entries below are unreleased. The stages, up to
+the current one, are described in `docs/roadmap.md`; the measurements behind them
+are in `docs/metrics-log.md`.
 
 """
 body = """
@@ -40,6 +40,7 @@ split_commits = false
 sort_commits = "oldest"
 commit_parsers = [
   { message = "^feat", group = "Features" },
+  { message = "^build", group = "Maintenance" },
   { message = "^fix", group = "Fixes" },
   { message = "^perf", group = "Performance" },
   { message = "^test", group = "Tests" },

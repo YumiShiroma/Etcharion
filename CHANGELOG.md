@@ -7,7 +7,7 @@ git cliff -o CHANGELOG.md
 ```
 
 No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-0.0.818 are described in `docs/roadmap.md`; the measurements behind them are in
+the current one are described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
 ## Unreleased
@@ -19,6 +19,20 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **truth:** make the front page, shell, trademark, asset, package and docs index match the program: Windows and DX12, the Trim modes, Help, About, the volume list, the 430/400 panel widths, the single `icons.zip` and the removed still diagram
 
 - **truth:** name the Linux build packages and the startup log, and say the detailed first-run guide is Russian-only
+- **readme:** say the stages are complete up to the current one, and point at the roadmap for the per-stage history
+
+- **roadmap:** repair the stage history into one chronology, fold the duplicate rows, move 0.824 after 823 and mark the oracle-era acceptance rows as historical
+
+- **windows:** name the uninstaller the NSIS installer actually writes, and say a portable copy has none
+
+- stop naming the private repository in the public tree
+
+- publish the engineering rules and say how to contribute
+
+- **adr:** number the new records after the existing ones
+
+- **conformance:** say which check proves what
+
 - **shell:** describe the export dialog, the Parts window, the real key bindings, the DFM staleness rule and Help → About, and drop the native-picker claim
 - **automation:** make `--dry-run` resolve the profile, pour layer and panel cap, and say so
 - **formats:** say a hinted arc is written as `G02`/`G03`, and record the panel cell cap
@@ -270,6 +284,14 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Maintenance
 
+- **windows:** render the resource version and the copyright line from `Cargo.toml`, so the exe, the installer and the package README cannot disagree
+
+- **changelog:** correct the generator header, map `build` commits and bring the Unreleased section up to the last twenty commits
+
+- **windows:** ship the licence and the third-party notices in both payloads, with the installer's licence page
+
+- **windows:** cross-build an x64 installer and a portable package from one staging folder
+
 - **ci:** make the workflow and `AGENTS.md` agree, add the hygiene and Windows jobs, drop the duplicate deny job, and add the manual `fuzz-campaign` workflow
 
 - **ci:** check the Windows dependency graph in `deny.toml`, and scan the tracked tree for private paths, stray archives and files above 1 MiB
@@ -300,6 +322,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **ui:** make grid snapping a pure helper
 
 ### Tests
+
+- **ui:** give the finding group its own snapshot after the widget was renamed
 
 - **ui:** drive the chrome with egui_kittest
 - **parity:** compare the info report against the oracle

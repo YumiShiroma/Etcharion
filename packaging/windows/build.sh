@@ -19,6 +19,7 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"
 
 VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+VERSION_COMMA="${VERSION//./,},0"
 TARGET=x86_64-pc-windows-msvc
 OUT="$ROOT/dist/windows"
 STAGE="$OUT/staging"
@@ -43,7 +44,9 @@ rm -f "$SETUP"
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "== resources =="
-    llvm-rc /fo "$WORK/etcharion.res" packaging/windows/etcharion.rc
+    sed -e "s/@VERSION_COMMA@/$VERSION_COMMA/g" -e "s/@VERSION@/$VERSION/g" \
+        packaging/windows/etcharion.rc > "$WORK/etcharion.rc"
+    llvm-rc /fo "$WORK/etcharion.res" "$WORK/etcharion.rc"
     llvm-cvtres /machine:x64 /out:"$WORK/etcharion.obj" "$WORK/etcharion.res"
 
     echo "== cargo xwin build =="

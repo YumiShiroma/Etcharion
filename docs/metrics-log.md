@@ -14153,3 +14153,21 @@ private folder name.
 Command: `cargo xtask check-public` (803 tracked files) and
 `cargo fmt --all && cargo xtask check` with `cargo deny` reading both graphs. No
 fixture.
+
+## 0.0.868 — The Windows version comes from one file
+
+`build.sh` read the workspace version for the file names and the README, but the
+resource script and the installer repeated `0.0.1` in the version block, the
+copyright string was the licence identifier, and `packaging/README.md` printed
+`0.0.1` in its examples. The resource script is now a template with
+`@VERSION@`/`@VERSION_COMMA@`, rendered from `Cargo.toml` into the work folder
+before `llvm-rc`; the NSIS script takes `VIProductVersion` from `${VERSION}`, and
+both version blocks name the copyright holder and the licence. `cliff.toml`
+gained the `build` commit family and lost its stage bound, and the Unreleased
+section of `CHANGELOG.md` now carries the last twenty commits, including the
+Windows installer, the licence payload, the roadmap repair and the snapshot
+rename.
+
+Command: `bash -n packaging/windows/build.sh`, a dry `sed` render of
+`etcharion.rc` with `VERSION=0.0.1` (no placeholder left) and
+`cargo fmt --all && cargo xtask check`. No fixture.

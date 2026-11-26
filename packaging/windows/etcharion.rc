@@ -2,14 +2,15 @@
 //
 // Compiled on the Linux build host with llvm-rc:
 //   llvm-rc /fo packaging/windows/etcharion.res packaging/windows/etcharion.rc
-// The .res is then passed to the linker as an extra input. Paths are relative
-// to the repository root because the build script runs llvm-rc there.
+// The script substitutes @VERSION@ and @VERSION_COMMA@ from the workspace
+// version, then passes the .res to the linker. Paths are relative to the
+// repository root because the build script runs llvm-rc there.
 
 1 ICON "design/logo/icons/etcharion.ico"
 
 VS_VERSION_INFO VERSIONINFO
- FILEVERSION 0,0,1,0
- PRODUCTVERSION 0,0,1,0
+ FILEVERSION @VERSION_COMMA@
+ PRODUCTVERSION @VERSION_COMMA@
  FILEFLAGSMASK 0x3fL
  FILEFLAGS 0x0L
  FILEOS 0x40004L
@@ -22,12 +23,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "Etcharion contributors"
             VALUE "FileDescription", "Etcharion CAM/DFM workstation"
-            VALUE "FileVersion", "0.0.1"
+            VALUE "FileVersion", "@VERSION@"
             VALUE "InternalName", "Etcharion"
             VALUE "OriginalFilename", "Etcharion.exe"
             VALUE "ProductName", "Etcharion"
-            VALUE "ProductVersion", "0.0.1"
-            VALUE "LegalCopyright", "GPL-3.0-or-later"
+            VALUE "ProductVersion", "@VERSION@"
+            VALUE "LegalCopyright", "Copyright (C) 2026 Etcharion contributors. GPL-3.0-or-later."
         END
     END
     BLOCK "VarFileInfo"

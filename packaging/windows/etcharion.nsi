@@ -1,9 +1,9 @@
 ; NSIS script for the Windows x64 installer.
 ;
 ; Build on Windows with NSIS 3.x installed:
-;   makensis /DVERSION=0.0.1 packaging\windows\etcharion.nsi
+;   makensis /DVERSION=<version> packaging\windows\etcharion.nsi
 ; or on the Linux host with the portable compiler under wine:
-;   (cd packaging/windows && WINEDEBUG=-all wine .../makensis.exe /DVERSION=0.0.1 etcharion.nsi)
+;   (cd packaging/windows && WINEDEBUG=-all wine .../makensis.exe /DVERSION=<version> etcharion.nsi)
 ;
 ; The payload is dist/windows/staging: Etcharion.exe, README.txt, LICENSE and
 ; THIRD-PARTY.md. Paths are
@@ -34,12 +34,12 @@ BrandingText "${APP} ${VERSION}"
 Icon "..\..\design\logo\icons\etcharion.ico"
 UninstallIcon "..\..\design\logo\icons\etcharion.ico"
 
-VIProductVersion "0.0.1.0"
+VIProductVersion "${VERSION}.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} CAM/DFM workstation"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "GPL-3.0-or-later"
+VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Etcharion contributors. GPL-3.0-or-later."
 
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME

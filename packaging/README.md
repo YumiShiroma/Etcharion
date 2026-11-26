@@ -29,14 +29,16 @@ packaging/windows/build.sh
 Outputs:
 
 ```text
-dist/windows/Etcharion-0.0.1-x64-setup.exe
-dist/windows/Etcharion-0.0.1-x64-portable.zip
+dist/windows/Etcharion-<version>-x64-setup.exe
+dist/windows/Etcharion-<version>-x64-portable.zip
 dist/windows/staging/                 payload: Etcharion.exe, README.txt, LICENSE,
                                       THIRD-PARTY.md, install.cmd, uninstall.cmd
 ```
 
-`build.sh` compiles the resource script and links the resulting object into the
-exe, so the icon and version strings are part of `Etcharion.exe` itself. The
+`build.sh` renders the resource script with the workspace version, compiles it and
+links the resulting object into the exe, so the icon and version strings are part
+of `Etcharion.exe` itself. The version comes from `Cargo.toml`; the NSIS default
+and the `@VERSION@`/`@VERSION_COMMA@` placeholders are only fallbacks/templates. The
 NSIS script then uses `design/logo/icons/etcharion.ico` for the installer and
 its uninstaller, and the embedded icon for both shortcuts.
 
@@ -44,7 +46,7 @@ The NSIS script contains no Unix paths and reads the payload through `File
 /oname=...` from `staging/`, so it can be compiled on Windows later:
 
 ```bat
-makensis /DVERSION=0.0.1 packaging\windows\etcharion.nsi
+makensis /DVERSION=<version> packaging\windows\etcharion.nsi
 ```
 
 `build.sh` prefers a native `makensis`, then the portable compiler under wine,
