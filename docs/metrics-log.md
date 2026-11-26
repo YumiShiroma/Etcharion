@@ -14409,3 +14409,34 @@ the profile.
 
 Command: `cargo run -p etcharion-app -- dfm <panel> --profile <advanced-18µm>`.
 Fixture: the owner's 2 × 2 panel, not in the repository.
+
+## 0.0.880 — clearance is between nets; a touch is a short
+
+`copper.spacing` and `mask.copper` were judging a pad and the trace it belongs
+to as two nets: the extractor joins centreline contact, the rules measure the
+stroked copper, and a 157 nm rounding gap left the pad without a net. On the
+owner's 368-net, 38 000-object panel with the custom profile, the spacing row
+carried 298 sites at 0.0002 mm and the mask rule 242 at 0.0000 mm. Copper is now
+grouped per layer before either rule runs: same group or same single net is a
+connection, more than one net in a group is one `copper.short` naming both nets,
+and a group with no net earns one info line instead of an error. The grouping
+allowance is 2 µm, the same as the mask expansion; a known different-net pair at
+0.5 µm is therefore a short, not a spacing figure, because the copper is already
+joined at the precision the artwork can express. The mask rule uses the same
+groups: an opening whose exposed pad is in the neighbour's group is the purpose
+of the opening, and only copper in another group is too close.
+
+| Rule | Before | After |
+|---|---:|---:|
+| `copper.spacing` | 1 row, 298 sites, worst 157 nm | 1 row, 176 sites, worst 19.956 µm |
+| `copper.short` | not a rule (4 touches were `copper.pour_spacing`) | 28 groups |
+| `copper.pour_spacing` | 4 | 0 |
+| `mask.trace_clearance` → `mask.copper` | 2 rows, 242 sites, worst 154 nm | 1 row, 64 sites, worst 35 µm |
+| `copper.unattributed` | not a rule | 4 info rows |
+
+Command: `./target/release/etcharion-app dfm <panel> --profile <custom>`.
+Fixture: the owner's 2 × 2 panel, not in the repository. The remaining spacing
+sites are known different nets at 19.956 µm or more against a 100 µm limit; the
+28 shorts are groups where copper outlines overlap across different extracted
+nets, each naming the pair; the four info rows each stand for two objects the
+extractor left without a net. No row is left at 0.0002 mm.

@@ -77,11 +77,16 @@ pub(crate) fn check_silkscreen_over_pad(
             std::slice::from_ref(&layer.side)
         };
         let mut pads = Vec::new();
-        for copper in &board.layers {
+        for (copper_index, copper) in board.layers.iter().enumerate() {
             if copper.kind() != LayerKind::Copper || !sides.contains(&copper.side) {
                 continue;
             }
-            pads.extend(index_layer(copper, margin, &[ObjectKind::Flash]));
+            pads.extend(index_layer(
+                copper,
+                copper_index,
+                margin,
+                &[ObjectKind::Flash],
+            ));
         }
         if pads.is_empty() {
             continue;

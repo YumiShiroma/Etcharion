@@ -27,6 +27,8 @@ pub(crate) struct ShapeItem<'a> {
     pub bounds: etcharion_model::BBox,
     /// Layer that owns the object.
     pub layer: &'a etcharion_model::Layer,
+    /// Index of that layer in the board.
+    pub layer_index: usize,
     /// The object itself.
     pub object: &'a etcharion_model::GraphicObject,
     /// Index inside its layer.
@@ -97,6 +99,7 @@ pub(crate) fn envelope_of(bounds: etcharion_model::BBox, margin_mm: f64) -> rsta
 /// Every object of the given kinds on the given layer, indexed by box.
 pub(crate) fn index_layer<'a>(
     layer: &'a etcharion_model::Layer,
+    layer_index: usize,
     margin_mm: f64,
     kinds: &[ObjectKind],
 ) -> Vec<ShapeItem<'a>> {
@@ -116,6 +119,7 @@ pub(crate) fn index_layer<'a>(
             envelope: envelope_of(bounds, margin_mm),
             bounds,
             layer,
+            layer_index,
             object,
             index,
             segments: Segments::build(&ring),

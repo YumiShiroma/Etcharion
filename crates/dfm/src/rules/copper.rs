@@ -41,6 +41,7 @@ pub(crate) fn check_spacing(
     board: &Board,
     profile: &Profile,
     nets: Option<&NetMap>,
+    connectivity: Option<&Connectivity>,
     findings: &mut Vec<Finding>,
 ) {
     use rstar::RTree;
@@ -105,20 +106,20 @@ pub(crate) fn check_spacing(
                 if other.object as usize <= index {
                     continue;
                 }
-                if let Some(nets) = nets {
-                    let left = nets.get(&(layer_index, index));
-                    let right = nets.get(&(layer_index, other.object as usize));
-                    if let (Some(left), Some(right)) = (left, right)
-                        && left == right
-                    {
-                        continue;
-                    }
-                }
                 let Some((gap, from, to)) =
                     spacing_pair(layer, object, other.object as usize, limit_nm)
                 else {
                     continue;
                 };
+                if !clearance_between(
+                    connectivity,
+                    nets,
+                    layer_index,
+                    index,
+                    other.object as usize,
+                ) {
+                    continue;
+                }
                 let position = [from.x.get(), from.y.get()];
                 findings.push(Finding {
                     rule: "copper.spacing".to_owned(),
@@ -136,6 +137,106 @@ pub(crate) fn check_spacing(
                         b_nm: Some([to.x.get(), to.y.get()]),
                     }],
                 });
+            }
+        }
+    }
+}
+
+/// Whether two separate copper groups are two nets that deserve a clearance.
+///
+/// Same group is one conductor: a pad on its own trace, a trace in its zone.
+/// Same extracted net on two groups is still one net, and a group that already
+/// carries several nets has its own short finding, so neither is a clearance.
+/// Unknown copper cannot prove it is the same net, so a positive gap stays a
+/// clearance until the extractor attributes it.
+pub(crate) fn clearance_between(
+    connectivity: Option<&Connectivity>,
+    nets: Option<&NetMap>,
+    layer_index: usize,
+    left: usize,
+    right: usize,
+) -> bool {
+    if let Some(connectivity) = connectivity {
+        if connectivity.same_group(layer_index, left, layer_index, right) {
+            return false;
+        }
+        match (
+            connectivity.state(layer_index, left),
+            connectivity.state(layer_index, right),
+        ) {
+            (NetState::Short, _) | (_, NetState::Short) => return false,
+            (NetState::One(left), NetState::One(right)) => return left != right,
+            _ => {}
+        }
+    }
+    if let Some(nets) = nets
+        && let (Some(left), Some(right)) = (
+            nets.get(&(layer_index, left)),
+            nets.get(&(layer_index, right)),
+        )
+        && left == right
+    {
+        return false;
+    }
+    true
+}
+
+/// Reports each conductor that carries more than one net once, as a short.
+///
+/// A group is a connected piece of copper: three pads of one net joined to a
+/// trace of another is still one short, not three clearance pairs. A group with
+/// no net at all is unattributed copper; it cannot prove a short, so it is one
+/// info line telling the user the extraction was incomplete.
+pub(crate) fn check_copper_shorts(
+    board: &Board,
+    connectivity: &Connectivity,
+    findings: &mut Vec<Finding>,
+) {
+    for (layer_index, groups) in connectivity.layers() {
+        let Some(layer) = board.layers.get(*layer_index) else {
+            continue;
+        };
+        for group in groups.groups() {
+            match group.state() {
+                NetState::Short => {
+                    let names = group
+                        .nets
+                        .iter()
+                        .map(|net| connectivity.label(*layer_index, *net))
+                        .collect::<Vec<_>>();
+                    let message = match names.as_slice() {
+                        [left, right] => format!("short between nets {left} and {right}"),
+                        _ => format!("short between nets {}", names.join(", ")),
+                    };
+                    findings.push(Finding {
+                        rule: "copper.short".to_owned(),
+                        severity: Severity::Error,
+                        count: 1,
+                        layer: layer.name.clone(),
+                        measured_nm: 0,
+                        limit_nm: 0,
+                        position_nm: group.point,
+                        message,
+                        sites: Vec::new(),
+                    });
+                }
+                NetState::Unknown if group.objects.len() > 1 => {
+                    findings.push(Finding {
+                        rule: "copper.unattributed".to_owned(),
+                        severity: Severity::Info,
+                        count: group.objects.len(),
+                        layer: layer.name.clone(),
+                        measured_nm: 0,
+                        limit_nm: 0,
+                        position_nm: group.point,
+                        message: format!(
+                            "{} copper objects have no extracted net; connectivity is incomplete",
+                            group.objects.len()
+                        ),
+                        sites: Vec::new(),
+                    });
+                }
+                _ => {}
             }
         }
     }
@@ -203,6 +304,7 @@ pub(crate) fn check_region_spacing(
     board: &Board,
     profile: &Profile,
     nets: Option<&NetMap>,
+    connectivity: Option<&Connectivity>,
     findings: &mut Vec<Finding>,
 ) {
     let limit_nm = profile.spacing_nm;
@@ -222,6 +324,7 @@ pub(crate) fn check_region_spacing(
             layer,
             layer_index,
             nets,
+            connectivity,
             limit_nm,
             limit: Nm::new(limit_nm).to_mm(),
         };
@@ -230,24 +333,17 @@ pub(crate) fn check_region_spacing(
     }
 }
 
-/// One layer's pour spacing, with the limit and net map it is judged against.
+/// One layer's pour spacing, with the limit and connectivity it is judged against.
 struct PourSpacing<'a> {
     layer: &'a etcharion_model::Layer,
     layer_index: usize,
     nets: Option<&'a NetMap>,
+    connectivity: Option<&'a Connectivity>,
     limit_nm: i64,
     limit: f64,
 }
 
 impl PourSpacing<'_> {
-    /// Copper on the same net is not a clearance problem.
-    fn same_net(&self, left: usize, right: usize) -> bool {
-        match (self.net_of(left), self.net_of(right)) {
-            (Some(left), Some(right)) => left == right,
-            _ => false,
-        }
-    }
-
     /// One finding, with the layer and limit this check carries.
     fn finding(&self, measured_nm: i64, position_nm: [i64; 2], message: &str) -> Finding {
         Finding {
@@ -265,14 +361,9 @@ impl PourSpacing<'_> {
 
     /// Pads and traces against every pour boundary.
     ///
-    /// A zero gap has two meanings: two nets touching (a short) and one shape
-    /// continuing into the other (a connection). The net map decides, but only
-    /// when both objects carry a net. An object the extractor left without one
-    /// is copper the pour already owns: a pad on the pour's own boundary, for
-    /// example, which the connectivity pass could not attribute because the
-    /// touch happens on an edge it did not index. Calling that a short would
-    /// invent a second net that does not exist, so an unattributed touch is
-    /// skipped; a pair of known, different nets at zero is reported.
+    /// A zero gap is connectivity: the same conductor, or a short that the
+    /// group pass reports once for the whole piece of metal. This rule only
+    /// measures a positive gap between two groups that are not the same net.
     fn against_copper(&self, tree: &rstar::RTree<PourSegment>, findings: &mut Vec<Finding>) {
         for (index, object) in self.layer.objects.iter().enumerate() {
             if !matches!(
@@ -299,43 +390,30 @@ impl PourSpacing<'_> {
                 ],
             );
             let reach = object.width.get() / 2;
-            let own_net = self.net_of(index);
 
             for segment in tree.locate_in_envelope_intersecting(query) {
                 let pour = segment.object as usize;
                 if pour == index {
                     continue;
                 }
-                let pour_net = self.net_of(pour);
-                if own_net.is_some() && own_net == pour_net {
-                    continue;
-                }
                 let (best, on_copper, on_pour) = closest_to_segment(&ring, segment);
                 let gap = (best - reach).max(0);
-                if gap >= self.limit_nm {
+                if gap == 0 || gap >= self.limit_nm {
                     continue;
                 }
-                if gap == 0 && (own_net.is_none() || pour_net.is_none()) {
+                if !clearance_between(self.connectivity, self.nets, self.layer_index, index, pour) {
                     continue;
                 }
-                // Point at the copper edge, not at the object's first vertex: a
-                // short is only explainable where the two outlines meet.
+                // Point at the copper edge, not at the object's first vertex.
                 let position = copper_edge(on_copper, on_pour, reach, best);
-                let message = if gap == 0 {
-                    "copper touches a pour of another net (short)"
-                } else {
-                    "copper is closer to a pour than the profile allows"
-                };
-                findings.push(self.finding(gap, position, message));
+                findings.push(self.finding(
+                    gap,
+                    position,
+                    "copper is closer to a pour than the profile allows",
+                ));
                 break;
             }
         }
-    }
-
-    /// Net of one object on this layer, when the caller supplied connectivity.
-    fn net_of(&self, index: usize) -> Option<u32> {
-        self.nets
-            .and_then(|nets| nets.get(&(self.layer_index, index)).copied())
     }
 
     /// Pour against pour: one finding per pair of region objects.
@@ -360,11 +438,17 @@ impl PourSpacing<'_> {
                 if reported.contains(&pair) {
                     continue;
                 }
-                if self.same_net(segment.object as usize, other.object as usize) {
+                let gap = segment_distance(segment.a, segment.b, other.a, other.b);
+                if gap == 0 || gap >= self.limit_nm {
                     continue;
                 }
-                let gap = segment_distance(segment.a, segment.b, other.a, other.b);
-                if gap >= self.limit_nm {
+                if !clearance_between(
+                    self.connectivity,
+                    self.nets,
+                    self.layer_index,
+                    segment.object as usize,
+                    other.object as usize,
+                ) {
                     continue;
                 }
                 reported.insert(pair);

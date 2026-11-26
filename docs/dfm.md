@@ -30,13 +30,13 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.trace_width` | stroke width of every copper trace and arc | error |
 | `drill.diameter` | every drill and slot diameter | error |
 | `copper.copper_to_edge` | bounding-box inset from the outline | error |
-| `copper.spacing` | distance between neighbouring copper objects, skipping same-net pairs when connectivity is supplied | error |
+| `copper.spacing` | distance between copper in two different groups with different nets; same-net and same-conductor pairs are connections | error |
 | `drill.annular_ring` | copper web between a drill and its pad, matched by position | error |
 | `via.aspect_ratio` | board thickness divided by drill diameter | error |
 | `mask.expansion` | mask opening smaller or larger than the copper pad it exposes, with a 2 µm rounding allowance | warning |
 | `silkscreen.min_width` | silkscreen stroke width | warning |
 | `silkscreen.pad_clearance` | silkscreen touching or inside a mask opening | warning |
-| `mask.bridging` | web between two solder-mask openings | warning |
+| `mask.web` | web between two solder-mask openings over different copper groups | warning |
 | `drill.hole_to_hole` | copper web between two drilled holes | error |
 | `via.diameter` | drill of a hole the drill file marks as a via against the profile's via range | error |
 | `copper.pth_clearance` | copper on an inner layer against a plated hole | error |
@@ -46,12 +46,13 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `assembly.missing` | component with no value or footprint | warning |
 | `assembly.component_outside` | component origin outside the board outline | warning |
 | `via.microvia_drill` | a hole in the laser range on a multilayer board | info |
-| `mask.trace_clearance` | copper close to a mask opening it does not expose | warning |
+| `mask.copper` | copper in another group close to a mask opening it does not expose | warning |
 | `paste.stencil_wall` | paste opening area divided by its perimeter | warning |
 | `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
 | `via.microvia_aspect` | a microvia whose dielectric depth the model cannot give | info |
 | `outline.missing` | no outline layer at all | warning |
-| `copper.pour_spacing` | clearance between a pour's boundary and copper; a same-net or unattributed touch is a connection, a known different-net zero gap is a short | error |
+| `copper.short` | one connected piece of copper that carries more than one net | error |
+| `copper.pour_spacing` | positive clearance between a pour boundary and copper of another net; a touch is either a connection or the group short above | error |
 
 Panel handling rules run on the array rather than on the artwork, through
 `dfm::panel::check`, which takes the panel outline, one box per image and the
@@ -99,6 +100,38 @@ radii, and zero when one shape lies inside the other. Only a closed shape can
 contain anything: the points of a bent trace form a polygon if they are taken as
 one, and a pad would otherwise test "inside" a trace it merely passes near.
 
+### Connectivity before clearance
+
+Clearance and a short are two questions, not one measurement. KiCad's DRC skips
+same-net pairs and lets its connectivity engine decide what belongs together;
+Altium's clearance rule defaults to "Different Nets Only". A short is its own
+violation. The engine follows that split.
+
+`crates/dfm/src/connectivity.rs` groups copper per layer with a union-find over
+the same stroked shapes: two outlines join when they touch or lie within **2 µm**
+of each other. The allowance is the same one the mask rules use, and for the same
+reason: Gerber keeps four decimals, so a trace drawn to a pad edge can land a
+fraction of a micrometre short once aperture and coordinates become integer
+nanometres. A group carries the set of nets its members were given:
+
+- one net, or none, is a conductor; `copper.spacing` is measured only between
+  two groups whose single known nets differ;
+- more than one net is one short, reported once per group as `copper.short` with
+  both net names (the artwork's `.N` name when it exists, otherwise the extracted
+  id) and one representative point — not once per touching pair;
+- a group with no net at all cannot prove a short; it contributes at most one
+  `copper.unattributed` info line with its object count, so incomplete extraction
+  is visible without becoming hundreds of errors.
+
+A pour's outer ring surrounds every pad it isolates. When the ring contains an
+object, the group pass also checks the pour's holes; a pad inside a clearance
+hole is not inside the copper. The same split applies to solder mask: an opening
+whose exposed pad is in the neighbour's group is the point of the opening and
+stays silent, a mask web between openings over different groups is `mask.web`,
+and copper in another group that the opening does not expose is `mask.copper`.
+A tightening within 2 µm is forgiven when either side has no net, because the
+extraction cannot prove two nets; a known different net is still reported.
+
 Boxes still appear, as the R-tree key. They decide who is worth measuring, never
 the answer. Two properties make that safe and fast: a box distance is a lower
 bound on the true distance, so `box >= limit` may skip a pair; and the segments
@@ -108,15 +141,12 @@ segments costs a binary search rather than a full sweep.
 Pours are separate. A pour's box covers the layer, so a box query cannot narrow
 anything; the rule indexes the pour's boundary segments instead, including hole
 rings. A trace inside a pour hole is therefore measured against the hole, which
-is exactly where a clearance violation lives. The rule is net-aware: a pair on
-one net is a connection and stays quiet, and so does a touch where one object
-carries no net, because the extractor has not attributed it and calling the
-touch a second net would invent a short. A zero gap between two **known** nets
-is reported and named a short, at the point where the copper edges meet. When a
-measured shape is a stroked trace, the finding points at the stroke edge, not
-at the centreline.
+is exactly where a clearance violation lives. The rule now measures only a
+positive gap: a touch is the group pass's `copper.short` when two nets are
+involved, or a connection otherwise. When a measured shape is a stroked trace,
+the finding points at the stroke edge, not at the centreline.
 
-`mask.bridging` and `drill.hole_to_hole` are pairwise rules over openings and holes. The
+`mask.web` and `drill.hole_to_hole` are pairwise rules over openings and holes. The
 hole rule is a plain sweep: drill counts are small enough that an R-tree would
 cost more than it saves.
 

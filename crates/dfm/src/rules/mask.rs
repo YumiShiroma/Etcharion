@@ -109,12 +109,13 @@ fn effective_maximum(profile: &Profile, minimum: i64) -> i64 {
 /// measure, the measurement itself is [`crate::shape::shape_distance`].
 fn side_copper(board: &Board, side: LayerSide, margin_mm: f64) -> Vec<ShapeItem<'_>> {
     let mut copper = Vec::new();
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper || layer.side != side {
             continue;
         }
         copper.extend(index_layer(
             layer,
+            layer_index,
             margin_mm,
             &[
                 ObjectKind::Trace,
@@ -213,7 +214,17 @@ fn opening_expansion_nm(opening: etcharion_model::BBox, copper: etcharion_model:
 }
 
 /// Mask openings need a printable web between them.
-pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+///
+/// Two openings over one connected piece of copper are one opening in effect:
+/// there is no mask island to print, so the pair is not a web finding. Different
+/// copper groups still need the web, even when their nets happen to be equal,
+/// because the sliver is a geometry problem rather than a connectivity one.
+pub(crate) fn check_mask_web(
+    board: &Board,
+    profile: &Profile,
+    connectivity: Option<&Connectivity>,
+    findings: &mut Vec<Finding>,
+) {
     use rstar::RTree;
 
     let limit_nm = profile.mask_web_nm;
@@ -226,6 +237,8 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
         if layer.kind() != LayerKind::SolderMask {
             continue;
         }
+        let copper = side_copper(board, layer.side, 0.0);
+        let copper_tree = RTree::bulk_load(copper);
         let mut candidates = Vec::new();
         for (index, object) in layer.objects.iter().enumerate() {
             if object.kind != ObjectKind::Flash {
@@ -270,6 +283,20 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
                 let Some(neighbour) = layer.objects.get(other.object as usize) else {
                     continue;
                 };
+                if let Some(connectivity) = connectivity
+                    && let (Some(left), Some(right)) = (
+                        best_match(&copper_tree, layer, object),
+                        best_match(&copper_tree, layer, neighbour),
+                    )
+                    && connectivity.same_group(
+                        left.layer_index,
+                        left.index,
+                        right.layer_index,
+                        right.index,
+                    )
+                {
+                    continue;
+                }
                 let Some(gap) = ring_distance(layer, object, neighbour) else {
                     continue;
                 };
@@ -283,7 +310,7 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
                     .copied()
                     .unwrap_or(Point::ORIGIN);
                 findings.push(Finding {
-                    rule: "mask.bridging".to_owned(),
+                    rule: "mask.web".to_owned(),
                     severity: Severity::Warning,
                     count: 1,
                     layer: layer.name.clone(),
@@ -302,13 +329,15 @@ pub(crate) fn check_mask_web(board: &Board, profile: &Profile, findings: &mut Ve
 ///
 /// The copper an opening uncovers is expected to touch it, so that object is
 /// identified first and left out: a pad inside its own opening is the point of
-/// the opening. What the rule looks for is a *neighbour* — a trace or pad that
-/// stops just short of the opening, where a small registration error would
-/// expose it and bridge. The gap is measured from edge to edge, not from box to
-/// box: a box is shorter than a diagonal trace and would invent violations.
+/// the opening, and so is every trace on the same connected piece of copper.
+/// What the rule looks for is a *neighbour* — copper in another group that stops
+/// just short of the opening, where a small registration error would expose it
+/// and bridge. The gap is measured from edge to edge, not from box to box: a box
+/// is shorter than a diagonal trace and would invent violations.
 pub(crate) fn check_mask_trace_clearance(
     board: &Board,
     profile: &Profile,
+    connectivity: Option<&Connectivity>,
     findings: &mut Vec<Finding>,
 ) {
     use rstar::RTree;
@@ -367,6 +396,32 @@ pub(crate) fn check_mask_trace_clearance(
                 if gap <= 0 || gap >= limit_nm {
                     continue;
                 }
+                if let Some(connectivity) = connectivity {
+                    let exposed_item = exposed;
+                    let same_group = exposed_item.is_some_and(|item| {
+                        connectivity.same_group(
+                            item.layer_index,
+                            item.index,
+                            neighbour.layer_index,
+                            neighbour.index,
+                        )
+                    });
+                    let exposed_state =
+                        exposed_item.map(|item| connectivity.state(item.layer_index, item.index));
+                    let neighbour_state =
+                        connectivity.state(neighbour.layer_index, neighbour.index);
+                    let same_net = matches!(
+                        (exposed_state, neighbour_state),
+                        (Some(NetState::One(left)), NetState::One(right)) if left == right
+                    );
+                    let rounding_without_proof = gap
+                        <= crate::connectivity::CONNECTIVITY_TOLERANCE_NM
+                        && (!matches!(exposed_state, Some(NetState::One(_)))
+                            || !matches!(neighbour_state, NetState::One(_)));
+                    if same_group || same_net || rounding_without_proof {
+                        continue;
+                    }
+                }
                 neighbours.insert((neighbour.layer.name.clone(), neighbour.index));
                 let position = [from.x.get(), from.y.get()];
                 sites.push(Site {
@@ -383,7 +438,7 @@ pub(crate) fn check_mask_trace_clearance(
         if let Some((gap, position)) = closest {
             sites.sort_by_key(|site| site.measured_nm);
             findings.push(Finding {
-                rule: "mask.trace_clearance".to_owned(),
+                rule: "mask.copper".to_owned(),
                 severity: Severity::Warning,
                 count: neighbours.len(),
                 layer: layer.name.clone(),

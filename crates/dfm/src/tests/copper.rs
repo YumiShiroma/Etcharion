@@ -183,7 +183,7 @@ fn a_same_net_trace_touching_a_pour_is_not_reported() {
 }
 
 #[test]
-fn a_different_net_trace_touching_a_pour_is_reported() {
+fn a_different_net_trace_touching_a_pour_is_one_short() {
     let (board, mut nets) = pour_and_trace(10.0, true);
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 8);
@@ -191,10 +191,17 @@ fn a_different_net_trace_touching_a_pour_is_reported() {
     let finding = report
         .findings
         .iter()
-        .find(|finding| finding.rule == "copper.pour_spacing")
+        .find(|finding| finding.rule == "copper.short")
         .expect("a zero-gap pair of different nets is a short");
     assert_eq!(finding.measured_nm, 0);
     assert!(finding.message.contains("short"));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pour_spacing"),
+        "one short, not a pour clearance row too"
+    );
 }
 
 #[test]
@@ -500,5 +507,231 @@ fn a_scored_edge_with_enough_room_stays_silent() {
             .findings
             .iter()
             .any(|finding| finding.rule == "copper.scored_edge")
+    );
+}
+
+fn pad_with_a_trace(start_x_nm: i64) -> Board {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::new(start_x_nm), Nm::new(1_000_000)),
+            point(2.5, 1.0),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    board
+}
+
+#[test]
+fn a_pad_on_its_own_trace_is_not_a_spacing_violation() {
+    // The pad edge is at 1.500000 mm; the trace's copper starts 157 nm later.
+    // The extractor saw no contact and left the pad without a net, but the two
+    // are one conductor within the 2 µm rounding allowance.
+    let board = pad_with_a_trace(1_550_157);
+    let mut nets = NetMap::new();
+    nets.insert((0, 1), 7);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing" || finding.rule == "copper.short"),
+        "{:?}",
+        report.findings
+    );
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.unattributed"),
+        "the pad joined the trace's group"
+    );
+}
+
+#[test]
+fn two_pads_of_one_net_inside_a_pour_are_silent() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            point(0.0, 0.0),
+            point(10.0, 0.0),
+            point(10.0, 10.0),
+            point(0.0, 10.0),
+        ],
+        &[],
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(3.0, 3.0)], &[]);
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(6.0, 6.0)], &[]);
+    let mut board = Board::new();
+    board.push(layer);
+    let mut nets = NetMap::new();
+    for object in 0..3 {
+        nets.insert((0, object), 7);
+    }
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing"
+                || finding.rule == "copper.short"
+                || finding.rule == "copper.pour_spacing"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_trace_of_another_net_touching_a_pad_is_one_named_short() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(1.5, 1.0), point(2.5, 1.0)],
+        &[],
+    );
+    let vcc = layer.intern_attributes(&std::collections::BTreeMap::from([(
+        ".N".to_owned(),
+        "VCC".to_owned(),
+    )]));
+    let gnd = layer.intern_attributes(&std::collections::BTreeMap::from([(
+        ".N".to_owned(),
+        "GND".to_owned(),
+    )]));
+    layer.assign_attributes(0, vcc);
+    layer.assign_attributes(1, gnd);
+
+    let mut board = Board::new();
+    board.push(layer);
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 8);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let shorts = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "copper.short")
+        .collect::<Vec<_>>();
+    assert_eq!(shorts.len(), 1, "{:?}", report.findings);
+    assert!(shorts[0].message.contains("short"));
+    assert!(shorts[0].message.contains("VCC"));
+    assert!(shorts[0].message.contains("GND"));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing")
+    );
+}
+
+#[test]
+fn a_half_micrometre_between_different_known_nets_is_a_short() {
+    // 0.5 µm is below the 2 µm rounding allowance, so the two nets are one
+    // conductor. Reporting a spacing figure would hide the short.
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[
+            Point::new(Nm::ZERO, Nm::new(200_500)),
+            Point::new(Nm::new(5_000_000), Nm::new(200_500)),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 8);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.short")
+        .expect("a half-micrometre gap between two nets is a short");
+    assert!(finding.message.contains("short"));
+    assert!(finding.message.contains("#7"));
+    assert!(finding.message.contains("#8"));
+}
+
+#[test]
+fn a_group_with_three_objects_of_one_net_and_one_of_another_is_one_short() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    for (end_x, end_y) in [(0.0, 0.0), (10.0, 0.0), (0.0, 10.0), (10.0, 10.0)] {
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(5.0, 5.0), point(end_x, end_y)],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 7);
+    nets.insert((0, 2), 7);
+    nets.insert((0, 3), 8);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let shorts = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "copper.short")
+        .collect::<Vec<_>>();
+    assert_eq!(shorts.len(), 1, "{:?}", report.findings);
+    assert!(shorts[0].message.contains("#7"));
+    assert!(shorts[0].message.contains("#8"));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing")
     );
 }

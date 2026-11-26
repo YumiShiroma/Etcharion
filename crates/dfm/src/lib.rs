@@ -19,6 +19,7 @@ use etcharion_model::{BBox, Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod connectivity;
 mod ipc;
 pub mod panel;
 mod profile;
@@ -29,6 +30,7 @@ mod template;
 #[cfg(test)]
 mod tests;
 
+use connectivity::{Connectivity, NetState};
 pub use profile::{NotChecked, Profile, ValueSource};
 use rules::*;
 use shape::{ShapeItem, index_layer, shape_distance};
@@ -336,6 +338,7 @@ pub fn run(board: &Board, profile: &Profile) -> Report {
 #[must_use]
 pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) -> Report {
     let profile = &profile.resolve(board);
+    let connectivity = nets.map(|nets| Connectivity::new(board, nets));
     let mut findings = Vec::new();
     check_board_size(board, profile, &mut findings);
     check_outline(board, &mut findings);
@@ -350,15 +353,18 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_mask_expansion(board, profile, &mut findings);
     check_silkscreen_width(board, profile, &mut findings);
     check_silkscreen_over_pad(board, profile, &mut findings);
-    check_mask_web(board, profile, &mut findings);
-    check_mask_trace_clearance(board, profile, &mut findings);
+    check_mask_web(board, profile, connectivity.as_ref(), &mut findings);
+    check_mask_trace_clearance(board, profile, connectivity.as_ref(), &mut findings);
     check_paste_wall(board, profile, &mut findings);
     check_paste_area_ratio(board, profile, &mut findings);
     check_hole_spacing(board, profile, &mut findings);
     check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
-    check_spacing(board, profile, nets, &mut findings);
-    check_region_spacing(board, profile, nets, &mut findings);
+    check_spacing(board, profile, nets, connectivity.as_ref(), &mut findings);
+    check_region_spacing(board, profile, nets, connectivity.as_ref(), &mut findings);
+    if let Some(connectivity) = connectivity.as_ref() {
+        check_copper_shorts(board, connectivity, &mut findings);
+    }
 
     let mut findings = aggregate(findings);
 
@@ -402,10 +408,10 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
 const AGGREGATED_RULES: [&str; 7] = [
     "copper.spacing",
     "drill.hole_to_hole",
-    "mask.bridging",
+    "mask.web",
     "silkscreen.min_width",
     "silkscreen.pad_clearance",
-    "mask.trace_clearance",
+    "mask.copper",
     "paste.stencil_wall",
 ];
 

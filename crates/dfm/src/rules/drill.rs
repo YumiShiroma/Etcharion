@@ -254,12 +254,13 @@ fn check_hole_clearance(
         return;
     }
     let margin = Nm::new(limit_nm).to_mm();
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper || (inner_only && layer.side != LayerSide::Inner) {
             continue;
         }
         let tree = rstar::RTree::bulk_load(index_layer(
             layer,
+            layer_index,
             margin,
             &[
                 ObjectKind::Trace,

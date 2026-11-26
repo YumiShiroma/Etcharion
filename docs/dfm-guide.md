@@ -97,8 +97,8 @@ finding that is far outside the process window.
 | Rule | Severity | Meaning | Usual fix |
 |---|---|---|---|
 | `mask.expansion` | Warning | The mask opening is smaller or larger than the pad by more than the profile allows. | Adjust the mask expansion. |
-| `mask.bridging` | Warning | Two mask openings are so close that the mask web between them will not form. | Widen the gap or merge the openings. |
-| `mask.trace_clearance` | Warning | Copper sits too close to a mask opening; the mask may not cover it. | Move the copper or the opening. |
+| `mask.web` | Warning | Two mask openings are so close that the mask web between them will not form. | Widen the gap or merge the openings. |
+| `mask.copper` | Warning | Copper sits too close to a mask opening; the mask may not cover it. | Move the copper or the opening. |
 | `paste.stencil_wall` | Warning | A paste opening is narrower than the stencil wall the shop can make. | Enlarge the opening, or use a thinner stencil. |
 | `silkscreen.min_width` | Warning | A silkscreen stroke is thinner than the printer resolves. | Thicken the line or delete it. |
 | `silkscreen.pad_clearance` | Warning | Silkscreen touches or nearly touches a pad; it will be printed on solder. | Move the text or trim the line. |

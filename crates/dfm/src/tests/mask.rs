@@ -208,7 +208,7 @@ fn a_pad_inside_its_opening_is_not_a_trace_clearance() {
         !report
             .findings
             .iter()
-            .any(|finding| finding.rule == "mask.trace_clearance"),
+            .any(|finding| finding.rule == "mask.copper"),
         "{:?}",
         report.findings
     );
@@ -232,7 +232,7 @@ fn copper_short_of_an_opening_is_a_trace_clearance() {
     let finding = report
         .findings
         .iter()
-        .find(|finding| finding.rule == "mask.trace_clearance")
+        .find(|finding| finding.rule == "mask.copper")
         .unwrap_or_else(|| panic!("trace clearance finding, got {:?}", report.findings));
     assert!(
         (finding.measured_nm - 50_000).abs() < 5_000,
@@ -264,7 +264,7 @@ fn two_close_mask_openings_are_reported() {
         report
             .findings
             .iter()
-            .any(|finding| finding.rule == "mask.bridging")
+            .any(|finding| finding.rule == "mask.web")
     );
 }
 
@@ -291,6 +291,34 @@ fn overlapping_mask_openings_are_one_opening() {
         !report
             .findings
             .iter()
-            .any(|finding| finding.rule == "mask.bridging")
+            .any(|finding| finding.rule == "mask.web")
+    );
+}
+
+#[test]
+fn a_rounding_gap_to_unattributed_copper_is_not_a_mask_violation() {
+    // The opening exposes a pad the extractor left without a net. A trace of a
+    // known net stops 0.5 µm outside the opening: within the 2 µm allowance the
+    // extraction cannot prove two nets, so this is connectivity, not clearance.
+    let mut board = mask_and_copper(1_200_000);
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[point(1.6505, 1.0), point(2.5, 1.0)],
+        &[],
+    );
+    board.push(copper);
+    let mut nets = NetMap::new();
+    nets.insert((0, 1), 7);
+    let report = run_with_nets(&board, &profile(), Some(&nets));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.copper"),
+        "{:?}",
+        report.findings
     );
 }
