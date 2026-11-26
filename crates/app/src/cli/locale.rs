@@ -23,7 +23,9 @@ pub(crate) fn offered_language() -> String {
 pub(crate) fn choose(lookup: &dyn Fn(&str) -> Option<String>) -> String {
     let non_empty = |name: &str| lookup(name).filter(|value| !value.trim().is_empty());
     if let Some(requested) = non_empty("ETCHARION_LANG") {
-        return requested;
+        // The override names a language, not a promise: an unknown value must
+        // still open a window, the same as an unknown system locale.
+        return language_of(Some(&requested));
     }
     let system = ["LC_ALL", "LC_MESSAGES", "LANG"]
         .iter()
@@ -89,6 +91,8 @@ mod tests {
         assert_eq!(env(&[("LANG", "C")]), "en");
         assert_eq!(env(&[("LANG", "POSIX")]), "en");
         assert_eq!(env(&[("LANG", "de_DE.UTF-8")]), "en");
+        assert_eq!(env(&[("ETCHARION_LANG", "de")]), "en");
+        assert_eq!(env(&[("ETCHARION_LANG", "eng")]), "en");
         assert_eq!(env(&[]), "en");
     }
 

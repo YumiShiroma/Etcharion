@@ -1,7 +1,7 @@
 Etcharion @VERSION@ - Windows 10/11 x64
 ========================================
 
-This is the 0.0.1 cross-built Windows package of Etcharion, the CAM/DFM
+This is the @VERSION@ cross-built Windows package of Etcharion, the CAM/DFM
 workstation. It is an early build: expect missing features and rough edges.
 
 Where things live
@@ -34,10 +34,10 @@ https://github.com/yumi_shiroma/etcharion/tree/v@VERSION@
 Requirements
 ------------
 - Windows 10 or 11, x64.
-- A Vulkan-capable GPU driver. This build asks wgpu for a Vulkan adapter only;
-  the window reports "no Vulkan adapter is available" and exits if the driver
-  does not provide one. The headless commands (info, export, diff, ...) do not
-  need a GPU.
+- A Vulkan-capable GPU driver. This build asks wgpu for Vulkan first and DX12
+  second; if neither backend provides a device the window reports "no usable
+  GPU adapter" and exits. The headless commands (info, export, diff, ...) do
+  not need a GPU.
 - No Visual C++ redistributable is needed: the binary links the MSVC runtime
   statically.
 
@@ -55,8 +55,11 @@ file does not exist, the Windows loader stopped the exe before it could run.
 
 Reporting a bug
 ---------------
-Run `Etcharion.exe version` and `Etcharion.exe gpu-probe --list` in a terminal,
-then send the output, the startup log, the board or Gerber that failed, and the
-steps to the project maintainer (or open an issue in the project repository).
+Run `Etcharion.exe version > version.txt` and
+`Etcharion.exe gpu-probe --list >> version.txt` in a terminal, then send the
+file, the startup log, the board or Gerber that failed, and the steps to the
+project maintainer (or open an issue in the project repository). A release
+build has no console of its own, so the redirection is what captures the
+output.
 Settings and project files never leave the machine unless you attach them
 yourself.

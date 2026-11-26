@@ -14,6 +14,9 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Documentation
 
+- **truth:** make the front page, shell, trademark, asset, package and docs index match the program: Windows and DX12, the Trim modes, Help, About, the volume list, the 430/400 panel widths, the single `icons.zip` and the removed still diagram
+
+- **truth:** name the Linux build packages and the startup log, and say the detailed first-run guide is Russian-only
 - **shell:** describe the export dialog, the Parts window, the real key bindings, the DFM staleness rule and Help → About, and drop the native-picker claim
 - **automation:** make `--dry-run` resolve the profile, pour layer and panel cap, and say so
 - **formats:** say a hinted arc is written as `G02`/`G03`, and record the panel cell cap
@@ -35,6 +38,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **formats:** declare the limits every reader enforces, with their code paths
 
 ### Fixes
+
+- **app:** send `ETCHARION_LANG` through `language_of`, so an unknown value opens in English instead of exiting with `unsupported locale`
 
 - **xtask:** resolve the build directory from `CARGO_TARGET_DIR` in one helper for `legacy`, both binary-backed `conformance` runs and the Windows packaging script, so an external target directory no longer reports "build the app first"
 

@@ -850,6 +850,7 @@ or dropped, not missing work. 0.0.806, 0.0.811, 0.0.827–0.0.829 and
 | 0.0.863 | **done** — the i18n crate lists only what it uses and the gate runs machete: `fluent` sat beside `fluent-bundle` without a use, so `cargo machete crates/i18n` failed; the entry, its lock entry and the README line are gone, and `run_cargo` removes the inherited `CARGO_PKG_NAME` that made `cargo machete --version` read `machete` and `--version` as directories, so an installed machete is checked instead of being silently skipped |
 | 0.0.864 | **done** — the tools find a build made with `CARGO_TARGET_DIR`: `xtask legacy`, `conformance --local` and `conformance --external` hard-coded `target/debug/etcharion-app`, and `packaging/windows/build.sh` hard-coded the MSVC target path, so an external target directory produced "build the app first" beside an existing binary; `xtask::target_dir` resolves the variable (relative against the workspace root) or `<root>/target`, all three call sites use it, and the script resolves the same directory before checking the exe |
 | 0.0.865 | **done** — `--version` and `-V` are commands: they fell through to the command table, printed the usage and exited 2, while only the bare `version` worked; `command_of` maps all three spellings to `Command::Version`, the usage line names them, and the CLI test covers each; the README, `docs/shell.md`, `docs/windows.md` and the installer README promise only `version`, `--help` and `gpu-probe --list`, so they needed no correction |
+| 0.0.866 | **done** — the pages describe the shipping program: the front page names Linux and Windows 10/11 x64, the DX12 fallback, the Linux build packages and the startup log, and lists the Trim modes, Help, About, the volume list and the Windows build; `docs/shell.md` takes the 430/400 panel widths and drops the removed still diagram; `TRADEMARK.md` separates the GPL grant on the logo files from the trademark right, the assets README describes the single `icons.zip`, the package README says Vulkan then DX12, the docs index gains the DFM guide, first-run guide and robustness queue, and the roadmap drops its stale 0.0.124 list; `ETCHARION_LANG` runs through `language_of`, so an unknown language opens in English instead of exiting |
 
 ## Stages
 
@@ -887,18 +888,10 @@ conformance --external`.
 
 ## Open work
 
-The consolidated list is kept privately by the maintainer, not
-here. What remains after 0.0.124:
-the CAM window and the panels inside it (#45 with #23, #28, #39), the aperture
-model and editor (#30, #31, #32, #38), the Tools menu and its tools (#29, #33,
-#34, #35, #36), export and import formats (#27, #26), the Stencil and Panel
-modes (#40, #41), Preferences, View toggles and Help (#43, #24, #44), and the
-DFM mode, which is built last (#42). The parked tail is #12 (stencil and symbol
-authoring dialogs, a part editor), #18, and the deferred iced migration in #22
-(ADR 0009) — resume it when the interface work here is done.
-The per-stage notes that used to live here were removed because they described
-work that had since been done; a list that says "unfinished" about finished work
-is worse than no list.
+The consolidated list is kept privately by the maintainer, not here. The
+enumeration that used to follow stopped at 0.0.124 and named windows and
+commands finished hundreds of stages ago; it is removed instead of being kept
+as a false plan. This file records what each stage accepted, not what is left.
 
 ## Rules
 

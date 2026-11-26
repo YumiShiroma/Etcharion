@@ -133,7 +133,7 @@ bug, because it makes a set of several objects impossible.
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,
 icons, compact), both side widths and their vertical split, and the bottom
 margin. The console geometry follows V5 with a larger type scale: a 12 px outer margin,
-12 px gutters, a 44 px top bar, a 50 px toolbar, 300 px on the left and 336 px on
+12 px gutters, a 44 px top bar, a 50 px toolbar, 430 px on the left and 400 px on
 the right. Panels size to their content and stop at the gaps; an overflowing list
 scrolls instead of covering its neighbour. The left column has one anchor: the
 hint line owns the bottom of the stage and Coords sits directly on it, so a
@@ -179,8 +179,7 @@ the final window.
 
 ## Help
 
-`F1` opens one window with the whole first-run guide, not a paragraph per topic.
-The left column lists sixteen topics under the `Basics`, `Modes` and `System`
+`F1` opens one window with the whole first-run guide, not a paragraph per topic.The left column lists sixteen topics under the `Basics`, `Modes` and `System`
 captions in the 170-point column every topic window shares; the right column is
 the chosen page. The window keeps the shared 860 × 700 default, the 520 × 360
 minimum and the 1000 × 900 maximum, and no page can resize it.
@@ -190,7 +189,7 @@ paragraphs, numbered steps, an optional `How to know it worked` line and the
 terms that section introduces; the windows the page mentions follow at the end.
 Sections are the chapters of `docs/help-guide.md`, mapped one to one except for
 selection and measuring, which share a page, and troubleshooting, which has its
-own. The whole page, clips and the still diagram included, lives in one vertical
+own. The whole page and its clips live in one vertical
 `ScrollArea` bounded by the pane height, so a long chapter scrolls instead of
 growing the window.
 
@@ -199,8 +198,7 @@ demonstrates: zoom under moving and zooming, layers under the layer table,
 selection and measure in their own sections, move, trace, trim and the quick part
 under the edit chapter, then apertures, panel, DFM and export. The pause button
 under any clip stops every clip in the window (`HelpUi::clips_paused`), freezes
-the phase at the frame on screen and stops the repaint request; the diagram
-freezes with them.
+the phase at the frame on screen and stops the repaint request.
 
 The search field filters the topic list by any word on a page: title, keywords,
 intro, every section body, step, check line, term and the windows list, in the

@@ -5,6 +5,27 @@ Etcharion — открытая CAM/DFM-станция для технологи�
 нанометры. Этот файл — закон для любого агента и человека, работающего в
 репозитории. Если правило здесь противоречит удобству, побеждает правило.
 
+## Summary (English)
+
+The full rules are in Russian. This summary lists what a contributor outside
+the project needs before a first commit:
+
+- Run `cargo xtask check` before every commit. It covers the architecture,
+  code shape, standards, conformance cases and matrix, documentation links,
+  egui versions, i18n, `fmt`, `clippy` and the test suite; `cargo machete` and
+  `cargo deny` run too when they are installed.
+- Use Conventional Commits and sign every commit with `git commit -s`. The
+  history is linear and trunk-based; `master` stays green.
+- The workspace version stays `0.0.1`, and `publish = false` stays. `0.1.0`,
+  tags and release packages are the owner's explicit decision, not a step the
+  backlog can trigger.
+- The dependency table below is a ceiling, not a target. Units are typed
+  (`Nm`, `Deg`, `Mm`), every edit is undoable, and output is deterministic.
+- Never commit real customer board data or `fixtures-private/`. Large fixtures
+  come from `ETCHARION_FIXTURES`, not from the repository.
+- Every interface string is a Fluent key in `crates/i18n/locales/en` and
+  `crates/i18n/locales/ru`; `i18n-check` fails when the key sets differ.
+
 ## Команды
 
 ```bash

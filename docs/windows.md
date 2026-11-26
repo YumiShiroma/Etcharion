@@ -24,8 +24,9 @@ rustup target add x86_64-pc-windows-msvc
 packaging/windows/build.sh
 ```
 
-`build.sh` compiles `packaging/windows/etcharion.rc` with `llvm-rc`, converts it
-to a COFF object with `llvm-cvtres`, and passes that object to the linker with
+`build.sh` renders `packaging/windows/etcharion.rc` with the workspace version
+and compiles it with `llvm-rc`, converts it to a COFF object with
+`llvm-cvtres`, and passes that object to the linker with
 `-C link-arg=...`. The resource block gives the executable its icon from
 `design/logo/icons/etcharion.ico` and its version strings. It then stages the
 payload in `dist/windows/staging`, writes the portable zip, and compiles
@@ -53,7 +54,9 @@ packaging/windows/build.sh --no-build
 ```
 
 Artifacts are written to `dist/windows/`, which is ignored by git: a build
-output is never committed.
+output is never committed. No CI job builds, signs or publishes this package:
+the owner runs `build.sh` on the Linux host and attaches the two files to the
+release by hand, so a tag alone produces nothing.
 
 ## Portable package
 
@@ -126,6 +129,16 @@ wine 11.22**, not on real Windows hardware. The checks that were run are:
   adapters through wine, draws the board and exits;
 - the NSIS installer, run silently under wine, including its uninstaller.
 
+A release binary is a GUI program (`windows_subsystem = "windows"`), so it has
+no console of its own: a command typed in a terminal shows nothing unless its
+output is redirected. Wine captures the streams, which is how the checks above
+were read. To see the same output on Windows, redirect it to a file:
+
+```bat
+Etcharion.exe version > version.txt
+Etcharion.exe gpu-probe --list >> version.txt
+```
+
 A pass under wine proves the PE loads, the CLI works and the renderer reaches a
 real Vulkan device. It does **not** prove Windows font rendering, native file
 dialogs, DPI handling, printing, or behaviour on a machine without Vulkan. Those
@@ -176,8 +189,10 @@ packaging/windows/build.sh            # exe, zip, setup.exe in dist/windows/
 packaging/windows/build.sh --no-build # re-package the existing exe
 ```
 
-To report a Windows bug, include the output of `Etcharion.exe version`,
-`Etcharion.exe gpu-probe --list`, the failing board or Gerber, and the steps.
+To report a Windows bug, redirect the output to a file and include it:
+`Etcharion.exe version > version.txt` and
+`Etcharion.exe gpu-probe --list >> version.txt`. Send both files, the startup
+log, the failing board or Gerber, and the steps.
 The Windows-specific code lives in `packaging/windows/` and the cfg guards in
 `crates/ui/src/layout.rs` (settings folder) and `crates/app/src/print.rs`
 (CUPS).

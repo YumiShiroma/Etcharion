@@ -14108,3 +14108,22 @@ correcting.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features), then
 `target/debug/etcharion-app --version`, `-V` and `version`. No fixture.
+
+## 0.0.866 — The pages describe the program that ships
+
+The front page still required Linux and native Vulkan and listed a feature set
+that stopped before the two Trim modes, the Help window, About, the volume list
+and the Windows build. It now names both platforms, the DX12 fallback, the Linux
+build packages and the startup log, links the Windows and icon pages, and says
+the detailed guide is Russian-only. `docs/shell.md` named the pre-0.0.861 panel
+widths (300 and 336 instead of 430 and 400) and still described a still diagram
+that 0.0.819 removed. `TRADEMARK.md` said the logo was outside the GPL while the
+files are GPL-3.0-or-later, the assets README promised a per-icon drop-in
+although the loader reads one `icons.zip`, the package README said Vulkan only,
+and `docs/README.md` omitted the DFM guide, the first-run guide and the
+robustness queue. `ETCHARION_LANG=de` no longer exits with `unsupported locale`:
+the override goes through `language_of`, so an unknown value opens in English as
+the front page promises.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features) and
+`cargo xtask check-links` (48 pages, 60 links). No fixture.

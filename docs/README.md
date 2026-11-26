@@ -11,6 +11,8 @@
 | [benchmarks.md](benchmarks.md) | Curated measurements with their environment |
 | [metrics-log.md](metrics-log.md) | Append-only history of every measured number, for before-and-after |
 | [dfm.md](dfm.md) | Rule engine, streams and reports |
+| [dfm-guide.md](dfm-guide.md) | A practical guide to reading and repairing DFM findings ([по-русски](dfm-guide.ru.md)) |
+| [help-guide.md](help-guide.md) | The first-run guide the Help window carries (Russian) |
 | [netlist.md](netlist.md) | Connectivity extraction from copper geometry |
 | [diff.md](diff.md) | Comparing two revisions of a board |
 | [stackup.md](stackup.md) | Physical layer stack, materials and validation |
@@ -20,6 +22,7 @@
 | [windows.md](windows.md) | The Windows x64 build: cross-compilation, GPU backend, settings, installer |
 | [icons.md](icons.md) | The `.zip` icon pack: manifest, keys, refusal rules and where it lives |
 | [panelization.md](panelization.md) | Panel specification and fabrication features |
+| [security-queue.md](security-queue.md) | Untrusted input, archives and the robustness checklist |
 | [formats/](formats/) | What must round-trip for each input format |
 | [adr/](adr/) | Irreversible decisions and their consequences |
 

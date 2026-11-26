@@ -9,12 +9,13 @@ what an icon means (`fit`, not `dfm/fit`), and `crates/ui/src/icons.rs` declares
 them one per line - the enum, the order, the file name and the bytes all come
 from that line, so a new icon cannot be half-added.
 
-A user replaces an icon by dropping an SVG of the same name into
-`~/.config/etcharion/icons/` (or `$XDG_CONFIG_HOME/etcharion/icons/`); the pack
-is read when the window opens and on Reload in Preferences → Icons, which also
-lists every icon with its source, writes a copy out for editing and takes a
-replacement away again. A file that is empty, larger than 256 KiB or not an SVG
-is reported beside its name instead of being drawn.
+A user replaces the whole pack at once with `icons.zip` in
+`~/.config/etcharion/icons.zip` (or `$XDG_CONFIG_HOME/etcharion/icons.zip`),
+imported from Preferences → Icons. The archive holds a `manifest.json` and one
+`icons/<key>.svg` per key; see [`docs/icons.md`](../../../docs/icons.md) for the
+layout, the keys and the refusal rules. An empty, oversized or malformed pack
+is reported and the compiled-in set stays in force, so the toolbar never goes
+blank.
 
 # Bundled fonts
 
