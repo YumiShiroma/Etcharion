@@ -176,21 +176,70 @@ release gate ignore waived findings.
 release package defaults to warnings. A waiver records a decision without
 changing the measurement, so a waived board re-runs to the same numbers.
 
-## Profiles
+## Profiles and templates
 
-`jlcpcb` and `rezonit` are JSON files compiled into the binary. A profile carries
-the trace width, copper spacing, annular ring, drill range, mask expansion
-(minimum and maximum), mask web, silkscreen width and pad clearance, hole spacing,
-aspect limit, microvia range, copper-to-edge limit and board size bounds.
+No profile ships with the program. A fresh install has an empty store, and
+`dfm`, `accept` and `release` require `--profile <file>`: a profile comes from
+the app's profile store, or from a JSON file passed explicitly on the command
+line. An old identifier such as `--profile jlcpcb` is refused with both sources
+named; there is no lookup table to fall back on.
+
+A **template** is data: a fabricator's published capability table, one row per
+parameter, with a value for each service level and, where the sheet splits it,
+for each copper foil thickness. One template ships, Rezonit's
+«технологические возможности производства» (retrieved 2026-11-26). A template is
+not a profile: nothing is selected or checked until a user creates a profile
+from it, and that profile is theirs to edit.
+
+The creation window asks for a name, a template or an empty profile, a service
+level (Базовый / Продвинутый / Предельный) and, when the template varies by
+foil, a copper thickness (18 / 35 / 70 / 105 µm, default 35). Creating resolves
+every value the template publishes into the flat fields the rules read:
+
+| Engine limit | Template row |
+|---|---|
+| trace width, single and multilayer | Проводник |
+| spacing, single and multilayer | Зазор между проводниками |
+| copper to edge | Отступ от края при скрайбировании (0.400) |
+| drill min | Металлизированное отверстие |
+| drill max | Полуотверстие maximum (5.0) |
+| annular ring, single and multilayer | Поясок монтажной площадки (PAD) |
+| aspect | Отношение сторон (7.0 / 10.0 / 15.0) |
+| mask expansion min and max | Припуск паяльной маски (0.025) |
+| mask web | Масочный мостик (0.100 green, blue, red; 0.150 black, white, film) |
+| mask-to-trace clearance | Отступ металла от вскрытия маски |
+| silkscreen width | Маркировка: линия (0.150) |
+| silkscreen clearance | Вскрытие текста в маске по текстолиту (0.150) |
+| hole spacing | Расстояние между краями двух отверстий (0.200) |
+
+A parameter the template does not publish stays empty: paste wall, board
+minimum and maximum, and the microvia range. The profile window marks every
+empty field «не задано — DFM не проверяет», and the matching rule stays quiet.
+Zero means unset, not an impossible limit. A later stage can add IPC fallbacks
+for those fields; this stage does not invent numbers.
+
+Every value a created profile carries records where it came from: the template
+id, the service level and the foil, or «задано вручную» after the user edits it.
+A row that varies by foil is read at the selected foil; when the table has no
+entry for that foil, a row without a foil is the fallback, and a value missing at
+the selected level leaves the field unset rather than borrowing another column.
+
+### IPC class
+
+A profile records an IPC performance class: 1 for general electronic products, 2
+for industrial and professional products with increased reliability, 3 for high
+reliability under harsh conditions. The creation wizard starts it from the
+level (Базовый and Продвинутый → 2, Предельный → 3) and the user changes it
+freely. The class is stored with the profile, shown beside the template line in
+the profile window, and printed in the DFM report header so a finding's
+threshold can be traced to the class it was made for. No IPC numbers are filled
+from it yet.
 
 Limits a fabricator quotes per layer count are stored twice — `trace_width_nm`
 and `trace_width_multilayer_nm`, and the same for spacing, annular ring and the
 smallest drill. `Profile::resolve` picks one from the board: more than two copper
 layers means multilayer. The choice is made from geometry, not from a flag, so a
 board cannot be checked against limits that do not apply to it.
-
-Copper-weight variants and per-finish microvia rules are still not modelled; the
-reference profile splits those too.
 
 ## Rules
 
@@ -239,11 +288,6 @@ release gate ignore waived findings.
 `--fail-on` chooses the threshold (`never`, `info`, `warning`, `error`), and the
 release package defaults to warnings. A waiver records a decision without
 changing the measurement, so a waived board re-runs to the same numbers.
-
-## Profiles
-
-Profile data is data, not code: a versioned JSON document validated against a
-schema. JLCPCB and Rezonit ship built in; a shop adds its own without a rebuild.
 
 ## Determinism
 

@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use criterion::{Criterion, criterion_group, criterion_main};
-use etcharion_dfm::{Profile, run};
+use etcharion_dfm::run;
 use etcharion_model::{
     Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
 };
@@ -104,7 +104,13 @@ fn synthetic(pads: u32) -> Board {
 
 fn dfm(c: &mut Criterion) {
     let board = synthetic(1_000);
-    let profile = Profile::built_in("jlcpcb").expect("the built-in profile");
+    let profile = etcharion_dfm::Template::rezonit().create_profile(
+        "bench",
+        "Bench",
+        etcharion_dfm::Level::Advanced,
+        35,
+        2,
+    );
     let mut group = c.benchmark_group("dfm");
     group.sample_size(20);
     group.bench_function("run/4k-pads", |b| b.iter(|| run(&board, &profile)));

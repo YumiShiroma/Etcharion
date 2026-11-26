@@ -12,6 +12,11 @@ are in `docs/metrics-log.md`.
 
 ## Unreleased
 
+### Features
+
+- **dfm:** no profile ships; create one from the Rezonit capability template at a service level and foil, edit it freely, and carry an IPC class through the store and the report header
+- **ui:** the DFM profile window creates a profile from a template or an empty form, shows unset limits as unchecked, and deletes without falling back to a built-in
+
 ### Documentation
 
 - **shell:** name the real Help chapter mapping, including the shared edit, draw and parts page

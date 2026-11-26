@@ -14212,3 +14212,25 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features), and
 `cargo test -p etcharion-ui -p etcharion-render -p etcharion-i18n`. No fixture:
 the suspend cannot be produced on this host, so the evidence is the state
 machine tests and the log lines, not a measurement.
+
+## 0.0.871 — DFM starts with the user's profile, not ours
+
+The owner removed the built-in profiles: a fresh install has none, and the first
+profile comes from a fabricator's published capability table rather than from a
+guess. `Profile::built_in`, `Profile::available`, the embedded JLCPCB and Rezonit
+documents and the CLI identifier lookup are gone. `dfm`, `accept` and `release`
+take `--profile <file>` and name the app store and the explicit JSON file when a
+profile cannot be found, while the DFM window starts with nothing selected and
+says how to create one. The Rezonit template is embedded as data, not as a
+profile: three service levels, four foil thicknesses, and rows only the engine
+can read are resolved at creation; paste wall, board size and the microvia range
+stay unset with «не задано — DFM не проверяет» because the table does not publish
+them. Every created value records its template, level and foil, or «задано
+вручную» after an edit. The profile also carries IPC class 1–3, suggested from
+the level and printed in the report header. The conformance fixtures moved to
+`conformance/profiles/` because they are explicit inputs, not shipped profiles.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture: the stage changes profile data and UI flow, so the evidence is the
+creation, empty-profile, deletion, CLI-refusal, IPC-range and report-header
+tests, not a measurement.

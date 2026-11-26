@@ -10,9 +10,36 @@ mod copper;
 mod drill;
 mod mask;
 mod silkscreen;
+mod template;
 
+/// The limits the rule tests were written against, kept explicit now that no
+/// profile ships with the engine.
 fn profile() -> Profile {
-    Profile::built_in("jlcpcb").unwrap()
+    let mut profile = Profile::empty("test", "Test");
+    profile.trace_width_nm = 100_000;
+    profile.trace_width_multilayer_nm = Some(90_000);
+    profile.spacing_nm = 100_000;
+    profile.spacing_multilayer_nm = Some(90_000);
+    profile.copper_to_edge_nm = 200_000;
+    profile.drill_min_nm = 300_000;
+    profile.drill_min_nm_multilayer = Some(150_000);
+    profile.drill_max_nm = 6_300_000;
+    profile.microvia_min_nm = Some(100_000);
+    profile.microvia_max_nm = Some(150_000);
+    profile.board_min_nm = [5_000_000, 5_000_000];
+    profile.board_max_nm = [576_000_000, 469_000_000];
+    profile.annular_nm = 180_000;
+    profile.annular_multilayer_nm = Some(150_000);
+    profile.aspect_max = 8.0;
+    profile.mask_expansion_min_nm = 0;
+    profile.mask_expansion_max_nm = 200_000;
+    profile.silkscreen_width_nm = 150_000;
+    profile.silkscreen_clearance_nm = 150_000;
+    profile.mask_web_nm = 100_000;
+    profile.hole_spacing_nm = 450_000;
+    profile.mask_trace_clearance_nm = 90_000;
+    profile.paste_wall_nm = 60_000;
+    profile
 }
 
 #[test]
@@ -227,4 +254,29 @@ fn two_pours(gap_mm: f64) -> Board {
     let mut board = Board::new();
     board.push(layer);
     board
+}
+
+#[test]
+fn the_report_header_names_the_ipc_class() {
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(20_000_000), Nm::ZERO),
+            Point::new(Nm::new(20_000_000), Nm::new(20_000_000)),
+            Point::new(Nm::ZERO, Nm::new(20_000_000)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(outline);
+    let mut profile = profile();
+    profile.ipc_class = 3;
+    let report = run(&board, &profile);
+    assert_eq!(report.ipc_class, 3);
+    assert!(report.to_markdown().contains("IPC class: 3"));
 }

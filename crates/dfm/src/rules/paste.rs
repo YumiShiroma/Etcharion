@@ -140,7 +140,14 @@ mod tests {
         );
         let mut board = Board::new();
         board.push(layer);
-        let profile = Profile::built_in("jlcpcb").unwrap();
+        let mut profile = crate::Template::rezonit().create_profile(
+            "test",
+            "Test",
+            crate::Level::Advanced,
+            35,
+            2,
+        );
+        profile.paste_wall_nm = 60_000;
         let mut findings = Vec::new();
         check_paste_wall(&board, &profile, &mut findings);
         assert_eq!(findings.len(), 1);

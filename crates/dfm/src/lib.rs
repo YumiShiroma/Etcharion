@@ -23,13 +23,15 @@ pub mod panel;
 mod profile;
 mod rules;
 mod shape;
+mod template;
 
 #[cfg(test)]
 mod tests;
 
-pub use profile::Profile;
+pub use profile::{Profile, ValueSource};
 use rules::*;
 use shape::{ShapeItem, index_layer, shape_distance};
+pub use template::{FoilValues, Level, Template, TemplateRow};
 
 /// How bad a finding is.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -155,6 +157,9 @@ pub struct WaivedFinding {
 pub struct Report {
     /// Profile that produced it.
     pub profile: String,
+    /// IPC performance class the profile was made for.
+    #[serde(default = "default_ipc_class")]
+    pub ipc_class: u8,
     /// Findings, sorted by rule, layer and position.
     pub findings: Vec<Finding>,
     /// Findings accepted by a waiver.
@@ -245,8 +250,9 @@ impl Report {
     #[must_use]
     pub fn to_markdown(&self) -> String {
         let mut text = format!(
-            "# DFM report\n\nProfile: **{}**\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
+            "# DFM report\n\nProfile: **{}**\n\nIPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
             self.profile,
+            self.ipc_class,
             self.count(Severity::Error),
             self.count(Severity::Warning),
             self.count(Severity::Info)
@@ -276,13 +282,14 @@ impl Report {
     }
 }
 
+fn default_ipc_class() -> u8 {
+    2
+}
+
 /// A DFM failure.
 #[derive(Debug, Error)]
 pub enum DfmError {
-    /// No such built-in profile.
-    #[error("unknown profile `{0}`; available: jlcpcb, rezonit")]
-    UnknownProfile(String),
-    /// The profile could not be parsed.
+    /// The profile could not be read or parsed.
     #[error("cannot read the profile: {0}")]
     Profile(String),
     /// A limit or waiver value is outside the range its rule can use.
@@ -348,6 +355,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
 
     Report {
         profile: profile.id.clone(),
+        ipc_class: profile.ipc_class,
         findings,
         waived: Vec::new(),
     }

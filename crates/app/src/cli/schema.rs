@@ -85,9 +85,10 @@ fn dfm() -> Value {
         "$id": "https://etcharion.dev/schema/dfm.schema.json",
         "title": "DFM report",
         "type": "object",
-        "required": ["profile", "findings"],
+        "required": ["profile", "ipc_class", "findings"],
         "properties": {
             "profile": {"type": "string"},
+            "ipc_class": {"type": "integer", "minimum": 1, "maximum": 3},
             "findings": {"type": "array", "items": dfm_finding()},
             "waived": {"type": "array", "items": {"type": "object"}}
         }
@@ -410,9 +411,10 @@ fn panel_report() -> Value {
         "$id": "https://etcharion.dev/schema/panel.schema.json",
         "title": "Panel handling report",
         "type": "object",
-        "required": ["profile", "findings", "waived"],
+        "required": ["profile", "ipc_class", "findings", "waived"],
         "properties": {
             "profile": {"type": "string", "const": "panel"},
+            "ipc_class": {"type": "integer", "minimum": 1, "maximum": 3},
             "findings": {"type": "array", "items": finding},
             "waived": {"type": "array", "items": waiver}
         }

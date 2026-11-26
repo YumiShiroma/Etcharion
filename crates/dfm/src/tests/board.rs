@@ -3,13 +3,13 @@
 use super::*;
 
 #[test]
-fn profiles_load() {
-    for id in Profile::available() {
-        let profile = Profile::built_in(id).unwrap();
-        assert!(profile.trace_width_nm > 0);
-        assert!(profile.drill_min_nm > 0);
-    }
-    assert!(Profile::built_in("nope").is_err());
+fn the_shipped_template_creates_a_profile_with_the_published_values() {
+    let template = crate::Template::rezonit();
+    assert_eq!(template.id, "rezonit");
+    assert!(template.varies_by_foil());
+    let profile = template.create_profile("mine", "Mine", crate::Level::Advanced, 35, 2);
+    assert_eq!(profile.trace_width_nm, 150_000);
+    assert_eq!(profile.drill_min_nm, 200_000);
 }
 
 #[test]
@@ -38,6 +38,7 @@ fn the_report_is_deterministic_and_serialises() {
 fn a_waiver_removes_a_finding_from_the_counts() {
     let mut report = Report {
         profile: "test".to_owned(),
+        ipc_class: 2,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,
@@ -67,6 +68,7 @@ fn a_waiver_removes_a_finding_from_the_counts() {
 fn a_waiver_for_another_layer_does_not_apply() {
     let mut report = Report {
         profile: "test".to_owned(),
+        ipc_class: 2,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,

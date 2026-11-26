@@ -1,0 +1,301 @@
+//! Fabricator capability tables and the profiles created from them.
+//!
+//! A template is what a fabricator publishes: one row per parameter, with a
+//! value for each service level and, where the sheet splits it, for each copper
+//! foil thickness. A template is not a profile. Nothing is selected or checked
+//! until a user creates a profile from it, and that profile is theirs to edit.
+//!
+//! Every value copied out of a row records the template, level and foil it came
+//! from. A parameter the template does not publish stays empty: the engine has
+//! no number to use, and the window says so instead of filling a guess.
+
+use serde::{Deserialize, Serialize};
+
+use crate::profile::{Profile, ValueSource};
+
+/// The three service levels every template row carries.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Level {
+    /// The general-purpose process.
+    #[default]
+    Basic,
+    /// The fine-line process.
+    Advanced,
+    /// The tightest published process.
+    Extreme,
+}
+
+impl Level {
+    /// Every level, in the order the sheet prints them.
+    pub const ALL: [Self; 3] = [Self::Basic, Self::Advanced, Self::Extreme];
+
+    /// Stable identifier used in a stored source.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Basic => "basic",
+            Self::Advanced => "advanced",
+            Self::Extreme => "extreme",
+        }
+    }
+
+    /// Index into a row's three values.
+    #[must_use]
+    pub fn index(self) -> usize {
+        match self {
+            Self::Basic => 0,
+            Self::Advanced => 1,
+            Self::Extreme => 2,
+        }
+    }
+
+    /// The IPC class the wizard starts from at this level.
+    ///
+    /// The user changes it freely: the level says how fine the process is, the
+    /// class says what reliability the product needs, and the two are not the
+    /// same question.
+    #[must_use]
+    pub fn default_ipc_class(self) -> u8 {
+        match self {
+            Self::Basic | Self::Advanced => 2,
+            Self::Extreme => 3,
+        }
+    }
+}
+
+/// One row of a capability table.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct TemplateRow {
+    /// Stable parameter name, such as `trace_width`.
+    pub parameter: String,
+    /// The fabricator's own wording.
+    pub label: String,
+    /// `mm`, `µm` or `ratio`.
+    pub unit: String,
+    /// A qualification the sheet prints beside the row.
+    #[serde(default)]
+    pub note: String,
+    /// Values by foil; a row that does not vary by foil has one entry without it.
+    pub values: Vec<FoilValues>,
+}
+
+/// A row's values for one copper foil thickness.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct FoilValues {
+    /// Foil thickness in micrometres, or nothing when the row does not vary.
+    #[serde(default)]
+    pub foil_um: Option<u16>,
+    /// One value per [`Level`], in the same order.
+    pub levels: [Option<f64>; 3],
+}
+
+/// A fabricator's published capability table.
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub struct Template {
+    /// Identifier, such as `rezonit`.
+    pub id: String,
+    /// The sheet's title.
+    pub name: String,
+    /// Where it was published.
+    pub source: String,
+    /// When it was retrieved.
+    pub retrieved: String,
+    /// What the table is and is not.
+    pub note: String,
+    /// Conditions that apply to a level, such as the thickness behind an aspect.
+    pub level_note: String,
+    /// One row per parameter.
+    pub rows: Vec<TemplateRow>,
+}
+
+impl Template {
+    /// The one shipped template: Rezonit's technology capability table.
+    #[must_use]
+    pub fn rezonit() -> Self {
+        // The text is compiled in, and the creation tests read its values, so a
+        // change that breaks it fails the build instead of shipping an empty
+        // table. A library still does not panic on parse.
+        let text = include_str!("../templates/rezonit.json");
+        etcharion_model::json::from_str(text).unwrap_or_else(|_| Self::empty())
+    }
+
+    /// A template with no rows, used only when the compiled-in text is broken.
+    fn empty() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            source: String::new(),
+            retrieved: String::new(),
+            note: String::new(),
+            level_note: String::new(),
+            rows: Vec::new(),
+        }
+    }
+
+    /// Every shipped template, which is exactly one.
+    #[must_use]
+    pub fn all() -> [Self; 1] {
+        [Self::rezonit()]
+    }
+
+    /// Whether any row varies by copper foil.
+    #[must_use]
+    pub fn varies_by_foil(&self) -> bool {
+        self.rows
+            .iter()
+            .any(|row| row.values.iter().any(|values| values.foil_um.is_some()))
+    }
+
+    /// The foil thicknesses the table publishes, ascending and unique.
+    #[must_use]
+    pub fn foils(&self) -> Vec<u16> {
+        let mut foils: Vec<u16> = self
+            .rows
+            .iter()
+            .flat_map(|row| row.values.iter().filter_map(|values| values.foil_um))
+            .collect();
+        foils.sort_unstable();
+        foils.dedup();
+        foils
+    }
+
+    /// One row by parameter name.
+    #[must_use]
+    pub fn row(&self, parameter: &str) -> Option<&TemplateRow> {
+        self.rows.iter().find(|row| row.parameter == parameter)
+    }
+
+    /// A value for a parameter, level and foil.
+    ///
+    /// A row that varies by foil is searched for that foil first; when the foil
+    /// has no entry, an entry without a foil is the fallback. A value missing at
+    /// the selected level stays `None`, so the profile field is left unset
+    /// rather than borrowed from another column.
+    #[must_use]
+    pub fn value(&self, parameter: &str, level: Level, foil_um: u16) -> Option<f64> {
+        let row = self.row(parameter)?;
+        let mut fallback = None;
+        for values in &row.values {
+            if values.foil_um == Some(foil_um) {
+                return values.levels[level.index()];
+            }
+            if values.foil_um.is_none() {
+                fallback = values.levels[level.index()];
+            }
+        }
+        fallback
+    }
+
+    /// Creates a user profile from the table.
+    ///
+    /// Only the parameters this engine reads are filled. Every other row stays
+    /// in the template for a later stage, and the profile leaves the matching
+    /// field unset.
+    #[must_use]
+    pub fn create_profile(
+        &self,
+        id: impl Into<String>,
+        name: impl Into<String>,
+        level: Level,
+        foil_um: u16,
+        ipc_class: u8,
+    ) -> Profile {
+        let mut profile = Profile::empty(id, name);
+        profile.ipc_class = ipc_class;
+        let source = ValueSource::Template {
+            template: self.id.clone(),
+            level: level.id().to_owned(),
+            foil_um: Some(foil_um),
+        };
+        fn assign(
+            profile: &mut Profile,
+            template: &Template,
+            field: &str,
+            parameter: &str,
+            level: Level,
+            foil_um: u16,
+            source: &ValueSource,
+        ) -> Option<i64> {
+            let value = template
+                .value(parameter, level, foil_um)
+                .map(|millimetres| (millimetres * 1_000_000.0).round() as i64);
+            if value.is_some() {
+                profile.sources.insert(field.to_owned(), source.clone());
+            }
+            value
+        }
+
+        let mappings: [(&str, &str, Option<&str>); 12] = [
+            (
+                "trace_width_nm",
+                "trace_width",
+                Some("trace_width_multilayer_nm"),
+            ),
+            ("spacing_nm", "spacing", Some("spacing_multilayer_nm")),
+            ("drill_min_nm", "pth_min", None),
+            ("drill_max_nm", "half_hole_max", None),
+            ("annular_nm", "annular_pad", Some("annular_multilayer_nm")),
+            ("copper_to_edge_nm", "vscore_clearance", None),
+            ("hole_spacing_nm", "hole_spacing", None),
+            (
+                "mask_expansion_min_nm",
+                "mask_expansion",
+                Some("mask_expansion_max_nm"),
+            ),
+            ("mask_web_nm", "mask_web", None),
+            ("mask_trace_clearance_nm", "mask_trace_clearance", None),
+            ("silkscreen_width_nm", "mark_line", None),
+            ("silkscreen_clearance_nm", "text_mask_fr4", None),
+        ];
+        for (field, parameter, mirror) in mappings {
+            let Some(value) = assign(
+                &mut profile,
+                self,
+                field,
+                parameter,
+                level,
+                foil_um,
+                &source,
+            ) else {
+                continue;
+            };
+            set_field(&mut profile, field, value);
+            if let Some(mirror) = mirror {
+                set_field(&mut profile, mirror, value);
+                profile.sources.insert(mirror.to_owned(), source.clone());
+            }
+        }
+        if let Some(aspect) = self.value("aspect", level, foil_um) {
+            profile.aspect_max = aspect as f32;
+            profile.sources.insert("aspect_max".to_owned(), source);
+        }
+        profile
+    }
+}
+
+/// Writes one flat field by name.
+///
+/// The creation table names fields as strings so the mapping stays a table;
+/// this is the only place that turns a name into a field.
+fn set_field(profile: &mut Profile, field: &str, value: i64) {
+    match field {
+        "trace_width_nm" => profile.trace_width_nm = value,
+        "trace_width_multilayer_nm" => profile.trace_width_multilayer_nm = Some(value),
+        "spacing_nm" => profile.spacing_nm = value,
+        "spacing_multilayer_nm" => profile.spacing_multilayer_nm = Some(value),
+        "drill_min_nm" => profile.drill_min_nm = value,
+        "drill_max_nm" => profile.drill_max_nm = value,
+        "annular_nm" => profile.annular_nm = value,
+        "annular_multilayer_nm" => profile.annular_multilayer_nm = Some(value),
+        "copper_to_edge_nm" => profile.copper_to_edge_nm = value,
+        "hole_spacing_nm" => profile.hole_spacing_nm = value,
+        "mask_expansion_min_nm" => profile.mask_expansion_min_nm = value,
+        "mask_expansion_max_nm" => profile.mask_expansion_max_nm = value,
+        "mask_web_nm" => profile.mask_web_nm = value,
+        "mask_trace_clearance_nm" => profile.mask_trace_clearance_nm = value,
+        "silkscreen_width_nm" => profile.silkscreen_width_nm = value,
+        "silkscreen_clearance_nm" => profile.silkscreen_clearance_nm = value,
+        _ => {}
+    }
+}

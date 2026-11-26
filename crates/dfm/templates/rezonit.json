@@ -1,0 +1,229 @@
+{
+  "id": "rezonit",
+  "name": "Резонит · технологические возможности производства",
+  "source": "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/",
+  "retrieved": "2026-11-26",
+  "note": "Опубликованная таблица технологических возможностей. Это шаблон, а не профиль: ни одно значение не проверяется, пока пользователь не создаст из него профиль.",
+  "level_note": "Базовый — общие электронные изделия; Продвинутый — промышленные и профессиональные, повышенная надёжность; Предельный — высокая надёжность, жёсткие условия. Отношение сторон: 1:7 при толщине платы до 2.5 мм, 1:10 до 2.0 мм, 1:15 до 1.5 мм.",
+  "rows": [
+    {
+      "parameter": "trace_width",
+      "label": "Проводник",
+      "unit": "mm",
+      "values": [
+        { "foil_um": 18, "levels": [0.125, 0.100, 0.075] },
+        { "foil_um": 35, "levels": [0.200, 0.150, 0.150] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "spacing",
+      "label": "Зазор между проводниками",
+      "unit": "mm",
+      "values": [
+        { "foil_um": 18, "levels": [0.125, 0.100, 0.075] },
+        { "foil_um": 35, "levels": [0.200, 0.150, 0.150] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "spiral_width",
+      "label": "Проводник спирального типа",
+      "unit": "mm",
+      "values": [
+        { "foil_um": 18, "levels": [0.200, 0.150, 0.100] },
+        { "foil_um": 35, "levels": [0.250, 0.200, 0.200] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "spiral_spacing",
+      "label": "Зазор между проводниками спирального типа",
+      "unit": "mm",
+      "values": [
+        { "foil_um": 18, "levels": [0.200, 0.150, 0.100] },
+        { "foil_um": 35, "levels": [0.250, 0.200, 0.200] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "pour_clearance",
+      "label": "Зазор между полигоном и элементами топологии",
+      "unit": "mm",
+      "values": [
+        { "foil_um": 18, "levels": [0.200, 0.150, 0.150] },
+        { "foil_um": 35, "levels": [0.200, 0.200, 0.200] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "mesh_polygon",
+      "label": "Параметры сетчатого полигона (линия/зазор)",
+      "unit": "mm",
+      "note": "Линия и зазор; значения совпадают на всех уровнях.",
+      "values": [
+        { "foil_um": 18, "levels": [0.200, 0.200, 0.200] },
+        { "foil_um": 35, "levels": [0.200, 0.200, 0.200] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "hasl_clearance",
+      "label": "Зазор открытых от маски элементов при HASL",
+      "unit": "mm",
+      "values": [
+        { "foil_um": 18, "levels": [0.200, 0.200, 0.200] },
+        { "foil_um": 35, "levels": [0.200, 0.200, 0.200] },
+        { "foil_um": 70, "levels": [0.300, 0.300, 0.300] },
+        { "foil_um": 105, "levels": [0.350, 0.350, 0.350] }
+      ]
+    },
+    {
+      "parameter": "mask_trace_clearance",
+      "label": "Отступ металла от вскрытия маски",
+      "unit": "mm",
+      "values": [{ "levels": [0.100, 0.075, 0.075] }]
+    },
+    {
+      "parameter": "pth_min",
+      "label": "Металлизированное отверстие",
+      "unit": "mm",
+      "values": [{ "levels": [0.300, 0.200, 0.100] }]
+    },
+    {
+      "parameter": "pth_inner_clearance",
+      "label": "Отступ топологии от PTH на внутренних слоях",
+      "unit": "mm",
+      "values": [{ "levels": [0.250, 0.250, 0.250] }]
+    },
+    {
+      "parameter": "annular_pad",
+      "label": "Поясок монтажной площадки (PAD)",
+      "unit": "mm",
+      "values": [{ "levels": [0.200, 0.150, 0.150] }]
+    },
+    {
+      "parameter": "annular_via",
+      "label": "Поясок переходного отверстия (VIA)",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, 0.100, 0.100] }]
+    },
+    {
+      "parameter": "aspect",
+      "label": "Отношение сторон",
+      "unit": "ratio",
+      "note": "1:7 при толщине до 2.5 мм, 1:10 до 2.0 мм, 1:15 до 1.5 мм.",
+      "values": [{ "levels": [7.0, 10.0, 15.0] }]
+    },
+    {
+      "parameter": "via_diameter_min",
+      "label": "Диаметр переходного отверстия, минимум",
+      "unit": "mm",
+      "values": [{ "levels": [0.300, 0.200, 0.100] }]
+    },
+    {
+      "parameter": "via_diameter_max",
+      "label": "Диаметр переходного отверстия, максимум",
+      "unit": "mm",
+      "values": [{ "levels": [0.500, 0.500, 0.500] }]
+    },
+    {
+      "parameter": "mounting_hole",
+      "label": "Монтажное отверстие",
+      "unit": "mm",
+      "note": "0.300 при зелёной маске и белой шелкографии, иначе 0.600.",
+      "values": [{ "levels": [0.300, 0.300, 0.300] }]
+    },
+    {
+      "parameter": "half_hole_min",
+      "label": "Полуотверстие, минимум",
+      "unit": "mm",
+      "values": [{ "levels": [0.600, 0.600, 0.600] }]
+    },
+    {
+      "parameter": "half_hole_max",
+      "label": "Полуотверстие, максимум",
+      "unit": "mm",
+      "values": [{ "levels": [5.000, 5.000, 5.000] }]
+    },
+    {
+      "parameter": "hole_spacing",
+      "label": "Расстояние между краями двух отверстий",
+      "unit": "mm",
+      "values": [{ "levels": [0.200, 0.200, 0.200] }]
+    },
+    {
+      "parameter": "npth_min",
+      "label": "Неметаллизированное отверстие",
+      "unit": "mm",
+      "values": [{ "levels": [0.500, 0.500, 0.500] }]
+    },
+    {
+      "parameter": "npth_clearance",
+      "label": "Отступ топологии от NPTH",
+      "unit": "mm",
+      "values": [{ "levels": [0.200, 0.200, 0.200] }]
+    },
+    {
+      "parameter": "routed_clearance",
+      "label": "Отступ от фрезеруемых контуров (внешние и внутренние)",
+      "unit": "mm",
+      "values": [{ "levels": [0.250, 0.250, 0.250] }]
+    },
+    {
+      "parameter": "vscore_clearance",
+      "label": "Отступ от края при скрайбировании (внешние и внутренние)",
+      "unit": "mm",
+      "values": [{ "levels": [0.400, 0.400, 0.400] }]
+    },
+    {
+      "parameter": "board_thickness_min",
+      "label": "Минимальная толщина платы",
+      "unit": "mm",
+      "values": [{ "levels": [0.200, 0.200, 0.200] }]
+    },
+    {
+      "parameter": "mark_line",
+      "label": "Маркировка: линия",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, 0.150, 0.150] }]
+    },
+    {
+      "parameter": "mark_height",
+      "label": "Маркировка: высота шрифта",
+      "unit": "mm",
+      "values": [{ "levels": [1.000, 1.000, 1.000] }]
+    },
+    {
+      "parameter": "text_mask_fr4",
+      "label": "Вскрытие текста в маске по текстолиту",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, 0.150, 0.150] }]
+    },
+    {
+      "parameter": "text_mask_metal",
+      "label": "Вскрытие текста в маске по металлу",
+      "unit": "mm",
+      "values": [{ "levels": [0.250, 0.250, 0.250] }]
+    },
+    {
+      "parameter": "mask_web",
+      "label": "Масочный мостик",
+      "unit": "mm",
+      "note": "0.100 для зелёной, синей и красной маски; 0.150 для чёрной, белой и плёночной.",
+      "values": [{ "levels": [0.100, 0.100, 0.100] }]
+    },
+    {
+      "parameter": "mask_expansion",
+      "label": "Припуск паяльной маски",
+      "unit": "mm",
+      "values": [{ "levels": [0.025, 0.025, 0.025] }]
+    }
+  ]
+}
