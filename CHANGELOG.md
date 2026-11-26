@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **i18n:** drop the unused `fluent` dependency, and stop the gate from skipping an installed `cargo machete` because the inherited `CARGO_PKG_NAME` made its version probe treat the subcommand as a directory
+
 - **ui:** compare the startup log's whole messages instead of searching the text, so the truncation and source-chain test passes from a checkout whose path contains the marker
 
 - **ui:** open the side panels at 430 and 400 points, the width the working layout settled at

@@ -1549,7 +1549,6 @@ dependencies = [
 name = "etcharion-i18n"
 version = "0.0.1"
 dependencies = [
- "fluent",
  "fluent-bundle",
  "thiserror 2.0.21",
  "unic-langid",
@@ -1748,16 +1747,6 @@ name = "float-cmp"
 version = "0.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "98de4bbd547a563b716d8dfa9aad1cb19bfab00f4fa09a6a4ed21dbcf44ce9c4"
-
-[[package]]
-name = "fluent"
-version = "0.17.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8137a6d5a2c50d6b0ebfcb9aaa91a28154e0a70605f112d30cb0cd4a78670477"
-dependencies = [
- "fluent-bundle",
- "unic-langid",
-]
 
 [[package]]
 name = "fluent-bundle"

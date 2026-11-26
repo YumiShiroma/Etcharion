@@ -5,7 +5,7 @@
 
 ## Разрешённые зависимости
 
-Нет внутренних. Внешние: `fluent`, `fluent-bundle`, `unic-langid`, `thiserror`.
+Нет внутренних. Внешние: `fluent-bundle`, `unic-langid`, `thiserror`.
 
 Полная таблица рёбер — в `AGENTS.md` и `docs/architecture.md`. Проверяется
 `cargo xtask check-arch`.

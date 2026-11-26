@@ -201,6 +201,13 @@ fn run_cargo(args: &[&str]) -> Result<(), String> {
     let status = Command::new(cargo)
         .args(args)
         .current_dir(workspace_root())
+        // Cargo gives the `xtask` binary its own `CARGO_PKG_NAME`; a nested
+        // `cargo machete` reads that variable as its own identity and then
+        // treats the subcommand name and flags as paths, so the probe fails
+        // and the gate silently skips an installed machete. It describes this
+        // process, not the command being run, and cargo sets it again for any
+        // binary it launches.
+        .env_remove("CARGO_PKG_NAME")
         .status()
         .map_err(|error| format!("check: cannot run `cargo {}`: {error}", args.join(" ")))?;
     if status.success() {

@@ -9,7 +9,6 @@ authors.workspace = true
 publish.workspace = true
 
 [dependencies]
-fluent = "0.17.0"
 fluent-bundle = "0.16.0"
 thiserror = "2.0.21"
 unic-langid = "0.9.6"

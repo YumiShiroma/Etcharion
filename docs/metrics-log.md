@@ -14055,3 +14055,22 @@ enters an assertion.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features), then
 the test binary run from `/tmp/scratch/one-checkout`. No fixture.
+
+## 0.0.863 — The i18n crate depends only on what it uses
+
+`crates/i18n/Cargo.toml` listed `fluent` beside `fluent-bundle`, but the code
+builds `FluentBundle` from `fluent_bundle` and never names the `fluent` crate;
+`cargo machete crates/i18n` reported it as unused. The entry is gone, so
+`Cargo.lock` no longer carries the crate, and the README lists the three
+remaining dependencies.
+
+The gate now really runs machete when it is installed. Cargo passes its
+`CARGO_PKG_*` variables to the `xtask` binary, and `cargo machete` read
+`CARGO_PKG_NAME` as its own identity: the `--version` probe then treated
+`machete` and `--version` as directories and failed, so `check` printed
+"skipped". `run_cargo` removes that one variable, which describes the binary
+that is running rather than the command it launches.
+
+Command: `cargo machete crates/i18n` and `cargo fmt --all && cargo xtask check`
+(debug, default features), the latter with `cargo machete` 0.9.2 installed and
+actually executed. No fixture.
