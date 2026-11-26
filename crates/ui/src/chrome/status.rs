@@ -8,15 +8,15 @@ use etcharion_render::SnapKind;
 ///
 /// `slot` is the width the card can give the figure; the field shrinks with it
 /// rather than running over the next axis, and clips a figure that still does
-/// not fit. Returns whether the field changed and whether it holds the
-/// keyboard, so the caller can keep the readout out of a field being typed in.
+/// not fit. Returns what the field reported this frame, so the caller can tell
+/// an operator edit from the readout's own write.
 fn axis_readout(
     ui: &mut egui::Ui,
     letter: &str,
     value: &mut f32,
     theme: Theme,
     slot: f32,
-) -> (bool, bool) {
+) -> AxisField {
     ui.label(
         egui::RichText::new(letter)
             .size(10.0)
@@ -38,9 +38,26 @@ fn axis_readout(
                 .max_decimals(4)
                 .custom_formatter(|number, _| format!("{number:.4}")),
         );
-        (response.changed(), response.has_focus())
+        AxisField {
+            changed: response.changed(),
+            focused: response.has_focus(),
+            dragged: response.dragged(),
+            released: response.drag_stopped(),
+        }
     })
     .inner
+}
+
+/// What one axis's field reported this frame.
+struct AxisField {
+    /// The figure differs from what the field held.
+    changed: bool,
+    /// The field holds the keyboard.
+    focused: bool,
+    /// A drag is pulling the figure.
+    dragged: bool,
+    /// A drag ended this frame.
+    released: bool,
 }
 
 impl Shell {
@@ -60,19 +77,24 @@ impl Shell {
             .map(|world| crate::oriented::relative(world, space));
 
         let shown = cursor_relative.map(|[x, y]| [x * scale, y * scale]);
-        // A field nobody is typing in follows the pointer; the entry is a way to
-        // go somewhere, not a second copy of the last trip. A field with the
-        // keyboard keeps what was typed: overwriting it would make leaving the
-        // field re-apply a stale figure, and that re-apply would read as a
-        // command and ask for a warp the owner never made.
-        if !self.cursor.goto_editing
-            && let Some([x, y]) = shown
-        {
+        // A field nobody is editing follows the pointer; the entry is a way to go
+        // somewhere, not a second copy of the last trip. While the card holds
+        // the pointer or the keyboard, its figures are the operator's: writing
+        // the pointer's position over them would make the readout overwrite the
+        // value it is about to commit.
+        let interactive = self.cursor.goto_edit.interactive();
+        let pointer_down = ui.input(|input| input.pointer.any_down());
+        let follows = !interactive && !pointer_down;
+        if follows && let Some([x, y]) = shown {
             self.cursor.goto_x = x;
             self.cursor.goto_y = y;
         }
-        let mut changed = false;
-        let mut focused = false;
+        let mut field = AxisField {
+            changed: false,
+            focused: false,
+            dragged: false,
+            released: false,
+        };
         let theme = self.theme;
         // The card's tooltip does not depend on the two fields, so it is built
         // once for the card instead of again inside the row that draws it.
@@ -91,34 +113,49 @@ impl Shell {
                 // not stretch into empty space.
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 6.0;
-                    let (x_changed, x_focused) =
-                        axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);
-                    changed |= x_changed;
-                    focused |= x_focused;
+                    let x = axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);
+                    field.changed |= x.changed;
+                    field.focused |= x.focused;
+                    field.dragged |= x.dragged;
+                    field.released |= x.released;
                     ui.add_space(10.0);
-                    let (y_changed, y_focused) =
-                        axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot);
-                    changed |= y_changed;
-                    focused |= y_focused;
+                    let y = axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot);
+                    field.changed |= y.changed;
+                    field.focused |= y.focused;
+                    field.dragged |= y.dragged;
+                    field.released |= y.released;
                 });
             })
             .response
             .on_hover_text(goto_hint);
-        // Only an edit moves the pointer: the readout following the cursor is
-        // written before the field is drawn, so a figure nobody touched cannot
-        // report a change of its own.
-        if changed {
-            // A coordinate typed or dragged here is the command the warp exists
-            // for; arming it explicitly keeps a keyboard edit working without
-            // letting a startup click arm anything.
-            self.cursor.warp_armed = true;
+        // Only an operator edit counts. While the card follows the pointer it
+        // has just written the figure itself, so a `DragValue::changed` there is
+        // the readout's own write, not a command; treating it as one is the loop
+        // that moved the cursor while a finger was down.
+        let operator = field.changed && !follows;
+        let entered = ui.input(|input| input.key_pressed(egui::Key::Enter));
+        let action = self.cursor.goto_edit.step(
+            operator,
+            field.focused,
+            field.dragged,
+            field.released,
+            entered,
+        );
+        if action.begin {
+            self.cursor.warp.begin_edit();
+        }
+        if action.follow {
             let world = [
                 self.cursor.goto_x / scale + space[0],
                 self.cursor.goto_y / scale + space[1],
             ];
             self.goto(world, ui.ctx());
         }
-        self.cursor.goto_editing = focused;
+        // The camera followed every frame; the pointer moves once, after the
+        // edit ended.
+        if action.commit {
+            self.commit_goto();
+        }
     }
 
     /// What sits under the pointer: the snap target and the stack position.

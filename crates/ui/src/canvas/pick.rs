@@ -27,12 +27,9 @@ pub(crate) struct Cursor {
     pub(crate) focus_filter: bool,
     /// A pointer warp asked for on the last frame, in points, waiting to be
     /// checked: a Wayland compositor refuses it silently.
-    pub(crate) warp_pending: Option<[f32; 2]>,
-    /// Whether a real gesture has asked for a warp since the last load.
-    ///
-    /// A warp without a gesture moves the pointer out from under the owner on
-    /// startup, so the request waits for a button or the wheel.
-    pub(crate) warp_armed: bool,
+    pub(crate) warp: crate::pointer::WarpGate,
+    /// The coordinate card's edit: one warp per edit, on commit.
+    pub(crate) goto_edit: crate::pointer::GotoEdit,
     /// The canvas rect of this frame, in points.
     ///
     /// A warp may only land on the board: over a panel or outside the window
@@ -42,12 +39,11 @@ pub(crate) struct Cursor {
     pub(crate) goto_x: f32,
     /// The second half of the same entry.
     pub(crate) goto_y: f32,
-    /// Whether a coordinate field held the keyboard on the previous frame.
+    /// Where the last committed figure landed on screen, in points.
     ///
-    /// The readout follows the pointer only while neither field is being
-    /// edited. Overwriting a field that is being typed in would make leaving it
-    /// re-apply a stale figure, and that re-apply reads as a command.
-    pub(crate) goto_editing: bool,
+    /// The warp aims here when the drag is released: the card recomputes it on
+    /// every operator change, so the release needs no second arithmetic.
+    pub(crate) goto_screen: Option<[f32; 2]>,
     /// Stack row being dragged in the layer table.
     pub(crate) drag_row: Option<StackRow>,
     /// Stack row the dragged row would land on.

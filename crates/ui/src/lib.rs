@@ -89,6 +89,7 @@ mod trim;
 mod view;
 mod view_labels;
 mod waiver_book;
+mod warp;
 mod widgets;
 mod windows;
 mod workspace;

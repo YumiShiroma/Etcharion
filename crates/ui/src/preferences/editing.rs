@@ -26,6 +26,15 @@ impl Shell {
                 }
             }
         });
+        let (helper, marker) = self.pref_label("prefs-pointer-helper");
+        row(ui, &helper, marker, |ui| {
+            ui.checkbox(
+                &mut self.layout.pointer_helper,
+                self.localizer.tr("prefs-pointer-helper-enable"),
+            )
+            .on_hover_text(self.localizer.tr("prefs-pointer-helper-hint"));
+        });
+        self.prefs_hint(ui, "prefs-pointer-helper-hint");
         let (anchor, marker) = self.pref_label("zoom-anchor");
         row(ui, &anchor, marker, |ui| {
             for (anchor, key) in [

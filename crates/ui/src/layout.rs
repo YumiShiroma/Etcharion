@@ -238,6 +238,13 @@ pub struct Layout {
     /// Pointer profile: mouse or touchpad.
     #[serde(default)]
     pub input: InputProfile,
+    /// Whether a typed coordinate may move the pointer through a helper.
+    ///
+    /// Off by default: a compositor forbids a client moving the pointer, and
+    /// the wlrctl/ydotool workaround is a convenience, not a requirement. With
+    /// it off the camera and the crosshair still go to the coordinate.
+    #[serde(default)]
+    pub pointer_helper: bool,
     /// What a zoom keeps fixed.
     #[serde(default)]
     pub zoom_anchor: ZoomAnchor,
@@ -452,6 +459,7 @@ impl Default for Layout {
             version: LAYOUT_VERSION,
             origin_mm: [0.0, 0.0],
             input: InputProfile::Touchpad,
+            pointer_helper: false,
             zoom_anchor: ZoomAnchor::Cursor,
             show_hud: false,
             compositing: Compositing::Over,

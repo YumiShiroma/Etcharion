@@ -12,6 +12,10 @@ are in `docs/metrics-log.md`.
 
 ## Unreleased
 
+### Fixes
+
+- **ui:** stop the status coordinate card from warping the pointer on every frame; a warp is now asked for once per committed edit, is refused while a button is down, and the `wlrctl`/`ydotool` helper is opt-in in Preferences → Input (default off) with every decision written to the startup log
+
 ### Features
 
 - **ui:** group DFM limits by source, mark unset and unmeasurable rows with their reason, re-fill only IPC values when the class changes, and print the template, level and class in the DFM header

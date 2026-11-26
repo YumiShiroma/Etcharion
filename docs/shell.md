@@ -229,6 +229,26 @@ The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
 pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.
 
+## Coordinate entry and the pointer
+
+The X/Y figures in the status card are an entry as well as a readout. A typed
+figure or a drag centres the camera on the coordinate while the edit is held, and
+the crosshair lands on it. The pointer itself moves once, when the edit commits —
+Enter, the release of the drag, or focus loss — and never while a button is down.
+A figure the readout wrote from the pointer is not a command: the card writes it
+before drawing the field and does not treat that write as an edit, so moving the
+pointer over the board cannot ask for a warp.
+
+A Wayland compositor forbids a client moving the pointer. Preferences → Input →
+«Move the pointer to a typed coordinate» is off by default: with it off the
+camera and the crosshair still go to the coordinate and only the pointer stays
+put. When it is on, the program runs `wlrctl` (or `ydotool`) for the move, waits
+two frames for the position to settle and checks where the pointer landed; after
+two moves in a row that did not land, the helper is switched off for the session
+and the status line says so once. Every warp decision — target, pointer
+position, whether the helper ran, its answer and whether the pointer arrived — is
+written to the startup log.
+
 ## Files
 
 `Ctrl+O` and File → Open… raise one dialog: a path field and the recent list.

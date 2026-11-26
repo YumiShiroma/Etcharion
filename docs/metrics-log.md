@@ -14299,3 +14299,25 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture: the stage is interface and provenance, so the evidence is the section,
 heading, manual-move and unchecked-reason tests plus the refill tests, not a
 measurement.
+
+## 0.0.875 — A typed coordinate moves the pointer once
+
+The owner's touchpad made the cursor jump up and down while a finger was held
+over the board. The X/Y card wrote the pointer's position into its two fields
+before drawing them, and a `DragValue` change there was read as an edit: `goto`
+asked for a warp on every frame the pointer moved, the warp moved the pointer,
+the compositor reported the new position, and the readout asked again. The card
+now separates its own write from an operator edit, the camera follows a drag or
+a typed figure while it is held, and exactly one warp is asked for on commit
+(Enter, drag release or focus loss). `WarpGate` refuses a warp while a button is
+down, drops a refused request instead of queueing it, ignores the two frames a
+helper's move is arriving, and switches the helper off for the session after two
+non-arrivals. The `wlrctl`/`ydotool` helper is opt-in (Preferences → Input,
+default off); every decision, helper answer and landing is written to the
+startup log.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture: the evidence is the state-machine tests (button down, one warp per
+edit, ten frames of canvas hover with zero warps, one warp on release, the
+setting off never calling the stubbed runner, two non-arrivals disabling the
+helper) and the owner's startup log, not a measurement.
