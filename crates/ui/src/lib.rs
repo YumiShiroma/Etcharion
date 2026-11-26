@@ -64,6 +64,7 @@ mod picking;
 mod placement;
 mod places;
 mod pointer;
+mod pointer_trace;
 mod polygon;
 mod preferences;
 mod profile_book;

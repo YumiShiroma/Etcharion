@@ -42,7 +42,9 @@ impl Shell {
     /// A request that fails a guard is dropped by the gate, so a refusal costs
     /// the edit nothing and cannot come back on a later frame.
     pub(crate) fn settle_warp(&mut self, ctx: &egui::Context) {
+        let before = self.cursor.warp.snapshot();
         let Some(pointer) = ctx.input(|input| input.pointer.hover_pos()) else {
+            self.trace_pointer(ctx, before, pointer::WarpAction::Idle);
             return;
         };
         let target = self.cursor.warp.pending_target();
@@ -59,15 +61,23 @@ impl Shell {
             pointer: [pointer.x, pointer.y],
             wayland: pointer::is_wayland(),
             helper: self.layout.pointer_helper,
+            warp_off: crate::pointer_trace::no_pointer_warp(),
             scale: ctx.pixels_per_point(),
         };
         let settlement = self.cursor.warp.settle(frame, pointer::warp);
         self.report_warp(&frame, &settlement);
-        if let pointer::WarpAction::Viewport(target) = settlement.action {
+        if let pointer::WarpAction::Viewport(target) = settlement.action
+            && !crate::pointer_trace::no_pointer_warp()
+        {
+            crate::pointer_trace::note_cursor_command(
+                "settle_warp: committed coordinate edit",
+                target,
+            );
             ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(egui::pos2(
                 target[0], target[1],
             )));
         }
+        self.trace_pointer(ctx, before, settlement.action);
     }
 
     /// Writes one warp frame to the startup log, and the outcome to the status.
@@ -144,6 +154,78 @@ impl Shell {
         }
     }
 
+    /// Writes one verbose pointer line when `ETCHARION_POINTER_LOG=1`.
+    ///
+    /// The line carries what the window system reported (position, delta,
+    /// buttons, the layer under the pointer), what the gate remembered before
+    /// the request was settled and what it decided. It is written for every
+    /// frame, not on a sample: a jump has to be visible between two adjacent
+    /// frames or the trace cannot say when it happened.
+    fn trace_pointer(
+        &mut self,
+        ctx: &egui::Context,
+        before: pointer::WarpSnapshot,
+        action: pointer::WarpAction,
+    ) {
+        if !crate::pointer_trace::pointer_log_enabled() {
+            return;
+        }
+        let pointer = ctx.input(|input| input.pointer.hover_pos());
+        let point = pointer.map(|pos| [pos.x, pos.y]);
+        let delta = self.cursor.trace.delta(point);
+        let over_canvas =
+            pointer.is_some_and(|pos| self.cursor.canvas.is_some_and(|rect| rect.contains(pos)));
+        let layer = pointer.and_then(|pos| ctx.layer_id_at(pos)).map_or_else(
+            || "none".to_owned(),
+            |layer| {
+                format!(
+                    "{:?}/{}",
+                    layer.order,
+                    crate::pointer_trace::layer_name(layer.id)
+                )
+            },
+        );
+        let (down, moves, buttons, wheels) = ctx.input(|input| {
+            let mut moves = 0;
+            let mut buttons = 0;
+            let mut wheels = 0;
+            for event in &input.events {
+                match event {
+                    egui::Event::PointerMoved(_) => moves += 1,
+                    egui::Event::PointerButton { .. } => buttons += 1,
+                    egui::Event::MouseWheel { .. } => wheels += 1,
+                    _ => {}
+                }
+            }
+            (input.pointer.any_down(), moves, buttons, wheels)
+        });
+        let position = point.map_or_else(
+            || "none".to_owned(),
+            |point| format!("({:.1}, {:.1})", point[0], point[1]),
+        );
+        let delta = delta.map_or_else(
+            || "none".to_owned(),
+            |delta| format!("({:+.1}, {:+.1})", delta[0], delta[1]),
+        );
+        let pending = before.pending.map_or_else(
+            || "none".to_owned(),
+            |target| format!("({:.1}, {:.1})", target[0], target[1]),
+        );
+        startup::note(&format!(
+            "pointer: frame {} pos {position} delta {delta} over_canvas {over_canvas} \
+             layer {layer} down {down} events move {moves} button {buttons} wheel {wheels} \
+             gate armed {} edit {} pending {pending} quiet_until {} misses {} disabled {} \
+             action {}",
+            self.frame.frames,
+            before.armed,
+            before.edit,
+            before.quiet_until,
+            before.misses,
+            before.disabled,
+            decision_name(action),
+        ));
+    }
+
     /// Puts the cursor on a world point and follows it with the camera.
     ///
     /// Nothing is sent from here: the card asks for a warp on commit, and
@@ -172,6 +254,9 @@ impl Shell {
     /// edit has asked, so a second call for the same edit cannot queue a second
     /// move.
     pub(crate) fn commit_goto(&mut self) {
+        if crate::pointer_trace::no_pointer_warp() {
+            return;
+        }
         let Some(target) = self.cursor.goto_screen else {
             return;
         };

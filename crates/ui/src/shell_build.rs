@@ -74,6 +74,7 @@ impl Shell {
         let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let (mut layout, localizer) = language::start(&mut board, options, localizer);
         startup::note_config(&layout, &localizer.language().to_string());
+        crate::pointer_trace::announce();
         layout.show_labels |= options.labels;
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         let saved = saved_status(options, &localizer);

@@ -30,6 +30,8 @@ pub(crate) struct Cursor {
     pub(crate) warp: crate::pointer::WarpGate,
     /// The coordinate card's edit: one warp per edit, on commit.
     pub(crate) goto_edit: crate::pointer::GotoEdit,
+    /// The last pointer position the diagnostic trace wrote, for its delta.
+    pub(crate) trace: crate::pointer_trace::Trace,
     /// The canvas rect of this frame, in points.
     ///
     /// A warp may only land on the board: over a panel or outside the window

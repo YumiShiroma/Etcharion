@@ -14321,3 +14321,26 @@ fixture: the evidence is the state-machine tests (button down, one warp per
 edit, ten frames of canvas hover with zero warps, one warp on release, the
 setting off never calling the stubbed runner, two non-arrivals disabling the
 helper) and the owner's startup log, not a measurement.
+
+## 0.0.876 — The panel jitter gets a trace, not a guess
+
+After the one-warp fix the pointer was steady over the board but still jumped
+over either side panel while a touchpad was touched, with no change in frame
+time and the helper off. The panel code contains no `goto` and no
+`CursorPosition`, so the next step is evidence. `ETCHARION_POINTER_LOG=1` now
+writes one line per frame to the startup log: frame number, position, delta,
+whether the pointer is over the canvas, the layer or named panel under it, the
+button state, the gate's armed/edit/pending/quiet/misses/disabled memory and the
+action it took; every `CursorPosition` command this process sends is logged with
+the decision that asked for it. `ETCHARION_NO_POINTER_WARP=1` refuses the gate,
+the portable viewport command and the helper in one switch. The source audit
+finds that egui never sends `CursorGrab` or `CursorPosition`, eframe only uses
+`set_cursor_hittest` for mouse passthrough, and winit's Wayland
+`set_cursor_position` requires a locked grab that nothing creates; the panel
+hover audit finds tooltip overlay areas and the scroll bar's visual hover width,
+neither of which reallocates panel content.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture: the evidence is the switch and flag tests, the gate test that the hard
+switch drops the request without reaching the stub helper, and the owner's
+startup log, not a measurement.

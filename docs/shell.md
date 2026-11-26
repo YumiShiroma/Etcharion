@@ -249,6 +249,16 @@ and the status line says so once. Every warp decision — target, pointer
 position, whether the helper ran, its answer and whether the pointer arrived — is
 written to the startup log.
 
+Two environment variables exist for diagnosis. `ETCHARION_POINTER_LOG=1` writes
+one pointer line per frame to the startup log: frame number, position, delta,
+whether the pointer is over the canvas, the layer or panel under it, the button
+state, the gate's armed/edit/pending/disabled state and the action it took; every
+`CursorPosition` command this process sends is logged with the decision that
+asked for it. `ETCHARION_NO_POINTER_WARP=1` switches every warp path off — the
+gate, the portable command and the `wlrctl`/`ydotool` helper — so a run with it
+proves whether a moving pointer survives the program being out of the picture.
+With both unset the interface behaves exactly as before.
+
 ## Files
 
 `Ctrl+O` and File → Open… raise one dialog: a path field and the recent list.
