@@ -14,11 +14,14 @@ are in `docs/metrics-log.md`.
 
 ### Features
 
+- **ui:** group DFM limits by source, mark unset and unmeasurable rows with their reason, re-fill only IPC values when the class changes, and print the template, level and class in the DFM header
 - **dfm:** check via diameter, inner-layer plated-hole clearance, non-plated-hole clearance and the scored-edge inset from the template, add the IPC-7525B paste area ratio and IPC-2226A microvia aspect, and name the value, limit and source in every new finding
 - **dfm:** no profile ships; create one from the Rezonit capability template at a service level and foil, edit it freely, and carry an IPC class through the store and the report header
 - **ui:** the DFM profile window creates a profile from a template or an empty form, shows unset limits as unchecked, and deletes without falling back to a built-in
 
 ### Documentation
+
+- **dfm:** a fabricator capability form to ask a shop for, and the minimum profile it becomes
 
 - **shell:** name the real Help chapter mapping, including the shared edit, draw and parts page
 

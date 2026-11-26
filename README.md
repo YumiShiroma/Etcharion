@@ -104,6 +104,8 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check,
 - [Roadmap](docs/roadmap.md). Remaining work and the current agreed plan are
   kept privately by the maintainer.
 - [A practical DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))
+- [Fabricator capability form](docs/fabricator-template.md) — what to ask a
+  shop for, and how to turn the answers into a profile
 - [The Windows package](docs/windows.md)
 - [The icon pack](docs/icons.md)
 - [Conformance matrix](docs/conformance.md)
