@@ -104,6 +104,7 @@ mod finding_search_tests {
             rule: rule.to_owned(),
             severity: etcharion_dfm::Severity::Error,
             layer: layer.to_owned(),
+            layer_index: None,
             count: 1,
             measured_nm: 50_000,
             limit_nm: 100_000,

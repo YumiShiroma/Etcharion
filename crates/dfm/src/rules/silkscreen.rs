@@ -11,7 +11,7 @@ pub(crate) fn check_silkscreen_width(
     if profile.silkscreen_width_nm <= 0 {
         return;
     }
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Silkscreen {
             continue;
         }
@@ -30,6 +30,7 @@ pub(crate) fn check_silkscreen_width(
                 severity: Severity::Warning,
                 count: 1,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: object.width.get(),
                 limit_nm: profile.silkscreen_width_nm,
                 position_nm: [point.x.get(), point.y.get()],
@@ -61,7 +62,7 @@ pub(crate) fn check_silkscreen_over_pad(
     }
     let margin = Nm::new(clearance).to_mm();
 
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Silkscreen {
             continue;
         }
@@ -125,6 +126,7 @@ pub(crate) fn check_silkscreen_over_pad(
             // measurement below says how bad the rest are.
             count: touching.max(1),
             layer: layer.name.clone(),
+            layer_index: Some(layer_index),
             measured_nm: gap,
             limit_nm: clearance,
             position_nm: position,

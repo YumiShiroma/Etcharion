@@ -887,6 +887,7 @@ mod grouping_tests {
             rule: rule.to_owned(),
             severity: etcharion_dfm::Severity::Error,
             layer: "F.Cu".to_owned(),
+            layer_index: None,
             count,
             measured_nm,
             limit_nm: 90_000,

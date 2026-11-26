@@ -214,6 +214,7 @@ mod tests {
             rule: rule.to_owned(),
             severity: Severity::Error,
             layer: "F.Cu".to_owned(),
+            layer_index: None,
             count: 1,
             measured_nm: 50_000,
             limit_nm: 100_000,
@@ -303,6 +304,7 @@ mod tests {
                     Severity::Warning
                 },
                 layer: "F.Cu".to_owned(),
+                layer_index: None,
                 count: 1,
                 measured_nm: 50_000,
                 limit_nm: 100_000,

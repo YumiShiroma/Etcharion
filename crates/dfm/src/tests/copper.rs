@@ -23,6 +23,11 @@ fn a_narrow_trace_is_reported() {
         .unwrap();
     assert_eq!(finding.measured_nm, 50_000);
     assert_eq!(finding.severity, Severity::Error);
+    assert_eq!(
+        finding.layer_index,
+        Some(0),
+        "the board layer index travels with the finding"
+    );
 }
 
 #[test]

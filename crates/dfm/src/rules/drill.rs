@@ -84,6 +84,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
                 severity: Severity::Info,
                 count: 1,
                 layer: hole.name.to_owned(),
+                layer_index: Some(hole.layer),
                 measured_nm: diameter,
                 limit_nm: low,
                 position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -113,6 +114,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
             severity,
             count: 1,
             layer: hole.name.to_owned(),
+            layer_index: Some(hole.layer),
             measured_nm: diameter,
             limit_nm: limit,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -149,6 +151,7 @@ pub(crate) fn check_via_diameter(board: &Board, profile: &Profile, findings: &mu
             severity: Severity::Error,
             count: 1,
             layer: hole.name.to_owned(),
+            layer_index: Some(hole.layer),
             measured_nm: diameter,
             limit_nm: limit,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -191,6 +194,7 @@ pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: 
             severity: Severity::Info,
             count: 1,
             layer: hole.name.to_owned(),
+            layer_index: Some(hole.layer),
             measured_nm: diameter,
             limit_nm: 0,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -300,6 +304,7 @@ fn check_hole_clearance(
                 severity: Severity::Error,
                 count: 1,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: gap,
                 limit_nm,
                 position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -367,6 +372,7 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
             severity: Severity::Error,
             count: 1,
             layer: hole.name.to_owned(),
+            layer_index: Some(hole.layer),
             measured_nm: diameter,
             limit_nm: minimum,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -413,7 +419,7 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
         // the pad under it is matched on whichever layer carries copper.
         // Taking the narrowest ring across the layers reports the hole at
         // its worst, which is what a fabricator has to drill.
-        let mut worst: Option<(i64, &str)> = None;
+        let mut worst: Option<(i64, usize)> = None;
         for (layer_index, object_index) in candidates {
             let copper = &board.layers[*layer_index];
             let Some(pad) = copper.objects.get(*object_index) else {
@@ -427,10 +433,13 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
             };
             let annular = (pad_radius - drill_radius).max(0);
             if worst.is_none_or(|(current, _)| annular < current) {
-                worst = Some((annular, copper.name.as_str()));
+                worst = Some((annular, *layer_index));
             }
         }
-        let Some((annular, copper_name)) = worst else {
+        let Some((annular, copper_index)) = worst else {
+            continue;
+        };
+        let Some(copper) = board.layers.get(copper_index) else {
             continue;
         };
         if annular >= profile.annular_nm {
@@ -440,7 +449,8 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
             rule: "drill.annular_ring".to_owned(),
             severity: Severity::Error,
             count: 1,
-            layer: copper_name.to_owned(),
+            layer: copper.name.clone(),
+            layer_index: Some(copper_index),
             measured_nm: annular,
             limit_nm: profile.annular_nm,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
@@ -484,9 +494,9 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
     let mut layer: Option<(usize, &str)> = None;
     for hole in drill_holes(board) {
         if layer.is_some_and(|(index, _)| index != hole.layer)
-            && let Some((_, name)) = layer.take()
+            && let Some((index, name)) = layer.take()
         {
-            check_spacing(std::mem::take(&mut holes), name, limit_nm, findings);
+            check_spacing(std::mem::take(&mut holes), index, name, limit_nm, findings);
         }
         layer.get_or_insert((hole.layer, hole.name));
         holes.push(Hole {
@@ -497,13 +507,19 @@ pub(crate) fn check_hole_spacing(board: &Board, profile: &Profile, findings: &mu
             index: holes.len(),
         });
     }
-    if let Some((_, name)) = layer {
-        check_spacing(holes, name, limit_nm, findings);
+    if let Some((index, name)) = layer {
+        check_spacing(holes, index, name, limit_nm, findings);
     }
 }
 
 /// Compares the holes of one drill layer with each other.
-fn check_spacing(holes: Vec<Hole>, layer: &str, limit_nm: i64, findings: &mut Vec<Finding>) {
+fn check_spacing(
+    holes: Vec<Hole>,
+    layer_index: usize,
+    layer: &str,
+    limit_nm: i64,
+    findings: &mut Vec<Finding>,
+) {
     if holes.len() < 2 {
         return;
     }
@@ -538,6 +554,7 @@ fn check_spacing(holes: Vec<Hole>, layer: &str, limit_nm: i64, findings: &mut Ve
                 severity: Severity::Error,
                 count: 1,
                 layer: layer.to_owned(),
+                layer_index: Some(layer_index),
                 measured_nm: gap.max(0),
                 limit_nm,
                 position_nm: [hole.x, hole.y],

@@ -14574,3 +14574,17 @@ one connectivity group, which is the same contact seen by the group pass.
 Command: `./target/release/etcharion-app dfm <panel> --profile <custom>`, then
 the JSON report grouped by rule. Fixture: the owner's 2 × 2 panel, not in the
 repository; profile: spacing 0.1 mm, mask-to-copper 0.075 mm.
+
+## 0.0.889 — A finding carries its layer index
+
+The DFM card used to resolve a finding's layer by an exact, case-sensitive name.
+`assembly.missing` wrote `format!("{:?}", component.side)` — `Top` — while the
+board names its copper `top` and its parts layer `Top parts`, so the name matched
+nothing and `layer_shown` treated "unknown" as "hidden". `Finding` now carries the
+board layer index where the rule has it; component and board rules carry no layer
+at all and the card says so, while a stale name-only report falls back to a
+case-insensitive match and an unknown name is "missing", not "hidden".
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture; the tests build synthetic boards with `top`, a case-different name and a
+removed layer. `check-links` green.

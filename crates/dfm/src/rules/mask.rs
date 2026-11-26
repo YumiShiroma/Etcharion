@@ -20,7 +20,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
     // not quote mask expansion, so only a negative expansion is reported. An
     // opening smaller than its pad is always wrong.
 
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::SolderMask {
             continue;
         }
@@ -63,6 +63,7 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
                 severity,
                 count: 1,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: expansion,
                 limit_nm: limit,
                 position_nm: [
@@ -233,7 +234,7 @@ pub(crate) fn check_mask_web(
     }
     let limit = Nm::new(limit_nm).to_mm();
 
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::SolderMask {
             continue;
         }
@@ -314,6 +315,7 @@ pub(crate) fn check_mask_web(
                     severity: Severity::Warning,
                     count: 1,
                     layer: layer.name.clone(),
+                    layer_index: Some(layer_index),
                     measured_nm: gap,
                     limit_nm,
                     position_nm: [position.x.get(), position.y.get()],
@@ -348,7 +350,7 @@ pub(crate) fn check_mask_trace_clearance(
     }
     let margin = Nm::new(limit_nm).to_mm();
 
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::SolderMask {
             continue;
         }
@@ -442,6 +444,7 @@ pub(crate) fn check_mask_trace_clearance(
                 severity: Severity::Warning,
                 count: neighbours.len(),
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: gap,
                 limit_nm,
                 position_nm: position,

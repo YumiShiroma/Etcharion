@@ -99,6 +99,9 @@ pub(crate) fn nearby_objects(
     visible: &[bool],
     limit: usize,
 ) -> NearbyObjects {
+    let Some(finding_layer) = layer_index(board, finding) else {
+        return NearbyObjects::default();
+    };
     let radius = radius_nm(finding);
     let anchors = anchors(site);
     let mut seen = std::collections::BTreeSet::new();
@@ -110,13 +113,15 @@ pub(crate) fn nearby_objects(
             if !seen.insert((hit.layer, hit.object)) {
                 continue;
             }
+            if hit.layer != finding_layer {
+                continue;
+            }
             let Some(layer) = board.layers.get(hit.layer) else {
                 continue;
             };
-            if layer.kind() != LayerKind::Copper {
-                continue;
-            }
-            if !finding.layer.is_empty() && layer.name != finding.layer {
+            if layer.kind() != LayerKind::Copper
+                || !visible.get(hit.layer).copied().unwrap_or(false)
+            {
                 continue;
             }
             let Some(object) = layer.objects.get(hit.object) else {
@@ -192,20 +197,95 @@ pub(crate) fn nearby_line(localizer: &etcharion_i18n::Localizer, object: &Nearby
     format!("{kind} {size} · {centre_x:.4}, {centre_y:.4} mm{net}")
 }
 
-/// Whether a named layer is switched on in the layer column.
+/// Where a finding points on the current board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LayerState {
+    /// The finding is about components or the board, not a layer.
+    NotLayer,
+    /// The layer exists and is switched on.
+    Shown(usize),
+    /// The layer exists and is switched off.
+    Hidden(usize),
+    /// The report names a layer this board no longer has.
+    Missing,
+}
+
+/// The board layer a finding points at, when the board still has it.
 ///
-/// An empty name belongs to a board-level finding, which has no layer to show
-/// and is never "hidden".
-pub(crate) fn layer_shown(board: &Board, visible: &[bool], name: &str) -> bool {
-    if name.is_empty() {
-        return true;
+/// `Finding::layer_index` is authoritative: the UI never has to guess a layer
+/// from a name. A stale report may carry only the name, so an exact match is
+/// tried first and then a case-insensitive one, because a report written before
+/// layer names were normalised can say `Top` for the board's `top`. A name that
+/// matches no layer is not "hidden": it describes a board that is no longer
+/// open.
+pub(crate) fn layer_index(board: &Board, finding: &etcharion_dfm::Finding) -> Option<usize> {
+    if let Some(index) = finding.layer_index {
+        let layer = board.layers.get(index)?;
+        return (finding.layer.is_empty() || layer.name == finding.layer).then_some(index);
+    }
+    if finding.layer.is_empty() {
+        return None;
     }
     board
         .layers
         .iter()
-        .position(|layer| layer.name == name)
-        .and_then(|index| visible.get(index).copied())
-        .unwrap_or(false)
+        .position(|layer| layer.name == finding.layer)
+        .or_else(|| {
+            board
+                .layers
+                .iter()
+                .position(|layer| layer.name.eq_ignore_ascii_case(&finding.layer))
+        })
+}
+
+/// Whether the finding's layer exists and is switched on.
+pub(crate) fn layer_state(
+    board: &Board,
+    visible: &[bool],
+    finding: &etcharion_dfm::Finding,
+) -> LayerState {
+    if finding.layer.is_empty() && finding.layer_index.is_none() {
+        return LayerState::NotLayer;
+    }
+    let Some(index) = layer_index(board, finding) else {
+        return LayerState::Missing;
+    };
+    if visible.get(index).copied().unwrap_or(false) {
+        LayerState::Shown(index)
+    } else {
+        LayerState::Hidden(index)
+    }
+}
+
+/// What the finding card shows under the measurement table.
+pub(crate) enum FindingCard {
+    /// Components or the board: no layer is isolated, only the site is marked.
+    NotLayer,
+    /// The report names a layer this board does not have.
+    Missing,
+    /// The layer is switched off; the card names it and offers Show all layers.
+    Hidden(usize),
+    /// The layer is on; these are the objects the finding compared.
+    Objects(NearbyObjects),
+}
+
+/// Picks the card body and the objects to mark for a finding.
+pub(crate) fn finding_card(
+    index: &PickIndex,
+    board: &Board,
+    finding: &etcharion_dfm::Finding,
+    site: &etcharion_dfm::Site,
+    visible: &[bool],
+    limit: usize,
+) -> FindingCard {
+    match layer_state(board, visible, finding) {
+        LayerState::NotLayer => FindingCard::NotLayer,
+        LayerState::Missing => FindingCard::Missing,
+        LayerState::Hidden(index) => FindingCard::Hidden(index),
+        LayerState::Shown(_) => {
+            FindingCard::Objects(nearby_objects(index, board, finding, site, visible, limit))
+        }
+    }
 }
 
 /// Shortest distance from a point to an object's copper, in nanometres.
@@ -400,6 +480,23 @@ impl Shell {
         };
         let site = focus_site(finding, self.ui.dfm.site);
         let visible = self.visible_flags();
+        let view = View::new(*self.camera, rect, pixels_per_point);
+        if layer_state(&self.board, &visible, finding) == LayerState::NotLayer {
+            // Components and the board have no layer to isolate: mark the place
+            // the finding points at, and let the card name what it compared.
+            let point = view.screen([
+                site.position_nm[0] as f32 / 1e6,
+                site.position_nm[1] as f32 / 1e6,
+            ]);
+            let colour = self.theme.accent();
+            painter.add(egui::Shape::circle_filled(point, 3.0, tint(colour)));
+            painter.add(egui::Shape::circle_stroke(
+                point,
+                4.0,
+                egui::Stroke::new(2.0, colour),
+            ));
+            return;
+        }
         let near = nearby_objects(
             &self.index,
             &self.board,
@@ -416,7 +513,6 @@ impl Shell {
             .iter()
             .map(|object| object.hit)
             .collect::<Vec<_>>();
-        let view = View::new(*self.camera, rect, pixels_per_point);
         for shape in highlight_shapes(&self.board, &hits, &view, self.theme.accent()) {
             painter.add(shape);
         }
@@ -440,6 +536,86 @@ impl Shell {
     }
 }
 
+impl Shell {
+    /// Adds the layer line and the compared objects under the finding table.
+    ///
+    /// The layer is resolved from the finding's board index, never from its name;
+    /// a missing layer and a component or board finding each get their own line
+    /// instead of the hidden-layer hint.
+    pub(crate) fn finding_card_body(
+        &self,
+        ui: &mut egui::Ui,
+        finding: &etcharion_dfm::Finding,
+        site: &etcharion_dfm::Site,
+    ) {
+        let visible = self.visible_flags();
+        match finding_card(
+            &self.index,
+            &self.board,
+            finding,
+            site,
+            &visible,
+            CARD_OBJECTS,
+        ) {
+            FindingCard::Hidden(index) => {
+                let layer = self
+                    .board
+                    .layers
+                    .get(index)
+                    .map_or_else(|| finding.layer.clone(), |layer| layer.name.clone());
+                ui.label(
+                    egui::RichText::new(
+                        self.localizer
+                            .tr_args("dfm-layer-hidden", &[("layer", layer)]),
+                    )
+                    .size(10.0)
+                    .color(self.theme.warn()),
+                );
+            }
+            FindingCard::Missing => {
+                ui.label(
+                    egui::RichText::new(
+                        self.localizer
+                            .tr_args("dfm-layer-missing", &[("layer", finding.layer.clone())]),
+                    )
+                    .size(10.0)
+                    .color(self.theme.warn()),
+                );
+            }
+            FindingCard::NotLayer => {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("dfm-no-layer"))
+                        .size(10.0)
+                        .color(self.theme.text_tertiary()),
+                );
+            }
+            FindingCard::Objects(near) if !near.objects.is_empty() => {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("dfm-nearby"))
+                        .size(10.0)
+                        .color(self.theme.text_tertiary()),
+                );
+                for object in &near.objects {
+                    let line = nearby_line(&self.localizer, object);
+                    ui.label(egui::RichText::new(line).size(9.5).monospace());
+                }
+                if near.total > near.objects.len() {
+                    let count = (near.total - near.objects.len()).to_string();
+                    ui.label(
+                        egui::RichText::new(
+                            self.localizer
+                                .tr_args("dfm-nearby-more", &[("count", count)]),
+                        )
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
+                    );
+                }
+            }
+            FindingCard::Objects(_) => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -453,11 +629,12 @@ mod tests {
         )
     }
 
-    fn finding(layer: &str) -> etcharion_dfm::Finding {
+    fn finding_with(layer: &str, layer_index: Option<usize>) -> etcharion_dfm::Finding {
         etcharion_dfm::Finding {
             rule: "copper.spacing".to_owned(),
             severity: etcharion_dfm::Severity::Error,
             layer: layer.to_owned(),
+            layer_index,
             count: 1,
             measured_nm: 20_000,
             limit_nm: 20_000,
@@ -472,12 +649,16 @@ mod tests {
         }
     }
 
+    fn finding(layer: &str) -> etcharion_dfm::Finding {
+        finding_with(layer, None)
+    }
+
     fn site() -> etcharion_dfm::Site {
         finding("F.Cu").sites[0].clone()
     }
 
-    fn board() -> Board {
-        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+    fn board_named(name: &str) -> Board {
+        let mut layer = Layer::new(name, LayerKind::Copper, LayerSide::Top);
         layer.add_object(
             ObjectKind::Trace,
             0,
@@ -488,6 +669,10 @@ mod tests {
         let mut board = Board::new();
         board.push(layer);
         board
+    }
+
+    fn board() -> Board {
+        board_named("F.Cu")
     }
 
     #[test]
@@ -600,10 +785,91 @@ mod tests {
         let finding = finding("F.Cu");
         let site = focus_site(&finding, 0);
         assert_eq!(site.position_nm, [0, 0], "the camera target does not move");
-        assert!(
-            !layer_shown(&board, &[false], "F.Cu"),
-            "the layer is hidden"
+        assert_eq!(
+            layer_state(&board, &[false], &finding),
+            LayerState::Hidden(0)
         );
-        assert!(layer_shown(&board, &[true], "F.Cu"));
+        assert_eq!(layer_state(&board, &[true], &finding), LayerState::Shown(0));
+    }
+
+    #[test]
+    fn a_finding_on_the_visible_top_layer_shows_the_objects_it_compared() {
+        let board = board_named("top");
+        let index = PickIndex::build(&board);
+        let finding = finding_with("top", Some(0));
+        let card = finding_card(&index, &board, &finding, &site(), &[true], CARD_OBJECTS);
+        match card {
+            FindingCard::Objects(near) => {
+                assert_eq!(near.total, 1, "the trace under the site is compared");
+            }
+            _ => panic!("a visible layer must show its objects"),
+        }
+    }
+
+    #[test]
+    fn a_hidden_top_layer_shows_the_hidden_hint_and_no_objects() {
+        let board = board_named("top");
+        let index = PickIndex::build(&board);
+        let finding = finding_with("top", Some(0));
+        assert!(matches!(
+            finding_card(&index, &board, &finding, &site(), &[false], CARD_OBJECTS),
+            FindingCard::Hidden(0)
+        ));
+        assert_eq!(
+            nearby_objects(&index, &board, &finding, &site(), &[false], 64).total,
+            0
+        );
+    }
+
+    #[test]
+    fn a_layer_that_differs_only_in_case_resolves_to_the_same_layer() {
+        let board = board_named("top");
+        let index = PickIndex::build(&board);
+        // A report written before the index was carried says `TOP`; the board
+        // says `top`, and that is still the same layer.
+        let finding = finding("TOP");
+        assert_eq!(layer_index(&board, &finding), Some(0));
+        assert!(matches!(
+            finding_card(&index, &board, &finding, &site(), &[true], CARD_OBJECTS),
+            FindingCard::Objects(_)
+        ));
+    }
+
+    #[test]
+    fn an_assembly_finding_is_not_hidden_on_any_layer() {
+        let board = board_named("top");
+        let index = PickIndex::build(&board);
+        let mut finding = finding_with("", None);
+        finding.rule = "assembly.missing".to_owned();
+        for visible in [[true], [false]] {
+            assert_eq!(
+                layer_state(&board, &visible, &finding),
+                LayerState::NotLayer,
+                "assembly findings are not tied to a layer"
+            );
+            assert!(matches!(
+                finding_card(&index, &board, &finding, &site(), &visible, CARD_OBJECTS),
+                FindingCard::NotLayer
+            ));
+        }
+    }
+
+    #[test]
+    fn a_stale_report_layer_shows_no_objects_and_no_hidden_hint() {
+        let board = board_named("top");
+        let index = PickIndex::build(&board);
+        for finding in [finding("Top parts"), finding_with("top", Some(7))] {
+            assert!(
+                matches!(
+                    finding_card(&index, &board, &finding, &site(), &[true], CARD_OBJECTS),
+                    FindingCard::Missing
+                ),
+                "a layer the board no longer has is missing, not hidden"
+            );
+            assert_eq!(
+                nearby_objects(&index, &board, &finding, &site(), &[true], 64).total,
+                0
+            );
+        }
     }
 }

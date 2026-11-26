@@ -55,8 +55,17 @@ pub struct Finding {
     pub rule: String,
     /// Severity.
     pub severity: Severity,
-    /// Layer the finding belongs to, empty for board-level rules.
+    /// Layer the finding belongs to, empty for board-level and component rules.
     pub layer: String,
+    /// Index of [the layer](Self::layer) in the board the report was run on.
+    ///
+    /// The name is for the report table; the UI resolves visibility and the
+    /// objects to mark by this index, so a case difference or a renamed layer
+    /// cannot make a finding look hidden. Absent for a finding about
+    /// components or the board as a whole, and for a report written before the
+    /// index was carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layer_index: Option<usize>,
     /// How many violations this finding stands for.
     ///
     /// A clearance rule reports one finding per layer with the worst gap and a

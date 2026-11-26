@@ -3,7 +3,7 @@
 use crate::*;
 
 pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
@@ -22,6 +22,7 @@ pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut
                 severity: Severity::Error,
                 count: 1,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: object.width.get(),
                 limit_nm: profile.trace_width_nm,
                 position_nm: [point.x.get(), point.y.get()],
@@ -126,6 +127,7 @@ pub(crate) fn check_spacing(
                     severity: Severity::Error,
                     count: 1,
                     layer: layer.name.clone(),
+                    layer_index: Some(layer_index),
                     measured_nm: gap,
                     limit_nm,
                     position_nm: position,
@@ -219,6 +221,7 @@ pub(crate) fn check_copper_shorts(
                         severity: Severity::Error,
                         count: 1,
                         layer: layer.name.clone(),
+                        layer_index: Some(*layer_index),
                         measured_nm: 0,
                         limit_nm: 0,
                         position_nm: group.point,
@@ -233,6 +236,7 @@ pub(crate) fn check_copper_shorts(
                         severity: Severity::Info,
                         count: group.objects.len(),
                         layer: layer.name.clone(),
+                        layer_index: Some(*layer_index),
                         measured_nm: 0,
                         limit_nm: 0,
                         position_nm: group.point,
@@ -254,6 +258,7 @@ pub(crate) fn check_copper_shorts(
             severity: Severity::Info,
             count,
             layer: String::new(),
+            layer_index: None,
             measured_nm: 0,
             limit_nm: 0,
             position_nm: junctions[0],
@@ -383,6 +388,7 @@ impl PourSpacing<'_> {
             severity: Severity::Error,
             count: 1,
             layer: self.layer.name.clone(),
+            layer_index: Some(self.layer_index),
             measured_nm,
             limit_nm: self.limit_nm,
             position_nm,
@@ -580,7 +586,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
         return;
     };
 
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
@@ -632,6 +638,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
                 severity: Severity::Error,
                 count: 1,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: distance,
                 limit_nm,
                 position_nm: position,

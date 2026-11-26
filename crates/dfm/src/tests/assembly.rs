@@ -35,11 +35,14 @@ fn a_component_without_value_is_reported() {
     let mut board = component_board();
     board.components[0].value.clear();
     let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "assembly.missing")
+        .expect("the component is reported");
     assert!(
-        report
-            .findings
-            .iter()
-            .any(|finding| finding.rule == "assembly.missing")
+        finding.layer.is_empty() && finding.layer_index.is_none(),
+        "a component finding belongs to no layer, not to the side it sits on"
     );
 }
 

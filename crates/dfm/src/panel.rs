@@ -140,6 +140,7 @@ fn add(
         rule: rule.to_owned(),
         severity,
         layer: String::new(),
+        layer_index: None,
         count: 1,
         measured_nm: nm(measured_mm),
         limit_nm: nm(limit_mm),

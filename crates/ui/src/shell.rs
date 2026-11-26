@@ -396,7 +396,7 @@ impl Shell {
         let Some(finding) = report.findings.get(index) else {
             return;
         };
-        let layer = finding.layer.clone();
+        let target = crate::object_marks::layer_index(&self.board, finding);
         let rule = finding.rule.clone();
         let first = finding.sites.first();
         let position = first.map_or(
@@ -422,7 +422,7 @@ impl Shell {
         if self.ui.dfm.hidden_before.is_none() {
             self.ui.dfm.hidden_before = Some(self.layers.iter().map(|row| row.visible).collect());
         }
-        if let Some(target) = self.board.layers.iter().position(|row| row.name == layer) {
+        if let Some(target) = target {
             for (position, row) in self.layers.iter_mut().enumerate() {
                 // The outline stays: without it there is no edge to measure the
                 // finding against.

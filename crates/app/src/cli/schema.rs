@@ -65,6 +65,11 @@ fn dfm_finding() -> Value {
             "rule": {"type": "string"},
             "severity": {"enum": ["info", "warning", "error"]},
             "layer": {"type": "string"},
+            "layer_index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Board layer index; absent for component and board findings"
+            },
             "count": {"type": "integer"},
             "measured_nm": {"type": "integer"},
             "limit_nm": {"type": "integer"},
@@ -398,6 +403,11 @@ fn panel_report() -> Value {
             "rule": {"type": "string", "description": "Dotted rule identifier, panel.-prefixed"},
             "severity": {"type": "string", "enum": ["info", "warning", "error"]},
             "layer": {"type": "string", "description": "Empty for a handling rule"},
+            "layer_index": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Board layer index; absent for handling findings"
+            },
             "count": {"type": "integer", "minimum": 1},
             "measured_nm": {"type": "integer"},
             "limit_nm": {"type": "integer"},

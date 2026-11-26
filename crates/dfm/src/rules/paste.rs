@@ -13,7 +13,7 @@ pub(crate) fn check_paste_wall(board: &Board, profile: &Profile, findings: &mut 
     if limit_nm <= 0 {
         return;
     }
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Paste {
             continue;
         }
@@ -47,6 +47,7 @@ pub(crate) fn check_paste_wall(board: &Board, profile: &Profile, findings: &mut 
                 severity: Severity::Warning,
                 count,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: wall,
                 limit_nm,
                 position_nm: position,
@@ -73,7 +74,7 @@ pub(crate) fn check_paste_area_ratio(
     }
     let source = profile.source_text("paste_area_ratio_min");
     let thickness = profile.stencil_thickness_nm;
-    for layer in &board.layers {
+    for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Paste || layer.is_empty() {
             continue;
         }
@@ -83,6 +84,7 @@ pub(crate) fn check_paste_area_ratio(
                 severity: Severity::Info,
                 count: 1,
                 layer: layer.name.clone(),
+                layer_index: Some(layer_index),
                 measured_nm: 0,
                 limit_nm: (threshold * 1e6).round() as i64,
                 position_nm: [0, 0],
@@ -125,6 +127,7 @@ pub(crate) fn check_paste_area_ratio(
             severity: Severity::Warning,
             count,
             layer: layer.name.clone(),
+            layer_index: Some(layer_index),
             measured_nm: (ratio * 1e6).round() as i64,
             limit_nm: (threshold * 1e6).round() as i64,
             position_nm: position,
