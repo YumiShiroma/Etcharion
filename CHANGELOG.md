@@ -35,6 +35,8 @@ are in `docs/metrics-log.md`.
 
 ### Documentation
 
+- **dfm:** a section that separates unusual-but-legal geometry from a real defect
+
 - **dfm:** cite the secondary IPC editions beside every fallback, say which limits are not implemented and why, and list what still needs the owner
 - **dfm:** a fabricator capability form to ask a shop for, and the minimum profile it becomes
 

@@ -150,3 +150,33 @@ Changing the stack (adding or removing a layer) is treated as a different board.
   mean to edit.
 - **Warnings are not noise.** Mask bridging and stencil walls decide yield; they
   just do not stop the board from being made.
+
+## What is not a defect
+
+Some findings look like errors to a person who does not trace boards for a
+living, and the honest answer is that they are not defects at all. The list
+below is the short version; each row says what the geometry means and who owns
+the decision.
+
+| What you see | What it is | Verdict |
+|---|---|---|
+| A trace that joins a pad but does not pass through its centre | A conductor entering a pad off-centre. Nothing in IPC-2221/2222 requires the centre entry; teardrops are a reliability measure, not a rule, and a junction is judged by the reduction of its width (IPC-A-600), not by centring | not an error; add a teardrop if the joint will carry current or see thermal cycles |
+| A pad and the trace on it reported at 0.000 mm | Two shapes of one conductor touching. Clearance is only measured between different conductors | it was a false positive; if the number came from an imported netlist, connect the netlist so the pair is known to be one net |
+| Mask openings wider or narrower than one published "припуск" | Fabricators adjust mask openings in CAM; KiCad's own manual expects the design value to be zero and the shop to compensate. A different opening is a request, not a violation | a warning at most; waive it when the opening is intentional |
+| `assembly.missing` on a set of Gerbers | The artwork carries no component or assembly data to compare | expected outside a project with components; waive the rule |
+| Many findings with the same rule | One rule, one fix: a footprint, a mask layer or a profile limit | fix once, waive in bulk |
+
+What **is** a defect, and stays an error:
+
+- copper of two different nets closer than the profile allows — an unwanted
+  conductor path;
+- copper of two different nets that touch — a short, when the nets come from a
+  file rather than from extraction;
+- a trace narrower than the profile, an annular ring below the profile, a drill
+  outside the range, an aspect ratio above the limit;
+- a via diameter outside the published range, a plated hole too close to copper
+  on an inner layer.
+
+The rule of thumb: **geometry can be unusual and legal; a net that reaches
+another net cannot.** When a finding sits between those two, it is a question
+for the fabricator, not for the drawing.

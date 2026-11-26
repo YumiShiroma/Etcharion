@@ -14511,3 +14511,19 @@ the JSON report grouped by rule. Fixture: the owner's 2 × 2 panel, not in the
 repository; profile: spacing 0.1 mm, mask-to-copper 0.075 mm. Nothing else moved:
 the 176 spacing sites and the 64 mask sites are between distinct groups, and the
 four unattributed rows still name the copper the extractor left out.
+
+## 0.0.886 — What is not a defect, in the DFM guide
+
+The owner, not a board designer by trade, could not tell which findings were
+real: two mask values, forty-nine clearances and a page of assembly warnings look
+alike in a list. The guide gains a section that separates geometry that is
+merely unusual from copper that reaches another net: off-centre pad entry,
+one-conductor touch, mask allowances the fabricator compensates in CAM (as
+KiCad's manual says plainly) and absent assembly data are not defects; different
+nets closer than the profile, touching different nets, narrow traces, small
+rings, out-of-range drills and vias, and aspect above the limit are. The rule of
+thumb is one line: geometry can be unusual and legal, a net that reaches another
+net cannot.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Docs only; tests unchanged; `check-links` green.
