@@ -137,6 +137,21 @@ Waivers are stored in `~/.config/etcharion/dfm-waivers.json`, keyed by the
 board's layer names, so renaming the project or moving the folder keeps them.
 Changing the stack (adding or removing a layer) is treated as a different board.
 
+A rule that fires hundreds of times is one decision, not hundreds. The `×216`
+count on a rule row is the waive menu: **Waive this rule on this layer** accepts
+every instance of that rule on that layer, and **Waive this rule on every
+layer** accepts all of them. Both ask for the same reason as a single finding,
+store one entry (`rule`, optional `layer`, `profile`, `reason`, `created`,
+`count_at_time`) rather than one per finding, and survive a restart. The profile
+is part of the match: a waiver made under one set of limits does not silence the
+same rule under another.
+
+The header keeps both numbers — `49 errors · 429 warnings · 216 waived` — and a
+waived rule stays in the checklist, dimmed with its count and a `waived: 216`
+line that has its own **Un-waive**. Nothing that a waiver did not match changes
+its severity. **Clear waivers** removes single and rule waivers together after
+one confirmation.
+
 ## Common traps
 
 - **A huge count is one rule.** `silkscreen.pad_clearance ×350` is one fix, not

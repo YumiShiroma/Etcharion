@@ -28,6 +28,7 @@ mod draw;
 mod draw_trace;
 mod edit_status;
 mod files;
+mod finding_rows;
 mod fonts;
 mod gpu_watch;
 mod hatch;
@@ -809,6 +810,16 @@ pub(crate) const MIL_PER_MM: f64 = 1000.0 / 25.4;
 /// Multiplier from millimetres to the unit the interface is read in.
 pub(crate) fn unit_scale(units_mil: bool) -> f64 {
     if units_mil { MIL_PER_MM } else { 1.0 }
+}
+
+/// Seconds since the Unix epoch, for the `created` field of a waiver.
+///
+/// A clock before 1970, which a real machine does not have, records zero rather
+/// than failing the decision.
+pub(crate) fn now_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs())
 }
 
 #[cfg(test)]

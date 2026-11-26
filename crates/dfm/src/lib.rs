@@ -101,15 +101,60 @@ pub struct Waiver {
     /// Layer, when the waiver is layer-specific.
     #[serde(default)]
     pub layer: Option<String>,
-    /// Position in millimetres, when the waiver is position-specific.
+    /// Position in millimetres, when the waiver is position-specific. Absent
+    /// for a rule-wide waiver, which accepts every finding of the rule (and the
+    /// layer, when one is named).
     #[serde(default)]
     pub position_mm: Option<[f64; 2]>,
+    /// Profile the waiver was accepted under. Absent in files written before
+    /// profiles were matched; such a waiver keeps applying to every profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
     /// Why it is accepted.
     #[serde(default)]
     pub reason: Option<String>,
+    /// When it was accepted, in seconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created: Option<u64>,
+    /// How many instances the rule carried when the waiver was made, so a bulk
+    /// entry still says what it silenced after a later run finds none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub count_at_time: Option<usize>,
 }
 
 impl Waiver {
+    /// Whether this waiver accepts `finding` in `profile`.
+    ///
+    /// The rule always has to match. A layer, when named, has to match too, and
+    /// a profile, when the waiver carries one, has to be the report's profile:
+    /// a decision made under one set of limits never silences another. A
+    /// position, when present, narrows the match to one finding; without one the
+    /// waiver covers the whole rule (or rule and layer).
+    #[must_use]
+    pub fn accepts(&self, finding: &Finding, profile: &str) -> bool {
+        if self.rule != finding.rule {
+            return false;
+        }
+        if let Some(profile_id) = &self.profile
+            && profile_id != profile
+        {
+            return false;
+        }
+        if let Some(layer) = &self.layer
+            && layer != &finding.layer
+        {
+            return false;
+        }
+        if let Some([x, y]) = self.position_mm {
+            let dx = (Nm::new(finding.position_nm[0]).to_mm() - x).abs();
+            let dy = (Nm::new(finding.position_nm[1]).to_mm() - y).abs();
+            if dx > 0.01 || dy > 0.01 {
+                return false;
+            }
+        }
+        true
+    }
+
     /// Checks the position a constructor cannot: it must be finite and fit the
     /// nanometre range the finding positions use.
     ///
@@ -215,6 +260,20 @@ impl Report {
         self.waived.len()
     }
 
+    /// Number of violations the waived findings stand for.
+    ///
+    /// One clearance finding can stand for hundreds of sites; the header and
+    /// the checklist say how many places a waiver silenced, not how many rows
+    /// were folded away.
+    #[must_use]
+    pub fn waived_instances(&self) -> usize {
+        self.waived
+            .iter()
+            .filter_map(|waived| self.findings.get(waived.index))
+            .map(|finding| finding.count)
+            .sum()
+    }
+
     /// Whether a finding index was accepted by a waiver.
     #[must_use]
     pub fn is_waived(&self, index: usize) -> bool {
@@ -225,20 +284,8 @@ impl Report {
     pub fn apply_waivers(&mut self, waivers: &[Waiver]) {
         for waiver in waivers {
             for (index, finding) in self.findings.iter().enumerate() {
-                if finding.rule != waiver.rule {
+                if !waiver.accepts(finding, &self.profile) {
                     continue;
-                }
-                if let Some(layer) = &waiver.layer
-                    && layer != &finding.layer
-                {
-                    continue;
-                }
-                if let Some([x, y]) = waiver.position_mm {
-                    let dx = (Nm::new(finding.position_nm[0]).to_mm() - x).abs();
-                    let dy = (Nm::new(finding.position_nm[1]).to_mm() - y).abs();
-                    if dx > 0.01 || dy > 0.01 {
-                        continue;
-                    }
                 }
                 if self.is_waived(index) {
                     continue;
@@ -252,6 +299,15 @@ impl Report {
                 });
             }
         }
+    }
+
+    /// Recomputes the waived list from the waivers that remain.
+    ///
+    /// Un-waiving one rule must restore exactly the findings the other waivers
+    /// accepted, so the list is rebuilt rather than patched.
+    pub fn rebuild_waivers(&mut self, waivers: &[Waiver]) {
+        self.waived.clear();
+        self.apply_waivers(waivers);
     }
 
     /// Renders the report as JSON.

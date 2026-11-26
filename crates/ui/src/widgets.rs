@@ -183,12 +183,16 @@ pub(crate) struct FindingGroup {
     pub(crate) severity: etcharion_dfm::Severity,
     /// Sum of the members' counts.
     pub(crate) count: usize,
+    /// Instances the members stand for that a waiver accepted, summed.
+    pub(crate) waived: usize,
     /// Worst measurement among the members, in nanometres.
     pub(crate) measured_nm: i64,
     /// Limit of the worst member.
     pub(crate) limit_nm: i64,
     /// Finding indexes, in report order.
     pub(crate) members: Vec<usize>,
+    /// Layers the members sit on, in report order, for the per-layer waive.
+    pub(crate) layers: Vec<String>,
 }
 
 /// Folds the included findings into one group per rule, keeping report order.
@@ -201,9 +205,18 @@ pub(crate) fn group_findings(
         let Some(finding) = report.findings.get(index) else {
             continue;
         };
+        let waived = if report.is_waived(index) {
+            finding.count
+        } else {
+            0
+        };
         if let Some(group) = groups.iter_mut().find(|group| group.rule == finding.rule) {
             group.count += finding.count;
+            group.waived += waived;
             group.members.push(index);
+            if !finding.layer.is_empty() && !group.layers.contains(&finding.layer) {
+                group.layers.push(finding.layer.clone());
+            }
             if finding.measured_nm < group.measured_nm {
                 group.measured_nm = finding.measured_nm;
                 group.limit_nm = finding.limit_nm;
@@ -213,103 +226,23 @@ pub(crate) fn group_findings(
                 rule: finding.rule.clone(),
                 severity: finding.severity,
                 count: finding.count,
+                waived,
                 measured_nm: finding.measured_nm,
                 limit_nm: finding.limit_nm,
                 members: vec![index],
+                layers: if finding.layer.is_empty() {
+                    Vec::new()
+                } else {
+                    vec![finding.layer.clone()]
+                },
             });
         }
     }
     groups
 }
 
-/// Draws a rule group header; returns whether it was clicked.
-pub(crate) fn finding_group_row(
-    ui: &mut egui::Ui,
-    group: &FindingGroup,
-    open: bool,
-    theme: &Theme,
-) -> bool {
-    let colour = severity_colour(theme, group.severity);
-    let mut toggled = false;
-    ui.horizontal(|ui| {
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
-        ui.painter().circle_filled(rect.center(), 3.0, colour);
-        let caret = if open {
-            crate::fonts::ICON_CHEVRON_DOWN
-        } else {
-            crate::fonts::ICON_CHEVRON_RIGHT
-        };
-        let text = egui::RichText::new(format!("{caret}  {}", group.rule)).size(11.0);
-        if ui.add(egui::Button::new(text).frame(false)).clicked() {
-            toggled = true;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                egui::RichText::new(format!("{:.3}", Nm::new(group.limit_nm).to_mm()))
-                    .size(9.5)
-                    .monospace()
-                    .color(theme.text_tertiary()),
-            );
-            ui.label(
-                egui::RichText::new(format!("{:.3}", Nm::new(group.measured_nm).to_mm()))
-                    .size(9.5)
-                    .monospace()
-                    .color(colour),
-            );
-            ui.label(
-                egui::RichText::new(format!("×{}", group.count))
-                    .size(9.5)
-                    .color(theme.text_tertiary()),
-            );
-        });
-    });
-    toggled
-}
-
-/// Draws one finding inside an open group; returns whether it was clicked.
-pub(crate) fn finding_instance_row(
-    ui: &mut egui::Ui,
-    finding: &etcharion_dfm::Finding,
-    selected: bool,
-    waived: bool,
-    theme: &Theme,
-) -> bool {
-    let colour = severity_colour(theme, finding.severity);
-    let mut clicked = false;
-    ui.horizontal(|ui| {
-        ui.add_space(14.0);
-        let label = if finding.layer.is_empty() {
-            format!(
-                "{:.3}, {:.3}",
-                Nm::new(finding.position_nm[0]).to_mm(),
-                Nm::new(finding.position_nm[1]).to_mm()
-            )
-        } else {
-            finding.layer.clone()
-        };
-        clicked = ui
-            .selectable_label(selected, egui::RichText::new(label).size(10.0))
-            .clicked();
-        if waived {
-            ui.label(egui::RichText::new("✓").size(10.0).color(theme.ok()));
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                egui::RichText::new(format!("{:.3}", Nm::new(finding.limit_nm).to_mm()))
-                    .size(9.5)
-                    .monospace()
-                    .color(theme.text_tertiary()),
-            );
-            ui.label(
-                egui::RichText::new(format!("{:.3}", Nm::new(finding.measured_nm).to_mm()))
-                    .size(9.5)
-                    .monospace()
-                    .color(colour),
-            );
-        });
-    });
-    clicked
-}
+/// The checklist header; see [`crate::finding_rows`].
+pub(crate) use crate::finding_rows::finding_summary;
 
 /// Case-insensitive match of a library item against a needle.
 ///
@@ -726,6 +659,8 @@ pub(crate) fn aperture_thumb(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(feature = "snapshots")]
+    use crate::finding_rows::finding_group_row;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
 
@@ -862,16 +797,19 @@ mod tests {
             rule: "copper.spacing".to_owned(),
             severity: etcharion_dfm::Severity::Error,
             count: 12,
+            waived: 0,
             measured_nm: 90_000,
             limit_nm: 100_000,
             members: vec![0],
+            layers: vec!["F.Cu".to_owned()],
         };
+        let localizer = localizer();
         let mut harness = Harness::builder()
             .with_size(egui::vec2(430.0, 32.0))
             .with_theme(egui::Theme::Dark)
             .wgpu()
             .build_ui(move |ui| {
-                finding_group_row(ui, &group, true, &Theme::Dark);
+                finding_group_row(ui, &group, true, &localizer, &Theme::Dark);
             });
         harness.run();
         harness.snapshot("finding_group_dark");
@@ -942,6 +880,7 @@ mod tests {
 #[cfg(test)]
 mod grouping_tests {
     use super::*;
+    use crate::finding_rows::finding_summary;
 
     fn finding(rule: &str, count: usize, measured_nm: i64) -> etcharion_dfm::Finding {
         etcharion_dfm::Finding {
@@ -978,8 +917,58 @@ mod grouping_tests {
         assert_eq!(groups.len(), 2, "two rules, not three findings");
         assert_eq!(groups[0].rule, "copper.spacing");
         assert_eq!(groups[0].count, 32, "counts add up");
+        assert_eq!(groups[0].waived, 0);
         assert_eq!(groups[0].measured_nm, 12_000, "the worst gap wins");
         assert_eq!(groups[0].members, vec![0, 1]);
+        assert_eq!(groups[0].layers, vec!["F.Cu".to_owned()]);
         assert_eq!(groups[1].rule, "via.aspect_ratio");
+    }
+
+    #[test]
+    fn the_header_shows_errors_warnings_and_waived_together() {
+        let localizer = Localizer::new("en").expect("the test locale loads");
+        assert_eq!(
+            finding_summary(49, 429, 0, 216, &localizer),
+            "49 Errors · 429 Warnings · 216 Waived",
+            "a clean info count is left out, the waived count is not"
+        );
+        assert_eq!(
+            finding_summary(1, 2, 3, 0, &localizer),
+            "1 Errors · 2 Warnings · 3 Info",
+            "info stays when there is any"
+        );
+    }
+
+    #[test]
+    fn a_fully_waived_rule_keeps_its_count_and_its_waived_instances() {
+        let mut report = etcharion_dfm::Report {
+            profile: "shop".to_owned(),
+            ipc_class: 2,
+            template: None,
+            level: None,
+            foil_um: None,
+            nets: 0,
+            net_source: None,
+            findings: vec![
+                finding("mask.expansion", 108, 50_000),
+                finding("mask.expansion", 108, 40_000),
+            ],
+            waived: Vec::new(),
+        };
+        report.apply_waivers(&[etcharion_dfm::Waiver {
+            rule: "mask.expansion".to_owned(),
+            layer: None,
+            position_mm: None,
+            profile: Some("shop".to_owned()),
+            reason: Some("agreed".to_owned()),
+            created: Some(1_700_000_000),
+            count_at_time: Some(216),
+        }]);
+        let groups = group_findings(&report, &[0, 1]);
+        assert_eq!(
+            groups[0].count, 216,
+            "the rule is still listed with its count"
+        );
+        assert_eq!(groups[0].waived, 216, "every instance is marked waived");
     }
 }

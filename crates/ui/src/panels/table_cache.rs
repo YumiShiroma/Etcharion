@@ -155,6 +155,9 @@ pub(crate) struct FindingGroups {
     /// Which report the groups were folded from; bumped by the shell whenever a
     /// report is installed.
     epoch: u64,
+    /// Number of waived findings the groups describe; a waiver applied or
+    /// removed after the report arrived changes the dimming and the counts.
+    waived: usize,
     /// Severity filter in force when they were folded.
     filter: Option<etcharion_dfm::Severity>,
     /// Search text in force when they were folded, as typed.
@@ -181,12 +184,18 @@ impl FindingGroups {
         report: &etcharion_dfm::Report,
         included: &[usize],
     ) -> Arc<Vec<FindingGroup>> {
-        if self.valid && self.epoch == epoch && self.filter == filter && self.search == search {
+        if self.valid
+            && self.epoch == epoch
+            && self.waived == report.waived_count()
+            && self.filter == filter
+            && self.search == search
+        {
             return Arc::clone(&self.groups);
         }
         let groups = Arc::new(group_findings(report, included));
         self.valid = true;
         self.epoch = epoch;
+        self.waived = report.waived_count();
         self.filter = filter;
         self.search.clear();
         self.search.push_str(search);
@@ -270,7 +279,10 @@ mod tests {
             rule: "copper.spacing".to_owned(),
             layer: None,
             position_mm: None,
+            profile: Some("test".to_owned()),
             reason: None,
+            created: None,
+            count_at_time: None,
         }]);
         assert_eq!(cache.counts(2, &waived), [0, 0, 0]);
         assert_eq!(cache.walked, 1, "the waiver set moved the key");

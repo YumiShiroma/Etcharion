@@ -15,6 +15,13 @@ pub(crate) struct DfmUi {
     pub(crate) waiver_open: bool,
     /// Reason typed for the next waiver.
     pub(crate) waiver_reason: String,
+    /// A rule waiver being prepared: the rule and the layer, when it is one
+    /// layer. `None` means no rule waiver prompt is open.
+    pub(crate) bulk_target: Option<(String, Option<String>)>,
+    /// Instances the rule carried when its waiver was chosen.
+    pub(crate) bulk_count: usize,
+    /// Whether the clear-waivers confirmation is open.
+    pub(crate) clear_confirm: bool,
     /// Rule whose findings are unfolded in the checklist.
     pub(crate) open_rule: Option<String>,
     /// Board the loaded waivers belong to; empty until a board is open.

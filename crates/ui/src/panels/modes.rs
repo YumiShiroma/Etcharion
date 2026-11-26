@@ -320,7 +320,7 @@ impl Shell {
                 });
             });
         }
-        let waived = report.waived_count();
+        let waived = report.waived_instances();
         if waived > 0 {
             ui.label(
                 egui::RichText::new(format!("{waived} {}", self.localizer.tr("dfm-waived")))
@@ -410,11 +410,16 @@ impl Shell {
             ui.weak(self.localizer.tr("panel-run-dfm"));
             return;
         };
-        ui.label(format!(
-            "{errors} {} · {warnings} {} · {info} {}",
-            self.localizer.tr("dfm-errors"),
-            self.localizer.tr("dfm-warnings"),
-            self.localizer.tr("dfm-info"),
+        let waived = self
+            .dfm
+            .as_ref()
+            .map_or(0, etcharion_dfm::Report::waived_instances);
+        ui.label(crate::widgets::finding_summary(
+            errors,
+            warnings,
+            info,
+            waived,
+            &self.localizer,
         ));
         if self.dfm_is_stale() {
             ui.horizontal(|ui| {
@@ -436,34 +441,8 @@ impl Shell {
                 }
             });
         }
-        let waived = self
-            .dfm
-            .as_ref()
-            .map_or(0, etcharion_dfm::Report::waived_count);
-        let mut clear = false;
-        if waived > 0 {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(format!("{waived} {}", self.localizer.tr("dfm-waived")))
-                        .size(10.0)
-                        .color(self.theme.ok()),
-                );
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("dfm-clear-waivers")).size(10.0),
-                        )
-                        .frame(false),
-                    )
-                    .clicked()
-                {
-                    clear = true;
-                }
-            });
-        }
-        if clear {
-            self.clear_waivers();
-        }
+        self.dfm_waiver_header(ui);
+        self.dfm_bulk_waiver_controls(ui);
         ui.separator();
         ui.label(self.localizer.tr("dfm-issues"));
         let search = ui.add(
@@ -511,144 +490,6 @@ impl Shell {
             });
     }
 
-    /// Waive the selected finding, with a reason, and keep it out of the counts.
-    /// The card footer: walk the rule's spots, then waive or show all layers.
-    fn finding_walk_row(&mut self, ui: &mut egui::Ui, index: usize, waived: bool) -> bool {
-        let mut open_reason = false;
-
-        let located = self.ui.dfm.locate.is_some();
-        let spots = self
-            .dfm
-            .as_ref()
-            .and_then(|report| report.findings.get(index))
-            .map_or(0, |finding| finding.sites.len());
-        ui.horizontal(|ui| {
-            if located {
-                for (icon, delta, key) in [
-                    (crate::fonts::ICON_CHEVRON_LEFT, -1, "dfm-prev"),
-                    (crate::fonts::ICON_CHEVRON_RIGHT, 1, "dfm-next"),
-                ] {
-                    if ui
-                        .add(egui::Button::new(egui::RichText::new(icon).size(10.0)).frame(false))
-                        .on_hover_text(self.localizer.tr(key))
-                        .clicked()
-                        && !self.step_site(delta)
-                    {
-                        self.step_finding(delta);
-                    }
-                }
-                // Inside a rule the counter is its spots; with one spot it is
-                // the rule's place in the filtered list.
-                let (at, total) = if spots > 1 {
-                    (self.ui.dfm.site + 1, spots)
-                } else {
-                    let list = self.filtered_findings();
-                    let at = list
-                        .iter()
-                        .position(|other| Some(*other) == self.ui.dfm.locate)
-                        .map_or(0, |at| at + 1);
-                    (at, list.len())
-                };
-                ui.label(
-                    egui::RichText::new(format!("{at}/{total}"))
-                        .size(10.0)
-                        .monospace()
-                        .color(self.theme.text_tertiary()),
-                );
-            } else if ui
-                .add(egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("dfm-go-to")).size(11.0),
-                ))
-                .clicked()
-            {
-                self.locate_finding(index);
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if located && ui.button(self.localizer.tr("dfm-show-all")).clicked() {
-                    self.leave_locate();
-                }
-                if waived {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("dfm-waived"))
-                            .size(10.0)
-                            .color(self.theme.ok()),
-                    );
-                } else if !self.ui.dfm.waiver_open
-                    && ui.button(self.localizer.tr("dfm-waive")).clicked()
-                {
-                    open_reason = true;
-                }
-            });
-        });
-        open_reason
-    }
-
-    pub(crate) fn dfm_waiver_controls(&mut self, ui: &mut egui::Ui) {
-        let Some(index) = self.selected_finding else {
-            return;
-        };
-        let Some(finding) = self
-            .dfm
-            .as_ref()
-            .and_then(|report| report.findings.get(index))
-            .cloned()
-        else {
-            return;
-        };
-        let waived = self
-            .dfm
-            .as_ref()
-            .is_some_and(|report| report.is_waived(index));
-        let open_reason = self.finding_walk_row(ui, index, waived);
-        if self.ui.dfm.locate.is_some() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("dfm-only-layer"))
-                    .size(9.5)
-                    .color(self.theme.text_tertiary()),
-            );
-        }
-        if open_reason {
-            self.ui.dfm.waiver_open = true;
-            self.ui.dfm.waiver_reason.clear();
-        }
-        if waived || !self.ui.dfm.waiver_open {
-            return;
-        }
-        ui.label(self.localizer.tr("dfm-waiver-reason"));
-        ui.add(
-            egui::TextEdit::singleline(&mut self.ui.dfm.waiver_reason).desired_width(f32::INFINITY),
-        );
-        let mut apply = false;
-        let mut cancel = false;
-        ui.horizontal(|ui| {
-            apply = ui.button(self.localizer.tr("dfm-waive-apply")).clicked();
-            cancel = ui.button(self.localizer.tr("cancel")).clicked();
-        });
-        if cancel {
-            self.ui.dfm.waiver_open = false;
-            return;
-        }
-        if apply {
-            let waiver = etcharion_dfm::Waiver {
-                rule: finding.rule.clone(),
-                layer: (!finding.layer.is_empty()).then(|| finding.layer.clone()),
-                position_mm: Some([
-                    Nm::new(finding.position_nm[0]).to_mm(),
-                    Nm::new(finding.position_nm[1]).to_mm(),
-                ]),
-                reason: Some(self.ui.dfm.waiver_reason.trim().to_owned()),
-            };
-            self.ui.dfm.waivers.push(waiver.clone());
-            let signature = self.ui.dfm.signature.clone();
-            self.ui.waiver_book.record(&signature, waiver.clone());
-            if let Some(report) = &mut self.dfm {
-                report.apply_waivers(&[waiver]);
-            }
-            self.ui.dfm.waiver_open = false;
-            self.ui.dfm.waiver_reason.clear();
-            self.saved = Some(self.localizer.tr("dfm-waived"));
-        }
-    }
     /// Chooses the board or the panel as the paste target.
     fn stencil_target_row(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {

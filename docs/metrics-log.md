@@ -14527,3 +14527,20 @@ net cannot.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Docs only; tests unchanged; `check-links` green.
+
+## 0.0.887 — A rule and a layer, waived once
+
+The owner had 216 mask warnings and 212 assembly warnings on one panel and no
+way to accept them except one row at a time. A rule row now offers a waive menu:
+one entry accepts the rule on one layer, another on every layer, and both ask
+for the reason a single finding asks for. The stored entry is one rule waiver,
+not 216 single ones, and carries the profile so it cannot silence the same rule
+under different limits. The header reads `49 errors · 429 warnings · 216 waived`,
+a waived rule stays in the checklist dimmed with its count and a `waived: 216`
+line that has its own un-waive, and the clear button removes both kinds after one
+confirmation. Files written with single-finding waivers still load, and
+`cargo test -p etcharion-dfm` covers layer-only, every-layer, profile and
+un-waive matching.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture; the matching tests build synthetic reports. `check-links` green.

@@ -49,7 +49,10 @@ fn a_nan_waiver_position_is_refused_with_its_key() {
         rule: "copper.spacing".to_owned(),
         layer: None,
         position_mm: Some([f64::NAN, 1.0]),
+        profile: None,
         reason: None,
+        created: None,
+        count_at_time: None,
     };
     let error = waiver.validate().expect_err("NaN");
     let text = error.to_string();
@@ -63,7 +66,10 @@ fn a_waiver_position_beyond_the_nanometre_range_is_refused() {
         rule: "copper.spacing".to_owned(),
         layer: None,
         position_mm: Some([1.0e13, 0.0]),
+        profile: None,
         reason: None,
+        created: None,
+        count_at_time: None,
     };
     let error = waiver.validate().expect_err("out of range");
     assert!(error.to_string().contains("position_mm[0]"), "{error}");
@@ -75,7 +81,10 @@ fn an_ordinary_waiver_position_passes() {
         rule: "copper.spacing".to_owned(),
         layer: Some("F.Cu".to_owned()),
         position_mm: Some([12.5, -3.25]),
+        profile: None,
         reason: None,
+        created: None,
+        count_at_time: None,
     };
     waiver.validate().expect("a real position");
 }

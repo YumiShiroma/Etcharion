@@ -77,10 +77,34 @@ impl WaiverBook {
             other.rule == waiver.rule
                 && other.layer == waiver.layer
                 && other.position_mm == waiver.position_mm
+                && other.profile == waiver.profile
         });
         if !same {
             entry.push(waiver);
         }
+    }
+
+    /// Forgets one rule waiver of a board and writes the book.
+    ///
+    /// A rule waiver is identified by its rule, its layer and the profile it was
+    /// made under, so two layers of the same rule keep their own entries and
+    /// un-waiving one leaves the other in force.
+    pub(crate) fn forget_rule(
+        &mut self,
+        signature: &str,
+        rule: &str,
+        layer: Option<&str>,
+        profile: Option<&str>,
+    ) {
+        if let Some(entry) = self.signatures.get_mut(signature) {
+            entry.retain(|waiver| {
+                !(waiver.position_mm.is_none()
+                    && waiver.rule == rule
+                    && waiver.layer.as_deref() == layer
+                    && waiver.profile.as_deref() == profile)
+            });
+        }
+        self.save();
     }
 
     /// Forgets every waiver of one board and writes the book.
@@ -142,7 +166,22 @@ mod tests {
             rule: rule.to_owned(),
             layer: Some("F.Cu".to_owned()),
             position_mm: position,
+            profile: None,
             reason: Some("accepted".to_owned()),
+            created: None,
+            count_at_time: None,
+        }
+    }
+
+    fn bulk(rule: &str, layer: Option<&str>, profile: &str) -> Waiver {
+        Waiver {
+            rule: rule.to_owned(),
+            layer: layer.map(str::to_owned),
+            position_mm: None,
+            profile: Some(profile.to_owned()),
+            reason: Some("accepted".to_owned()),
+            created: Some(1_700_000_000),
+            count_at_time: Some(216),
         }
     }
 
@@ -231,5 +270,61 @@ mod tests {
         ));
         let book = WaiverBook::load_from(Some(&missing));
         assert!(book.signatures.is_empty() && book.boards.is_empty());
+    }
+
+    #[test]
+    fn two_bulk_waivers_of_one_rule_on_different_layers_survive_a_restart() {
+        let mut book = WaiverBook::default();
+        let signature = board_signature(&board(&["F.Cu", "B.Cu"]));
+        book.add(&signature, bulk("mask.expansion", Some("F.Mask"), "shop"));
+        book.add(&signature, bulk("mask.expansion", Some("B.Mask"), "shop"));
+        // The same rule twice is two decisions, not a duplicate.
+        book.add(&signature, bulk("mask.expansion", Some("F.Mask"), "other"));
+        let text = serde_json::to_string(&book).expect("the book serialises");
+        let mut back: WaiverBook = serde_json::from_str(&text).expect("the book reads back");
+        let waivers = back.resolve(&signature, "video");
+        assert_eq!(waivers.len(), 3, "both layers and both profiles are kept");
+        assert_eq!(
+            waivers
+                .iter()
+                .filter(|waiver| waiver.layer.as_deref() == Some("F.Mask"))
+                .count(),
+            2
+        );
+        assert_eq!(waivers[0].count_at_time, Some(216));
+        assert_eq!(waivers[0].created, Some(1_700_000_000));
+    }
+
+    #[test]
+    fn a_bulk_waiver_of_one_layer_can_be_forgotten_alone() {
+        let mut book = WaiverBook::default();
+        let signature = board_signature(&board(&["F.Cu"]));
+        book.add(&signature, bulk("mask.expansion", Some("F.Mask"), "shop"));
+        book.add(&signature, bulk("mask.expansion", Some("B.Mask"), "shop"));
+        book.forget_rule(&signature, "mask.expansion", Some("F.Mask"), Some("shop"));
+        let waivers = book.resolve(&signature, "video");
+        assert_eq!(waivers.len(), 1, "un-waiving one layer keeps the other");
+        assert_eq!(waivers[0].layer.as_deref(), Some("B.Mask"));
+    }
+
+    #[test]
+    fn a_file_with_old_single_finding_waivers_still_loads() {
+        // Written before `profile`, `created` and `count_at_time` existed.
+        let old = r#"{
+            "signatures": {
+                "abc": [{
+                    "rule": "copper.spacing",
+                    "layer": "F.Cu",
+                    "position_mm": [1.0, 2.0],
+                    "reason": "accepted"
+                }]
+            }
+        }"#;
+        let mut book: WaiverBook = serde_json::from_str(old).expect("an old book reads");
+        let waivers = book.resolve("abc", "video");
+        assert_eq!(waivers.len(), 1);
+        assert_eq!(waivers[0].profile, None, "an old waiver has no profile");
+        assert_eq!(waivers[0].position_mm, Some([1.0, 2.0]));
+        assert_eq!(waivers[0].created, None);
     }
 }

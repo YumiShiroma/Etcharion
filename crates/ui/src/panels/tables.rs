@@ -329,19 +329,16 @@ impl Shell {
             &included,
         );
         let open = self.ui.dfm.open_rule.clone();
-        let mut rows = Vec::new();
-        for (index, group) in groups.iter().enumerate() {
-            rows.push(FindingRow::Group(index));
-            if open.as_deref() == Some(group.rule.as_str()) {
-                rows.extend(
-                    group
-                        .members
-                        .iter()
-                        .map(|member| FindingRow::Member(*member)),
-                );
-            }
-        }
+        let rows = finding_rows(
+            &self.ui.dfm.waivers,
+            &groups,
+            open.as_deref(),
+            &report.profile,
+        );
         let mut clicked = None;
+        let mut unwaive = None;
+        let mut bulk = None;
+        let mut toggle = None;
         let (range, leading, trailing) = band(ui, rows.len());
         ui.add_space(leading);
         for entry in &rows[range.clone()] {
@@ -349,23 +346,43 @@ impl Shell {
                 FindingRow::Group(index) => {
                     let group = &groups[index];
                     let unfolded = open.as_deref() == Some(group.rule.as_str());
-                    if widgets::finding_group_row(ui, group, unfolded, &self.theme) {
-                        self.ui.dfm.open_rule = if unfolded {
-                            None
-                        } else {
-                            Some(group.rule.clone())
-                        };
+                    match crate::finding_rows::finding_group_row(
+                        ui,
+                        group,
+                        unfolded,
+                        &self.localizer,
+                        &self.theme,
+                    ) {
+                        Some(crate::finding_rows::GroupAction::Toggle) => toggle = Some(index),
+                        Some(crate::finding_rows::GroupAction::WaiveLayer(layer)) => {
+                            let count = rule_instances(report, &group.rule, Some(&layer));
+                            bulk = Some((group.rule.clone(), Some(layer), count));
+                        }
+                        Some(crate::finding_rows::GroupAction::WaiveAll) => {
+                            let count = rule_instances(report, &group.rule, None);
+                            bulk = Some((group.rule.clone(), None, count));
+                        }
+                        None => {}
+                    }
+                }
+                FindingRow::Waiver(index) => {
+                    if let Some(waiver) = self.ui.dfm.waivers.get(index)
+                        && waiver_row(ui, waiver, report, &self.localizer, &self.theme)
+                    {
+                        unwaive = Some((
+                            waiver.rule.clone(),
+                            waiver.layer.clone(),
+                            waiver.profile.clone(),
+                        ));
                     }
                 }
                 FindingRow::Member(index) => {
-                    let Some(finding) = report.findings.get(index) else {
-                        continue;
-                    };
-                    if widgets::finding_instance_row(
+                    if member_row(
                         ui,
-                        finding,
-                        self.ui.dfm.locate == Some(index) || self.selected_finding == Some(index),
-                        report.is_waived(index),
+                        report,
+                        index,
+                        self.ui.dfm.locate == Some(index),
+                        self.selected_finding == Some(index),
                         &self.theme,
                     ) {
                         clicked = Some(index);
@@ -374,8 +391,24 @@ impl Shell {
             }
         }
         ui.add_space(trailing);
+        if let Some(index) = toggle {
+            let unfolded = open.as_deref() == Some(groups[index].rule.as_str());
+            self.ui.dfm.open_rule = if unfolded {
+                None
+            } else {
+                Some(groups[index].rule.clone())
+            };
+        }
+        if let Some((rule, layer, count)) = bulk {
+            self.ui.dfm.bulk_target = Some((rule, layer));
+            self.ui.dfm.bulk_count = count;
+            self.ui.dfm.waiver_reason.clear();
+        }
         if let Some(index) = clicked {
             self.locate_finding(index);
+        }
+        if let Some((rule, layer, profile)) = unwaive {
+            self.unwaive_rule(&rule, layer.as_deref(), profile.as_deref());
         }
     }
 
@@ -636,8 +669,125 @@ impl Shell {
 enum FindingRow {
     /// The header of the group at this index.
     Group(usize),
+    /// The rule waiver at this index of the session's waiver list.
+    Waiver(usize),
     /// The finding at this index of the report.
     Member(usize),
+}
+
+/// The rows of the checklist: a group, its rule waivers, then its members.
+fn finding_rows(
+    waivers: &[etcharion_dfm::Waiver],
+    groups: &[crate::widgets::FindingGroup],
+    open: Option<&str>,
+    profile: &str,
+) -> Vec<FindingRow> {
+    let mut rows = Vec::new();
+    for (index, group) in groups.iter().enumerate() {
+        rows.push(FindingRow::Group(index));
+        for (waiver_index, waiver) in waivers.iter().enumerate() {
+            let same_profile = waiver.profile.as_deref().is_none_or(|made| made == profile);
+            if waiver.position_mm.is_none() && waiver.rule == group.rule && same_profile {
+                rows.push(FindingRow::Waiver(waiver_index));
+            }
+        }
+        if open == Some(group.rule.as_str()) {
+            rows.extend(
+                group
+                    .members
+                    .iter()
+                    .map(|member| FindingRow::Member(*member)),
+            );
+        }
+    }
+    rows
+}
+
+/// One `waived: N` line with its un-waive; returns whether it was clicked.
+fn waiver_row(
+    ui: &mut egui::Ui,
+    waiver: &etcharion_dfm::Waiver,
+    report: &etcharion_dfm::Report,
+    localizer: &Localizer,
+    theme: &Theme,
+) -> bool {
+    let instances = waiver_instances(report, waiver);
+    let shown = if instances > 0 {
+        instances
+    } else {
+        waiver.count_at_time.unwrap_or(0)
+    };
+    let mut unwaive = false;
+    ui.horizontal(|ui| {
+        ui.add_space(14.0);
+        let label = ui.label(
+            egui::RichText::new(
+                localizer.tr_args("dfm-waived-count", &[("count", shown.to_string())]),
+            )
+            .size(10.0)
+            .color(theme.ok()),
+        );
+        if let Some(reason) = &waiver.reason {
+            label.on_hover_text(reason);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if ui
+                .add(
+                    egui::Button::new(egui::RichText::new(localizer.tr("dfm-unwaive")).size(9.5))
+                        .frame(false),
+                )
+                .clicked()
+            {
+                unwaive = true;
+            }
+        });
+    });
+    unwaive
+}
+
+/// One finding inside an open group; returns whether it was clicked.
+fn member_row(
+    ui: &mut egui::Ui,
+    report: &etcharion_dfm::Report,
+    index: usize,
+    located: bool,
+    selected: bool,
+    theme: &Theme,
+) -> bool {
+    let Some(finding) = report.findings.get(index) else {
+        return false;
+    };
+    crate::finding_rows::finding_instance_row(
+        ui,
+        finding,
+        located || selected,
+        report.is_waived(index),
+        theme,
+    )
+}
+
+/// The instances one rule carries on `layer`, or on every layer when absent.
+fn rule_instances(report: &etcharion_dfm::Report, rule: &str, layer: Option<&str>) -> usize {
+    report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == rule && layer.is_none_or(|layer| finding.layer == layer))
+        .map(|finding| finding.count)
+        .sum()
+}
+
+/// The instances one rule waiver accepts in this report.
+///
+/// Counts are instances, not findings: `mask.expansion` reports one finding per
+/// opening, and a clearance rule folds many sites into one finding with a
+/// count, so both read as the number of places the decision covers.
+fn waiver_instances(report: &etcharion_dfm::Report, waiver: &etcharion_dfm::Waiver) -> usize {
+    report
+        .findings
+        .iter()
+        .filter(|finding| waiver.accepts(finding, &report.profile))
+        .map(|finding| finding.count)
+        .sum()
 }
 
 /// The id the dock keeps its last search under.

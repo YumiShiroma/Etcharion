@@ -5,6 +5,7 @@
 //! keeping each panel out of its neighbour is what makes the files readable.
 
 mod coords;
+mod dfm_waivers;
 mod drill;
 mod inspector;
 pub(crate) mod layers;

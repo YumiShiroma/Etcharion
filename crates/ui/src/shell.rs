@@ -539,9 +539,61 @@ impl Shell {
         self.ui.dfm.signature = signature.clone();
         self.ui.dfm.waivers = self.ui.waiver_book.resolve(&signature, &name);
         if let Some(report) = &mut self.dfm {
-            report.waived.clear();
-            report.apply_waivers(&self.ui.dfm.waivers);
+            report.rebuild_waivers(&self.ui.dfm.waivers);
         }
+    }
+
+    /// Accepts every finding of `rule` (on `layer` when named) with one waiver.
+    ///
+    /// The entry is a rule waiver, not one per finding: `position_mm` stays
+    /// absent, the profile is part of the match, and `count_at_time` remembers
+    /// how many instances the decision covered.
+    pub(crate) fn waive_rule(
+        &mut self,
+        rule: &str,
+        layer: Option<&str>,
+        count: usize,
+        reason: String,
+    ) {
+        let Some(profile) = self.dfm.as_ref().map(|report| report.profile.clone()) else {
+            return;
+        };
+        let waiver = etcharion_dfm::Waiver {
+            rule: rule.to_owned(),
+            layer: layer.map(str::to_owned),
+            position_mm: None,
+            profile: Some(profile),
+            reason: Some(reason.trim().to_owned()),
+            created: Some(now_secs()),
+            count_at_time: Some(count),
+        };
+        self.ui.dfm.waivers.push(waiver.clone());
+        let signature = self.ui.dfm.signature.clone();
+        self.ui.waiver_book.record(&signature, waiver.clone());
+        if let Some(report) = &mut self.dfm {
+            report.apply_waivers(&[waiver]);
+        }
+        self.ui.dfm.bulk_target = None;
+        self.ui.dfm.waiver_reason.clear();
+        self.saved = Some(self.localizer.tr("dfm-waived"));
+    }
+
+    /// Removes one rule waiver and rebuilds the report from the rest.
+    pub(crate) fn unwaive_rule(&mut self, rule: &str, layer: Option<&str>, profile: Option<&str>) {
+        self.ui.dfm.waivers.retain(|waiver| {
+            !(waiver.position_mm.is_none()
+                && waiver.rule == rule
+                && waiver.layer.as_deref() == layer
+                && waiver.profile.as_deref() == profile)
+        });
+        let signature = self.ui.dfm.signature.clone();
+        self.ui
+            .waiver_book
+            .forget_rule(&signature, rule, layer, profile);
+        if let Some(report) = &mut self.dfm {
+            report.rebuild_waivers(&self.ui.dfm.waivers);
+        }
+        self.saved = Some(self.localizer.tr("dfm-unwaived"));
     }
 
     /// Forgets the waivers accepted on this board.
@@ -554,6 +606,8 @@ impl Shell {
             report.waived.clear();
         }
         self.ui.dfm.waiver_open = false;
+        self.ui.dfm.bulk_target = None;
+        self.ui.dfm.clear_confirm = false;
         self.saved = Some(self.localizer.tr("dfm-waivers-cleared"));
     }
 
