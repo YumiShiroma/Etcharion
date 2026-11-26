@@ -217,9 +217,11 @@ launch:
 - `gpu [adapter] window:` focus lost/gained and occluded/visible transitions.
   egui 0.36 has no `WindowFocused` viewport event — `ViewportEvent` only has
   `Close` — so the shell watches `ViewportInfo::focused` and `occluded`;
-- `gpu [adapter] resume:` a frame gap of five seconds or more, with its length;
-- `gpu [adapter] watchdog:` no frame for ten seconds, plus a repaint request
-  so a stuck loop gets another chance;
+- `gpu [adapter] resume:` a frame gap of five seconds or more while the loop
+  still owed a frame, with its length;
+- `gpu [adapter] watchdog:` no frame for ten seconds while a frame was due, plus
+  a repaint request so a stuck loop gets another chance. An idle window owes no
+  frame, so the watchdog leaves it asleep instead of waking and rebuilding it;
 - `gpu [adapter] rebuild:` every recovery rebuild, with the object count, the
   board revision and whether the device was already lost.
 
@@ -237,7 +239,7 @@ The surface callback is installed in `crates/ui/src/lib.rs` before
 
 | Event | Condition | Action |
 |---|---|---|
-| `Suspend` | a frame gap of at least 5 s | `Nothing` (the gap is recorded) |
+| `Suspend` | a frame gap of at least 5 s while a frame was owed | `Nothing` (the gap is recorded) |
 | `Resume` | after `Suspend` | `RecreateResources` |
 | `FocusGained` | while still marked asleep | `RecreateResources` |
 | `FocusGained` | ordinary focus change | `Repaint` |

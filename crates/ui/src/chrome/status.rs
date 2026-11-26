@@ -154,7 +154,7 @@ impl Shell {
         // The camera followed every frame; the pointer moves once, after the
         // edit ended.
         if action.commit {
-            self.commit_goto();
+            self.commit_goto(ui.ctx());
         }
     }
 

@@ -14344,3 +14344,30 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture: the evidence is the switch and flag tests, the gate test that the hard
 switch drops the request without reaching the stub helper, and the owner's
 startup log, not a measurement.
+
+## 0.0.877 — An idle window draws nothing
+
+The end of a frame asked for another one unconditionally, so an untouched window
+presented at 60 fps and pinned a core. That request is gone; egui repaints on
+input by itself, and every animation or wait now asks where it lives: the help
+clips every 16 ms while running, the load and write cards and their spinners
+every 100 ms, the scene and net workers every 50 ms, the About copy confirmation
+after its second, a pointer warp on commit and through its two quiet frames, and
+the panel-tab drag after the state it applied. `--frames N` asks for each of its
+first N−1 frames and closes on N. The GPU watchdog used to wake an idle window
+after thirty seconds and that frame was then read as a suspend/resume, rebuilding
+the board pass for nothing; it now wakes only when the last frame still owed one,
+and a frame gap is a suspend only in that case.
+
+| Idle window, release, 1920×1080, no board | Before | After |
+|---|---:|---:|
+| CPU (`/proc/<pid>/stat` over 10 s) | 17.9 % | 0.3 % |
+| Frames in ten idle seconds (`ETCHARION_POINTER_LOG=1`) | 600 | 0 |
+
+Command: `cargo build --release -p etcharion-app`, then one idle launch per row.
+The frame count is the delta of `pointer: frame` lines in a fresh
+`XDG_STATE_HOME` log between +10 s and +20 s after launch; the same launch with
+the log off measures `/proc/<pid>/stat` over the same ten seconds. No fixture:
+the empty stage is the subject. The tests are the kittest idle frame, the help
+clip request and the `--frames 3` run (`crates/ui/src/frame_end_tests.rs`,
+`crates/ui/src/windows/help_clips/tests.rs`).

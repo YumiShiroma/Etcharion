@@ -368,6 +368,13 @@ impl WarpGate {
         self.disabled
     }
 
+    /// Whether a helper move still has quiet frames before its landing is
+    /// checked, so the loop owes those frames.
+    #[must_use]
+    pub(crate) fn awaiting(&self) -> bool {
+        self.awaiting.is_some()
+    }
+
     /// What the gate remembers, for the diagnostic trace.
     #[must_use]
     pub(crate) fn snapshot(&self) -> WarpSnapshot {

@@ -339,6 +339,9 @@ impl Shell {
                 self.selection = None;
                 self.multi_selection.clear();
                 self.refresh_overlay();
+                // The tab is painted before this gesture is applied, so the
+                // first ghost needs one frame of its own even without motion.
+                response.ctx.request_repaint();
             }
         }
         if response.dragged_by(egui::PointerButton::Primary)
@@ -354,6 +357,9 @@ impl Shell {
                 [f64::from(snapped[0]), f64::from(snapped[1])],
             );
             self.refresh_overlay();
+            // The ghost and the snapped spec are applied after the board was
+            // painted; the frame that draws them is the next one.
+            response.ctx.request_repaint();
         }
         if response.drag_stopped_by(egui::PointerButton::Primary) && self.ui.tab.dragging() {
             if self
@@ -365,6 +371,7 @@ impl Shell {
             } else {
                 self.refresh_overlay();
             }
+            response.ctx.request_repaint();
         }
     }
 

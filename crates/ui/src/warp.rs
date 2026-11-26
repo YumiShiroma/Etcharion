@@ -44,6 +44,11 @@ impl Shell {
     pub(crate) fn settle_warp(&mut self, ctx: &egui::Context) {
         let before = self.cursor.warp.snapshot();
         let Some(pointer) = ctx.input(|input| input.pointer.hover_pos()) else {
+            // A request queued while the window has no pointer still has to
+            // reach a frame where it can be settled.
+            if before.pending.is_some() {
+                ctx.request_repaint();
+            }
             self.trace_pointer(ctx, before, pointer::WarpAction::Idle);
             return;
         };
@@ -76,6 +81,15 @@ impl Shell {
             ctx.send_viewport_cmd(egui::ViewportCommand::CursorPosition(egui::pos2(
                 target[0], target[1],
             )));
+        }
+        // A move needs the frame that shows where the pointer landed; a helper
+        // needs the two quiet frames before its landing is checked.
+        if matches!(
+            settlement.action,
+            pointer::WarpAction::Viewport(_) | pointer::WarpAction::Helper(_)
+        ) || self.cursor.warp.awaiting()
+        {
+            ctx.request_repaint();
         }
         self.trace_pointer(ctx, before, settlement.action);
     }
@@ -253,7 +267,7 @@ impl Shell {
     /// drag. The gate refuses it while a button is down and records that the
     /// edit has asked, so a second call for the same edit cannot queue a second
     /// move.
-    pub(crate) fn commit_goto(&mut self) {
+    pub(crate) fn commit_goto(&mut self, ctx: &egui::Context) {
         if crate::pointer_trace::no_pointer_warp() {
             return;
         }
@@ -261,7 +275,11 @@ impl Shell {
             return;
         };
         self.cursor.warp.arm();
-        self.cursor.warp.request(target);
+        if self.cursor.warp.request(target) {
+            // The warp is settled at the end of this frame; the next one shows
+            // where the pointer arrived, even when no input follows.
+            ctx.request_repaint();
+        }
     }
 }
 

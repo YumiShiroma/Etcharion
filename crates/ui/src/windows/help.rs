@@ -354,10 +354,6 @@ impl Shell {
                     &mut self.ui.help,
                     now,
                 );
-                if !self.ui.help.clips_paused {
-                    ui.ctx()
-                        .request_repaint_after(std::time::Duration::from_millis(16));
-                }
                 if topic == HelpTopic::Keys {
                     ui.add_space(6.0);
                     ui.weak(self.localizer.tr("help-keys-hint"));
@@ -804,7 +800,12 @@ mod tests {
                     ui.separator();
                     ui.vertical(|ui| {
                         let pane = ui.available_width();
-                        let mut help = HelpUi::default();
+                        // Layout is the question here, not animation: freeze the
+                        // clips so the harness can settle.
+                        let mut help = HelpUi {
+                            clips_paused: true,
+                            ..HelpUi::default()
+                        };
                         help_page(
                             ui,
                             probe.topic,

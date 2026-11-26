@@ -9,6 +9,11 @@ use super::*;
 
 impl eframe::App for Shell {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        // A `--frames` run that has asked to close must not draw or count a
+        // frame that arrived with the close event; the window is already going.
+        if self.frame.closing {
+            return;
+        }
         self.poll_gpu(ui.ctx());
         self.poll_load();
         self.poll_write();
@@ -868,7 +873,7 @@ impl Shell {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
 
-    /// Saves the layout, honours `--frames` and asks for the next frame.
+    /// Saves the layout, settles a warp and honours `--frames`.
     fn frame_end(&mut self, ui: &mut egui::Ui) {
         self.settle_warp(ui.ctx());
         self.layout.theme = self.theme.name().to_owned();
@@ -879,15 +884,42 @@ impl Shell {
             self.persisted = self.layout.clone();
         }
 
-        if let Some(limit) = self.frame.exit_after
-            && self.frame.frames >= u64::from(limit)
-        {
-            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        if finish_frame(ui.ctx(), self.frame.exit_after, self.frame.frames) {
+            self.frame.closing = true;
         }
-
-        ui.ctx().request_repaint();
+        // The watchdog may only wake a loop that still owes a frame; an idle
+        // window that owes nothing is left alone.
+        self.gpu_watch
+            .set_expecting(ui.ctx().has_requested_repaint());
     }
 }
+
+/// Ends one frame and asks for another only when the frame loop owes it.
+///
+/// egui repaints on input by itself, and everything that animates or waits —
+/// help clips, job and worker polls, the About confirmation, a pointer warp,
+/// the GPU watchdog — asks where it lives. The end of a frame owns exactly one
+/// request: a `--frames` measurement must render N frames, so each of the
+/// first N−1 asks for the next and the Nth closes the window. An idle window
+/// therefore asks for nothing and the compositor can leave it alone.
+///
+/// Returns true on the frame that asked the window to close.
+fn finish_frame(ctx: &egui::Context, exit_after: Option<u32>, frames: u64) -> bool {
+    let Some(limit) = exit_after else {
+        return false;
+    };
+    if frames >= u64::from(limit) {
+        ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        true
+    } else {
+        ctx.request_repaint();
+        false
+    }
+}
+
+#[cfg(test)]
+#[path = "frame_end_tests.rs"]
+mod tests;
 
 /// The size a card had when it was last laid out, or zero before its first.
 ///

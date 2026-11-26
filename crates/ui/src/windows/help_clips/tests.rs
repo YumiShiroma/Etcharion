@@ -203,3 +203,32 @@ motion_tests! {
     aperture_moves_between_thirty_and_sixty => HelpClip::Aperture,
     export_moves_between_thirty_and_sixty => HelpClip::Export,
 }
+
+#[test]
+fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
+    let localizer = Localizer::new("en").unwrap();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, paused: &mut bool| {
+            draw_help_clip(
+                ui,
+                HelpClip::Zoom,
+                1.0,
+                paused,
+                0.0,
+                Theme::Dark,
+                &localizer,
+            );
+        },
+        true,
+    );
+    // Paused: the page draws once and settles.
+    harness.run();
+    assert!(!harness.ctx.has_requested_repaint());
+
+    *harness.state_mut() = false;
+    harness.step();
+    assert!(
+        harness.ctx.has_requested_repaint(),
+        "a running clip must ask for a 16 ms frame"
+    );
+}

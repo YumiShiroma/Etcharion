@@ -16,10 +16,13 @@ impl Shell {
     /// frame. Every transition is written to the startup log with the adapter,
     /// which is the artifact the next suspend is diagnosed from.
     pub(crate) fn poll_gpu(&mut self, ctx: &egui::Context) {
-        // Read the idle gap before ticking: the tick is what closes it.
+        // Read the idle gap before ticking: the tick is what closes it. A gap
+        // only means a suspend when the loop still owed a frame; an idle window
+        // can go quiet for any length of time and must not rebuild on wake.
         let idle = self.gpu_watch.idle_for();
+        let owed = self.gpu_watch.expecting();
         self.gpu_watch.tick(ctx);
-        if idle >= recovery::SLEEP_GAP {
+        if idle >= recovery::SLEEP_GAP && owed {
             self.gpu_watch.note(
                 "resume",
                 &format!(

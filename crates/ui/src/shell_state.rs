@@ -53,6 +53,9 @@ pub(crate) struct FrameState {
     pub(crate) job_key: Option<BoardKey>,
     /// Close the window after this many frames, for measurement runs.
     pub(crate) exit_after: Option<u32>,
+    /// The `--frames` run has asked to close; a late input event must not draw
+    /// or count one more frame before the window goes away.
+    pub(crate) closing: bool,
     /// The scene, pass and pick index rebuild of the board, off the frame
     /// thread: the click that edits the board starts one and returns.
     pub(crate) scene_worker: crate::refresh::Worker<crate::refresh::Geometry>,
@@ -142,6 +145,7 @@ impl Default for FrameState {
             job_rx: None,
             job_key: None,
             exit_after: None,
+            closing: false,
             scene_worker: crate::refresh::Worker::default(),
             nets_worker: crate::refresh::Worker::default(),
             pad_stack: crate::pad_stack::PadStack::default(),

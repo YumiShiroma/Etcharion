@@ -16,6 +16,10 @@ are in `docs/metrics-log.md`.
 
 - **ui:** stop the status coordinate card from warping the pointer on every frame; a warp is now asked for once per committed edit, is refused while a button is down, and the `wlrctl`/`ydotool` helper is opt-in in Preferences → Input (default off) with every decision written to the startup log
 
+### Performance
+
+- **ui:** stop asking for a repaint at the end of every frame; clips, cards, workers, the About confirmation, a pointer warp and the panel-tab drag ask for their own frames, the GPU watchdog wakes only a loop that owed one, and an idle window now draws nothing (600 frames and 17.9 % CPU per ten seconds before, 0 and 0.3 % after) while `--frames N` still renders exactly N
+
 ### Features
 
 - **ui:** group DFM limits by source, mark unset and unmeasurable rows with their reason, re-fill only IPC values when the class changes, and print the template, level and class in the DFM header

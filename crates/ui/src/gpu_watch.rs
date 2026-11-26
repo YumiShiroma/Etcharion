@@ -58,6 +58,9 @@ pub(crate) struct GpuWatch {
     lost: Mutex<Option<String>>,
     lost_reported: AtomicBool,
     recreate: AtomicBool,
+    /// Whether the last frame ended with another one owed, so the watchdog can
+    /// tell a stuck loop from an idle window.
+    expecting: AtomicBool,
     watchdog: OnceLockContext,
 }
 
@@ -113,6 +116,7 @@ impl GpuWatch {
             lost: Mutex::new(None),
             lost_reported: AtomicBool::new(false),
             recreate: AtomicBool::new(false),
+            expecting: AtomicBool::new(false),
             watchdog: OnceLockContext::default(),
         }
     }
@@ -187,6 +191,21 @@ impl GpuWatch {
             .store((rect.height() * ppp).max(0.0) as u32, Ordering::Relaxed);
         self.last_frame_ms
             .store(self.elapsed_ms(), Ordering::Relaxed);
+    }
+
+    /// Records whether the frame that just ended asked for another.
+    ///
+    /// The watchdog uses this to distinguish a loop that owes a frame and has
+    /// not produced one from an idle window that owes nothing: only the first
+    /// is a stuck frame loop worth a log line and a wake.
+    pub(crate) fn set_expecting(&self, expecting: bool) {
+        self.expecting.store(expecting, Ordering::Relaxed);
+    }
+
+    /// Whether the last completed frame asked for another.
+    #[must_use]
+    pub(crate) fn expecting(&self) -> bool {
+        self.expecting.load(Ordering::Relaxed)
     }
 
     /// How long since the last frame was ticked.
@@ -333,6 +352,13 @@ impl GpuWatch {
                     std::thread::sleep(WATCHDOG_TICK);
                     let idle = watch.idle_for();
                     if idle < IDLE_NOTICE {
+                        continue;
+                    }
+                    // An idle window owes no frame, so the gap is rest, not a
+                    // stuck loop. Only a frame that was due and never came is
+                    // worth waking; otherwise idle would tick at the watchdog's
+                    // own rate and a resume rebuild would fire on nothing.
+                    if !watch.expecting() {
                         continue;
                     }
                     let now = watch.elapsed_ms();

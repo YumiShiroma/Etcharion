@@ -212,6 +212,19 @@ row has its own copy button, which puts that URL on the clipboard and says so fo
 a second. The window is 400 × 340 by default, may be dragged between 360 × 320
 and 480 × 420, and clips the adapter line with an ellipsis rather than growing.
 
+## Idle means idle
+
+The frame loop does not ask for a frame because the window is open. egui repaints
+on input, and everything that outlives an event asks for its own frames: a
+running help clip every 16 ms, a load or write card and its spinner every 100 ms,
+a scene or net worker every 50 ms, the About copy confirmation after its one
+second, a pointer warp until its landing is checked (the two quiet frames), and
+the GPU watchdog only when the last frame still owed one. `--frames N` is the
+one measurement path that asks for each of its N frames and closes on the last.
+An idle window therefore draws nothing until the pointer, the keyboard, the
+compositor or a job produces an event, and the frame counter in the pointer log
+stays flat instead of ticking at 60.
+
 ## Snapping and the grid
 
 Snapping is set in the status panel with two independent checkboxes. Grid rounds

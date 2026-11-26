@@ -642,4 +642,10 @@ pub(crate) fn draw_help_clip(
         }
     });
     ui.add_space(4.0);
+    // The clip is the animation, so it asks for the next frame itself; a
+    // paused clip draws once and then stops asking.
+    if !*paused {
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(16));
+    }
 }
