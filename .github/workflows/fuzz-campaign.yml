@@ -1,0 +1,42 @@
+name: fuzz-campaign
+
+# The long parser campaign that runs before a release. It is deliberately not
+# scheduled and not attached to a tag: the owner starts it from the Actions tab
+# when the tree is a release candidate, reads the result, and records what it
+# found and fixed in docs/metrics-log.md. Nothing here publishes a release.
+
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "LibFuzzer runs per target"
+        required: true
+        default: "1000000"
+      max_total_time:
+        description: "Seconds per target (the safety stop)"
+        required: true
+        default: "1800"
+
+permissions:
+  contents: read
+
+jobs:
+  campaign:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [gerber, excellon, odbpp, ipc2581, project]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@nightly
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-fuzz
+      - name: ${{ matrix.target }} must not panic or hang
+        run: >-
+          cargo +nightly fuzz run ${{ matrix.target }}
+          target/fuzz-campaign/${{ matrix.target }}
+          fuzz/seeds/${{ matrix.target }} --
+          -runs=${{ inputs.runs }}
+          -max_total_time=${{ inputs.max_total_time }}

@@ -112,8 +112,6 @@ rm -f "$OUT/Etcharion-$VERSION-x64-portable.zip"
 if [ -z "$NSIS" ]; then
     if command -v makensis >/dev/null 2>&1; then
         NSIS=$(command -v makensis)
-    elif [ -x /tmp/scratch/nsis-3.11/Bin/makensis.exe ]; then
-        NSIS=/tmp/scratch/nsis-3.11/Bin/makensis.exe
     fi
 fi
 

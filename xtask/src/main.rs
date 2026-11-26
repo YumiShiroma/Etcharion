@@ -14,6 +14,7 @@ mod i18n;
 mod links;
 mod literals;
 mod matrix;
+mod public;
 mod standards;
 mod style;
 
@@ -99,6 +100,7 @@ fn main() -> ExitCode {
         "check-arch" => check_arch(),
         "check-dupes" => dupes::check_dupes(),
         "check-links" => links::check_links(),
+        "check-public" => public::check_public(),
         "check-style" => match flag.as_deref() {
             Some("--update") => style::check_style(true),
             Some("--report") => style::report_style(),
@@ -163,6 +165,8 @@ fn check_all() -> Result<(), String> {
     matrix::matrix(false)?;
     println!("check: documentation links");
     links::check_links()?;
+    println!("check: public tree");
+    public::check_public()?;
     println!("check: interface versions");
     dupes::check_dupes()?;
     println!("check: translation keys");
@@ -228,6 +232,7 @@ cargo xtask <task>
   check-arch    verify the crate graph against AGENTS.md
   check-dupes   keep the egui family at one version each
   check-links   verify every relative link in the documentation
+  check-public  refuse private paths, fixtures and stray archives in the tree
   check-style   enforce function, file and nesting limits
   check-style --update  rewrite the ratchet baseline
   check-style --report  print the longest functions

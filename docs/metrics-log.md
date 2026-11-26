@@ -13392,7 +13392,7 @@ support — a production package with a report, printing a report with layer
 selection, a ribbon that ends at `Отчёты` — were removed rather than softened.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
-fixture; the audit itself is `/tmp/scratch/help-audit.md` (not committed).
+fixture; the audit itself is a scratch audit file (not committed).
 Tests unchanged at 1346 (13 ignored); locale keys 2678;
 `xtask/style-baseline.txt` unchanged and empty.
 
@@ -13516,7 +13516,7 @@ or 320 × 200. Twelve tests compare the frames at 0.3 and 0.6 with the cursor an
 clock removed and fail if a clip draws the same picture twice.
 
 The contact-sheet probe rendered every clip at 0.2, 0.5 and 0.8 into
-`/tmp/scratch/clips/` through `egui_kittest` with the `snapshots` feature; it
+`/tmp/clips/` through `egui_kittest` with the `snapshots` feature; it
 was a temporary ignored test and is not part of the tree.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
@@ -14009,7 +14009,7 @@ setup 7 070 598 bytes; the exe reports subsystem `Windows GUI` and imports no
 `VCRUNTIME`/`MSVCP`/`api-ms-win-crt`.
 
 Command: `packaging/windows/build.sh`, then unzip to
-`/tmp/scratch/portable final` and run under wine 11 with a fresh `APPDATA`,
+`/tmp/portable-final` and run under wine 11 with a fresh `APPDATA`,
 `LOCALAPPDATA` and `WINEDLLOVERRIDES` for the CRT.
 
 ## 0.0.849 — Mounted filesystems are places in the file dialog
@@ -14046,7 +14046,7 @@ fixture. Default tests 1391 (13 ignored); locale keys unchanged;
 
 The truncation test searched the whole log for `one`, and the log records the
 working directory, so the same code passed in a clone under
-`Projects/Etcharion` and failed in `/tmp/scratch/clean-clone`. The test now
+`Projects/Etcharion` and failed in `/tmp/clean-clone`. The test now
 strips the `[+N ms]` prefix from each line and compares whole messages: the
 first message, the absence of the previous launch's message and of the `one`
 note, and the full `window: outer: device lost` chain. A temporary log folder
@@ -14054,7 +14054,7 @@ is still created and owned by the test; the checkout's own path no longer
 enters an assertion.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features), then
-the test binary run from `/tmp/scratch/one-checkout`. No fixture.
+the test binary run from `/tmp/one-checkout`. No fixture.
 
 ## 0.0.863 — The i18n crate depends only on what it uses
 
@@ -14087,7 +14087,7 @@ and falls back to `<root>/target`; legacy, `conformance --local` and
 script resolves the same directory from its environment before checking the exe.
 
 Command: `cargo build -p etcharion-app` with
-`CARGO_TARGET_DIR=/home/ann/etcharion-target-proof`, then
+`CARGO_TARGET_DIR=/tmp/etcharion-target-proof`, then
 `CARGO_TARGET_DIR=… cargo xtask legacy` (3 fixtures, 4 files byte-identical)
 and `CARGO_TARGET_DIR=… cargo xtask conformance --check` (64 cases, 2 known
 gaps). No fixture. `bash -n packaging/windows/build.sh` syntax check.
@@ -14127,3 +14127,29 @@ the front page promises.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features) and
 `cargo xtask check-links` (48 pages, 60 links). No fixture.
+
+## 0.0.867 — CI promises match the workflow, and the tree has a privacy gate
+
+`AGENTS.md` promised a bench job that writes `docs/benchmarks.md` and fails on a
+budget, which no job does, said `cargo xtask check` was exactly the `lint` job,
+and named `.pdf`/`.zip` anywhere in the tree although `conformance --check` reads
+only `standards/` and `conformance/`. The paragraph now lists what the workflow
+runs: lint and test on push and PR, conformance on push and PR, KiCad on PR and
+weekly, legacy and snapshots on push and PR, a Windows `cargo xwin check` on PR,
+a cheap hygiene job, a weekly bench that uploads criterion without comparing
+budgets, and a manual `fuzz-campaign` workflow for the long run before a release.
+`docs/benchmarks.md` says the owner records the numbers, and `deny.toml` checks
+the Windows graph as well as the Linux one.
+
+The new `cargo xtask check-public` reads `git ls-files`, refuses `docs/ops.md`,
+`fixtures-private/`, planning and mockup paths and `*.internal.md`, scans text
+for absolute home paths on Linux and macOS and for the private scratch directory,
+outside the synthetic `/home/ann` and `/home/user` test values, and keeps archives and files above 1 MiB to an
+explicit allowlist. The hygiene job also fails when a change touches one of the
+private path families, the portable NSIS path left `build.sh`, and the historical
+scratch paths in the metrics log and roadmap now use `/tmp/...` without the
+private folder name.
+
+Command: `cargo xtask check-public` (803 tracked files) and
+`cargo fmt --all && cargo xtask check` with `cargo deny` reading both graphs. No
+fixture.

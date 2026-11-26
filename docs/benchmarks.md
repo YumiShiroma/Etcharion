@@ -9,8 +9,11 @@ that context is deleted, not quoted.
   build. `cargo xtask bench` runs the criterion set; `--quick` only compiles it.
 - Report the **median**, and the sample count. A single run is an anecdote.
 - A performance claim in a commit message must point at a section in this file.
-- A regression beyond the recorded budget fails CI; a regression inside the
-  budget is a note, not a blocker.
+- A regression beyond the recorded budget is a review blocker: record it in
+  `docs/metrics-log.md` and raise the budget with a written reason, or fix it.
+  CI uploads the criterion report but does not compare budgets or commit
+  numbers; the owner copies a number here after reading that report.
+- A regression inside the budget is a note, not a blocker.
 
 ## Budgets
 

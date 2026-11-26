@@ -41,9 +41,10 @@ reads the finished exe's import table and refuses to package one that still
 imports `VCRUNTIME`, `MSVCP` or `api-ms-win-crt`.
 
 `build.sh` uses the system `makensis` when it is on `PATH`, otherwise the
-portable NSIS compiler under `wine`, and only falls back to a self-extracting
-7-Zip archive when neither compiler runs. `MAKENSIS=/path/to/makensis` overrides
-the search. The NSIS script uses only relative Windows paths and `File
+compiler named in `MAKENSIS` (which may be a portable `makensis.exe` under
+`wine`), and only falls back to a self-extracting 7-Zip archive when neither
+runs. `MAKENSIS=/path/to/makensis` overrides the search. The NSIS script uses
+only relative Windows paths and `File
 /oname=...` entries from the staging directory, so the same file compiles on
 Windows later.
 

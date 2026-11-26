@@ -14,6 +14,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Documentation
 
+- **ci:** say what the jobs really do: the bench uploads criterion without comparing budgets, and the conformance check reads only `standards/` and `conformance/`
+
 - **truth:** make the front page, shell, trademark, asset, package and docs index match the program: Windows and DX12, the Trim modes, Help, About, the volume list, the 430/400 panel widths, the single `icons.zip` and the removed still diagram
 
 - **truth:** name the Linux build packages and the startup log, and say the detailed first-run guide is Russian-only
@@ -267,6 +269,10 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 - **deps:** update `url` to 2.5.9 for RUSTSEC-2026-0592
 
 ### Maintenance
+
+- **ci:** make the workflow and `AGENTS.md` agree, add the hygiene and Windows jobs, drop the duplicate deny job, and add the manual `fuzz-campaign` workflow
+
+- **ci:** check the Windows dependency graph in `deny.toml`, and scan the tracked tree for private paths, stray archives and files above 1 MiB
 
 - bootstrap the Etcharion Rust workspace at 0.0.1
 - retire empty crates and unused dependency edges

@@ -1,5 +1,10 @@
 [graph]
-targets = [{ triple = "x86_64-unknown-linux-gnu" }]
+# The release is a Windows x64 package, so both graphs are checked: a Windows
+# only crate must not escape the licence and advisory pass.
+targets = [
+  { triple = "x86_64-unknown-linux-gnu" },
+  { triple = "x86_64-pc-windows-msvc" },
+]
 
 [licenses]
 allow = [
@@ -17,7 +22,9 @@ allow = [
   "CC0-1.0",
   "OFL-1.1",
   "BSL-1.0",
-  # Font shipped inside epaint_default_fonts; permissive, GPL-compatible.
+  # Font shipped inside epaint_default_fonts. The UFL is free but not
+  # GPL-compatible; the face is aggregated in the binary, not linked into
+  # GPL-covered code, and THIRD-PARTY.md reproduces its terms.
   "Ubuntu-font-1.0",
   # libbz2-rs-sys, pulled in by zip for ODB++ archives.
   "bzip2-1.0.6",

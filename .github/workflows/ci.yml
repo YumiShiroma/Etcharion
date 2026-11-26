@@ -1,5 +1,8 @@
 name: ci
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [master]
@@ -62,11 +65,44 @@ jobs:
       - name: Test
         run: cargo test --workspace
 
-  deny:
+  hygiene:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          fetch-depth: 0
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+      - uses: Swatinem/rust-cache@v2
+      - name: No private path, fixture or stray archive
+        run: cargo xtask check-public
+      - name: No planning or mockup path in this change
+        shell: bash
+        run: |
+          base="${{ github.event.pull_request.base.sha || github.event.before }}"
+          if [ -z "$base" ] || [ "$base" = "0000000000000000000000000000000000000000" ]; then
+            base=$(git rev-list --max-parents=0 HEAD)
+          fi
+          changed=$(git diff --name-only "$base" "$GITHUB_SHA")
+          if printf '%s\n' "$changed" | grep -Eq '(^|/)(planning|mockups)/|^docs/ops\.md$|^fixtures-private/|\.internal\.md$'; then
+            echo "this change touches a path that must stay private:" >&2
+            printf '%s\n' "$changed" | grep -E '(^|/)(planning|mockups)/|^docs/ops\.md$|^fixtures-private/|\.internal\.md$' >&2
+            exit 1
+          fi
+
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: 1.99.1
+          targets: x86_64-pc-windows-msvc
+      - uses: Swatinem/rust-cache@v2
+      - uses: taiki-e/install-action@cargo-xwin
+      - name: Compile the Windows target
+        run: cargo xwin check --workspace --target x86_64-pc-windows-msvc
 
   conformance:
     runs-on: ubuntu-latest
@@ -131,6 +167,7 @@ jobs:
 
   fuzz:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly
