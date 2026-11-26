@@ -14440,3 +14440,32 @@ sites are known different nets at 19.956 µm or more against a 100 µm limit; th
 28 shorts are groups where copper outlines overlap across different extracted
 nets, each naming the pair; the four info rows each stand for two objects the
 extractor left without a net. No row is left at 0.0002 mm.
+
+## 0.0.881 — a short needs an imported net
+
+The net names gave the bug away: `copper.short` said "between nets #64 and
+#135" and "between #1, #4, #32, #149, #300, #301". Those numbers are the
+extractor's own, and it joins centre lines only, so a pad and the trace it sits
+on, or a pour and the fragments inside it, arrive with separate numbers. One
+conductor therefore looked like a six-net short. The netlist now says where its
+ids came from: `Nets: 368 extracted` in the header. Extracted nets emit no
+`copper.short` at all; their 28 disagreeing groups collapse into one
+`copper.junctions` info row carrying the count and the advice to connect a
+netlist. Clearance still runs between distinct connectivity groups, which is
+what the 176 sites are.
+
+| Rule | Before | After |
+|---|---:|---:|
+| `copper.short` | 28 rows, 28 groups | 0 |
+| `copper.junctions` | not a rule | 1 info row, 28 junctions |
+| `copper.spacing` | 1 row, 176 sites, worst 19.956 µm | 1 row, 176 sites, worst 19.956 µm |
+| `mask.copper` | 1 row, 64 sites, worst 35 µm | 1 row, 64 sites, worst 35 µm |
+| `copper.unattributed` | 4 info rows, 8 objects | 4 info rows, 8 objects |
+| `mask.expansion` | 216 | 216 |
+| Report total | 250 findings: 29 error, 217 warning, 4 info | 223 findings: 1 error, 217 warning, 5 info |
+
+Command: `./target/release/etcharion-app dfm <panel> --profile <custom>`, then
+the JSON report grouped by rule. Fixture: the owner's 2 × 2 panel, not in the
+repository; profile: spacing 0.1 mm, mask-to-copper 0.075 mm. Nothing else moved:
+the 176 spacing sites and the 64 mask sites are between distinct groups, and the
+four unattributed rows still name the copper the extractor left out.

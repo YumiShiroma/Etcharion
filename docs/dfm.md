@@ -30,7 +30,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.trace_width` | stroke width of every copper trace and arc | error |
 | `drill.diameter` | every drill and slot diameter | error |
 | `copper.copper_to_edge` | bounding-box inset from the outline | error |
-| `copper.spacing` | distance between copper in two different groups with different nets; same-net and same-conductor pairs are connections | error |
+| `copper.spacing` | distance between copper in two different groups; a same-group pair is a connection and an extracted net id can only silence a pair | error |
 | `drill.annular_ring` | copper web between a drill and its pad, matched by position | error |
 | `via.aspect_ratio` | board thickness divided by drill diameter | error |
 | `mask.expansion` | mask opening smaller or larger than the copper pad it exposes, with a 2 µm rounding allowance | warning |
@@ -51,7 +51,8 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
 | `via.microvia_aspect` | a microvia whose dielectric depth the model cannot give | info |
 | `outline.missing` | no outline layer at all | warning |
-| `copper.short` | one connected piece of copper that carries more than one net | error |
+| `copper.short` | one connected piece of copper that carries more than one **imported** net | error |
+| `copper.junctions` | how many junctions the extractor numbered inconsistently, with a pointer to connect a netlist | info |
 | `copper.pour_spacing` | positive clearance between a pour boundary and copper of another net; a touch is either a connection or the group short above | error |
 
 Panel handling rules run on the array rather than on the artwork, through
@@ -116,12 +117,20 @@ nanometres. A group carries the set of nets its members were given:
 
 - one net, or none, is a conductor; `copper.spacing` is measured only between
   two groups whose single known nets differ;
-- more than one net is one short, reported once per group as `copper.short` with
-  both net names (the artwork's `.N` name when it exists, otherwise the extracted
-  id) and one representative point — not once per touching pair;
-- a group with no net at all cannot prove a short; it contributes at most one
-  `copper.unattributed` info line with its object count, so incomplete extraction
-  is visible without becoming hundreds of errors.
+- more than one **imported** net is one short, reported once per group as
+  `copper.short` with both net names (the artwork's `.N` name when it exists,
+  otherwise the imported id) and one representative point — not once per
+  touching pair;
+- more than one **extracted** net is a junction, not a short. The extractor
+  joins centre lines, so a pad and the trace it sits on, or a pour and the
+  fragments inside it, can carry several numbers while being one conductor. All
+  such groups become one `copper.junctions` info row carrying the count and the
+  sentence «N junctions where the extracted net numbers disagree; extraction is
+  approximate, connect a netlist for short checking». No `copper.short` row is
+  emitted for extracted nets at all;
+- a group with no net at all cannot prove a short either; it contributes at most
+  one `copper.unattributed` info line with its object count, so incomplete
+  extraction is visible without becoming hundreds of errors.
 
 A pour's outer ring surrounds every pad it isolates. When the ring contains an
 object, the group pass also checks the pour's holes; a pad inside a clearance
@@ -188,9 +197,34 @@ share a centre in every format this build reads, so the rule is a positional
 lookup. Polygons, outlines and macros have no single radius and are skipped
 rather than guessed at.
 
-Connectivity is passed to `run_with_nets` as a map from `(layer, object)` to a
-net id. The DFM crate does not depend on the netlist crate: the caller that has
-connectivity supplies it, which keeps the graph unchanged.
+Connectivity is passed to `run_with_nets` as `Nets { map, source }`, where the
+map runs from `(layer, object)` to a net id. The DFM crate does not depend on
+the netlist crate: the caller that has connectivity supplies it, which keeps the
+graph unchanged. `NetSource` says whether those ids came from a file or from the
+extractor, and the report header prints the count with that word — `Nets: 368
+extracted` or `Nets: 368 imported`, `Nets: not checked` without connectivity.
+
+### What an extracted net can and cannot prove
+
+An extracted net is a geometric guess about one conductor, not a statement from
+the designer:
+
+- **can** put touching copper in one group, silence a clearance pair it
+  attributes to the same net, and report how many junctions it saw;
+- **cannot** name a net (the label is `#64` unless the artwork carries `.N`),
+  prove a short, or tell a real bridge from its own centre-line split. A ground
+  pour that touches six fragments is one conductor with seven numbers, not a
+  six-net short;
+- therefore an extracted run emits **no** `copper.short` at all. All disagreeing
+  junctions collapse into one `copper.junctions` info row with their count, so
+  the user knows the check did not run and what to supply. Clearance keeps
+  working on the only truth extraction has: between distinct connectivity
+  groups, including the 176 genuine sites on the owner's panel.
+
+With imported nets the names are the designer's, so two of them in one group is
+a real error and stays `copper.short` with both names. The same name touching is
+silent, and a group whose copper carries no name is `copper.unattributed` info,
+never a short.
 
 `drill.microvia` exists because a 0.1 mm hole on an HDI board is a laser via, not
 a broken mechanical drill. The reference validates microvias against the surface

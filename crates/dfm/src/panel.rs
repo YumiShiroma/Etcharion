@@ -113,6 +113,8 @@ pub fn check(layout: &Layout, limits: &Limits) -> Report {
         template: None,
         level: None,
         foil_um: None,
+        nets: 0,
+        net_source: None,
         findings,
         waived: Vec::new(),
     }

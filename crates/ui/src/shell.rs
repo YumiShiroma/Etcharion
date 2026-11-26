@@ -659,7 +659,14 @@ impl Shell {
                     (JobKind::Dfm, Some(profile)) => {
                         let netlist = etcharion_netlist::extract(&board);
                         let nets = netlist.net_map();
-                        JobResult::Dfm(etcharion_dfm::run_with_nets(&board, &profile, Some(&nets)))
+                        JobResult::Dfm(etcharion_dfm::run_with_nets(
+                            &board,
+                            &profile,
+                            Some(etcharion_dfm::Nets {
+                                map: &nets,
+                                source: netlist.source,
+                            }),
+                        ))
                     }
                     (JobKind::Dfm, None) => JobResult::Failed("DFM profile is missing".to_owned()),
                     (JobKind::Nets, _) => {

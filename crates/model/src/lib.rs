@@ -24,6 +24,7 @@ pub mod layer_colour;
 mod layer_merge;
 mod layer_type;
 pub mod library;
+pub mod net;
 mod object;
 pub mod origins;
 mod rotation;
@@ -42,6 +43,7 @@ pub use geometry::{BBox, GeometryError, Point, circle_ring, ellipse_ring, ellips
 pub use layer_colour::{ColourSlot, LayerColors};
 pub use layer_type::LayerType;
 pub use library::{Library, LibraryItem, LibraryKind};
+pub use net::NetSource;
 pub use object::{ArcEdge, ArcSpec, Extent, GraphicObject};
 pub use origins::{OriginKind, Origins};
 pub use stackup::{Stackup, StackupIssue, StackupKind, StackupLayer, StackupRow, layer_elevation};

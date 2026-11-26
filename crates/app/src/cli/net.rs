@@ -203,6 +203,26 @@ fn dfm_text(report: &etcharion_dfm::Report, json: bool) -> Result<String, String
     }
 }
 
+/// Runs the rules with the connectivity the extractor finds, keeping its source.
+///
+/// The source travels with the map so the report can say `Nets: 368 extracted`
+/// and the engine can refuse to call an extracted junction a short.
+pub(crate) fn run_dfm(
+    board: &etcharion_model::Board,
+    profile: &etcharion_dfm::Profile,
+) -> etcharion_dfm::Report {
+    let netlist = etcharion_netlist::extract(board);
+    let nets = netlist.net_map();
+    etcharion_dfm::run_with_nets(
+        board,
+        profile,
+        Some(etcharion_dfm::Nets {
+            map: &nets,
+            source: netlist.source,
+        }),
+    )
+}
+
 /// Writes the report to a file, or prints it, then the one-line summary.
 fn emit_dfm(
     text: &str,
@@ -259,12 +279,11 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
     };
 
     let started = std::time::Instant::now();
-    let nets = if args.net_aware {
-        Some(etcharion_netlist::extract(&loaded.board).net_map())
+    let mut report = if args.net_aware {
+        run_dfm(&loaded.board, &profile)
     } else {
-        None
+        etcharion_dfm::run_with_nets(&loaded.board, &profile, None)
     };
-    let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, nets.as_ref());
     if let Some(path) = &args.waivers_path {
         let waivers = match read_waivers(path) {
             Ok(waivers) => waivers,
@@ -365,8 +384,7 @@ pub(crate) fn accept(args: &[String]) -> i32 {
         .iter()
         .any(|layer| layer.kind() == etcharion_model::LayerKind::Outline);
     let started = std::time::Instant::now();
-    let nets = etcharion_netlist::extract(&loaded.board).net_map();
-    let mut report = etcharion_dfm::run_with_nets(&loaded.board, &profile, Some(&nets));
+    let mut report = run_dfm(&loaded.board, &profile);
     if let Some(path) = waivers_path {
         let waivers = match read_waivers(&path) {
             Ok(waivers) => waivers,

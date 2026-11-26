@@ -312,7 +312,7 @@ fn a_rounding_gap_to_unattributed_copper_is_not_a_mask_violation() {
     board.push(copper);
     let mut nets = NetMap::new();
     nets.insert((0, 1), 7);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings

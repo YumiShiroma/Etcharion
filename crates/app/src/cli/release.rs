@@ -178,8 +178,7 @@ fn package(
         None => None,
     };
     let board = &compensated;
-    let nets = etcharion_netlist::extract(board).net_map();
-    let mut report = etcharion_dfm::run_with_nets(board, &profile, Some(&nets));
+    let mut report = run_dfm(board, &profile);
     if let Some(path) = waivers {
         let accepted = read_waivers(path)?;
         report.apply_waivers(&accepted);

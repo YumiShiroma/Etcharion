@@ -92,6 +92,8 @@ fn dfm() -> Value {
             "template": {"type": ["string", "null"], "description": "Template name the profile was created from"},
             "level": {"type": ["string", "null"], "description": "Service level identifier, such as `advanced`"},
             "foil_um": {"type": ["integer", "null"], "description": "Selected copper foil in micrometres"},
+            "nets": {"type": "integer", "description": "Distinct nets the run was given; zero without connectivity"},
+            "net_source": {"enum": ["extracted", "imported"], "description": "Where the nets came from; absent without connectivity"},
             "findings": {"type": "array", "items": dfm_finding()},
             "waived": {"type": "array", "items": {"type": "object"}}
         }

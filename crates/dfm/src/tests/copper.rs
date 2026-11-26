@@ -91,7 +91,7 @@ fn same_net_copper_is_not_a_clearance_violation() {
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 7);
 
-    let report = run_with_nets(&close_pair(), &profile(), Some(&nets));
+    let report = run_with_nets(&close_pair(), &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -106,7 +106,7 @@ fn different_nets_still_report_clearance() {
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 8);
 
-    let report = run_with_nets(&close_pair(), &profile(), Some(&nets));
+    let report = run_with_nets(&close_pair(), &profile(), Some(Nets::extracted(&nets)));
     assert!(
         report
             .findings
@@ -145,7 +145,7 @@ fn an_other_layer_never_takes_part_in_clearance() {
 #[test]
 fn a_trace_close_to_a_pour_is_reported() {
     let (board, nets) = pour_and_trace(10.1, false);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     let finding = report
         .findings
         .iter()
@@ -157,7 +157,7 @@ fn a_trace_close_to_a_pour_is_reported() {
 #[test]
 fn a_same_net_trace_in_a_pour_is_not_reported() {
     let (board, nets) = pour_and_trace(10.1, true);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -171,7 +171,7 @@ fn a_same_net_trace_touching_a_pour_is_not_reported() {
     // The centreline lies on the pour edge, so the stroke overlaps it: copper
     // meeting copper of one net is a connection.
     let (board, nets) = pour_and_trace(10.0, true);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -187,7 +187,7 @@ fn a_different_net_trace_touching_a_pour_is_one_short() {
     let (board, mut nets) = pour_and_trace(10.0, true);
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 8);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::imported(&nets)));
     let finding = report
         .findings
         .iter()
@@ -210,7 +210,7 @@ fn a_trace_without_a_net_touching_a_pour_is_not_reported() {
     // short would invent a net: the trace is copper the pour already owns.
     let (board, mut nets) = pour_and_trace(10.0, false);
     nets.insert((0, 0), 7);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -227,7 +227,7 @@ fn a_trace_without_a_net_and_a_positive_gap_is_still_reported() {
     // still closer than the profile allows.
     let (board, mut nets) = pour_and_trace(10.06, false);
     nets.insert((0, 0), 7);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     let finding = report
         .findings
         .iter()
@@ -254,7 +254,7 @@ fn two_pours_on_the_same_net_are_not_reported() {
     let mut nets = NetMap::new();
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 7);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -277,7 +277,7 @@ fn two_pours_with_space_are_not_reported() {
 #[test]
 fn a_trace_away_from_a_pour_is_not_reported() {
     let (board, nets) = pour_and_trace(12.0, false);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -545,7 +545,7 @@ fn a_pad_on_its_own_trace_is_not_a_spacing_violation() {
     let board = pad_with_a_trace(1_550_157);
     let mut nets = NetMap::new();
     nets.insert((0, 1), 7);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -595,7 +595,7 @@ fn two_pads_of_one_net_inside_a_pour_are_silent() {
     for object in 0..3 {
         nets.insert((0, object), 7);
     }
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
     assert!(
         !report
             .findings
@@ -644,7 +644,7 @@ fn a_trace_of_another_net_touching_a_pad_is_one_named_short() {
     let mut nets = NetMap::new();
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 8);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::imported(&nets)));
     let shorts = report
         .findings
         .iter()
@@ -689,7 +689,7 @@ fn a_half_micrometre_between_different_known_nets_is_a_short() {
     let mut nets = NetMap::new();
     nets.insert((0, 0), 7);
     nets.insert((0, 1), 8);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::imported(&nets)));
     let finding = report
         .findings
         .iter()
@@ -719,7 +719,7 @@ fn a_group_with_three_objects_of_one_net_and_one_of_another_is_one_short() {
     nets.insert((0, 1), 7);
     nets.insert((0, 2), 7);
     nets.insert((0, 3), 8);
-    let report = run_with_nets(&board, &profile(), Some(&nets));
+    let report = run_with_nets(&board, &profile(), Some(Nets::imported(&nets)));
     let shorts = report
         .findings
         .iter()
@@ -734,4 +734,158 @@ fn a_group_with_three_objects_of_one_net_and_one_of_another_is_one_short() {
             .iter()
             .any(|finding| finding.rule == "copper.spacing")
     );
+}
+
+#[test]
+fn extracted_junctions_are_info_and_clearance_between_groups_still_fires() {
+    // A pour, a pad and a trace that touch: the extractor numbers centre-line
+    // contact, so the pad and the trace keep their own ids inside the pour.
+    // That is one conductor, not a short. Two other traces are separate
+    // conductors 0.05 mm apart, and that clearance is still real.
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            point(0.0, 0.0),
+            point(10.0, 0.0),
+            point(10.0, 10.0),
+            point(0.0, 10.0),
+        ],
+        &[],
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(3.0, 3.0)], &[]);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[point(1.5, 3.0), point(3.5, 3.0)],
+        &[],
+    );
+    for x in [12.0, 12.25] {
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(x, 0.0), point(x, 5.0)],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 10);
+    nets.insert((0, 1), 11);
+    nets.insert((0, 2), 12);
+    nets.insert((0, 3), 30);
+    nets.insert((0, 4), 31);
+
+    let report = run_with_nets(&board, &profile(), Some(Nets::extracted(&nets)));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short"),
+        "an extracted junction cannot be proven a short: {:?}",
+        report.findings
+    );
+    let junctions = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "copper.junctions")
+        .collect::<Vec<_>>();
+    assert_eq!(junctions.len(), 1, "one row, not one per junction");
+    assert_eq!(junctions[0].severity, Severity::Info);
+    assert_eq!(junctions[0].count, 1);
+    assert_eq!(junctions[0].sites.len(), 1);
+    assert!(junctions[0].message.contains("extraction is approximate"));
+    let spacing = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("two separate groups are still a clearance");
+    assert_eq!(spacing.measured_nm, 50_000);
+}
+
+#[test]
+fn imported_same_net_touching_is_not_a_short() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(5.0, 0.0), point(5.0, 5.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 7);
+    nets.insert((0, 1), 7);
+
+    let report = run_with_nets(&board, &profile(), Some(Nets::imported(&nets)));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short" || finding.rule == "copper.junctions"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn an_imported_group_with_unattributed_copper_is_info_not_a_short() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(5.0, 0.0), point(5.0, 5.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    let nets = NetMap::new();
+
+    let report = run_with_nets(&board, &profile(), Some(Nets::imported(&nets)));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short"),
+        "{:?}",
+        report.findings
+    );
+    let unattributed = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.unattributed")
+        .expect("unattributed copper is visible");
+    assert_eq!(unattributed.severity, Severity::Info);
+    assert_eq!(unattributed.count, 2);
 }

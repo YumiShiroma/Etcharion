@@ -13,6 +13,12 @@ comparison say whether the two agree.
    via connects the top and bottom of a board without any metadata.
 3. Everything else stays apart.
 
+The result carries `source`: `extract` always answers `NetSource::Extracted`. A
+reader that takes nets from a file — IPC-2581, ODB++, a project with net
+attributes — sets `NetSource::Imported` before handing the map to a consumer.
+The DFM header prints the count and the word, and only an imported net can prove
+a short; see [dfm.md](dfm.md#what-an-extracted-net-can-and-cannot-prove).
+
 The first rule runs through an R-tree over object boxes, so only nearby pairs
 are compared. The second runs through an index of copper boxes, because a scan
 over every object per hole is quadratic.
@@ -57,6 +63,6 @@ records whose columns match the format.
   is exact but does not scale to pours with thousands of vertices.
 - Curved copper is compared as its sampled polyline, which is what the model
   stores.
-- Nets are not compared against IPC-D-356 yet, and DFM does not use them, so
-  same-net copper is still reported as a clearance violation. Both are recorded
-  as open work.
+- Nets are not compared against IPC-D-356 yet. DFM uses them for clearance and
+  groups, but an extracted net cannot prove a short: those junctions are one
+  info row, and only imported nets are checked as shorts.

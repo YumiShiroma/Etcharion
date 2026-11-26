@@ -965,6 +965,8 @@ mod grouping_tests {
             template: None,
             level: None,
             foil_um: None,
+            nets: 0,
+            net_source: None,
             findings: vec![
                 finding("copper.spacing", 3, 16_000),
                 finding("copper.spacing", 29, 12_000),

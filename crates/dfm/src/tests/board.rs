@@ -42,6 +42,8 @@ fn a_waiver_removes_a_finding_from_the_counts() {
         template: None,
         level: None,
         foil_um: None,
+        nets: 0,
+        net_source: None,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,
@@ -75,6 +77,8 @@ fn a_waiver_for_another_layer_does_not_apply() {
         template: None,
         level: None,
         foil_um: None,
+        nets: 0,
+        net_source: None,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,

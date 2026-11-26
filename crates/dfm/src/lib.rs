@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use etcharion_model::{BBox, Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
+use etcharion_model::{BBox, Board, LayerKind, LayerSide, NetSource, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -172,6 +172,12 @@ pub struct Report {
     /// Copper foil thickness that was selected, in micrometres.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foil_um: Option<u16>,
+    /// Distinct nets the run was given; zero when it had no connectivity.
+    #[serde(default)]
+    pub nets: usize,
+    /// Where those nets came from, absent when the run had no connectivity.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub net_source: Option<NetSource>,
     /// Findings, sorted by rule, layer and position.
     pub findings: Vec<Finding>,
     /// Findings accepted by a waiver.
@@ -271,8 +277,12 @@ impl Report {
                 "Template: **{template}** — level {level}{foil}\n\n"
             ));
         }
+        let nets = match self.net_source {
+            Some(source) => format!("Nets: {} {}", self.nets, source.label()),
+            None => "Nets: not checked".to_owned(),
+        };
         text.push_str(&format!(
-            "IPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
+            "{nets}\n\nIPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
             self.ipc_class,
             self.count(Severity::Error),
             self.count(Severity::Warning),
@@ -328,6 +338,39 @@ pub enum DfmError {
 /// Object to net id, keyed by layer and object index.
 pub type NetMap = BTreeMap<(usize, usize), u32>;
 
+/// Connectivity handed to the rules, with where it came from.
+///
+/// A short is only provable from a net a file stated. Numbers the extractor
+/// assigned by geometry describe junctions it happened to see, not the nets the
+/// artwork carries, so the engine refuses to call them a short.
+#[derive(Clone, Copy, Debug)]
+pub struct Nets<'a> {
+    /// Object to net id, keyed by layer and object index.
+    pub map: &'a NetMap,
+    /// Provenance of those ids.
+    pub source: NetSource,
+}
+
+impl<'a> Nets<'a> {
+    /// Connectivity the extractor derived from artwork.
+    #[must_use]
+    pub fn extracted(map: &'a NetMap) -> Self {
+        Self {
+            map,
+            source: NetSource::Extracted,
+        }
+    }
+
+    /// Connectivity a file supplied, with the names it stated.
+    #[must_use]
+    pub fn imported(map: &'a NetMap) -> Self {
+        Self {
+            map,
+            source: NetSource::Imported,
+        }
+    }
+}
+
 /// Runs every implemented rule without connectivity.
 #[must_use]
 pub fn run(board: &Board, profile: &Profile) -> Report {
@@ -336,9 +379,9 @@ pub fn run(board: &Board, profile: &Profile) -> Report {
 
 /// Runs every implemented rule, optionally skipping same-net clearance pairs.
 #[must_use]
-pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) -> Report {
+pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<Nets<'_>>) -> Report {
     let profile = &profile.resolve(board);
-    let connectivity = nets.map(|nets| Connectivity::new(board, nets));
+    let connectivity = nets.map(|nets| Connectivity::new(board, nets.map));
     let mut findings = Vec::new();
     check_board_size(board, profile, &mut findings);
     check_outline(board, &mut findings);
@@ -360,10 +403,23 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_hole_spacing(board, profile, &mut findings);
     check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
-    check_spacing(board, profile, nets, connectivity.as_ref(), &mut findings);
-    check_region_spacing(board, profile, nets, connectivity.as_ref(), &mut findings);
+    check_spacing(
+        board,
+        profile,
+        nets.map(|nets| nets.map),
+        connectivity.as_ref(),
+        &mut findings,
+    );
+    check_region_spacing(
+        board,
+        profile,
+        nets.map(|nets| nets.map),
+        connectivity.as_ref(),
+        &mut findings,
+    );
     if let Some(connectivity) = connectivity.as_ref() {
-        check_copper_shorts(board, connectivity, &mut findings);
+        let source = nets.map_or(NetSource::Extracted, |nets| nets.source);
+        check_copper_shorts(board, connectivity, source, &mut findings);
     }
 
     let mut findings = aggregate(findings);
@@ -390,12 +446,18 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
             .map_or(template, |item| item.name);
         (name, level, foil)
     });
+    let (net_count, net_source) = nets.map_or((0, None), |nets| {
+        let distinct = nets.map.values().copied().collect::<BTreeSet<_>>().len();
+        (distinct, Some(nets.source))
+    });
     Report {
         profile: profile.id.clone(),
         ipc_class: profile.ipc_class,
         template: origin.as_ref().map(|(name, _, _)| name.clone()),
         level: origin.as_ref().map(|(_, level, _)| level.clone()),
         foil_um: origin.as_ref().and_then(|(_, _, foil)| *foil),
+        nets: net_count,
+        net_source,
         findings,
         waived: Vec::new(),
     }

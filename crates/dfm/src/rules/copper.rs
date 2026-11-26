@@ -184,21 +184,27 @@ pub(crate) fn clearance_between(
 /// Reports each conductor that carries more than one net once, as a short.
 ///
 /// A group is a connected piece of copper: three pads of one net joined to a
-/// trace of another is still one short, not three clearance pairs. A group with
-/// no net at all is unattributed copper; it cannot prove a short, so it is one
-/// info line telling the user the extraction was incomplete.
+/// trace of another is still one short, not three clearance pairs. Only an
+/// imported net can prove a short: the extractor numbers centre-line groups, so
+/// a pad and its trace or a pour and the fragments inside it can carry several
+/// numbers while being one conductor. Extracted junctions therefore become one
+/// info row that says how many there were and why they are not errors. A group
+/// with no net at all is unattributed copper; it cannot prove a short either,
+/// so it is one info line telling the user the extraction was incomplete.
 pub(crate) fn check_copper_shorts(
     board: &Board,
     connectivity: &Connectivity,
+    source: NetSource,
     findings: &mut Vec<Finding>,
 ) {
+    let mut junctions: Vec<[i64; 2]> = Vec::new();
     for (layer_index, groups) in connectivity.layers() {
         let Some(layer) = board.layers.get(*layer_index) else {
             continue;
         };
         for group in groups.groups() {
             match group.state() {
-                NetState::Short => {
+                NetState::Short if source == NetSource::Imported => {
                     let names = group
                         .nets
                         .iter()
@@ -220,6 +226,7 @@ pub(crate) fn check_copper_shorts(
                         sites: Vec::new(),
                     });
                 }
+                NetState::Short => junctions.push(group.point),
                 NetState::Unknown if group.objects.len() > 1 => {
                     findings.push(Finding {
                         rule: "copper.unattributed".to_owned(),
@@ -239,6 +246,31 @@ pub(crate) fn check_copper_shorts(
                 _ => {}
             }
         }
+    }
+    if source == NetSource::Extracted && !junctions.is_empty() {
+        let count = junctions.len();
+        findings.push(Finding {
+            rule: "copper.junctions".to_owned(),
+            severity: Severity::Info,
+            count,
+            layer: String::new(),
+            measured_nm: 0,
+            limit_nm: 0,
+            position_nm: junctions[0],
+            message: format!(
+                "{count} junction{} where the extracted net numbers disagree; extraction is approximate, connect a netlist for short checking",
+                if count == 1 { "" } else { "s" }
+            ),
+            sites: junctions
+                .into_iter()
+                .map(|position| Site {
+                    position_nm: position,
+                    measured_nm: 0,
+                    a_nm: None,
+                    b_nm: None,
+                })
+                .collect(),
+        });
     }
 }
 

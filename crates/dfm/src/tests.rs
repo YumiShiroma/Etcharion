@@ -281,3 +281,21 @@ fn the_report_header_names_the_ipc_class() {
     assert_eq!(report.ipc_class, 3);
     assert!(report.to_markdown().contains("IPC class: 3"));
 }
+
+#[test]
+fn the_report_header_names_the_net_source() {
+    let mut nets = NetMap::new();
+    nets.insert((0, 0), 1);
+    nets.insert((0, 1), 2);
+    let extracted = run_with_nets(&close_pair(), &profile(), Some(Nets::extracted(&nets)));
+    assert_eq!(extracted.nets, 2);
+    assert_eq!(extracted.net_source, Some(NetSource::Extracted));
+    assert!(extracted.to_markdown().contains("Nets: 2 extracted"));
+
+    let imported = run_with_nets(&close_pair(), &profile(), Some(Nets::imported(&nets)));
+    assert_eq!(imported.net_source, Some(NetSource::Imported));
+    assert!(imported.to_markdown().contains("Nets: 2 imported"));
+
+    let bare = run(&close_pair(), &profile());
+    assert!(bare.to_markdown().contains("Nets: not checked"));
+}

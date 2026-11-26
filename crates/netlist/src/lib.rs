@@ -17,7 +17,7 @@ pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356, write as wr
 
 use std::collections::BTreeMap;
 
-use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Plating, Point};
+use etcharion_model::{Board, LayerKind, NetSource, Nm, ObjectKind, Plating, Point};
 use rstar::{AABB, RTree, RTreeObject};
 
 /// One extracted net.
@@ -32,6 +32,13 @@ pub struct Net {
 /// The extracted connectivity.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Netlist {
+    /// Where the numbers came from.
+    ///
+    /// [`extract`] always answers [`NetSource::Extracted`]. An importer that
+    /// reads nets from a file sets [`NetSource::Imported`] before handing the
+    /// map to a rule engine, because then two touching names are a short the
+    /// artwork can be held to, not a guess about the extractor's junctions.
+    pub source: NetSource,
     /// Nets, largest first.
     pub nets: Vec<Net>,
 }
@@ -293,7 +300,10 @@ fn group_nets(entries: Vec<(usize, usize)>, parent: &mut [usize]) -> Netlist {
         net.id = index as u32;
     }
 
-    Netlist { nets }
+    Netlist {
+        source: NetSource::Extracted,
+        nets,
+    }
 }
 
 /// Joins copper through plated drill hits, across layers.
@@ -536,6 +546,7 @@ mod tests {
         board.push(layer);
 
         let netlist = extract(&board);
+        assert_eq!(netlist.source, NetSource::Extracted);
         assert_eq!(netlist.nets.len(), 1);
         assert_eq!(netlist.nets[0].objects.len(), 2);
     }
