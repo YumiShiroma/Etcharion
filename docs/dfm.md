@@ -33,7 +33,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.spacing` | distance between copper in two different groups; a same-group pair is a connection and an extracted net id can only silence a pair | error |
 | `drill.annular_ring` | copper web between a drill and its pad, matched by position | error |
 | `via.aspect_ratio` | board thickness divided by drill diameter | error |
-| `mask.expansion` | mask opening smaller or larger than the copper pad it exposes, with a 2 µm rounding allowance | warning |
+| `mask.expansion` | mask opening smaller or larger than the copper pad it exposes, with a 2 µm rounding allowance; a negative value can be an intentional mask-defined pad | warning |
 | `silkscreen.min_width` | silkscreen stroke width | warning |
 | `silkscreen.pad_clearance` | silkscreen touching or inside a mask opening | warning |
 | `mask.web` | web between two solder-mask openings over different copper groups | warning |
@@ -172,22 +172,30 @@ row counts the objects that actually touch a pad.
 
 `mask.expansion` is two-sided, as the profile is: an opening below the minimum
 leaves resist on the pad, one above the maximum bleeds solder. The opening is
-matched to the copper that best fits it — closest in area, then in place — so a
-pad wins over a pour that merely covers it, and a shifted opening is still
-compared with the pad it uncovers rather than reported as unmatched. Expansion is
-measured per side from the two bounding boxes, ignoring an axis where the copper
-is more than twice the opening: that is a trace running through, not a pad. An
-opening with no copper beneath it is intentional and skipped. Both comparisons
-carry a **2 µm** rounding allowance: the template's 0.025 mm is written as four
-decimals in Gerber, so a nominal opening arrives as 0.0249 or 0.0251 mm once the
-aperture is converted to nanometres; 2 µm covers that and is far below the
-published 25 µm mask step, so a measurement within 2 µm of a limit is treated
-as at the limit. An opening smaller than its pad (a negative expansion) is
-reported even when the profile quotes no minimum. One template value is a
-**minimum**; the maximum stays unset and is not checked until the user writes
-one. A stage-1 profile that copied 0.025 mm into both fields keeps that value on
-disk, but the rule recognises the template-sourced mirror, treats the maximum as
-unset, and so the old profile is not silently re-read as a range. `silkscreen.over_pad` indexes mask
+matched to the copper whose outline contains it, or sits inside it — the pad,
+not a trace that merely crosses the box — then by the smallest per-side
+difference and place. A flash is preferred when both a pad and a trace are
+contained, so a short trace segment inside a large opening does not report its
+own width. Expansion is measured per side from the two bounding boxes, ignoring
+an axis where the copper is more than twice the opening: that is a trace running
+through, not a pad. An opening with no copper beneath it is intentional and
+skipped; a **clear** object is a hole in the film, not an opening, and the
+reader drops it before this rule sees the layer. Both comparisons carry a
+**2 µm** rounding allowance: the template's 0.025 mm is written as four decimals
+in Gerber, so a nominal opening arrives as 0.0249 or 0.0251 mm once the aperture
+is converted to nanometres; 2 µm covers that and is far below the published
+25 µm mask step, so a measurement within 2 µm of a limit is treated as at the
+limit. An opening smaller than its pad (a **negative expansion**) is reported
+even when the profile quotes no minimum. That is not automatically a defect: a
+**mask-defined pad** deliberately uses a smaller solderable area, common on an
+RF filter's ground paddle or a large tab, and the fabricator accepts it. It stays
+a warning because the profile's minimum is the usual rule and the same shape can
+mean resist on a pad; the message names the intentional case, and the finding
+can be waived with a reason. One template value is a **minimum**; the maximum
+stays unset and is not checked until the user writes one. A stage-1 profile that
+copied 0.025 mm into both fields keeps that value on disk, but the rule
+recognises the template-sourced mirror, treats the maximum as unset, and so the
+old profile is not silently re-read as a range. `silkscreen.over_pad` indexes mask
 openings by box, then uses outline distance or containment, so a stroke inside an
 opening is caught even when it never touches the outline.
 

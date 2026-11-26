@@ -282,7 +282,7 @@ pub(crate) fn rings_pair_to_item(
 /// A box test comes first: a pour covers the board, and asking whether its
 /// thousands of boundary points sit inside a 0.2 mm opening is the most
 /// expensive way to learn that they do not.
-fn contains(
+pub(crate) fn contains(
     left_ring: &[etcharion_model::Point],
     right_ring: &[etcharion_model::Point],
     left_kind: ObjectKind,

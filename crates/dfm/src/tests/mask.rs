@@ -141,6 +141,154 @@ fn an_opening_smaller_than_its_pad_is_reported_even_with_no_limits() {
         .expect("a negative expansion is always reported");
     assert_eq!(finding.measured_nm, -10_000);
     assert!(finding.message.contains("smaller"));
+    assert!(
+        finding.message.contains("mask-defined"),
+        "a negative expansion names the intentional case: {}",
+        finding.message
+    );
+}
+
+/// A copper pad that a trace runs through, with the mask opening over the pad.
+fn pad_with_a_trace(rotation: f64) -> Board {
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Obround {
+                width: Nm::new(1_500_000),
+                height: Nm::new(350_000),
+                rotation: etcharion_model::Deg::new(rotation),
+            },
+        },
+    );
+    copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(250_000),
+        &[point(0.0, 1.0), point(2.5, 1.0)],
+        &[],
+    );
+
+    let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+    mask.apertures.insert(
+        11,
+        Aperture {
+            code: 11,
+            shape: ApertureShape::Obround {
+                width: Nm::new(1_550_000),
+                height: Nm::new(400_000),
+                rotation: etcharion_model::Deg::new(rotation),
+            },
+        },
+    );
+    mask.add_object(ObjectKind::Flash, 11, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+    let mut board = Board::new();
+    board.push(copper);
+    board.push(mask);
+    board
+}
+
+#[test]
+fn a_trace_through_an_opening_does_not_stand_in_for_the_pad() {
+    // The trace box is 2.5 x 0.25 mm, almost the opening's 1.55 x 0.40 mm box,
+    // so ranking by box area picked it and reported -0.475 mm. The pad is the
+    // copper the opening exposes; 0.025 mm per side must be silent.
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&pad_with_a_trace(0.0), &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_rotated_pad_is_matched_to_its_rotated_opening() {
+    // Both apertures carry the same 30 degree rotation. A crossing trace is
+    // still the wrong match: the opening exposes the rotated pad.
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&pad_with_a_trace(30.0), &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion" && finding.measured_nm < 0),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_clear_mask_object_is_not_an_opening() {
+    // A clear flash is where the mask is present, not a hole. Only the 1.05 mm
+    // positive opening is measured; the 0.5 mm clear object would report a
+    // -0.25 mm expansion if the rule mistook it for an opening.
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    copper.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+    let mut mask = Layer::new("F.Mask", LayerKind::SolderMask, LayerSide::Top);
+    mask.apertures.insert(
+        11,
+        Aperture {
+            code: 11,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    mask.apertures.insert(
+        12,
+        Aperture {
+            code: 12,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_050_000),
+            },
+        },
+    );
+    mask.add_object_with_polarity(
+        ObjectKind::Flash,
+        11,
+        Nm::ZERO,
+        &[point(1.0, 1.0)],
+        &[],
+        true,
+    );
+    mask.add_object(ObjectKind::Flash, 12, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+
+    let mut board = Board::new();
+    board.push(copper);
+    board.push(mask);
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&board, &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        report.findings
+    );
 }
 
 #[test]

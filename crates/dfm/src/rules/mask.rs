@@ -6,9 +6,10 @@ use crate::*;
 ///
 /// Two sides, not one: a mask opening smaller than the pad leaves resist on the
 /// pad, and an opening far larger than the pad bleeds solder onto the board.
-/// The opening is matched to the copper that best fits it — a pad of the same
-/// size wins over a pour that merely covers it — and an opening with no copper
-/// under it is intentional (a test point, a fiducial) and skipped.
+/// The opening is matched to the copper whose outline contains it or is contained
+/// by it — a pad that fills the opening wins over a trace that merely crosses
+/// it — and an opening with no copper under it is intentional (a test point, a
+/// fiducial) and skipped.
 pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     let minimum = profile.mask_expansion_min_nm;
     // Stage 1 copied the one published value into both fields. That mirrored
@@ -17,8 +18,9 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
     // mirror as unset until the user writes a maximum of their own.
     let maximum = effective_maximum(profile, minimum);
     // Zero on both sides is an unset parameter, not a limit: the profile does
-    // not quote mask expansion, so only a negative expansion is reported. An
-    // opening smaller than its pad is always wrong.
+    // not quote mask expansion, so only a negative expansion is reported. A
+    // negative expansion is a mask-defined pad or resist on copper; the message
+    // names the intentional case.
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::SolderMask {
@@ -30,7 +32,10 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
         }
         let tree = rstar::RTree::bulk_load(copper);
         for object in &layer.objects {
-            if object.kind != ObjectKind::Flash {
+            // A clear polarity object is a hole in the film, not an opening:
+            // the reader normally resolves and drops it, but the rule must not
+            // measure one that reached the model another way.
+            if object.kind != ObjectKind::Flash || object.clear {
                 continue;
             }
             let Some(opening) = layer.object_bounds_geometry(object) else {
@@ -70,7 +75,11 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
                     (opening.min().x.get() + opening.max().x.get()) / 2,
                     (opening.min().y.get() + opening.max().y.get()) / 2,
                 ],
-                message: format!("solder-mask opening is {problem} than the copper pad"),
+                message: if expansion < 0 {
+                    "solder-mask opening is smaller than the copper pad; a mask-defined pad is intentional, otherwise resist covers the pad".to_owned()
+                } else {
+                    format!("solder-mask opening is {problem} than the copper pad")
+                },
                 sites: Vec::new(),
             });
         }
@@ -140,32 +149,36 @@ fn centre_of(bounds: etcharion_model::BBox) -> [f64; 2] {
     ]
 }
 
-fn area_mm2(bounds: etcharion_model::BBox) -> f64 {
-    (bounds.max().x.get() - bounds.min().x.get()) as f64 / 1e6
-        * (bounds.max().y.get() - bounds.min().y.get()) as f64
-        / 1e6
-}
-
 /// The copper object an opening actually covers.
 ///
-/// Ranking is cheap — box area against the opening's area, then centre distance —
-/// and the exact shape test confirms only the best few candidates. Doing the
-/// exact test on every box hit would put a polygon-versus-polygon distance (and
-/// a pour has thousands of points) in the inner loop for nothing.
+/// Ranking is cheap — flash before trace or region, then how far the opening
+/// and the candidate differ per side, then centre distance — and the exact
+/// shape test confirms only the best few.
+/// The difference is the same signed expansion the rule reports, so the pad the
+/// opening exposes wins over a trace that happens to cross it: a bounding box
+/// that is long and thin has an area close to the opening's but a negative
+/// expansion in its long axis, which pushed the pad out of the first places and
+/// turned every 0.025 mm opening on the owner's panel into a -0.5 mm warning.
+/// Doing the exact test on every box hit would put a polygon-versus-polygon
+/// distance (and a pour has thousands of points) in the inner loop for nothing.
 fn best_match<'tree>(
     tree: &'tree rstar::RTree<ShapeItem<'tree>>,
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
 ) -> Option<&'tree ShapeItem<'tree>> {
     let opening = layer.object_bounds_geometry(object)?;
-    let area = area_mm2(opening);
+    let opening_ring = object_ring(layer, object);
     let centre = centre_of(opening);
     let mut ranked = tree
         .locate_in_envelope_intersecting(crate::shape::envelope_of(opening, 0.0))
         .filter_map(|item| {
             let bounds = bounds_of_item(item)?;
+            // A flash is a pad; a trace or a region only happens to cover the
+            // opening. Prefer the pad when both are contained, so a short
+            // trace segment inside the opening cannot report its own width.
             Some((
-                (area_mm2(bounds) - area).abs(),
+                item.object.kind != ObjectKind::Flash,
+                opening_expansion_nm(opening, bounds).unsigned_abs(),
                 distance_sq(centre_of(bounds), centre),
                 item,
             ))
@@ -173,14 +186,28 @@ fn best_match<'tree>(
         .collect::<Vec<_>>();
     ranked.sort_by(|left, right| {
         left.0
-            .total_cmp(&right.0)
-            .then_with(|| left.1.total_cmp(&right.1))
+            .cmp(&right.0)
+            .then_with(|| left.1.cmp(&right.1))
+            .then_with(|| left.2.total_cmp(&right.2))
     });
+    // The pad an opening exposes is inside it (or the opening is inside the pad
+    // for a mask-defined pad). A trace crossing the opening is neither, so the
+    // containment test keeps a long thin box from standing in for the pad.
+    let contained = |item: &&ShapeItem<'_>| {
+        !opening_ring.is_empty()
+            && !item.ring.is_empty()
+            && crate::shape::contains(&opening_ring, &item.ring, object.kind, item.object.kind)
+    };
     ranked
-        .into_iter()
+        .iter()
         .take(8)
-        .find(|(_, _, item)| shape_distance((layer, object), (item.layer, item.object)) == Some(0))
-        .map(|(_, _, item)| item)
+        .find(|(_, _, _, item)| contained(item))
+        .or_else(|| {
+            ranked.iter().take(8).find(|(_, _, _, item)| {
+                shape_distance((layer, object), (item.layer, item.object)) == Some(0)
+            })
+        })
+        .map(|(_, _, _, item)| *item)
 }
 
 fn distance_sq(left: [f64; 2], right: [f64; 2]) -> f64 {
@@ -242,7 +269,7 @@ pub(crate) fn check_mask_web(
         let copper_tree = RTree::bulk_load(copper);
         let mut candidates = Vec::new();
         for (index, object) in layer.objects.iter().enumerate() {
-            if object.kind != ObjectKind::Flash {
+            if object.kind != ObjectKind::Flash || object.clear {
                 continue;
             }
             let Some(bounds) = layer.object_bounds_geometry(object) else {
@@ -261,7 +288,7 @@ pub(crate) fn check_mask_web(
         }
         let tree = RTree::bulk_load(candidates);
         for (index, object) in layer.objects.iter().enumerate() {
-            if object.kind != ObjectKind::Flash {
+            if object.kind != ObjectKind::Flash || object.clear {
                 continue;
             }
             let Some(bounds) = layer.object_bounds_geometry(object) else {
@@ -365,7 +392,7 @@ pub(crate) fn check_mask_trace_clearance(
             std::collections::BTreeSet::new();
         let mut closest: Option<(i64, [i64; 2])> = None;
         let mut sites: Vec<Site> = Vec::new();
-        for object in &layer.objects {
+        for object in layer.objects.iter().filter(|object| !object.clear) {
             let opening = object_ring(layer, object);
             if opening.len() < 3 {
                 continue;

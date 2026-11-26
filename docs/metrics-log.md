@@ -14588,3 +14588,30 @@ case-insensitive match and an unknown name is "missing", not "hidden".
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture; the tests build synthetic boards with `top`, a case-different name and a
 removed layer. `check-links` green.
+
+## 0.0.890 — A mask opening matches its pad, not a trace
+
+`best_match` ranked the copper under a mask opening by bounding-box area, so a
+trace crossing the opening could beat the pad: its long thin box has about the
+same area. On the owner's 2 × 2 panel a 2.5 × 0.25 mm trace over a
+1.55 × 0.40 mm opening measured −0.5025 mm, and most of the 228 negative or
+under-minimum rows were the trace's long side rather than the mask. The rule now
+requires one outline to contain the other, prefers a flash over a trace or
+region, then takes the smallest per-side difference; a clear-polarity object is
+skipped because it is a hole in the film, not an opening. A negative expansion
+keeps its warning but says a mask-defined pad is intentional.
+
+| Rule | Before | After |
+|---|---:|---:|
+| `mask.expansion` | 228 findings, −0.583 to +0.0229 mm | 24 findings, −0.370/−0.360 mm |
+| Report total | 449 findings | 245 findings |
+
+The 24 that remain are four windows over each of the HFCN-2275/LFCN-1700 ground
+paddles (`F200`, `F201`) and two per `F202`: the mask opening is 0.360–0.370 mm
+smaller per side than the 8.01 × 1.49 mm or 1.47 × 3.88 mm copper paddle, a
+mask-defined RF ground. They are real design choices, not a polarity or rotation
+error, and can be waived with that reason.
+
+Command: `./target/release/etcharion-app dfm <panel> --profile <custom> --json`.
+Fixture: the owner's 2 × 2 panel, not in the repository; profile: mask expansion
+minimum 0.025 mm, maximum unset.

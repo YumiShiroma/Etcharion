@@ -368,6 +368,18 @@ M02*\n";
     }
 
     #[test]
+    fn a_clear_flash_is_dropped_not_kept_as_an_opening() {
+        // `%LPC*%` draws where the mask is present. The reader resolves it and
+        // drops the flash, so a mask opening can never be a clear object.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
+%LPC*%\nX0Y0D03*\n%LPD*%\nX1000000Y0D03*\nM02*\n";
+        let parsed = parse("mask-clear.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.clear_objects, 1);
+        assert_eq!(parsed.layer.objects.len(), 1, "only the dark opening stays");
+        assert!(!parsed.layer.objects[0].clear);
+    }
+
+    #[test]
     fn a_step_and_repeat_copies_the_block() {
         let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
 %SRX2Y1I5000000J0*%\nX0Y0D03*\n%SR*%\nM02*\n";
