@@ -109,6 +109,7 @@ pub fn check(layout: &Layout, limits: &Limits) -> Report {
     });
     Report {
         profile: "panel".to_owned(),
+        ipc_class: crate::default_ipc_class(),
         findings,
         waived: Vec::new(),
     }

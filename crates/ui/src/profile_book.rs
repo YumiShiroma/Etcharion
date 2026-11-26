@@ -1,8 +1,9 @@
 //! DFM profiles saved beside the layout.
 //!
-//! The built-ins ship with the engine; a board shop that wants its own limits
-//! keeps a copy here. The file is the same shape as one built-in profile, so a
-//! profile can be shared as JSON without a converter.
+//! Nothing ships with the engine: a profile exists only after a user creates
+//! one from a fabricator's table or from an empty form. The file is the same
+//! shape as a profile passed to the CLI, so a profile can be shared as JSON
+//! without a converter.
 
 use etcharion_dfm::Profile;
 use serde::{Deserialize, Serialize};
@@ -107,9 +108,8 @@ mod tests {
     use super::*;
 
     fn profile(id: &str) -> Profile {
-        let mut profile = Profile::built_in("jlcpcb").expect("built-in");
-        profile.id = id.to_owned();
-        profile.name = id.to_owned();
+        let mut profile = Profile::empty(id, id);
+        profile.trace_width_nm = 150_000;
         profile
     }
 
@@ -130,6 +130,26 @@ mod tests {
         book.record(profile("custom-1"));
         book.record(profile("custom-2"));
         assert_eq!(book.next_id(), "custom-3");
+    }
+
+    #[test]
+    fn a_saved_class_survives_the_book() {
+        let mut book = ProfileBook::default();
+        let mut profile = profile("custom-1");
+        profile.ipc_class = 3;
+        book.record(profile);
+        let text = serde_json::to_string(&book).expect("serialise");
+        let back: ProfileBook = serde_json::from_str(&text).expect("deserialise");
+        assert_eq!(back.profiles[0].ipc_class, 3);
+    }
+
+    #[test]
+    fn deleting_leaves_no_profile() {
+        let mut book = ProfileBook::default();
+        book.record(profile("custom-1"));
+        book.remove("custom-1");
+        assert!(book.get("custom-1").is_none());
+        assert!(book.profiles.is_empty());
     }
 
     #[test]

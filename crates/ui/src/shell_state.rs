@@ -266,7 +266,7 @@ impl Default for EditorState {
             film_spec: etcharion_ops::FilmSpec::default(),
             film: None,
             ppp: 1.0,
-            profile: "jlcpcb".to_owned(),
+            profile: String::new(),
             panel_spec: etcharion_ops::PanelSpec::default(),
             panel_build: panels::PanelBuild::default(),
             library_selection: None,

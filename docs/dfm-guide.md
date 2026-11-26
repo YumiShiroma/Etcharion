@@ -16,7 +16,8 @@ either fixed or deliberately accepted, and the acceptance is written down.
 1. **The board** — copper, mask, paste, silkscreen, drill and outline geometry.
 2. **The profile** — the limits: minimum trace width, copper spacing, annular
    ring, drill range, aspect ratio, mask expansion, silkscreen width and so on.
-   Two built-ins ship (JLCPCB and Rezonit); copy one and edit it for your shop.
+   No profile ships: create the first one from a fabricator's capability table
+   in the profile window, then edit it freely.
 3. **The netlist** — which pieces of copper are supposed to be connected. The
    spacing rules only complain about copper that belongs to *different* nets, so
    without a netlist every object is its own net and the report fills with false

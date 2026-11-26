@@ -217,6 +217,7 @@ mod tests {
     fn report(rule: &str) -> Report {
         Report {
             profile: "test".to_owned(),
+            ipc_class: 2,
             findings: vec![finding(rule)],
             waived: Vec::new(),
         }
@@ -295,6 +296,7 @@ mod tests {
             .collect();
         let report = Report {
             profile: "test".to_owned(),
+            ipc_class: 2,
             findings,
             waived: Vec::new(),
         };

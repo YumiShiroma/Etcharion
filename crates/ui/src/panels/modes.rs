@@ -100,6 +100,19 @@ impl Shell {
                 self.dfm_run_button(ui);
                 if let Some(profile) = &profile {
                     self.dfm_limits(ui, profile);
+                    if !profile.checks_anything() {
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("dfm-profile-unset-all"))
+                                .size(10.0)
+                                .color(self.theme.warn()),
+                        );
+                    }
+                } else {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("dfm-profile-none"))
+                            .size(10.0)
+                            .color(self.theme.warn()),
+                    );
                 }
 
                 ui.add_space(12.0);
@@ -144,15 +157,14 @@ impl Shell {
             .iter()
             .map(|profile| (profile.id.clone(), profile.name.clone()))
             .collect::<Vec<_>>();
+        if custom.is_empty() {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("dfm-profile-none"))
+                    .size(10.0)
+                    .color(self.theme.warn()),
+            );
+        }
         ui.horizontal_wrapped(|ui| {
-            for id in etcharion_dfm::Profile::available() {
-                if ui
-                    .selectable_label(self.editors.profile == *id, *id)
-                    .clicked()
-                {
-                    self.editors.profile = (*id).to_owned();
-                }
-            }
             for (id, name) in &custom {
                 if ui
                     .selectable_label(self.editors.profile == *id, name.as_str())

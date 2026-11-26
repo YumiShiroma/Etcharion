@@ -116,6 +116,7 @@ mod finding_search_tests {
     fn report() -> etcharion_dfm::Report {
         etcharion_dfm::Report {
             profile: "test".to_owned(),
+            ipc_class: 2,
             findings: vec![
                 finding("copper.spacing", "F.Cu", "Close pair"),
                 finding("drill.hole", "", "Small hole"),

@@ -960,7 +960,8 @@ mod grouping_tests {
     #[test]
     fn findings_fold_into_one_group_per_rule() {
         let report = etcharion_dfm::Report {
-            profile: "jlcpcb".to_owned(),
+            profile: String::new(),
+            ipc_class: 2,
             findings: vec![
                 finding("copper.spacing", 3, 16_000),
                 finding("copper.spacing", 29, 12_000),
