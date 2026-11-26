@@ -39,6 +39,9 @@ fn a_waiver_removes_a_finding_from_the_counts() {
     let mut report = Report {
         profile: "test".to_owned(),
         ipc_class: 2,
+        template: None,
+        level: None,
+        foil_um: None,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,
@@ -69,6 +72,9 @@ fn a_waiver_for_another_layer_does_not_apply() {
     let mut report = Report {
         profile: "test".to_owned(),
         ipc_class: 2,
+        template: None,
+        level: None,
+        foil_um: None,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,

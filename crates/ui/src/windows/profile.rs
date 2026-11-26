@@ -616,6 +616,9 @@ fn source_cell(
             Some(ValueSource::Template { level, .. }) => {
                 format!("{} {level}", localizer.tr("dfm-profile-source-template"))
             }
+            Some(ValueSource::Ipc {
+                standard, class, ..
+            }) => format!("{standard} · {class}"),
             None => localizer.tr("dfm-profile-source-manual"),
         }
     };

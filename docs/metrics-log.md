@@ -14234,3 +14234,31 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture: the stage changes profile data and UI flow, so the evidence is the
 creation, empty-profile, deletion, CLI-refusal, IPC-range and report-header
 tests, not a measurement.
+
+## 0.0.872 — The engine checks what the template promises
+
+Stage 2 of the profile work: the Rezonit rows that stage 1 copied but no rule
+read now have rules. `via.diameter` judges only holes the drill file marks as
+vias, `copper.pth_clearance` measures inner-layer copper against plated holes,
+`copper.npth_clearance` measures every copper layer against non-plated holes,
+and `copper.scored_edge` applies 0.400 mm instead of the routed 0.250 mm when a
+`V-Cut` layer marks a scored job. `copper_to_edge_nm` now comes from the routed
+row, not the scoring row. Every new finding names its measurement, its limit and
+the value's source (template with level and foil, IPC standard, note and class
+marked secondary, or manual). IPC-7525B fills a **ratio**, not the wall:
+`paste_area_ratio_min` is 0.66 for every class and `paste.area_ratio` measures it
+at the stencil thickness from the stencil settings, reporting an unknown
+thickness instead of assuming one; `paste_wall_nm` stays empty. IPC-2226A supplies
+the 0.75:1 microvia aspect, and the rule reports that a hole's layer span is
+unknown rather than using the board thickness; land sizes and the laser range
+are left out. IPC-6012 class 3 adds a 0.050/0.025 mm annular floor only where the
+template is silent. The four text parameters are reported as unchecked because
+the model carries no text metrics, and voltage-based spacing waits for a per-net
+voltage. `Report` carries the template name, level and foil, and `to_markdown`
+prints them beside the IPC class. The conformance Rezonit profile follows the
+same table.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture: the stage changes limits and rules, so the evidence is the firing and
+silent cases for each new rule, the per-class fallback, the refill and
+unchecked-list tests, not a measurement.

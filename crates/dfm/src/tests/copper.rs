@@ -353,3 +353,89 @@ fn every_merged_pair_leaves_a_site() {
     assert_eq!(finding.count, 5);
     assert_eq!(finding.sites.len(), 5, "every pair is walkable");
 }
+
+fn outlined_copper(x_mm: f64, scored: bool) -> Board {
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(20_000_000), Nm::ZERO),
+            Point::new(Nm::new(20_000_000), Nm::new(20_000_000)),
+            Point::new(Nm::ZERO, Nm::new(20_000_000)),
+            Point::new(Nm::ZERO, Nm::ZERO),
+        ],
+        &[],
+    );
+    let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    copper.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[point(x_mm, 5.0), point(x_mm, 10.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(outline);
+    board.push(copper);
+    if scored {
+        board.push(Layer::new("V-Cut", LayerKind::Other, LayerSide::None));
+    }
+    board
+}
+
+#[test]
+fn a_scored_edge_uses_the_scored_limit_and_names_it() {
+    let board = outlined_copper(0.3, true);
+    let mut profile = profile();
+    profile.copper_to_edge_nm = 250_000;
+    profile.scored_edge_clearance_nm = 400_000;
+    let report = run(&board, &profile);
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.scored_edge")
+        .expect("scored-edge finding");
+    assert_eq!(finding.measured_nm, 250_000);
+    assert_eq!(finding.limit_nm, 400_000);
+    assert!(finding.message.contains("scored"), "{}", finding.message);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.copper_to_edge")
+    );
+}
+
+#[test]
+fn the_same_copper_on_a_routed_edge_passes() {
+    let board = outlined_copper(0.3, false);
+    let mut profile = profile();
+    profile.copper_to_edge_nm = 250_000;
+    profile.scored_edge_clearance_nm = 400_000;
+    let report = run(&board, &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.scored_edge"
+                || finding.rule == "copper.copper_to_edge")
+    );
+}
+
+#[test]
+fn a_scored_edge_with_enough_room_stays_silent() {
+    let board = outlined_copper(0.5, true);
+    let mut profile = profile();
+    profile.copper_to_edge_nm = 250_000;
+    profile.scored_edge_clearance_nm = 400_000;
+    let report = run(&board, &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.scored_edge")
+    );
+}

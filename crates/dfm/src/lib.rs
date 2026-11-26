@@ -19,6 +19,7 @@ use etcharion_model::{BBox, Board, LayerKind, LayerSide, Nm, ObjectKind, Point};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
+mod ipc;
 pub mod panel;
 mod profile;
 mod rules;
@@ -28,7 +29,7 @@ mod template;
 #[cfg(test)]
 mod tests;
 
-pub use profile::{Profile, ValueSource};
+pub use profile::{NotChecked, Profile, ValueSource};
 use rules::*;
 use shape::{ShapeItem, index_layer, shape_distance};
 pub use template::{FoilValues, Level, Template, TemplateRow};
@@ -160,6 +161,15 @@ pub struct Report {
     /// IPC performance class the profile was made for.
     #[serde(default = "default_ipc_class")]
     pub ipc_class: u8,
+    /// Template name the profile was created from, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub template: Option<String>,
+    /// Service level identifier, such as `advanced`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub level: Option<String>,
+    /// Copper foil thickness that was selected, in micrometres.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub foil_um: Option<u16>,
     /// Findings, sorted by rule, layer and position.
     pub findings: Vec<Finding>,
     /// Findings accepted by a waiver.
@@ -249,14 +259,23 @@ impl Report {
     /// Renders the report as Markdown.
     #[must_use]
     pub fn to_markdown(&self) -> String {
-        let mut text = format!(
-            "# DFM report\n\nProfile: **{}**\n\nIPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
-            self.profile,
+        let mut text = format!("# DFM report\n\nProfile: **{}**\n\n", self.profile);
+        if let Some(template) = &self.template {
+            let level = self.level.as_deref().unwrap_or("unknown");
+            let foil = self
+                .foil_um
+                .map_or_else(String::new, |foil| format!(", foil {foil} µm"));
+            text.push_str(&format!(
+                "Template: **{template}** — level {level}{foil}\n\n"
+            ));
+        }
+        text.push_str(&format!(
+            "IPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
             self.ipc_class,
             self.count(Severity::Error),
             self.count(Severity::Warning),
             self.count(Severity::Info)
-        );
+        ));
         if self.waived_count() > 0 {
             text.push_str(&format!("\n{} finding(s) waived.\n", self.waived_count()));
         }
@@ -322,6 +341,10 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_outline(board, &mut findings);
     check_trace_width(board, profile, &mut findings);
     check_drills(board, profile, &mut findings);
+    check_via_diameter(board, profile, &mut findings);
+    check_microvia_aspect(board, profile, &mut findings);
+    check_pth_clearance(board, profile, &mut findings);
+    check_npth_clearance(board, profile, &mut findings);
     check_aspect(board, profile, &mut findings);
     check_annular(board, profile, &mut findings);
     check_mask_expansion(board, profile, &mut findings);
@@ -330,6 +353,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
     check_mask_web(board, profile, &mut findings);
     check_mask_trace_clearance(board, profile, &mut findings);
     check_paste_wall(board, profile, &mut findings);
+    check_paste_area_ratio(board, profile, &mut findings);
     check_hole_spacing(board, profile, &mut findings);
     check_assembly(board, &mut findings);
     check_copper_to_edge(board, profile, &mut findings);
@@ -353,9 +377,19 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<&NetMap>) ->
             ))
     });
 
+    let origin = profile.template_origin().map(|(template, level, foil)| {
+        let name = Template::all()
+            .into_iter()
+            .find(|item| item.id == template)
+            .map_or(template, |item| item.name);
+        (name, level, foil)
+    });
     Report {
         profile: profile.id.clone(),
         ipc_class: profile.ipc_class,
+        template: origin.as_ref().map(|(name, _, _)| name.clone()),
+        level: origin.as_ref().map(|(_, level, _)| level.clone()),
+        foil_um: origin.as_ref().and_then(|(_, _, foil)| *foil),
         findings,
         waived: Vec::new(),
     }

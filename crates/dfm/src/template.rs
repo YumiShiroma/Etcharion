@@ -226,7 +226,7 @@ impl Template {
             value
         }
 
-        let mappings: [(&str, &str, Option<&str>); 12] = [
+        let mappings: [(&str, &str, Option<&str>); 17] = [
             (
                 "trace_width_nm",
                 "trace_width",
@@ -236,7 +236,8 @@ impl Template {
             ("drill_min_nm", "pth_min", None),
             ("drill_max_nm", "half_hole_max", None),
             ("annular_nm", "annular_pad", Some("annular_multilayer_nm")),
-            ("copper_to_edge_nm", "vscore_clearance", None),
+            ("copper_to_edge_nm", "routed_clearance", None),
+            ("scored_edge_clearance_nm", "vscore_clearance", None),
             ("hole_spacing_nm", "hole_spacing", None),
             (
                 "mask_expansion_min_nm",
@@ -247,6 +248,10 @@ impl Template {
             ("mask_trace_clearance_nm", "mask_trace_clearance", None),
             ("silkscreen_width_nm", "mark_line", None),
             ("silkscreen_clearance_nm", "text_mask_fr4", None),
+            ("via_min_nm", "via_diameter_min", None),
+            ("via_max_nm", "via_diameter_max", None),
+            ("pth_clearance_inner_nm", "pth_inner_clearance", None),
+            ("npth_clearance_nm", "npth_clearance", None),
         ];
         for (field, parameter, mirror) in mappings {
             let Some(value) = assign(
@@ -270,6 +275,7 @@ impl Template {
             profile.aspect_max = aspect as f32;
             profile.sources.insert("aspect_max".to_owned(), source);
         }
+        profile.apply_ipc();
         profile
     }
 }
@@ -296,6 +302,11 @@ fn set_field(profile: &mut Profile, field: &str, value: i64) {
         "mask_trace_clearance_nm" => profile.mask_trace_clearance_nm = value,
         "silkscreen_width_nm" => profile.silkscreen_width_nm = value,
         "silkscreen_clearance_nm" => profile.silkscreen_clearance_nm = value,
+        "via_min_nm" => profile.via_min_nm = value,
+        "via_max_nm" => profile.via_max_nm = value,
+        "pth_clearance_inner_nm" => profile.pth_clearance_inner_nm = value,
+        "npth_clearance_nm" => profile.npth_clearance_nm = value,
+        "scored_edge_clearance_nm" => profile.scored_edge_clearance_nm = value,
         _ => {}
     }
 }

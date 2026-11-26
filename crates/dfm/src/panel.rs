@@ -110,6 +110,9 @@ pub fn check(layout: &Layout, limits: &Limits) -> Report {
     Report {
         profile: "panel".to_owned(),
         ipc_class: crate::default_ipc_class(),
+        template: None,
+        level: None,
+        foil_um: None,
         findings,
         waived: Vec::new(),
     }

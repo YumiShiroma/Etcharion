@@ -218,6 +218,9 @@ mod tests {
         Report {
             profile: "test".to_owned(),
             ipc_class: 2,
+            template: None,
+            level: None,
+            foil_um: None,
             findings: vec![finding(rule)],
             waived: Vec::new(),
         }
@@ -297,6 +300,9 @@ mod tests {
         let report = Report {
             profile: "test".to_owned(),
             ipc_class: 2,
+            template: None,
+            level: None,
+            foil_um: None,
             findings,
             waived: Vec::new(),
         };

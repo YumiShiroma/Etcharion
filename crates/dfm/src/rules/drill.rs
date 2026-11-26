@@ -12,6 +12,10 @@ struct DrillHole<'a> {
     point: Point,
     /// Its diameter.
     diameter: Nm,
+    /// Plating the drill file records, or `Unknown`.
+    plating: etcharion_model::Plating,
+    /// Hole class the drill file records, or `Unknown`.
+    hole: etcharion_model::HoleKind,
 }
 
 /// Every hole on the board's drill layers, in file order.
@@ -38,6 +42,14 @@ fn drill_holes(board: &Board) -> impl Iterator<Item = DrillHole<'_>> {
                     name: layer.name.as_str(),
                     point,
                     diameter,
+                    plating: layer
+                        .drill_tools
+                        .get(&object.aperture)
+                        .map_or(etcharion_model::Plating::Unknown, |tool| tool.plating),
+                    hole: layer
+                        .drill_tools
+                        .get(&object.aperture)
+                        .map_or(etcharion_model::HoleKind::Unknown, |tool| tool.hole),
                 })
             })
         })
@@ -108,6 +120,225 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
             sites: Vec::new(),
         });
     }
+}
+
+/// A via drill outside the range the fabricator quotes.
+///
+/// Only a hole the drill file marks as a via is judged: a component lead and a
+/// mounting hole have their own range, and a file without tool metadata cannot
+/// tell them apart, so the rule stays quiet rather than guessing.
+pub(crate) fn check_via_diameter(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.via_min_nm <= 0 && profile.via_max_nm <= 0 {
+        return;
+    }
+    for hole in drill_holes(board) {
+        if hole.hole != etcharion_model::HoleKind::Via {
+            continue;
+        }
+        let diameter = hole.diameter.get();
+        let (limit, field, comparison) = if profile.via_min_nm > 0 && diameter < profile.via_min_nm
+        {
+            (profile.via_min_nm, "via_min_nm", "smaller than")
+        } else if profile.via_max_nm > 0 && diameter > profile.via_max_nm {
+            (profile.via_max_nm, "via_max_nm", "larger than")
+        } else {
+            continue;
+        };
+        findings.push(Finding {
+            rule: "via.diameter".to_owned(),
+            severity: Severity::Error,
+            count: 1,
+            layer: hole.name.to_owned(),
+            measured_nm: diameter,
+            limit_nm: limit,
+            position_nm: [hole.point.x.get(), hole.point.y.get()],
+            message: format!(
+                "via drill {} mm is {comparison} the profile limit {} mm ({})",
+                mm(diameter),
+                mm(limit),
+                profile.source_text(field)
+            ),
+            sites: Vec::new(),
+        });
+    }
+}
+
+/// The microvia aspect ratio, when the stackup can give the depth.
+///
+/// IPC-2226A states the limit as dielectric depth over microvia diameter. The
+/// canonical model stores the board stackup but not which layers a hole spans,
+/// so the depth of one microvia is unknown: the rule reports that instead of
+/// assuming the whole board thickness. A hole is recognised as a microvia only
+/// when the profile carries the laser range; without it the rule stays quiet
+/// rather than guessing from a diameter.
+pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.microvia_aspect_max <= 0.0 || copper_layers(board) <= 2 {
+        return;
+    }
+    let (Some(low), Some(high)) = (profile.microvia_min_nm, profile.microvia_max_nm) else {
+        return;
+    };
+    for hole in drill_holes(board) {
+        if hole.hole != etcharion_model::HoleKind::Via {
+            continue;
+        }
+        let diameter = hole.diameter.get();
+        if !(low..=high).contains(&diameter) {
+            continue;
+        }
+        findings.push(Finding {
+            rule: "via.microvia_aspect".to_owned(),
+            severity: Severity::Info,
+            count: 1,
+            layer: hole.name.to_owned(),
+            measured_nm: diameter,
+            limit_nm: 0,
+            position_nm: [hole.point.x.get(), hole.point.y.get()],
+            message: format!(
+                "microvia aspect not measured: the hole's layer span is unknown (the profile allows {:.2}:1; {})",
+                profile.microvia_aspect_max,
+                profile.source_text("microvia_aspect_max")
+            ),
+            sites: Vec::new(),
+        });
+    }
+}
+
+/// Copper too close to an inner-layer plated hole.
+pub(crate) fn check_pth_clearance(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    check_hole_clearance(
+        board,
+        profile,
+        etcharion_model::Plating::Plated,
+        true,
+        "copper.pth_clearance",
+        "pth_clearance_inner_nm",
+        findings,
+    );
+}
+
+/// Copper too close to a non-plated hole, on every copper layer.
+pub(crate) fn check_npth_clearance(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    check_hole_clearance(
+        board,
+        profile,
+        etcharion_model::Plating::NonPlated,
+        false,
+        "copper.npth_clearance",
+        "npth_clearance_nm",
+        findings,
+    );
+}
+
+/// Shared body of the two hole-clearance rules.
+fn check_hole_clearance(
+    board: &Board,
+    profile: &Profile,
+    plating: etcharion_model::Plating,
+    inner_only: bool,
+    rule: &str,
+    field: &str,
+    findings: &mut Vec<Finding>,
+) {
+    let limit_nm = match field {
+        "pth_clearance_inner_nm" => profile.pth_clearance_inner_nm,
+        _ => profile.npth_clearance_nm,
+    };
+    if limit_nm <= 0 {
+        return;
+    }
+    let holes: Vec<DrillHole<'_>> = drill_holes(board)
+        .filter(|hole| hole.plating == plating)
+        .collect();
+    if holes.is_empty() {
+        return;
+    }
+    let margin = Nm::new(limit_nm).to_mm();
+    for layer in &board.layers {
+        if layer.kind() != LayerKind::Copper || (inner_only && layer.side != LayerSide::Inner) {
+            continue;
+        }
+        let tree = rstar::RTree::bulk_load(index_layer(
+            layer,
+            margin,
+            &[
+                ObjectKind::Trace,
+                ObjectKind::Arc,
+                ObjectKind::Flash,
+                ObjectKind::Region,
+            ],
+        ));
+        if tree.size() == 0 {
+            continue;
+        }
+        for hole in &holes {
+            let radius = hole.diameter.get() / 2;
+            let reach = Nm::new(radius + limit_nm).to_mm();
+            let query = rstar::AABB::from_corners(
+                [hole.point.x.to_mm() - reach, hole.point.y.to_mm() - reach],
+                [hole.point.x.to_mm() + reach, hole.point.y.to_mm() + reach],
+            );
+            let mut worst: Option<i64> = None;
+            for item in tree.locate_in_envelope_intersecting(query) {
+                let Some(gap) = ring_to_hole(&item.ring, item.object, hole.point, radius) else {
+                    continue;
+                };
+                if worst.is_none_or(|current| gap < current) {
+                    worst = Some(gap);
+                }
+            }
+            let Some(gap) = worst else {
+                continue;
+            };
+            if gap >= limit_nm {
+                continue;
+            }
+            let kind = if inner_only { "plated" } else { "non-plated" };
+            findings.push(Finding {
+                rule: rule.to_owned(),
+                severity: Severity::Error,
+                count: 1,
+                layer: layer.name.clone(),
+                measured_nm: gap,
+                limit_nm,
+                position_nm: [hole.point.x.get(), hole.point.y.get()],
+                message: format!(
+                    "copper is {} mm from a {kind} hole; the profile requires {} mm ({})",
+                    mm(gap),
+                    mm(limit_nm),
+                    profile.source_text(field)
+                ),
+                sites: Vec::new(),
+            });
+        }
+    }
+}
+
+/// The gap between one copper object and a circular hole.
+fn ring_to_hole(
+    ring: &[Point],
+    object: &etcharion_model::GraphicObject,
+    centre: Point,
+    radius: i64,
+) -> Option<i64> {
+    if ring.is_empty() {
+        return None;
+    }
+    let closed = matches!(
+        object.kind,
+        ObjectKind::Flash | ObjectKind::Region | ObjectKind::Polygon
+    );
+    if closed && point_in_ring(centre, ring) {
+        return Some(0);
+    }
+    let mut best = i64::MAX;
+    for (a, b) in segments(ring) {
+        best = best.min(segment_distance(a, b, centre, centre));
+    }
+    if best == i64::MAX {
+        return None;
+    }
+    Some((best - radius - object.width.get() / 2).max(0))
 }
 
 /// Board thickness divided by drill diameter.

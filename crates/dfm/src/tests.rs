@@ -8,6 +8,7 @@ mod assembly;
 mod board;
 mod copper;
 mod drill;
+mod ipc;
 mod mask;
 mod silkscreen;
 mod template;

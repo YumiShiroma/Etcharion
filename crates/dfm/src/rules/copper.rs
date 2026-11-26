@@ -377,6 +377,27 @@ impl PourSpacing<'_> {
 /// A real clearance needs ring-to-ring distance, which arrives with the
 /// clearance rule; a box test is deliberately conservative and cheap.
 pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    // A scored job needs more material beside the cut than a routed one. The
+    // panelizer writes a `V-Cut` layer when it scores the array, and that layer
+    // is the only signal the canonical board carries: no format this build reads
+    // stores a V-cut specification. Without the layer the routed limit applies.
+    let scored = board.layers.iter().any(is_scored_mark);
+    let (limit_nm, rule, field) = if scored && profile.scored_edge_clearance_nm > 0 {
+        (
+            profile.scored_edge_clearance_nm,
+            "copper.scored_edge",
+            "scored_edge_clearance_nm",
+        )
+    } else {
+        (
+            profile.copper_to_edge_nm,
+            "copper.copper_to_edge",
+            "copper_to_edge_nm",
+        )
+    };
+    if limit_nm <= 0 {
+        return;
+    }
     // A panel carries one outline per instance, so the board edge is the union
     // of them, not the first one found.
     let Some(outline) = board
@@ -411,7 +432,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
             else {
                 continue;
             };
-            if distance >= profile.copper_to_edge_nm {
+            if distance >= limit_nm {
                 continue;
             }
             // The pair from the copper to the edge it is closest to, so the
@@ -437,14 +458,20 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
             };
             let position = [from.x.get(), from.y.get()];
             findings.push(Finding {
-                rule: "copper.copper_to_edge".to_owned(),
+                rule: rule.to_owned(),
                 severity: Severity::Error,
                 count: 1,
                 layer: layer.name.clone(),
                 measured_nm: distance,
-                limit_nm: profile.copper_to_edge_nm,
+                limit_nm,
                 position_nm: position,
-                message: "copper is closer to the board edge than the profile allows".to_owned(),
+                message: format!(
+                    "copper is {} mm from the {} board edge; the profile requires {} mm ({})",
+                    mm(distance),
+                    if scored { "scored" } else { "routed" },
+                    mm(limit_nm),
+                    profile.source_text(field)
+                ),
                 sites: vec![Site {
                     position_nm: position,
                     measured_nm: distance,
@@ -454,4 +481,12 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
             });
         }
     }
+}
+
+/// Whether a layer marks a scored edge.
+///
+/// The panelizer writes `V-Cut` for a scored array; a layer with that name is
+/// the convention the two crates share today.
+fn is_scored_mark(layer: &etcharion_model::Layer) -> bool {
+    layer.name.eq_ignore_ascii_case("v-cut") || layer.name.eq_ignore_ascii_case("vcut")
 }

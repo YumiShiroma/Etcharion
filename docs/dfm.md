@@ -38,12 +38,18 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `silkscreen.pad_clearance` | silkscreen touching or inside a mask opening | warning |
 | `mask.bridging` | web between two solder-mask openings | warning |
 | `drill.hole_to_hole` | copper web between two drilled holes | error |
+| `via.diameter` | drill of a hole the drill file marks as a via against the profile's via range | error |
+| `copper.pth_clearance` | copper on an inner layer against a plated hole | error |
+| `copper.npth_clearance` | copper on any layer against a non-plated hole | error |
+| `copper.scored_edge` | copper inset from the edge when a `V-Cut` layer marks a scored job | error |
 | `assembly.reference` | duplicate reference designators | error |
 | `assembly.missing` | component with no value or footprint | warning |
 | `assembly.component_outside` | component origin outside the board outline | warning |
 | `via.microvia_drill` | a hole in the laser range on a multilayer board | info |
 | `mask.trace_clearance` | copper close to a mask opening it does not expose | warning |
 | `paste.stencil_wall` | paste opening area divided by its perimeter | warning |
+| `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
+| `via.microvia_aspect` | a microvia whose dielectric depth the model cannot give | info |
 | `outline.missing` | no outline layer at all | warning |
 | `copper.pour_spacing` | clearance between a pour's boundary and copper (this port only) | error |
 
@@ -200,9 +206,13 @@ every value the template publishes into the flat fields the rules read:
 |---|---|
 | trace width, single and multilayer | Проводник |
 | spacing, single and multilayer | Зазор между проводниками |
-| copper to edge | Отступ от края при скрайбировании (0.400) |
+| copper to edge (routed) | Отступ от фрезеруемых контуров (0.250) |
+| copper to edge (scored) | Отступ от края при скрайбировании (0.400) |
 | drill min | Металлизированное отверстие |
 | drill max | Полуотверстие maximum (5.0) |
+| via min and max | Диаметр переходного отверстия, минимум / максимум |
+| copper to a plated hole, inner layers | Отступ топологии от PTH на внутренних слоях (0.250) |
+| copper to a non-plated hole | Отступ топологии от NPTH (0.200) |
 | annular ring, single and multilayer | Поясок монтажной площадки (PAD) |
 | aspect | Отношение сторон (7.0 / 10.0 / 15.0) |
 | mask expansion min and max | Припуск паяльной маски (0.025) |
@@ -212,11 +222,64 @@ every value the template publishes into the flat fields the rules read:
 | silkscreen clearance | Вскрытие текста в маске по текстолиту (0.150) |
 | hole spacing | Расстояние между краями двух отверстий (0.200) |
 
-A parameter the template does not publish stays empty: paste wall, board
-minimum and maximum, and the microvia range. The profile window marks every
-empty field «не задано — DFM не проверяет», and the matching rule stays quiet.
-Zero means unset, not an impossible limit. A later stage can add IPC fallbacks
-for those fields; this stage does not invent numbers.
+A parameter the template does not publish stays empty: board minimum and
+maximum, the microvia range, and the four text parameters. The profile window
+marks every empty field «не задано — DFM не проверяет», and the matching rule
+stays quiet. Zero means unset, not an impossible limit.
+
+The stencil is filled from IPC-7525B as a **ratio**, not as a wall: the
+standard gives an area ratio of 0.66 and an aspect ratio of 1.5 for every
+product class, and `paste_area_ratio_min` carries the area-ratio floor. The
+canonical model has no text metrics, and `paste_wall_nm` stays empty with the
+note that the standard states a ratio while the field is a wall width. The
+ratio needs the stencil thickness; the UI takes it from the stencil settings and
+the DFM job copies it into `stencil_thickness_nm`. When the caller does not
+supply it (a CLI run with no stencil setting), the rule reports «stencil
+thickness is unknown — area ratio not measured» instead of assuming 0.12 mm.
+
+The microvia aspect ratio comes from IPC-2226A: dielectric depth over diameter
+0.75:1. The model stores the stackup but not which layers a microvia spans, so
+the depth of one hole is unknown; the rule reports that rather than using the
+whole board thickness. A hole is recognised as a microvia only when the profile
+carries the laser range, and that range is **not** filled from IPC: the
+published summaries give land sizes (approximately 325 µm capture for class 2,
+350 µm for class 3), but this build has no microvia land concept and no copy of
+the diameter table, so those numbers are left out.
+
+Silkscreen text height (1.000), text stroke (0.150), mask text on laminate
+(0.150) and mask text on copper (0.250) are published by the template but cannot
+become rules: the canonical model stores strokes, not text, so it has no text
+height or stroke to measure. The fields exist and are reported as «не
+проверяется», never silently passed. A hatched pour is not distinguishable from
+a filled region either, so the mesh line/gap rows have no fields at all.
+Board minimum and maximum are a fabricator's capability, not an IPC class
+value, and the window says «задаёт фабрика».
+
+The annular ring stays the template's value (0.200 / 0.150 for Rezonit), which
+is larger than the IPC-6012 floor and therefore wins. When the template is
+silent and the class is 3, `apply_ipc` adds the secondary floor: 0.050 mm
+external and 0.025 mm internal. Class 2 permits a 90-degree breakout and its
+floor depends on the line width, a rule-time number, so the profile leaves it
+unset instead of guessing.
+
+Every IPC number is a **secondary source**: this build has no copy of the
+standards, so the edition is recorded and the provenance string says
+`(secondary)`. IPC-7525B and IPC-2226A are named by the owner; the IPC-6012
+edition was not supplied and is printed without one until the owner confirms
+it.
+
+Conductor spacing by voltage (IPC-2221B, Table 6-1) is not implemented. The
+31–50 V band is B1 inner 0.100 mm, B2 external uncoated 0.600 mm and B4
+external coated 0.130 mm, with per-volt coefficients above 500 V of 0.0025,
+0.005 and 0.00305 mm/V. The canonical model has no voltage per net, so a
+spacing rule would have to invent the voltage; it waits for a per-net voltage
+attribute.
+
+A scored job needs 0.400 mm of copper-to-edge rather than the routed 0.250.
+The canonical board does not store a V-cut specification, so the engine uses the
+`V-Cut` layer the panelizer writes as the signal; without that layer the routed
+limit applies. The decision is named in the finding, which reports the measured
+inset, the limit and the source in one message.
 
 Every value a created profile carries records where it came from: the template
 id, the service level and the foil, or «задано вручную» after the user edits it.
@@ -231,9 +294,17 @@ for industrial and professional products with increased reliability, 3 for high
 reliability under harsh conditions. The creation wizard starts it from the
 level (Базовый and Продвинутый → 2, Предельный → 3) and the user changes it
 freely. The class is stored with the profile, shown beside the template line in
-the profile window, and printed in the DFM report header so a finding's
-threshold can be traced to the class it was made for. No IPC numbers are filled
-from it yet.
+the profile window, and printed in the DFM report header together with the
+template name and level, so a finding's threshold can be traced to the class it
+was made for.
+
+The class fills only the parameters the template leaves out and this build can
+cite: the IPC-7525B paste area ratio, the IPC-2226A microvia aspect limit, and
+the IPC-6012 class-3 annular floor when the template is silent. Changing the
+class later rewrites only values whose source is `IPC-…`, identified by the
+`ValueSource::Ipc` variant in the profile's source map; a template value and a
+manual edit are left alone, and a floor that the new class no longer cites is
+cleared rather than left behind.
 
 Limits a fabricator quotes per layer count are stored twice — `trace_width_nm`
 and `trace_width_multilayer_nm`, and the same for spacing, annular ring and the

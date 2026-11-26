@@ -11,7 +11,8 @@ fn the_35_um_basic_profile_has_the_published_values() {
     assert_eq!(profile.trace_width_multilayer_nm, Some(200_000));
     assert_eq!(profile.spacing_nm, 200_000);
     assert_eq!(profile.spacing_multilayer_nm, Some(200_000));
-    assert_eq!(profile.copper_to_edge_nm, 400_000);
+    assert_eq!(profile.copper_to_edge_nm, 250_000);
+    assert_eq!(profile.scored_edge_clearance_nm, 400_000);
     assert_eq!(profile.drill_min_nm, 300_000);
     assert_eq!(profile.drill_max_nm, 5_000_000);
     assert_eq!(profile.annular_nm, 200_000);
@@ -24,13 +25,22 @@ fn the_35_um_basic_profile_has_the_published_values() {
     assert_eq!(profile.silkscreen_width_nm, 150_000);
     assert_eq!(profile.silkscreen_clearance_nm, 150_000);
     assert_eq!(profile.hole_spacing_nm, 200_000);
+    assert_eq!(profile.via_min_nm, 300_000);
+    assert_eq!(profile.via_max_nm, 500_000);
+    assert_eq!(profile.pth_clearance_inner_nm, 250_000);
+    assert_eq!(profile.npth_clearance_nm, 200_000);
     assert_eq!(profile.ipc_class, 2);
-    // The table publishes no stencil wall, board size or microvia range.
+    // IPC fills the area-ratio floor and the microvia aspect; the table
+    // publishes no stencil wall, board size, microvia range or text metrics.
     assert_eq!(profile.paste_wall_nm, 0);
+    assert!((profile.paste_area_ratio_min - 0.66).abs() < f32::EPSILON);
+    assert!((profile.microvia_aspect_max - 0.75).abs() < f32::EPSILON);
     assert_eq!(profile.board_min_nm, [0, 0]);
     assert_eq!(profile.board_max_nm, [0, 0]);
     assert_eq!(profile.microvia_min_nm, None);
     assert_eq!(profile.microvia_max_nm, None);
+    assert_eq!(profile.silk_text_height_nm, 0);
+    assert_eq!(profile.mask_text_laminate_nm, 0);
 }
 
 #[test]
@@ -41,6 +51,8 @@ fn the_18_um_advanced_profile_has_the_other_column() {
     assert_eq!(profile.spacing_nm, 100_000);
     assert_eq!(profile.drill_min_nm, 200_000);
     assert_eq!(profile.annular_nm, 150_000);
+    assert_eq!(profile.via_min_nm, 200_000);
+    assert_eq!(profile.npth_clearance_nm, 200_000);
     assert!((profile.aspect_max - 10.0).abs() < f32::EPSILON);
     assert_eq!(profile.mask_trace_clearance_nm, 75_000);
     assert_eq!(profile.mask_web_nm, 100_000);
@@ -73,11 +85,16 @@ fn every_mapped_field_records_its_template_level_and_foil() {
             assert_eq!(*foil_um, Some(35));
         }
         crate::ValueSource::Manual => panic!("a created value is not manual"),
+        crate::ValueSource::Ipc { .. } => panic!("a template row is not IPC-sourced"),
     }
     assert!(
-        !profile.sources.contains_key("paste_wall_nm"),
-        "an unset field has no source"
+        !profile.sources.contains_key("silk_text_height_nm"),
+        "a field without a rule has no source"
     );
+    assert!(matches!(
+        profile.sources.get("paste_area_ratio_min"),
+        Some(crate::ValueSource::Ipc { class: 2, .. })
+    ));
 }
 
 #[test]

@@ -14,6 +14,7 @@ are in `docs/metrics-log.md`.
 
 ### Features
 
+- **dfm:** check via diameter, inner-layer plated-hole clearance, non-plated-hole clearance and the scored-edge inset from the template, add the IPC-7525B paste area ratio and IPC-2226A microvia aspect, and name the value, limit and source in every new finding
 - **dfm:** no profile ships; create one from the Rezonit capability template at a service level and foil, edit it freely, and carry an IPC class through the store and the report header
 - **ui:** the DFM profile window creates a profile from a template or an empty form, shows unset limits as unchecked, and deletes without falling back to a built-in
 

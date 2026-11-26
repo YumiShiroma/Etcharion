@@ -89,6 +89,9 @@ fn dfm() -> Value {
         "properties": {
             "profile": {"type": "string"},
             "ipc_class": {"type": "integer", "minimum": 1, "maximum": 3},
+            "template": {"type": ["string", "null"], "description": "Template name the profile was created from"},
+            "level": {"type": ["string", "null"], "description": "Service level identifier, such as `advanced`"},
+            "foil_um": {"type": ["integer", "null"], "description": "Selected copper foil in micrometres"},
             "findings": {"type": "array", "items": dfm_finding()},
             "waived": {"type": "array", "items": {"type": "object"}}
         }

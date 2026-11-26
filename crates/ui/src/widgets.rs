@@ -962,6 +962,9 @@ mod grouping_tests {
         let report = etcharion_dfm::Report {
             profile: String::new(),
             ipc_class: 2,
+            template: None,
+            level: None,
+            foil_um: None,
             findings: vec![
                 finding("copper.spacing", 3, 16_000),
                 finding("copper.spacing", 29, 12_000),

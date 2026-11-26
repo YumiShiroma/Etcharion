@@ -28,8 +28,30 @@ pub enum ValueSource {
         #[serde(default)]
         foil_um: Option<u16>,
     },
+    /// Filled from an IPC standard because the template does not publish it.
+    Ipc {
+        /// Standard and edition, such as `IPC-7525B`.
+        standard: String,
+        /// IPC performance class the profile carries when it was filled.
+        class: u8,
+        /// What in the standard the number is, such as `area ratio`.
+        note: String,
+    },
     /// Changed by the user after the profile was created.
     Manual,
+}
+
+/// Why a parameter is not checked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotChecked {
+    /// The profile leaves it unset, so its rule stays quiet.
+    Unset,
+    /// The canonical model carries no text size or stroke width.
+    NoTextMetrics,
+    /// The standard states a ratio; the profile field is a wall width.
+    RatioNotWall,
+    /// The fabricator sets it; it is not an IPC class value.
+    Fabricator,
 }
 
 /// One fabrication limit set.
@@ -102,9 +124,47 @@ pub struct Profile {
     /// Minimum stencil wall of a paste opening, area divided by perimeter.
     #[serde(default)]
     pub paste_wall_nm: i64,
+    /// Minimum paste area ratio, opening area divided by wall area.
+    #[serde(default)]
+    pub paste_area_ratio_min: f32,
+    /// Stencil thickness the area ratio is measured against, from the stencil
+    /// settings. Zero when the caller does not know it.
+    #[serde(default)]
+    pub stencil_thickness_nm: i64,
+    /// Largest dielectric depth divided by microvia diameter.
+    #[serde(default)]
+    pub microvia_aspect_max: f32,
     /// Minimum copper web between two drilled holes.
     #[serde(default)]
     pub hole_spacing_nm: i64,
+    /// Smallest via drill.
+    #[serde(default)]
+    pub via_min_nm: i64,
+    /// Largest via drill.
+    #[serde(default)]
+    pub via_max_nm: i64,
+    /// Copper clearance to a plated hole on an inner layer.
+    #[serde(default)]
+    pub pth_clearance_inner_nm: i64,
+    /// Copper clearance to a non-plated hole on any layer.
+    #[serde(default)]
+    pub npth_clearance_nm: i64,
+    /// Minimum silkscreen text height. No rule can fire: the model has no text
+    /// size, so the field stays unset.
+    #[serde(default)]
+    pub silk_text_height_nm: i64,
+    /// Minimum silkscreen text stroke. Unset for the same reason.
+    #[serde(default)]
+    pub silk_text_stroke_nm: i64,
+    /// Minimum mask opening for text on laminate. Unset: no text metrics.
+    #[serde(default)]
+    pub mask_text_laminate_nm: i64,
+    /// Minimum mask opening for text on copper. Unset: no text metrics.
+    #[serde(default)]
+    pub mask_text_copper_nm: i64,
+    /// Copper clearance to the board edge when the job is scored.
+    #[serde(default)]
+    pub scored_edge_clearance_nm: i64,
     /// Where each value came from, keyed by the field name.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub sources: BTreeMap<String, ValueSource>,
@@ -148,7 +208,19 @@ impl Profile {
             mask_web_nm: 0,
             mask_trace_clearance_nm: 0,
             paste_wall_nm: 0,
+            paste_area_ratio_min: 0.0,
+            stencil_thickness_nm: 0,
+            microvia_aspect_max: 0.0,
             hole_spacing_nm: 0,
+            via_min_nm: 0,
+            via_max_nm: 0,
+            pth_clearance_inner_nm: 0,
+            npth_clearance_nm: 0,
+            silk_text_height_nm: 0,
+            silk_text_stroke_nm: 0,
+            mask_text_laminate_nm: 0,
+            mask_text_copper_nm: 0,
+            scored_edge_clearance_nm: 0,
             sources: BTreeMap::new(),
         }
     }
@@ -197,10 +269,21 @@ impl Profile {
             self.mask_trace_clearance_nm,
             self.paste_wall_nm,
             self.hole_spacing_nm,
+            self.via_min_nm,
+            self.via_max_nm,
+            self.pth_clearance_inner_nm,
+            self.npth_clearance_nm,
+            self.silk_text_height_nm,
+            self.silk_text_stroke_nm,
+            self.mask_text_laminate_nm,
+            self.mask_text_copper_nm,
+            self.scored_edge_clearance_nm,
         ]
         .into_iter()
         .any(|value| value != 0)
             || self.aspect_max > 0.0
+            || self.paste_area_ratio_min > 0.0
+            || self.microvia_aspect_max > 0.0
     }
 
     /// The same profile with the layer-count variants resolved for `board`.
@@ -229,6 +312,217 @@ impl Profile {
             }
         }
         profile
+    }
+
+    /// The template, level and foil the profile was created from.
+    ///
+    /// Read from the recorded sources rather than from a separate header, so a
+    /// value moved by hand cannot leave a stale origin behind.
+    #[must_use]
+    pub fn template_origin(&self) -> Option<(String, String, Option<u16>)> {
+        self.sources.values().find_map(|source| match source {
+            ValueSource::Template {
+                template,
+                level,
+                foil_um,
+            } => Some((template.clone(), level.clone(), *foil_um)),
+            ValueSource::Ipc { .. } | ValueSource::Manual => None,
+        })
+    }
+
+    /// A short label for where one value came from, for a finding message.
+    #[must_use]
+    pub fn source_text(&self, field: &str) -> String {
+        match self.sources.get(field) {
+            Some(ValueSource::Template {
+                template,
+                level,
+                foil_um,
+            }) => {
+                let foil = foil_um.map_or_else(String::new, |foil| format!(", foil {foil} µm"));
+                format!("template {template}, level {level}{foil}")
+            }
+            Some(ValueSource::Ipc {
+                standard,
+                class,
+                note,
+            }) => {
+                format!("{standard}, {note}, class {class} (secondary)")
+            }
+            Some(ValueSource::Manual) => "manual".to_owned(),
+            None => "unset".to_owned(),
+        }
+    }
+
+    /// Whether one field carries a value.
+    #[must_use]
+    pub fn field_is_set(&self, field: &str) -> bool {
+        match field {
+            "trace_width_nm" => self.trace_width_nm != 0,
+            "trace_width_multilayer_nm" => self.trace_width_multilayer_nm.unwrap_or(0) != 0,
+            "spacing_nm" => self.spacing_nm != 0,
+            "spacing_multilayer_nm" => self.spacing_multilayer_nm.unwrap_or(0) != 0,
+            "copper_to_edge_nm" => self.copper_to_edge_nm != 0,
+            "drill_min_nm" => self.drill_min_nm != 0,
+            "drill_min_nm_multilayer" => self.drill_min_nm_multilayer.unwrap_or(0) != 0,
+            "drill_max_nm" => self.drill_max_nm != 0,
+            "microvia_min_nm" => self.microvia_min_nm.unwrap_or(0) != 0,
+            "microvia_max_nm" => self.microvia_max_nm.unwrap_or(0) != 0,
+            "board_min_nm" => self.board_min_nm.iter().any(|value| *value != 0),
+            "board_max_nm" => self.board_max_nm.iter().any(|value| *value != 0),
+            "annular_nm" => self.annular_nm != 0,
+            "annular_multilayer_nm" => self.annular_multilayer_nm.unwrap_or(0) != 0,
+            "aspect_max" => self.aspect_max > 0.0,
+            "mask_expansion_min_nm" => self.mask_expansion_min_nm != 0,
+            "mask_expansion_max_nm" => self.mask_expansion_max_nm != 0,
+            "silkscreen_width_nm" => self.silkscreen_width_nm != 0,
+            "silkscreen_clearance_nm" => self.silkscreen_clearance_nm != 0,
+            "mask_web_nm" => self.mask_web_nm != 0,
+            "mask_trace_clearance_nm" => self.mask_trace_clearance_nm != 0,
+            "paste_wall_nm" => self.paste_wall_nm != 0,
+            "paste_area_ratio_min" => self.paste_area_ratio_min > 0.0,
+            "microvia_aspect_max" => self.microvia_aspect_max > 0.0,
+            "hole_spacing_nm" => self.hole_spacing_nm != 0,
+            "via_min_nm" => self.via_min_nm != 0,
+            "via_max_nm" => self.via_max_nm != 0,
+            "pth_clearance_inner_nm" => self.pth_clearance_inner_nm != 0,
+            "npth_clearance_nm" => self.npth_clearance_nm != 0,
+            "silk_text_height_nm" => self.silk_text_height_nm != 0,
+            "silk_text_stroke_nm" => self.silk_text_stroke_nm != 0,
+            "mask_text_laminate_nm" => self.mask_text_laminate_nm != 0,
+            "mask_text_copper_nm" => self.mask_text_copper_nm != 0,
+            "scored_edge_clearance_nm" => self.scored_edge_clearance_nm != 0,
+            _ => false,
+        }
+    }
+
+    /// Why a parameter is not checked, or `None` when it is.
+    ///
+    /// Four parameters publish a value in the template but have no rule: the
+    /// canonical model stores strokes, not text, so it cannot tell a 0.8 mm
+    /// designator from a 1.2 mm one. They are reported as not checked instead of
+    /// passing silently.
+    #[must_use]
+    pub fn not_checked_reason(&self, field: &str) -> Option<NotChecked> {
+        match field {
+            "silk_text_height_nm"
+            | "silk_text_stroke_nm"
+            | "mask_text_laminate_nm"
+            | "mask_text_copper_nm" => Some(NotChecked::NoTextMetrics),
+            "paste_wall_nm" if !self.field_is_set(field) => Some(NotChecked::RatioNotWall),
+            "board_min_nm" | "board_max_nm" if !self.field_is_set(field) => {
+                Some(NotChecked::Fabricator)
+            }
+            _ if !self.field_is_set(field) => Some(NotChecked::Unset),
+            _ => None,
+        }
+    }
+
+    /// Every parameter without a check, with the reason.
+    #[must_use]
+    pub fn not_checked(&self) -> Vec<(&'static str, NotChecked)> {
+        const FIELDS: [&str; 33] = [
+            "trace_width_nm",
+            "trace_width_multilayer_nm",
+            "spacing_nm",
+            "spacing_multilayer_nm",
+            "copper_to_edge_nm",
+            "drill_min_nm",
+            "drill_min_nm_multilayer",
+            "drill_max_nm",
+            "microvia_min_nm",
+            "microvia_max_nm",
+            "board_min_nm",
+            "board_max_nm",
+            "annular_nm",
+            "annular_multilayer_nm",
+            "aspect_max",
+            "mask_expansion_min_nm",
+            "mask_expansion_max_nm",
+            "silkscreen_width_nm",
+            "silkscreen_clearance_nm",
+            "mask_web_nm",
+            "mask_trace_clearance_nm",
+            "paste_wall_nm",
+            "paste_area_ratio_min",
+            "microvia_aspect_max",
+            "hole_spacing_nm",
+            "via_min_nm",
+            "via_max_nm",
+            "pth_clearance_inner_nm",
+            "npth_clearance_nm",
+            "silk_text_height_nm",
+            "silk_text_stroke_nm",
+            "mask_text_laminate_nm",
+            "mask_text_copper_nm",
+        ];
+        FIELDS
+            .into_iter()
+            .filter_map(|field| self.not_checked_reason(field).map(|reason| (field, reason)))
+            .collect()
+    }
+
+    /// Fills the parameters the template does not publish from the IPC
+    /// standards this build can cite.
+    ///
+    /// A field that already carries a value keeps it: a template row and a
+    /// manual edit both win over the fallback, which is how Rezonit's larger
+    /// annular ring survives the IPC-6012 floor.
+    pub fn apply_ipc(&mut self) {
+        for fallback in crate::ipc::fallbacks(self.ipc_class) {
+            if self.field_is_set(fallback.field) || self.sources.contains_key(fallback.field) {
+                continue;
+            }
+            self.set_ipc(&fallback);
+        }
+    }
+
+    /// Re-fills the IPC-sourced parameters after the class changed.
+    ///
+    /// Only a value whose source is [`ValueSource::Ipc`] is rewritten, and a
+    /// fallback that no longer exists at the new class is cleared rather than
+    /// left behind. A manual edit and a template row are untouched, and a field
+    /// left unset stays unset: an old profile gains the fallbacks when it is
+    /// re-created from the template, not by having its class touched.
+    pub fn refill_ipc(&mut self) {
+        const IPC_FIELDS: [&str; 4] = [
+            "paste_area_ratio_min",
+            "microvia_aspect_max",
+            "annular_nm",
+            "annular_multilayer_nm",
+        ];
+        let values = crate::ipc::fallbacks(self.ipc_class);
+        for field in IPC_FIELDS {
+            if !matches!(self.sources.get(field), Some(ValueSource::Ipc { .. })) {
+                continue;
+            }
+            match values.iter().find(|item| item.field == field) {
+                Some(fallback) => self.set_ipc(fallback),
+                None => {
+                    clear_ipc_field(self, field);
+                    self.sources.remove(field);
+                }
+            }
+        }
+    }
+
+    fn set_ipc(&mut self, fallback: &crate::ipc::Fallback) {
+        match fallback.value {
+            crate::ipc::Value::Length(value) => set_optional_length(self, fallback.field, value),
+            crate::ipc::Value::Ratio(value) => match fallback.field {
+                "paste_area_ratio_min" => self.paste_area_ratio_min = value,
+                "microvia_aspect_max" => self.microvia_aspect_max = value,
+                _ => {}
+            },
+        }
+        self.sources.insert(
+            fallback.field.to_owned(),
+            ValueSource::Ipc {
+                standard: fallback.standard.to_owned(),
+                class: self.ipc_class,
+                note: fallback.note.to_owned(),
+            },
+        );
     }
 
     /// Checks the limits a constructor cannot: no length may be negative, the
@@ -263,6 +557,16 @@ impl Profile {
             ("mask_trace_clearance_nm", self.mask_trace_clearance_nm),
             ("paste_wall_nm", self.paste_wall_nm),
             ("hole_spacing_nm", self.hole_spacing_nm),
+            ("via_min_nm", self.via_min_nm),
+            ("via_max_nm", self.via_max_nm),
+            ("pth_clearance_inner_nm", self.pth_clearance_inner_nm),
+            ("npth_clearance_nm", self.npth_clearance_nm),
+            ("silk_text_height_nm", self.silk_text_height_nm),
+            ("silk_text_stroke_nm", self.silk_text_stroke_nm),
+            ("mask_text_laminate_nm", self.mask_text_laminate_nm),
+            ("mask_text_copper_nm", self.mask_text_copper_nm),
+            ("scored_edge_clearance_nm", self.scored_edge_clearance_nm),
+            ("stencil_thickness_nm", self.stencil_thickness_nm),
             ("board_min_nm[0]", self.board_min_nm[0]),
             ("board_min_nm[1]", self.board_min_nm[1]),
             ("board_max_nm[0]", self.board_max_nm[0]),
@@ -296,14 +600,43 @@ impl Profile {
                 });
             }
         }
-        if !self.aspect_max.is_finite() || self.aspect_max < 0.0 {
-            return Err(DfmError::Invalid {
-                key: "aspect_max",
-                value: self.aspect_max.to_string(),
-                reason: "an aspect ratio must be finite and not negative",
-            });
+        for (key, value) in [
+            ("aspect_max", self.aspect_max),
+            ("paste_area_ratio_min", self.paste_area_ratio_min),
+            ("microvia_aspect_max", self.microvia_aspect_max),
+        ] {
+            if !value.is_finite() || value < 0.0 {
+                return Err(DfmError::Invalid {
+                    key,
+                    value: value.to_string(),
+                    reason: "a ratio must be finite and not negative",
+                });
+            }
         }
         Ok(())
+    }
+}
+
+/// Writes one optional length by name, for the IPC fallbacks.
+fn set_optional_length(profile: &mut Profile, field: &str, value: i64) {
+    match field {
+        "annular_nm" => profile.annular_nm = value,
+        "annular_multilayer_nm" => profile.annular_multilayer_nm = Some(value),
+        "microvia_min_nm" => profile.microvia_min_nm = Some(value),
+        "microvia_max_nm" => profile.microvia_max_nm = Some(value),
+        "paste_wall_nm" => profile.paste_wall_nm = value,
+        _ => {}
+    }
+}
+
+/// Clears a field the new class no longer fills.
+fn clear_ipc_field(profile: &mut Profile, field: &str) {
+    match field {
+        "annular_nm" => profile.annular_nm = 0,
+        "annular_multilayer_nm" => profile.annular_multilayer_nm = None,
+        "paste_area_ratio_min" => profile.paste_area_ratio_min = 0.0,
+        "microvia_aspect_max" => profile.microvia_aspect_max = 0.0,
+        _ => {}
     }
 }
 
