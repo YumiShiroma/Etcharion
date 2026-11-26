@@ -12,10 +12,9 @@ use crate::*;
 pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     let minimum = profile.mask_expansion_min_nm;
     let maximum = profile.mask_expansion_max_nm;
-    // A minimum of zero is a real limit: it forbids an opening smaller than the
-    // pad. Only a negative minimum, which no capability sheet quotes, is read as
-    // "no lower bound".
-    if minimum < 0 && maximum <= 0 {
+    // Zero on both sides is an unset parameter, not a limit: the profile does
+    // not quote mask expansion, so the rule stays quiet.
+    if minimum <= 0 && maximum <= 0 {
         return;
     }
 

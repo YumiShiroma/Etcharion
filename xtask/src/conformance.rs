@@ -266,8 +266,16 @@ pub(crate) fn run_cases(only: Option<&str>, allow_missing: bool) -> Result<(), S
         }
         let mut command = Command::new(&app);
         command.arg(&case.operation).arg(root.join(&case.input));
-        if let Some(profile) = &case.profile {
-            command.arg("--profile").arg(profile);
+        // A DFM case names a profile fixture by id; the binary accepts only a
+        // JSON path, so the harness turns the id into the committed file.
+        if case.operation == "dfm" {
+            let profile = case.profile.as_deref().unwrap_or("jlcpcb");
+            let path = if profile.contains('/') {
+                profile.to_owned()
+            } else {
+                format!("conformance/profiles/{profile}.json")
+            };
+            command.arg("--profile").arg(path);
         }
         let output = command
             .arg("--json")

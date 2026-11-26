@@ -10,6 +10,11 @@ pub(crate) fn check_board_size(board: &Board, profile: &Profile, findings: &mut 
     let height = bounds.height().get();
     let [minimum_width, minimum_height] = profile.board_min_nm;
     let [maximum_width, maximum_height] = profile.board_max_nm;
+    // An empty profile quotes no size, so there is nothing to compare with:
+    // zero on both sides means the rule is switched off, not that no board fits.
+    if minimum_width == 0 && minimum_height == 0 && maximum_width == 0 && maximum_height == 0 {
+        return;
+    }
 
     if width < minimum_width || height < minimum_height {
         findings.push(Finding {

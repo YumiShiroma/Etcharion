@@ -45,7 +45,7 @@ pub enum Step {
 }
 
 fn default_profile() -> String {
-    "jlcpcb".to_owned()
+    String::new()
 }
 
 /// A recipe.
@@ -141,9 +141,9 @@ pub fn run(board: &mut Board, recipe: &Recipe, dry_run: bool) -> Result<JobRepor
 /// only failures are in the data it would produce is reported as ready.
 fn dry_step(board: &Board, step: &Step) -> StepResult {
     let (ok, detail) = match step {
-        Step::Dfm { profile } => match etcharion_dfm::Profile::built_in(profile) {
+        Step::Dfm { profile } => match read_profile(profile) {
             Ok(_) => (true, format!("profile {profile} found")),
-            Err(error) => (false, error.to_string()),
+            Err(error) => (false, error),
         },
         Step::Pour { layer } => match board.layers.get(*layer) {
             Some(_) => (true, format!("layer {layer} found")),
@@ -197,7 +197,7 @@ fn run_step(board: &mut Board, step: &Step) -> Result<StepResult, JobError> {
 }
 
 fn dfm_step(board: &Board, profile: &str) -> StepResult {
-    let (ok, detail) = match etcharion_dfm::Profile::built_in(profile) {
+    let (ok, detail) = match read_profile(profile) {
         Ok(profile) => {
             let report = etcharion_dfm::run(board, &profile);
             let errors = report.count(etcharion_dfm::Severity::Error);
@@ -213,6 +213,21 @@ fn dfm_step(board: &Board, profile: &str) -> StepResult {
         ok,
         detail,
     }
+}
+
+/// Reads the profile a recipe names by path.
+///
+/// Recipes have the same two sources as the CLI: a JSON file on disk or the
+/// app's profile store, which a recipe names by the file it saved. There is no
+/// identifier table to fall back on.
+fn read_profile(path: &str) -> Result<etcharion_dfm::Profile, String> {
+    if path.is_empty() {
+        return Err(
+            "a profile comes from the app's profile store or from a JSON file passed with --profile"
+                .to_owned(),
+        );
+    }
+    etcharion_dfm::Profile::read(Path::new(path)).map_err(|error| error.to_string())
 }
 
 fn pour_step(board: &mut Board, layer: usize) -> StepResult {
@@ -345,7 +360,11 @@ mod tests {
             steps: vec![
                 Step::Netlist,
                 Step::Dfm {
-                    profile: "jlcpcb".to_owned(),
+                    profile: concat!(
+                        env!("CARGO_MANIFEST_DIR"),
+                        "/../../conformance/profiles/jlcpcb.json"
+                    )
+                    .to_owned(),
                 },
             ],
         };

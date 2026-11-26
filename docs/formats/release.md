@@ -33,7 +33,8 @@ The package is a release, so it runs the same DFM gate as `accept`:
   the first rules that failed.
 
 `--waivers <file>` applies accepted findings before the gate, exactly as `dfm`
-does. `--profile <id>` selects the rule profile (`jlcpcb` by default).
+does. `--profile <file>` is required and names a JSON profile from the app
+store or a file the user keeps.
 
 ## File names
 

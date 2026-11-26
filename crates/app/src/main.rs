@@ -254,7 +254,7 @@ fn usage() {
     println!("  -o <dir>                         write Gerber and Excellon members");
     println!();
     println!("dfm options:");
-    println!("  --profile <id>        jlcpcb | rezonit (default jlcpcb)");
+    println!("  --profile <file>      JSON profile from the app store or a file (required)");
     println!("  --json / --markdown   report format (default markdown)");
     println!("  -o <file>             write the report to a file");
     println!();

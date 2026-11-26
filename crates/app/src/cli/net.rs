@@ -125,7 +125,7 @@ struct DfmArgs {
 fn parse_dfm_args(args: &[String]) -> Result<DfmArgs, i32> {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
-    let mut profile_id = String::from("jlcpcb");
+    let mut profile_id = String::new();
     let mut json = false;
     let mut net_aware = true;
     let mut waivers_path: Option<PathBuf> = None;
@@ -237,7 +237,13 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
         Ok(args) => args,
         Err(code) => return code,
     };
-    let profile = match etcharion_dfm::Profile::built_in(&args.profile_id) {
+    if args.profile_id.is_empty() {
+        eprintln!(
+            "dfm needs --profile <file>; a profile comes from the app's profile store or from a JSON file passed with --profile"
+        );
+        return 2;
+    }
+    let profile = match super::load_profile(&args.profile_id) {
         Ok(profile) => profile,
         Err(error) => {
             eprintln!("dfm: {error}");
@@ -289,7 +295,7 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
 
 pub(crate) fn accept(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;
-    let mut profile_id = String::from("jlcpcb");
+    let mut profile_id = String::new();
     let mut fail_on = String::from("error");
     let mut waivers_path: Option<PathBuf> = None;
     let mut index = 0;
@@ -333,7 +339,13 @@ pub(crate) fn accept(args: &[String]) -> i32 {
         eprintln!("accept needs a file or directory");
         return 2;
     };
-    let profile = match etcharion_dfm::Profile::built_in(&profile_id) {
+    if profile_id.is_empty() {
+        eprintln!(
+            "accept needs --profile <file>; a profile comes from the app's profile store or from a JSON file passed with --profile"
+        );
+        return 2;
+    }
+    let profile = match super::load_profile(&profile_id) {
         Ok(profile) => profile,
         Err(error) => {
             eprintln!("accept: {error}");

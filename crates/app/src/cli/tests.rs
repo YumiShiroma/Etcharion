@@ -58,7 +58,13 @@ fn pad_with_hole() -> Board {
 }
 
 fn annular(board: &Board) -> usize {
-    let profile = etcharion_dfm::Profile::built_in("jlcpcb").unwrap();
+    let profile = etcharion_dfm::Template::rezonit().create_profile(
+        "test",
+        "Test",
+        etcharion_dfm::Level::Advanced,
+        35,
+        2,
+    );
     etcharion_dfm::run(board, &profile)
         .findings
         .iter()
@@ -475,4 +481,11 @@ fn a_placed_tab_exports_its_edge_rows_as_drill_hits() {
         summary.mouse_bites
     );
     assert!(text.contains("C0.500"), "one 0.5 mm tool: {text}");
+}
+
+#[test]
+fn the_old_identifier_is_refused_with_both_profile_sources_named() {
+    let error = super::load_profile("jlcpcb").expect_err("no built-in lookup");
+    assert!(error.contains("profile store"), "{error}");
+    assert!(error.contains("--profile"), "{error}");
 }

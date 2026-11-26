@@ -44,6 +44,9 @@ fn drill_holes(board: &Board) -> impl Iterator<Item = DrillHole<'_>> {
 }
 
 pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    if profile.drill_min_nm == 0 && profile.drill_max_nm == 0 {
+        return;
+    }
     // Asked once: the answer is a property of the board, and asking inside
     // the object loop recounted every layer for every hole.
     let multilayer = copper_layers(board) >= 4;

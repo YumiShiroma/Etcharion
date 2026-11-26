@@ -302,7 +302,12 @@ fn validate_limit(limit: &Value, name: &str, id: &str) -> Vec<String> {
     problems
 }
 
-/// Every profile link resolves, and every profile's map points back at it.
+/// Every profile link resolves against the conformance fixture, and every
+/// fixture's map points back at it.
+///
+/// No profile ships in the binary any more; these files are explicit inputs a
+/// conformance case passes with `--profile`, so the citation still has a value
+/// to check without becoming a built-in.
 fn check_profiles(root: &Path, requirements: &[Requirement]) -> Result<Vec<String>, String> {
     let mut problems = Vec::new();
     let mut fields = BTreeSet::new();
@@ -316,7 +321,7 @@ fn check_profiles(root: &Path, requirements: &[Requirement]) -> Result<Vec<Strin
                 "standards: `{profile_id}` field `{field}` has two requirements"
             ));
         }
-        let path = root.join(format!("crates/dfm/profiles/{profile_id}.json"));
+        let path = root.join(format!("conformance/profiles/{profile_id}.json"));
         let text = match std::fs::read_to_string(&path) {
             Ok(text) => text,
             Err(error) => {
@@ -340,7 +345,7 @@ fn check_profiles(root: &Path, requirements: &[Requirement]) -> Result<Vec<Strin
         problems.extend(compare_limit(&profile, requirement, field));
     }
 
-    for entry in std::fs::read_dir(root.join("crates/dfm/profiles"))
+    for entry in std::fs::read_dir(root.join("conformance/profiles"))
         .map_err(|error| error.to_string())?
         .filter_map(Result::ok)
     {

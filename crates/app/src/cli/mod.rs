@@ -37,6 +37,19 @@ pub(crate) use schema::schema;
 #[cfg(test)]
 mod tests;
 
+/// Loads a profile from the one explicit source the CLI accepts: a JSON file.
+///
+/// The message names both places a profile can come from, because a user who
+/// types `--profile jlcpcb` has met the old identifier table and needs to know
+/// where the replacement lives.
+pub(crate) fn load_profile(path: &str) -> Result<etcharion_dfm::Profile, String> {
+    etcharion_dfm::Profile::read(std::path::Path::new(path)).map_err(|error| {
+        format!(
+            "{error}; a profile comes from the app's profile store or from a JSON file passed with --profile"
+        )
+    })
+}
+
 /// The `assembly` command: an assembly drawing of a board.
 pub(crate) fn assembly(args: &[String]) -> i32 {
     let mut path: Option<std::path::PathBuf> = None;

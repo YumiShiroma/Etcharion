@@ -16,7 +16,7 @@ const MANIFEST: &str = "manifest.json";
 pub(crate) fn release(args: &[String]) -> i32 {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
-    let mut profile_id = String::from("jlcpcb");
+    let mut profile_id = String::new();
     let mut waivers: Option<PathBuf> = None;
     let mut force = false;
     // `None` writes the artwork as drawn; `Some` compensates before the gate.
@@ -160,8 +160,13 @@ fn package(
         film,
         force,
     } = *options;
-    let profile = etcharion_dfm::Profile::built_in(profile_id)
-        .map_err(|error| format!("profile: {error}"))?;
+    if profile_id.is_empty() {
+        return Err(
+            "a profile comes from the app's profile store or from a JSON file passed with --profile"
+                .to_owned(),
+        );
+    }
+    let profile = super::load_profile(profile_id)?;
     // The compensation happens before the gate, so the checks run against the
     // plot that will be etched, not against the artwork it came from.
     let mut compensated = board.clone();
@@ -441,7 +446,10 @@ mod tests {
         force: bool,
     ) -> ReleaseOptions<'a> {
         ReleaseOptions {
-            profile_id: "jlcpcb",
+            profile_id: concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/../../conformance/profiles/jlcpcb.json"
+            ),
             waivers: None,
             panel,
             film,
