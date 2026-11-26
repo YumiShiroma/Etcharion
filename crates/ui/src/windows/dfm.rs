@@ -91,11 +91,26 @@ impl Shell {
             let Some(report) = self.dfm.as_ref() else {
                 return;
             };
-            ui.label(format!(
-                "{}: {} findings",
-                report.profile,
-                report.findings.len()
+            ui.label(self.localizer.tr_args(
+                "dfm-report-summary",
+                &[
+                    ("profile", report.profile.clone()),
+                    ("count", report.findings.len().to_string()),
+                ],
             ));
+            if let Some(template) = &report.template {
+                let level = report.level.as_deref().map_or_else(String::new, |level| {
+                    crate::windows::profile::level_label(&self.localizer, level)
+                });
+                ui.label(self.localizer.tr_args(
+                    "dfm-report-origin",
+                    &[
+                        ("template", template.clone()),
+                        ("level", level),
+                        ("class", report.ipc_class.to_string()),
+                    ],
+                ));
+            }
             ui.separator();
             let mut jump: Option<[i64; 2]> = None;
             egui::ScrollArea::vertical().show(ui, |ui| {

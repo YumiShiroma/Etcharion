@@ -3,6 +3,8 @@
 use crate::*;
 use etcharion_dfm::{Level, Profile, Template, ValueSource};
 
+mod limits;
+
 /// The profile editor, the creation wizard and the saved profile book.
 #[derive(Debug)]
 pub(crate) struct ProfileUi {
@@ -139,6 +141,7 @@ impl Shell {
                     None => {
                         let mut empty = Profile::empty(draft.id.clone(), draft.name.clone());
                         empty.ipc_class = draft.ipc_class;
+                        empty.apply_ipc();
                         empty
                     }
                 };
@@ -197,9 +200,12 @@ fn profile_form(
                 .color(theme.text_tertiary()),
         );
     }
-    ipc_choices(ui, localizer, &mut draft.ipc_class);
+    let changed_class = ipc_choices(ui, localizer, &mut draft.ipc_class);
+    if changed_class {
+        draft.refill_ipc();
+    }
     ui.separator();
-    profile_limits(ui, localizer, draft);
+    limits::limits(ui, localizer, draft);
     if !draft.checks_anything() {
         ui.label(
             egui::RichText::new(localizer.tr("dfm-profile-unset-all"))
@@ -307,7 +313,11 @@ fn creation_choices(
 }
 
 /// Three IPC classes, each with the product it is meant for.
-fn ipc_choices(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, class: &mut u8) {
+///
+/// Returns whether the class moved, so the caller re-fills only the values whose
+/// source says IPC.
+fn ipc_choices(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, class: &mut u8) -> bool {
+    let before = *class;
     ui.horizontal_wrapped(|ui| {
         ui.label(localizer.tr("dfm-profile-ipc-class"));
         for option in 1..=3 {
@@ -329,6 +339,7 @@ fn ipc_choices(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, class: 
             .size(9.5)
             .color(ui.visuals().weak_text_color()),
     );
+    before != *class
 }
 
 /// The template, level and foil a profile was created from.
@@ -348,11 +359,7 @@ fn origin_text(
                 .iter()
                 .find(|item| &item.id == template)
                 .map_or_else(|| template.clone(), |item| item.name.clone());
-            let level = match level.as_str() {
-                "basic" => localizer.tr("dfm-level-basic"),
-                "advanced" => localizer.tr("dfm-level-advanced"),
-                _ => localizer.tr("dfm-level-extreme"),
-            };
+            let level = level_label(localizer, level);
             let foil = foil_um.map_or_else(
                 || localizer.tr("dfm-profile-foil-any"),
                 |foil| format!("{foil} µm"),
@@ -370,261 +377,11 @@ fn origin_text(
         .then(|| localizer.tr("dfm-profile-source-manual"))
 }
 
-/// The limits the editor exposes, all in millimetres.
-fn profile_limits(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draft: &mut Profile) {
-    ui.label(
-        egui::RichText::new(localizer.tr("dfm-profile-limits"))
-            .size(10.0)
-            .color(ui.visuals().weak_text_color()),
-    );
-    egui::Grid::new("dfm-profile-limits")
-        .num_columns(3)
-        .spacing([10.0, 4.0])
-        .show(ui, |ui| {
-            limits_copper(ui, localizer, draft);
-            limits_mask(ui, localizer, draft);
-            limits_board(ui, localizer, draft);
-        });
-}
-
-/// Width, spacing, edge, drill and ring limits.
-fn limits_copper(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draft: &mut Profile) {
-    mm_row(
-        ui,
-        &localizer.tr("dfm-trace-width"),
-        &mut draft.trace_width_nm,
-        &mut draft.sources,
-        "trace_width_nm",
-        localizer,
-        0.0..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-spacing"),
-        &mut draft.spacing_nm,
-        &mut draft.sources,
-        "spacing_nm",
-        localizer,
-        0.0..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-copper-edge"),
-        &mut draft.copper_to_edge_nm,
-        &mut draft.sources,
-        "copper_to_edge_nm",
-        localizer,
-        0.0..=5.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-drill-min"),
-        &mut draft.drill_min_nm,
-        &mut draft.sources,
-        "drill_min_nm",
-        localizer,
-        0.0..=6.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-drill-max"),
-        &mut draft.drill_max_nm,
-        &mut draft.sources,
-        "drill_max_nm",
-        localizer,
-        0.0..=10.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-annular"),
-        &mut draft.annular_nm,
-        &mut draft.sources,
-        "annular_nm",
-        localizer,
-        0.0..=2.0,
-    );
-}
-
-/// Solder-mask, silkscreen and paste limits.
-fn limits_mask(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draft: &mut Profile) {
-    mm_row(
-        ui,
-        &localizer.tr("dfm-mask-expansion"),
-        &mut draft.mask_expansion_min_nm,
-        &mut draft.sources,
-        "mask_expansion_min_nm",
-        localizer,
-        -0.5..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-mask-web"),
-        &mut draft.mask_web_nm,
-        &mut draft.sources,
-        "mask_web_nm",
-        localizer,
-        0.0..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-mask-trace"),
-        &mut draft.mask_trace_clearance_nm,
-        &mut draft.sources,
-        "mask_trace_clearance_nm",
-        localizer,
-        0.0..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-silk-width"),
-        &mut draft.silkscreen_width_nm,
-        &mut draft.sources,
-        "silkscreen_width_nm",
-        localizer,
-        0.0..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-silk-clearance"),
-        &mut draft.silkscreen_clearance_nm,
-        &mut draft.sources,
-        "silkscreen_clearance_nm",
-        localizer,
-        0.0..=2.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-paste-wall"),
-        &mut draft.paste_wall_nm,
-        &mut draft.sources,
-        "paste_wall_nm",
-        localizer,
-        0.0..=2.0,
-    );
-}
-
-/// Board size and hole spacing.
-fn limits_board(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draft: &mut Profile) {
-    mm_pair_row(
-        ui,
-        &localizer.tr("dfm-board-min"),
-        &mut draft.board_min_nm,
-        &mut draft.sources,
-        "board_min_nm",
-        localizer,
-        0.0..=1000.0,
-    );
-    mm_pair_row(
-        ui,
-        &localizer.tr("dfm-board-max"),
-        &mut draft.board_max_nm,
-        &mut draft.sources,
-        "board_max_nm",
-        localizer,
-        0.0..=2000.0,
-    );
-    mm_row(
-        ui,
-        &localizer.tr("dfm-hole-spacing"),
-        &mut draft.hole_spacing_nm,
-        &mut draft.sources,
-        "hole_spacing_nm",
-        localizer,
-        0.0..=2.0,
-    );
-}
-
-/// One millimetre field backed by nanometres, with where its value came from.
-fn mm_row(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut i64,
-    sources: &mut std::collections::BTreeMap<String, ValueSource>,
-    key: &str,
-    localizer: &etcharion_i18n::Localizer,
-    range: std::ops::RangeInclusive<f64>,
-) {
-    ui.label(label);
-    let mut millimetres = Nm::new(*value).to_mm();
-    if crate::widgets::mm_drag(ui, &mut millimetres, range, 0.01).changed() {
-        *value = Nm::from_mm(millimetres).get();
-        sources.insert(key.to_owned(), ValueSource::Manual);
+/// A level identifier as the window spells it.
+pub(crate) fn level_label(localizer: &etcharion_i18n::Localizer, level: &str) -> String {
+    match level {
+        "basic" => localizer.tr("dfm-level-basic"),
+        "advanced" => localizer.tr("dfm-level-advanced"),
+        _ => localizer.tr("dfm-level-extreme"),
     }
-    source_cell(ui, *value != 0, sources, key, localizer);
-    ui.end_row();
-}
-
-/// A width and height pair, both in millimetres.
-fn mm_pair_row(
-    ui: &mut egui::Ui,
-    label: &str,
-    value: &mut [i64; 2],
-    sources: &mut std::collections::BTreeMap<String, ValueSource>,
-    key: &str,
-    localizer: &etcharion_i18n::Localizer,
-    range: std::ops::RangeInclusive<f64>,
-) {
-    ui.label(label);
-    let mut changed = false;
-    ui.horizontal(|ui| {
-        for (index, value) in value.iter_mut().enumerate() {
-            let mut millimetres = Nm::new(*value).to_mm();
-            if ui
-                .add(
-                    egui::DragValue::new(&mut millimetres)
-                        .speed(0.1)
-                        .range(range.clone())
-                        .max_decimals(2)
-                        .suffix(" mm"),
-                )
-                .changed()
-            {
-                *value = Nm::from_mm(millimetres).get();
-                changed = true;
-            }
-            if index == 0 {
-                ui.label("×");
-            }
-        }
-    });
-    if changed {
-        sources.insert(format!("{key}[0]"), ValueSource::Manual);
-    }
-    source_cell(
-        ui,
-        value.iter().any(|value| *value != 0),
-        sources,
-        key,
-        localizer,
-    );
-    ui.end_row();
-}
-
-/// The origin of one field, or the "not set" note when it has no value.
-fn source_cell(
-    ui: &mut egui::Ui,
-    set: bool,
-    sources: &std::collections::BTreeMap<String, ValueSource>,
-    key: &str,
-    localizer: &etcharion_i18n::Localizer,
-) {
-    let text = if !set {
-        localizer.tr("dfm-profile-unset")
-    } else {
-        match sources.get(key) {
-            Some(ValueSource::Manual) => localizer.tr("dfm-profile-source-manual"),
-            Some(ValueSource::Template { level, .. }) => {
-                format!("{} {level}", localizer.tr("dfm-profile-source-template"))
-            }
-            Some(ValueSource::Ipc {
-                standard, class, ..
-            }) => format!("{standard} · {class}"),
-            None => localizer.tr("dfm-profile-source-manual"),
-        }
-    };
-    ui.label(
-        egui::RichText::new(text)
-            .size(9.0)
-            .color(ui.visuals().weak_text_color()),
-    );
 }

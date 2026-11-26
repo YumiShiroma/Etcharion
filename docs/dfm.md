@@ -281,6 +281,16 @@ The canonical board does not store a V-cut specification, so the engine uses the
 limit applies. The decision is named in the finding, which reports the measured
 inset, the limit and the source in one message.
 
+The profile page groups the limits by source: one section for the template
+(naming its level and foil), one for the IPC values (naming the editions and the
+class, marked secondary), one for manual edits, and one for everything no rule
+can read. An unset row says «не задано — DFM не проверяет»; the board size says
+«задаёт фабрика» and the text parameters say «модель не несёт размер текста».
+Editing a field turns it manual and moves it to that section on the next frame.
+Changing the IPC class re-fills only the `IPC-…`-sourced rows and leaves template
+and manual values alone; the report header prints the template name, the level
+and the class beside the profile.
+
 Every value a created profile carries records where it came from: the template
 id, the service level and the foil, or «задано вручную» after the user edits it.
 A row that varies by foil is read at the selected foil; when the table has no

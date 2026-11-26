@@ -753,7 +753,13 @@ impl Shell {
         let board = self.board.snapshot();
         let profile = if kind == JobKind::Dfm {
             match self.current_profile() {
-                Some(profile) => Some(profile),
+                Some(mut profile) => {
+                    // The area ratio needs the stencil the job will use; the
+                    // profile is a document and does not own the shop setting.
+                    profile.stencil_thickness_nm =
+                        (f64::from(self.editors.stencil_thickness_mm) * 1e6).round() as i64;
+                    Some(profile)
+                }
                 None => {
                     self.saved = Some(self.localizer.tr("dfm-profile-missing"));
                     return;
