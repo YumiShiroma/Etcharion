@@ -14544,3 +14544,33 @@ un-waive matching.
 
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture; the matching tests build synthetic reports. `check-links` green.
+
+## 0.0.888 — A pad's ring is a closed ring
+
+A trace landing on the corner of a rotated pad was reported as 19.956 µm of
+clearance. The pad's ring was rotated correctly; the distance loop cut it with
+`windows(2)`, which drops the edge from the ring's last point back to its first.
+On a rotated rectangle that missing edge is a diagonal, so a trace crossing it
+measured to the opposite side of the pad and the stroke radius left a phantom
+gap. `shape.rs` and the `mask.web` helper now close flash and region rings, and
+two tests cover a trace crossing the closing edge (silent) and a genuine 20 µm
+gap beside it (reported).
+
+| Rule | Before | After |
+|---|---:|---:|
+| `copper.spacing` | 1 row, 176 sites, 19.956–98.901 µm | 0 |
+| `mask.copper` | 1 row, 64 sites, 35.000–67.329 µm | 0 |
+| `copper.junctions` | 1 info row, 28 junctions | 1 info row, 36 junctions |
+| `copper.unattributed` | 4 info rows, 8 objects | 8 info rows, 24 objects |
+| `mask.expansion` | 216 | 228 |
+| Report total | 435 findings | 449 findings |
+
+All 176 spacing sites and all 64 mask sites were the missing edge: every one was
+a trace crossing a rotated pad's closing edge, so the true gap is zero. The
+junction and unattributed counts rise because those pads now join their traces in
+one connectivity group, which is the same contact seen by the group pass.
+`mask.expansion` moves where a mask edge now measures to the true pad edge.
+
+Command: `./target/release/etcharion-app dfm <panel> --profile <custom>`, then
+the JSON report grouped by rule. Fixture: the owner's 2 × 2 panel, not in the
+repository; profile: spacing 0.1 mm, mask-to-copper 0.075 mm.

@@ -889,3 +889,66 @@ fn an_imported_group_with_unattributed_copper_is_info_not_a_short() {
     assert_eq!(unattributed.severity, Severity::Info);
     assert_eq!(unattributed.count, 2);
 }
+
+/// A 0.8 x 0.7 mm pad turned 45 degrees, and one trace of the given width.
+fn rotated_pad_with_trace(trace: &[(f64, f64)], width_nm: i64) -> Board {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Rectangle {
+                width: Nm::new(800_000),
+                height: Nm::new(700_000),
+                rotation: etcharion_model::Deg::new(45.0),
+                corner: etcharion_model::CornerStyle::Square,
+                mirror: etcharion_model::Mirror::None,
+                corner_size: Nm::ZERO,
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0.0, 0.0)], &[]);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(width_nm),
+        &[point(trace[0].0, trace[0].1), point(trace[1].0, trace[1].1)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    board
+}
+
+#[test]
+fn a_trace_landing_on_a_rotated_pads_corner_edge_is_a_connection() {
+    // The trace starts inside the pad and leaves through the edge between the
+    // ring's last and first corners. Measured against the other edges only, the
+    // start sits 0.145 mm from that edge and the 0.25 mm stroke leaves a 20 um
+    // gap that is not there.
+    let board = rotated_pad_with_trace(&[(-0.035355, -0.325269), (-0.279300, -0.569200)], 250_000);
+    let report = run(&board, &profile());
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.spacing"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_gap_beside_the_closing_edge_of_a_rotated_pad_is_reported() {
+    // The same rotated pad, with a 0.1 mm trace 0.07 mm outside the corner edge:
+    // 0.02 mm of copper. That edge used to be dropped, so the pair measured to
+    // the opposite side and nothing fired.
+    let board = rotated_pad_with_trace(&[(-0.473762, -0.190919), (-0.190919, -0.473762)], 100_000);
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.spacing")
+        .expect("a spacing row");
+    assert_eq!(finding.measured_nm, 20_000);
+}

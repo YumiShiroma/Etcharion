@@ -56,11 +56,21 @@ pub(crate) struct Segments {
 }
 
 impl Segments {
-    fn build(ring: &[etcharion_model::Point]) -> Self {
+    /// Cuts a ring into segments.
+    ///
+    /// A closed ring — a flash or a region — has an edge from its last point
+    /// back to its first, and that edge is copper like any other. Leaving it
+    /// out made a rotated pad's corner edge invisible: a trace landing on it
+    /// measured to the far side of the pad instead of to the edge it touches.
+    fn build(ring: &[etcharion_model::Point], closed: bool) -> Self {
         let mut parts = ring
             .windows(2)
             .map(|pair| (pair[0], pair[1], segment_box(pair[0], pair[1])))
             .collect::<Vec<_>>();
+        if closed && ring.len() > 2 {
+            let (first, last) = (ring[0], ring[ring.len() - 1]);
+            parts.push((last, first, segment_box(last, first)));
+        }
         parts.sort_by(|left, right| left.2.lower()[0].total_cmp(&right.2.lower()[0]));
         let longest = parts
             .iter()
@@ -122,7 +132,7 @@ pub(crate) fn index_layer<'a>(
             layer_index,
             object,
             index,
-            segments: Segments::build(&ring),
+            segments: Segments::build(&ring, is_closed(object.kind)),
             ring,
         });
     }
@@ -181,7 +191,13 @@ pub(crate) fn rings_distance(
     if contains(left_ring, right_ring, left.kind, right.kind) {
         return Some(0);
     }
-    let (centres, _, _) = ring_pair(left_ring, right_ring, i64::MAX)?;
+    let (centres, _, _) = ring_pair(
+        left_ring,
+        is_closed(left.kind),
+        right_ring,
+        is_closed(right.kind),
+        i64::MAX,
+    )?;
     let reach = left.width.get() / 2 + right.width.get() / 2;
     Some((centres - reach).max(0))
 }
@@ -199,7 +215,13 @@ pub(crate) fn rings_pair(
     if contains(left_ring, right_ring, left.kind, right.kind) {
         return Some((0, left_ring[0], right_ring[0]));
     }
-    let (centres, a, b) = ring_pair(left_ring, right_ring, i64::MAX)?;
+    let (centres, a, b) = ring_pair(
+        left_ring,
+        is_closed(left.kind),
+        right_ring,
+        is_closed(right.kind),
+        i64::MAX,
+    )?;
     let reach = left.width.get() / 2 + right.width.get() / 2;
     Some(((centres - reach).max(0), a, b))
 }
@@ -223,6 +245,7 @@ pub(crate) fn rings_distance_to_item(
     let reach = left.width.get() / 2 + item.object.width.get() / 2;
     let (gap, _, _) = gap_with(
         left_ring,
+        is_closed(left.kind),
         item.bounds,
         &item.segments,
         limit_nm.saturating_add(reach),
@@ -246,6 +269,7 @@ pub(crate) fn rings_pair_to_item(
     let reach = left.width.get() / 2 + item.object.width.get() / 2;
     let (gap, a, b) = gap_with(
         left_ring,
+        is_closed(left.kind),
         item.bounds,
         &item.segments,
         limit_nm.saturating_add(reach),
@@ -286,19 +310,28 @@ fn contains(
 
 fn ring_pair(
     left: &[etcharion_model::Point],
+    left_closed: bool,
     right: &[etcharion_model::Point],
+    right_closed: bool,
     limit_nm: i64,
 ) -> Option<(i64, etcharion_model::Point, etcharion_model::Point)> {
     if left.is_empty() || right.is_empty() {
         return None;
     }
     let right_bounds = etcharion_model::BBox::of_points(right)?;
-    gap_with(left, right_bounds, &Segments::build(right), limit_nm)
+    gap_with(
+        left,
+        left_closed,
+        right_bounds,
+        &Segments::build(right, right_closed),
+        limit_nm,
+    )
 }
 
 /// The shared inner loop: left ring against prebuilt right segments.
 fn gap_with(
     left: &[etcharion_model::Point],
+    left_closed: bool,
     right_bounds: etcharion_model::BBox,
     right: &Segments,
     limit_nm: i64,
@@ -312,7 +345,7 @@ fn gap_with(
     let parts = &right.parts;
     let mut best: Option<(i64, etcharion_model::Point, etcharion_model::Point)> = None;
 
-    for (a, b, left_box) in boxes(left) {
+    for (a, b, left_box) in boxes(left, left_closed) {
         if segment_box_distance(a, b, right_bounds) >= limit_nm {
             continue;
         }
@@ -336,14 +369,21 @@ fn gap_with(
 
 fn boxes(
     ring: &[etcharion_model::Point],
+    closed: bool,
 ) -> Vec<(
     etcharion_model::Point,
     etcharion_model::Point,
     rstar::AABB<[f64; 2]>,
 )> {
-    ring.windows(2)
+    let mut parts = ring
+        .windows(2)
         .map(|pair| (pair[0], pair[1], segment_box(pair[0], pair[1])))
-        .collect()
+        .collect::<Vec<_>>();
+    if closed && ring.len() > 2 {
+        let (first, last) = (ring[0], ring[ring.len() - 1]);
+        parts.push((last, first, segment_box(last, first)));
+    }
+    parts
 }
 
 fn segment_box(a: etcharion_model::Point, b: etcharion_model::Point) -> rstar::AABB<[f64; 2]> {

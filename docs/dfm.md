@@ -97,9 +97,12 @@ pairs as the exact model.
 is its centreline stroked with a round pen of half its width (a Minkowski sum), a
 flash is its aperture outline, a region is its ring with its holes. The distance
 is the smallest segment-to-segment distance between the rings, less the two pen
-radii, and zero when one shape lies inside the other. Only a closed shape can
-contain anything: the points of a bent trace form a polygon if they are taken as
-one, and a pad would otherwise test "inside" a trace it merely passes near.
+radii, and zero when one shape lies inside the other. A flash or a region is a
+closed ring: the edge from its last point back to its first is copper like the
+rest, and leaving it out made a trace landing on a rotated pad's corner measure
+to the far side of the pad instead of to the edge it crosses. Only a closed shape
+can contain anything: the points of a bent trace form a polygon if they are taken
+as one, and a pad would otherwise test "inside" a trace it merely passes near.
 
 ### Connectivity before clearance
 

@@ -731,8 +731,8 @@ fn ring_distance(
     }
 
     let mut best = i64::MAX;
-    let left_segments = segments(&left_points);
-    let right_segments = segments(&right_points);
+    let left_segments = closed_segments(&left_points, left.kind);
+    let right_segments = closed_segments(&right_points, right.kind);
 
     for (a, b) in &left_segments {
         for (c, d) in &right_segments {
@@ -758,6 +758,22 @@ fn segments(
         return vec![(points[0], points[0])];
     }
     points.windows(2).map(|pair| (pair[0], pair[1])).collect()
+}
+
+/// The edges of a closed ring, including the one back to its first point.
+///
+/// A flash or a region is a polygon, and the edge from its last point to its
+/// first is copper like the rest. Dropping it made a rotated pad's corner edge
+/// invisible and turned a trace landing on it into a phantom gap.
+fn closed_segments(
+    points: &[etcharion_model::Point],
+    kind: ObjectKind,
+) -> Vec<(etcharion_model::Point, etcharion_model::Point)> {
+    let mut edges = segments(points);
+    if matches!(kind, ObjectKind::Flash | ObjectKind::Region) && points.len() > 2 {
+        edges.push((points[points.len() - 1], points[0]));
+    }
+    edges
 }
 
 fn segment_distance(
