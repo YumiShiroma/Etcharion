@@ -261,6 +261,34 @@ release gate ignore waived findings.
 release package defaults to warnings. A waiver records a decision without
 changing the measurement, so a waived board re-runs to the same numbers.
 
+## How to read a finding
+
+A finding carries the rule, its severity, the layer it belongs to, the measured
+value and the limit, one position, and the sites it stands for. A clearance rule
+aggregates several places into one row, so the card's walk (`‹ 3/17 ›`) moves
+between the `sites`; `a_nm` and `b_nm` are the two ends of the measured pair when
+the rule compared two objects, and both are absent when the rule points at one.
+
+Selecting a finding row does not just move the camera. Its layer is isolated (the
+outline stays for reference), the compared copper is tinted and outlined at the
+site, and the card lists those objects under the measured and limit lines: the
+kind (pad, trace, arc, region, polygon), the D-code of a pad or the stroke width
+of a trace, the centre in absolute board millimetres, and the `.N` net when the
+artwork carries one. The list stops at five rows and ends with «…и ещё N»; the
+mark itself stops at 64 objects.
+
+The search radius is the finding's own limit, capped at 1 mm, around the site and
+around both ends of the pair. A 0.02 mm miss therefore looks at a 0.02 mm
+neighbourhood, not at the whole board, and a trace ending just short of a pad is
+highlighted as the trace and pad it actually compared. The query runs when the
+board is painted: it reads the pick index, writes nothing, and a report made
+before the last edit simply finds no objects rather than drawing stale geometry.
+
+`Esc` ends the focus and restores the layers. If the finding's layer has been
+hidden since, the camera still goes to the site and the card says the layer is
+hidden instead of leaving an empty view; `Show all layers` does the same without
+the Esc step. A board-level finding has no layer and no objects to list.
+
 ## Profiles and templates
 
 No profile ships with the program. A fresh install has an empty store, and

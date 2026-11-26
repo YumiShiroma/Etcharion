@@ -51,6 +51,15 @@ pub(crate) struct DfmUi {
 }
 
 impl DfmUi {
+    /// Drops the located finding and returns the walk to its first spot.
+    ///
+    /// Escape and the card's own "Show all layers" both end the focus here, so
+    /// the next visit starts at the worst site rather than at a stale index.
+    pub(crate) fn unfocus(&mut self) {
+        self.locate = None;
+        self.site = 0;
+    }
+
     /// Whether the installed findings describe an earlier board than `board`.
     ///
     /// The key is the board the job started from, so an edit made while the
@@ -197,6 +206,18 @@ mod tests {
             Deg::ZERO,
         ));
         board
+    }
+
+    #[test]
+    fn escape_drops_the_finding_focus_and_its_site_walk() {
+        let mut ui = DfmUi {
+            locate: Some(7),
+            site: 3,
+            ..DfmUi::default()
+        };
+        ui.unfocus();
+        assert!(ui.locate.is_none(), "Escape ends the highlight");
+        assert_eq!(ui.site, 0, "the next visit starts at the worst spot");
     }
 
     #[test]

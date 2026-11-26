@@ -14441,6 +14441,29 @@ sites are known different nets at 19.956 µm or more against a 100 µm limit; th
 nets, each naming the pair; the four info rows each stand for two objects the
 extractor left without a net. No row is left at 0.0002 mm.
 
+## 0.0.882 — a finding shows the copper it compared
+
+A row names a rule, layer, measured value, limit and position; the position alone
+did not say which two pieces of copper produced the number. On the owner's panel
+a trace that ended 0.02 mm short of a pad looked like a point over a pour, and
+the workaround was to make every layer translucent. Locating a finding now asks
+the pick index for copper within the finding's limit — capped at 1 mm around the
+site and around both ends of `a_nm`/`b_nm` — marks each object with an accent
+rim at least 1.5 pt wide and a light tint, and lists the first five in the card
+as kind, D-code or width, absolute centre and `.N` net. The query is
+display-time and read-only: a stale report indexes nothing, a hidden layer yields
+nothing but the card says the layer is hidden, and Escape drops the mark.
+
+| Check | Result |
+|---|---|
+| Objects at the site | 1 |
+| Objects 5 mm away | 0 |
+| Card rows for eight nearby objects | 5, plus «…и ещё 3» |
+| Hidden finding layer | camera target kept, card names the hidden layer |
+
+Command: `cargo test -p etcharion-ui object_marks`. Fixture: synthetic traces in
+the module's tests; no real board data.
+
 ## 0.0.881 — a short needs an imported net
 
 The net names gave the bug away: `copper.short` said "between nets #64 and

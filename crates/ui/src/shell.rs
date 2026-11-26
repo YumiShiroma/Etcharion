@@ -452,7 +452,7 @@ impl Shell {
                 row.visible = visible;
             }
         }
-        self.ui.dfm.locate = None;
+        self.ui.dfm.unfocus();
         self.refresh_overlay();
     }
 

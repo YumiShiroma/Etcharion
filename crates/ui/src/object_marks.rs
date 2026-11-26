@@ -1,0 +1,569 @@
+//! Shaded marks for the objects a finding compared and for the selection.
+//!
+//! The board pass carries lines, not translucent areas, so a selection used to
+//! be a hairline box around the object: on a pour the box sat on copper of the
+//! same hue and read as nothing. These marks are egui shapes painted over the
+//! board and under the panels: a thick accent rim and a light tint of the
+//! object itself, at a size measured in points rather than millimetres.
+//!
+//! The finding query is display-time and read-only. It walks the pick index
+//! around the site, keeps the copper whose outline is actually near it, and
+//! gives up quietly when the report is older than the board: a stale finding
+//! must not reach into geometry it never measured.
+
+use crate::view::View;
+use crate::*;
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use etcharion_render::{Hit, PickIndex};
+
+/// Longest radius searched around a site, in nanometres.
+const MAX_RADIUS_NM: i64 = 1_000_000;
+/// Shortest radius: a site sits on the objects it names, so this is a guard.
+const MIN_RADIUS_NM: i64 = 1_000;
+/// Objects one finding may mark on the board.
+const MAX_MARKS: usize = 64;
+/// Objects the finding card lists before "and N more".
+pub(crate) const CARD_OBJECTS: usize = 5;
+
+/// One copper object near a finding's site.
+#[derive(Clone, Debug)]
+pub(crate) struct NearbyObject {
+    /// Layer and object in the board.
+    pub(crate) hit: Hit,
+    /// What kind of copper it is.
+    pub(crate) kind: ObjectKind,
+    /// D-code of a flash, zero elsewhere.
+    pub(crate) aperture: u32,
+    /// Stroke width of a trace or arc, in nanometres.
+    pub(crate) width_nm: i64,
+    /// Geometry bounds in absolute nanometres: min x, min y, max x, max y.
+    pub(crate) bounds_nm: [i64; 4],
+    /// The net the artwork names, when the object carries an `.N` attribute.
+    pub(crate) net: Option<String>,
+}
+
+/// The objects found near a site, and how many there were in total.
+#[derive(Default)]
+pub(crate) struct NearbyObjects {
+    /// The first few, capped by the caller.
+    pub(crate) objects: Vec<NearbyObject>,
+    /// Every object that matched, including the ones left off the list.
+    pub(crate) total: usize,
+}
+
+/// The site a finding is focused on, with the fallback the arrows use.
+pub(crate) fn focus_site(finding: &etcharion_dfm::Finding, index: usize) -> etcharion_dfm::Site {
+    finding
+        .sites
+        .get(index)
+        .or_else(|| finding.sites.first())
+        .cloned()
+        .unwrap_or(etcharion_dfm::Site {
+            position_nm: finding.position_nm,
+            measured_nm: finding.measured_nm,
+            a_nm: None,
+            b_nm: None,
+        })
+}
+
+/// How far from the site a compared object may lie.
+///
+/// A finding's limit is a distance between two pieces of copper, so it is the
+/// natural radius: a 0.02 mm miss looks at a 0.02 mm neighbourhood and not at
+/// the whole board. The cap keeps a coarse profile from flooding the view.
+pub(crate) fn radius_nm(finding: &etcharion_dfm::Finding) -> i64 {
+    finding.limit_nm.clamp(MIN_RADIUS_NM, MAX_RADIUS_NM)
+}
+
+/// The points a site names: the position itself and both ends of the pair.
+fn anchors(site: &etcharion_dfm::Site) -> Vec<[i64; 2]> {
+    let mut points = vec![site.position_nm];
+    for point in [site.a_nm, site.b_nm].into_iter().flatten() {
+        if !points.contains(&point) {
+            points.push(point);
+        }
+    }
+    points
+}
+
+/// Every copper object on the finding's layer within its radius of a site.
+///
+/// The graph is built by the caller; this function only reads it. `visible`
+/// is the layer column, so a hidden finding layer yields nothing and the card
+/// can say why instead of drawing an empty board.
+pub(crate) fn nearby_objects(
+    index: &PickIndex,
+    board: &Board,
+    finding: &etcharion_dfm::Finding,
+    site: &etcharion_dfm::Site,
+    visible: &[bool],
+    limit: usize,
+) -> NearbyObjects {
+    let radius = radius_nm(finding);
+    let anchors = anchors(site);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut result = NearbyObjects::default();
+    for anchor in &anchors {
+        let low = Point::new(Nm::new(anchor[0] - radius), Nm::new(anchor[1] - radius));
+        let high = Point::new(Nm::new(anchor[0] + radius), Nm::new(anchor[1] + radius));
+        for hit in index.query(board, low, high, visible, None, MAX_MARKS * 8) {
+            if !seen.insert((hit.layer, hit.object)) {
+                continue;
+            }
+            let Some(layer) = board.layers.get(hit.layer) else {
+                continue;
+            };
+            if layer.kind() != LayerKind::Copper {
+                continue;
+            }
+            if !finding.layer.is_empty() && layer.name != finding.layer {
+                continue;
+            }
+            let Some(object) = layer.objects.get(hit.object) else {
+                continue;
+            };
+            if !matches!(
+                object.kind,
+                ObjectKind::Trace
+                    | ObjectKind::Arc
+                    | ObjectKind::Region
+                    | ObjectKind::Flash
+                    | ObjectKind::Polygon
+            ) {
+                continue;
+            }
+            if !anchors
+                .iter()
+                .any(|anchor| distance_nm(layer, object, *anchor).is_some_and(|d| d <= radius))
+            {
+                continue;
+            }
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                continue;
+            };
+            result.total += 1;
+            if result.objects.len() >= limit {
+                continue;
+            }
+            result.objects.push(NearbyObject {
+                hit,
+                kind: object.kind,
+                aperture: object.aperture,
+                width_nm: object.width.get(),
+                bounds_nm: [
+                    bounds.min().x.get(),
+                    bounds.min().y.get(),
+                    bounds.max().x.get(),
+                    bounds.max().y.get(),
+                ],
+                net: layer
+                    .object_attributes(object)
+                    .and_then(|attributes| attributes.get(".N").cloned()),
+            });
+        }
+    }
+    result
+}
+
+/// One line of the finding card's compared-object list.
+///
+/// The coordinates are absolute board millimetres, the same frame the report
+/// prints; a card that showed coordinates relative to the datum would send the
+/// reader to a different place than the finding's own position.
+pub(crate) fn nearby_line(localizer: &etcharion_i18n::Localizer, object: &NearbyObject) -> String {
+    let kind = crate::object_info::object_kind_name(localizer, object.kind);
+    let [min_x, min_y, max_x, max_y] = object.bounds_nm;
+    let width = (max_x - min_x) as f64 / 1e6;
+    let height = (max_y - min_y) as f64 / 1e6;
+    let size = match object.kind {
+        ObjectKind::Flash => format!("D{}", object.aperture),
+        ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => {
+            format!("{:.3} mm", Nm::new(object.width_nm).to_mm())
+        }
+        ObjectKind::Region => format!("{width:.3} × {height:.3} mm"),
+    };
+    let centre_x = (min_x + max_x) as f64 / 2e6;
+    let centre_y = (min_y + max_y) as f64 / 2e6;
+    let net = object
+        .net
+        .as_ref()
+        .map(|net| format!(" · {net}"))
+        .unwrap_or_default();
+    format!("{kind} {size} · {centre_x:.4}, {centre_y:.4} mm{net}")
+}
+
+/// Whether a named layer is switched on in the layer column.
+///
+/// An empty name belongs to a board-level finding, which has no layer to show
+/// and is never "hidden".
+pub(crate) fn layer_shown(board: &Board, visible: &[bool], name: &str) -> bool {
+    if name.is_empty() {
+        return true;
+    }
+    board
+        .layers
+        .iter()
+        .position(|layer| layer.name == name)
+        .and_then(|index| visible.get(index).copied())
+        .unwrap_or(false)
+}
+
+/// Shortest distance from a point to an object's copper, in nanometres.
+fn distance_nm(
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    point: [i64; 2],
+) -> Option<i64> {
+    let rings = layer.object_rings(object);
+    if rings.is_empty() {
+        return None;
+    }
+    let at = Point::new(Nm::new(point[0]), Nm::new(point[1]));
+    let mut best = i64::MAX;
+    for ring in &rings {
+        if matches!(object.kind, ObjectKind::Flash | ObjectKind::Region) && point_in_ring(at, ring)
+        {
+            return Some(0);
+        }
+        if ring.len() == 1 {
+            best = best.min(distance(at, ring[0]));
+        }
+        for pair in ring.windows(2) {
+            best = best.min(point_segment(at, pair[0], pair[1]));
+        }
+    }
+    if best == i64::MAX {
+        return None;
+    }
+    // A stroke has a body: the centreline is half a width away from the edge.
+    Some((best - object.width.get() / 2).max(0))
+}
+
+fn distance(left: Point, right: Point) -> i64 {
+    let dx = left.x.get() as f64 - right.x.get() as f64;
+    let dy = left.y.get() as f64 - right.y.get() as f64;
+    dx.hypot(dy) as i64
+}
+
+fn point_segment(point: Point, start: Point, end: Point) -> i64 {
+    let px = point.x.get() as f64;
+    let py = point.y.get() as f64;
+    let ax = start.x.get() as f64;
+    let ay = start.y.get() as f64;
+    let dx = (end.x.get() - start.x.get()) as f64;
+    let dy = (end.y.get() - start.y.get()) as f64;
+    let length_squared = dx * dx + dy * dy;
+    let t = if length_squared <= f64::EPSILON {
+        0.0
+    } else {
+        (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0)
+    };
+    let cx = ax + t * dx;
+    let cy = ay + t * dy;
+    (px - cx).hypot(py - cy) as i64
+}
+
+fn point_in_ring(point: Point, ring: &[Point]) -> bool {
+    let x = point.x.get() as f64;
+    let y = point.y.get() as f64;
+    let mut inside = false;
+    let mut previous = ring.last().copied();
+    for current in ring {
+        if let Some(previous) = previous {
+            let (xi, yi) = (current.x.get() as f64, current.y.get() as f64);
+            let (xj, yj) = (previous.x.get() as f64, previous.y.get() as f64);
+            if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+                inside = !inside;
+            }
+        }
+        previous = Some(*current);
+    }
+    inside
+}
+
+/// A translucent version of the accent, used for the body of a mark.
+fn tint(colour: egui::Color32) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), 64)
+}
+
+/// The shapes that mark a set of objects: a thick accent rim and a light tint.
+///
+/// Sizes are in points, so a trace is still visible at a fit zoom where its
+/// micrometres are under a pixel. The caller adds these to the canvas painter.
+pub(crate) fn highlight_shapes(
+    board: &Board,
+    hits: &[Hit],
+    view: &View,
+    colour: egui::Color32,
+) -> Vec<egui::Shape> {
+    let mut shapes = Vec::new();
+    for hit in hits.iter().take(MAX_MARKS) {
+        let Some(layer) = board.layers.get(hit.layer) else {
+            continue;
+        };
+        let Some(object) = layer.objects.get(hit.object) else {
+            continue;
+        };
+        let to_screen =
+            |point: Point| view.screen([point.x.to_mm() as f32, point.y.to_mm() as f32]);
+        match object.kind {
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => {
+                let points = layer
+                    .object_points(object)
+                    .iter()
+                    .map(|point| to_screen(*point))
+                    .collect::<Vec<_>>();
+                if points.len() == 1 {
+                    shapes.push(egui::Shape::circle_filled(points[0], 3.0, tint(colour)));
+                    shapes.push(egui::Shape::circle_stroke(
+                        points[0],
+                        4.0,
+                        egui::Stroke::new(2.0, colour),
+                    ));
+                    continue;
+                }
+                let ink = (object.width.get() as f32 / 1e6 * view.points_per_mm()).max(2.0);
+                shapes.push(egui::Shape::line(
+                    points.clone(),
+                    egui::Stroke::new((ink + 3.0).max(4.0), colour),
+                ));
+                shapes.push(egui::Shape::line(
+                    points,
+                    egui::Stroke::new(ink, tint(colour)),
+                ));
+            }
+            ObjectKind::Region | ObjectKind::Flash => {
+                for ring in layer.object_rings(object) {
+                    let points = ring
+                        .iter()
+                        .map(|point| to_screen(*point))
+                        .collect::<Vec<_>>();
+                    if points.len() < 3 {
+                        continue;
+                    }
+                    if convex(&points) {
+                        shapes.push(egui::Shape::convex_polygon(
+                            points,
+                            tint(colour),
+                            egui::Stroke::new(2.0, colour),
+                        ));
+                    } else {
+                        shapes.push(egui::Shape::closed_line(
+                            points,
+                            egui::Stroke::new(2.0, colour),
+                        ));
+                    }
+                }
+            }
+        }
+    }
+    shapes
+}
+
+/// Whether a closed path can be filled by egui's convex tessellator.
+fn convex(points: &[egui::Pos2]) -> bool {
+    let mut sign = 0.0_f32;
+    for index in 0..points.len() {
+        let a = points[index];
+        let b = points[(index + 1) % points.len()];
+        let c = points[(index + 2) % points.len()];
+        let cross = (b - a).x * (c - b).y - (b - a).y * (c - b).x;
+        if cross.abs() < 1e-4 {
+            continue;
+        }
+        if sign == 0.0 {
+            sign = cross.signum();
+        } else if cross.signum() != sign {
+            return false;
+        }
+    }
+    true
+}
+
+impl Shell {
+    /// Marks the copper objects a finding compared.
+    pub(crate) fn paint_finding_highlight(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
+        let Some(index) = self.ui.dfm.locate else {
+            return;
+        };
+        let Some(finding) = self
+            .dfm
+            .as_ref()
+            .and_then(|report| report.findings.get(index))
+        else {
+            return;
+        };
+        let site = focus_site(finding, self.ui.dfm.site);
+        let visible = self.visible_flags();
+        let near = nearby_objects(
+            &self.index,
+            &self.board,
+            finding,
+            &site,
+            &visible,
+            MAX_MARKS,
+        );
+        if near.objects.is_empty() {
+            return;
+        }
+        let hits = near
+            .objects
+            .iter()
+            .map(|object| object.hit)
+            .collect::<Vec<_>>();
+        let view = View::new(*self.camera, rect, pixels_per_point);
+        for shape in highlight_shapes(&self.board, &hits, &view, self.theme.accent()) {
+            painter.add(shape);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, LayerSide};
+    use etcharion_render::PickIndex;
+
+    fn point(x_mm: f64, y_mm: f64) -> Point {
+        Point::new(
+            Nm::new((x_mm * 1_000_000.0) as i64),
+            Nm::new((y_mm * 1_000_000.0) as i64),
+        )
+    }
+
+    fn finding(layer: &str) -> etcharion_dfm::Finding {
+        etcharion_dfm::Finding {
+            rule: "copper.spacing".to_owned(),
+            severity: etcharion_dfm::Severity::Error,
+            layer: layer.to_owned(),
+            count: 1,
+            measured_nm: 20_000,
+            limit_nm: 20_000,
+            position_nm: [0, 0],
+            message: String::new(),
+            sites: vec![etcharion_dfm::Site {
+                position_nm: [0, 0],
+                measured_nm: 20_000,
+                a_nm: Some([0, 0]),
+                b_nm: Some([0, 0]),
+            }],
+        }
+    }
+
+    fn site() -> etcharion_dfm::Site {
+        finding("F.Cu").sites[0].clone()
+    }
+
+    fn board() -> Board {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(0.0, 0.0), point(1.0, 0.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    #[test]
+    fn the_query_finds_the_copper_at_a_site_and_not_across_a_five_millimetre_gap() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(0.0, 0.0), point(1.0, 0.0)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(0.0, 5.0), point(1.0, 5.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let index = PickIndex::build(&board);
+        let found = nearby_objects(&index, &board, &finding("F.Cu"), &site(), &[true], 64);
+
+        assert_eq!(found.total, 1, "only the trace at the site belongs to it");
+        assert_eq!(found.objects[0].hit.object, 0);
+        assert_eq!(
+            found.objects[0].bounds_nm[3], 50_000,
+            "half a 0.1 mm stroke above the centreline"
+        );
+    }
+
+    #[test]
+    fn the_card_list_stops_at_the_limit_and_still_counts_the_rest() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        for index in 0..8 {
+            let y = index as f64 * 0.05;
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(20_000),
+                &[point(-0.5, y), point(0.5, y)],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let index = PickIndex::build(&board);
+        let mut finding = finding("F.Cu");
+        finding.limit_nm = 1_000_000;
+        let found = nearby_objects(&index, &board, &finding, &site(), &[true], CARD_OBJECTS);
+
+        assert_eq!(found.objects.len(), CARD_OBJECTS);
+        assert_eq!(found.total, 8, "the rest is counted for «and N more»");
+    }
+
+    #[test]
+    fn the_painter_receives_a_shape_for_a_focused_finding() {
+        let board = board();
+        let index = PickIndex::build(&board);
+        let found = nearby_objects(&index, &board, &finding("F.Cu"), &site(), &[true], 64);
+        assert_eq!(found.total, 1);
+        let view = View::new(
+            etcharion_render::Camera {
+                centre: [0.0, 0.0],
+                scale: 40.0,
+            },
+            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0)),
+            1.0,
+        );
+        let shapes = highlight_shapes(
+            &board,
+            &found
+                .objects
+                .iter()
+                .map(|object| object.hit)
+                .collect::<Vec<_>>(),
+            &view,
+            egui::Color32::YELLOW,
+        );
+        assert!(!shapes.is_empty(), "a focused finding paints");
+    }
+
+    #[test]
+    fn a_hidden_layer_still_gives_the_camera_a_target_and_says_it_is_hidden() {
+        let board = board();
+        let finding = finding("F.Cu");
+        let site = focus_site(&finding, 0);
+        assert_eq!(site.position_nm, [0, 0], "the camera target does not move");
+        assert!(
+            !layer_shown(&board, &[false], "F.Cu"),
+            "the layer is hidden"
+        );
+        assert!(layer_shown(&board, &[true], "F.Cu"));
+    }
+}

@@ -38,6 +38,7 @@ mod input;
 mod jobs;
 mod kind_chips;
 mod net_cache;
+mod object_marks;
 mod ribbon;
 
 mod api;

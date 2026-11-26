@@ -26,6 +26,7 @@ are in `docs/metrics-log.md`.
 
 ### Features
 
+- **ui:** a DFM finding marks the copper it compared: locating a row queries the pick index around the site and both ends of the measured pair within the finding's limit (capped at 1 mm), paints each object with a light tint and an accent rim at least 1.5 pt wide, and lists the first five in the card by kind, D-code or width, absolute centre and `.N` net, with «…и ещё N» for the rest; a hidden finding layer keeps its camera target and names the hidden layer, a stale report finds nothing, and Escape drops the mark
 - **ui:** group DFM limits by source, mark unset and unmeasurable rows with their reason, re-fill only IPC values when the class changes, and print the template, level and class in the DFM header
 - **dfm:** check via diameter, inner-layer plated-hole clearance, non-plated-hole clearance and the scored-edge inset from the template, add the IPC-7525B paste area ratio and IPC-2226A microvia aspect, and name the value, limit and source in every new finding
 - **dfm:** no profile ships; create one from the Rezonit capability template at a service level and foil, edit it freely, and carry an IPC class through the store and the report header

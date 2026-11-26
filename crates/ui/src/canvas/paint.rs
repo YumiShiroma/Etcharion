@@ -350,6 +350,7 @@ viewport {:.0} x {:.0}
         // The selected part's fill is painted over the board with the UI
         // painter: the board pass carries lines, not translucent areas.
         self.paint_part_fill(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_finding_highlight(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_finding_marks(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_trace_preview(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_trim_preview(&ui.painter_at(rect), rect, self.editors.ppp);

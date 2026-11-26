@@ -1,5 +1,6 @@
 //! The inspector and its per-mode bodies.
 
+use crate::object_marks::nearby_line;
 use crate::*;
 
 impl Shell {
@@ -387,6 +388,49 @@ impl Shell {
                     ui.label(format!("{:.4} mm", Nm::new(finding.limit_nm).to_mm()));
                     ui.end_row();
                 });
+            let visible = self.visible_flags();
+            if !crate::object_marks::layer_shown(&self.board, &visible, &finding.layer) {
+                ui.label(
+                    egui::RichText::new(
+                        self.localizer
+                            .tr_args("dfm-layer-hidden", &[("layer", finding.layer.clone())]),
+                    )
+                    .size(10.0)
+                    .color(self.theme.warn()),
+                );
+            } else {
+                let site = crate::object_marks::focus_site(finding, self.ui.dfm.site);
+                let near = crate::object_marks::nearby_objects(
+                    &self.index,
+                    &self.board,
+                    finding,
+                    &site,
+                    &visible,
+                    crate::object_marks::CARD_OBJECTS,
+                );
+                if !near.objects.is_empty() {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("dfm-nearby"))
+                            .size(10.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    for object in &near.objects {
+                        let line = nearby_line(&self.localizer, object);
+                        ui.label(egui::RichText::new(line).size(9.5).monospace());
+                    }
+                    if near.total > near.objects.len() {
+                        let count = (near.total - near.objects.len()).to_string();
+                        ui.label(
+                            egui::RichText::new(
+                                self.localizer
+                                    .tr_args("dfm-nearby-more", &[("count", count)]),
+                            )
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                        );
+                    }
+                }
+            }
             ui.separator();
             ui.label(&finding.message);
             ui.add_space(4.0);
