@@ -14171,3 +14171,17 @@ rename.
 Command: `bash -n packaging/windows/build.sh`, a dry `sed` render of
 `etcharion.rc` with `VERSION=0.0.1` (no placeholder left) and
 `cargo fmt --all && cargo xtask check`. No fixture.
+
+## 0.0.869 — The remaining counts match the tree
+
+`AGENTS.md` still promised two screenshot baselines while the snapshots feature
+has four (mode chips, the finding group, the 3D view from above and from below),
+and its documentation tree omitted the first-run guide, the icon pack, the
+robustness queue and the Windows page. `docs/shell.md` said the Help page mapping
+was one chapter to one topic except for selection and measuring, while the code
+also folds editing, drawing and parts into one topic, keeps DFM and reports
+apart, and has four shell pages of its own. Both pages now list what the modules
+and the snapshot directory actually contain.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture.

@@ -187,9 +187,11 @@ minimum and the 1000 × 900 maximum, and no page can resize it.
 A page is a list of named sections. Each has a heading, one or two body
 paragraphs, numbered steps, an optional `How to know it worked` line and the
 terms that section introduces; the windows the page mentions follow at the end.
-Sections are the chapters of `docs/help-guide.md`, mapped one to one except for
-selection and measuring, which share a page, and troubleshooting, which has its
-own. The whole page and its clips live in one vertical
+Sections come from the chapters of `docs/help-guide.md`: selection and measuring
+share one topic, editing, drawing and parts share another, DFM and reports are
+separate topics, `The window at a glance`, `Files`, `Origins` and `Limits` are
+the shell's own pages, and troubleshooting has its own. The whole page and its
+clips live in one vertical
 `ScrollArea` bounded by the pane height, so a long chapter scrolls instead of
 growing the window.
 

@@ -6,13 +6,17 @@ Generated with `git-cliff` from Conventional Commits:
 git cliff -o CHANGELOG.md
 ```
 
-No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
-the current one are described in `docs/roadmap.md`; the measurements behind them are in
-`docs/metrics-log.md`.
+No release tags exist yet, so the entries below are unreleased. The stages, up to
+the current one, are described in `docs/roadmap.md`; the measurements behind them
+are in `docs/metrics-log.md`.
 
 ## Unreleased
 
 ### Documentation
+
+- **shell:** name the real Help chapter mapping, including the shared edit, draw and parts page
+
+- **agents:** count the four snapshot baselines and list the public documentation pages
 
 - **ci:** say what the jobs really do: the bench uploads criterion without comparing budgets, and the conformance check reads only `standards/` and `conformance/`
 
