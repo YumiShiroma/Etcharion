@@ -223,6 +223,17 @@ mod tests {
         }
     }
 
+    /// Each log line's message, without its `[+N ms]` prefix.
+    ///
+    /// The whole text also carries the working directory, which makes a
+    /// substring search a test of where the checkout lives. Comparing whole
+    /// messages keeps the assertions about the log's structure.
+    fn steps(text: &str) -> Vec<&str> {
+        text.lines()
+            .map(|line| line.split_once("] ").map_or(line, |(_, step)| step))
+            .collect()
+    }
+
     #[test]
     fn the_log_is_truncated_and_keeps_the_whole_source_chain() {
         let folder = std::env::temp_dir().join(format!("etcharion-startup-{}", std::process::id()));
@@ -234,17 +245,22 @@ mod tests {
         begin_at(&file, "second");
         failure("window", &Outer(Cause("device lost")));
         let first = std::fs::read_to_string(&file).unwrap_or_default();
-        assert!(first.contains("etcharion second"), "{first}");
-        assert!(!first.contains("etcharion first"), "{first}");
-        assert!(!first.contains("one"), "{first}");
-        assert!(first.contains("window: outer: device lost"), "{first}");
+        let first_steps = steps(&first);
+        assert_eq!(first_steps.first().copied(), Some("etcharion second"));
+        assert!(!first_steps.contains(&"etcharion first"), "{first}");
+        assert!(!first_steps.contains(&"one"), "{first}");
+        assert!(
+            first_steps.contains(&"window: outer: device lost"),
+            "{first}"
+        );
 
         begin_at(&file, "third");
         note("three");
         let second = std::fs::read_to_string(&file).unwrap_or_default();
-        assert!(second.contains("etcharion third"), "{second}");
-        assert!(!second.contains("etcharion second"), "{second}");
-        assert!(second.contains("three"), "{second}");
+        let second_steps = steps(&second);
+        assert_eq!(second_steps.first().copied(), Some("etcharion third"));
+        assert!(!second_steps.contains(&"etcharion second"), "{second}");
+        assert!(second_steps.contains(&"three"), "{second}");
         std::fs::remove_dir_all(&folder).ok();
     }
 }

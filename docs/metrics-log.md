@@ -14041,3 +14041,17 @@ or a reset sees the new pair.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1391 (13 ignored); locale keys unchanged;
 `xtask/style-baseline.txt` empty.
+
+## 0.0.862 — The startup log test no longer reads the checkout path
+
+The truncation test searched the whole log for `one`, and the log records the
+working directory, so the same code passed in a clone under
+`Projects/Etcharion` and failed in `/tmp/scratch/clean-clone`. The test now
+strips the `[+N ms]` prefix from each line and compares whole messages: the
+first message, the absence of the previous launch's message and of the `one`
+note, and the full `window: outer: device lost` chain. A temporary log folder
+is still created and owned by the test; the checkout's own path no longer
+enters an assertion.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features), then
+the test binary run from `/tmp/scratch/one-checkout`. No fixture.

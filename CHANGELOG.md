@@ -36,6 +36,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Fixes
 
+- **ui:** compare the startup log's whole messages instead of searching the text, so the truncation and source-chain test passes from a checkout whose path contains the marker
+
 - **ui:** open the side panels at 430 and 400 points, the width the working layout settled at
 
 - **ui:** offer mounted filesystems and removable media as places beside `Home` and `/`, so a Linux file dialog can enter a stick or a second disk instead of typing its path, while Windows drives reach the same list
