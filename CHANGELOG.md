@@ -93,6 +93,8 @@ No release tags exist yet, so the entries below are unreleased. Stages 0.0.1 …
 
 ### Features
 
+- **cli:** accept `--version` and `-V` as aliases of `version`, name all three spellings in the usage and cover each in the CLI test
+
 - **ui:** redraw the twelve help clips on one canvas, with real proportions, a haloed pointer and a motion test per clip
 
 - **ui:** build the About window on the finished brand

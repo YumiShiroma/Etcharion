@@ -47,7 +47,7 @@ fn command_of(args: &[String]) -> Command<'_> {
     match args.first().map(String::as_str) {
         None => Command::Ui(None),
         Some("view") => Command::Ui(Some(&args[1..])),
-        Some("version") => Command::Version,
+        Some("version" | "--version" | "-V") => Command::Version,
         Some("--help" | "-h") => Command::Help,
         Some(name) => Command::Run(name),
     }
@@ -210,7 +210,7 @@ fn usage() {
     println!("  check-nets <path> [--json] [--strict]  connectivity health");
     println!("  subtract <subject> <cutter> [--json]   boolean subtract between boards");
     println!("  intersect <subject> <cutter> [--json]  boolean intersect between boards");
-    println!("  version                          print the build version");
+    println!("  version, --version, -V           print the build version");
     println!("  project write <path> -o <file>   save an .etchio archive");
     println!("  project read <file>              open an .etchio archive");
     println!();

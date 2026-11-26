@@ -414,6 +414,8 @@ fn a_bare_launch_resolves_to_the_interface_not_to_a_banner() {
     assert_eq!(command_of(&["info".to_owned()]), Command::Run("info"));
     assert_eq!(command_of(&["--help".to_owned()]), Command::Help);
     assert_eq!(command_of(&["version".to_owned()]), Command::Version);
+    assert_eq!(command_of(&["--version".to_owned()]), Command::Version);
+    assert_eq!(command_of(&["-V".to_owned()]), Command::Version);
 }
 
 #[test]

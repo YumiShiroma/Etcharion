@@ -14091,3 +14091,20 @@ Command: `cargo build -p etcharion-app` with
 `CARGO_TARGET_DIR=… cargo xtask legacy` (3 fixtures, 4 files byte-identical)
 and `CARGO_TARGET_DIR=… cargo xtask conformance --check` (64 cases, 2 known
 gaps). No fixture. `bash -n packaging/windows/build.sh` syntax check.
+
+## 0.0.865 — `--version` and `-V` print the build version
+
+The owner and the audit typed `etcharion-app --version`, which fell through to
+the headless command table, printed the usage and exited 2; only the bare word
+`version` existed. `command_of` now maps `version`, `--version` and `-V` to
+`Command::Version`, and the usage line names all three. The CLI test asserts
+each spelling against `Command::Version`, so a future rename cannot leave one
+of them routing to the command table.
+
+The README, `docs/shell.md`, `docs/windows.md` and `packaging/windows/README.txt`
+were checked for promised flags: they name `version`, `--help` and
+`gpu-probe --list`, all of which the program accepts, so no text needed
+correcting.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features), then
+`target/debug/etcharion-app --version`, `-V` and `version`. No fixture.
