@@ -421,6 +421,23 @@ impl Shell {
             painter.add(shape);
         }
     }
+
+    /// Marks the selected copper, so a click is visible at any zoom.
+    pub(crate) fn paint_selection_highlight(
+        &self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
+        let hits = self.selected_hits();
+        if hits.is_empty() {
+            return;
+        }
+        let view = View::new(*self.camera, rect, pixels_per_point);
+        for shape in highlight_shapes(&self.board, &hits, &view, self.theme.accent()) {
+            painter.add(shape);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -552,6 +569,29 @@ mod tests {
             egui::Color32::YELLOW,
         );
         assert!(!shapes.is_empty(), "a focused finding paints");
+    }
+
+    #[test]
+    fn the_painter_receives_a_shape_for_a_selected_object() {
+        let board = board();
+        let view = View::new(
+            etcharion_render::Camera {
+                centre: [0.0, 0.0],
+                scale: 4.0,
+            },
+            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0)),
+            1.0,
+        );
+        let shapes = highlight_shapes(
+            &board,
+            &[Hit {
+                layer: 0,
+                object: 0,
+            }],
+            &view,
+            egui::Color32::YELLOW,
+        );
+        assert!(!shapes.is_empty(), "a clicked object paints at a fit zoom");
     }
 
     #[test]

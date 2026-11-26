@@ -284,6 +284,11 @@ highlighted as the trace and pad it actually compared. The query runs when the
 board is painted: it reads the pick index, writes nothing, and a report made
 before the last edit simply finds no objects rather than drawing stale geometry.
 
+The same tint and rim mark an ordinary selection. The Select tool used to draw
+only a hairline box around the object's bounds, with no fill, so a trace selected
+over a pour of the same colour looked unchanged; the selected copper now carries
+the mark itself, with a rim at least 1.5 pt wide at every zoom.
+
 `Esc` ends the focus and restores the layers. If the finding's layer has been
 hidden since, the camera still goes to the site and the card says the layer is
 hidden instead of leaving an empty view; `Show all layers` does the same without

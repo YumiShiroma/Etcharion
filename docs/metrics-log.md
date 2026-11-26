@@ -14441,6 +14441,25 @@ sites are known different nets at 19.956 µm or more against a 100 µm limit; th
 nets, each naming the pair; the four info rows each stand for two objects the
 extractor left without a net. No row is left at 0.0002 mm.
 
+## 0.0.883 — the copper selection is visible on a pour
+
+A selection was only four hairlines around the object's bounding box, painted by
+`refresh_overlay` in `crates/ui/src/canvas/paint.rs` and stroked by
+`overlay_half_width` at `selection_px` (default 1.5, adjustable down to 0.5).
+The box followed the copper edge, had no fill, and on a pour of the same hue it
+read as nothing; at a fit zoom a trace's box was under a pixel. The same tint
+and accent rim the finding uses now marks the selected copper itself, with an
+outline at least 1.5 pt wide at every scale, and the overlay preference may make
+the bbox wider but never thinner.
+
+| Check | Result |
+|---|---|
+| Selected trace at a 4 pt/mm fit zoom | tint and 2 pt rim painted |
+| Preference at 0.5 pt | overlay stroke still 1.5 pt |
+
+Command: `cargo test -p etcharion-ui object_marks`. Fixture: one synthetic trace
+in the module's tests.
+
 ## 0.0.882 — a finding shows the copper it compared
 
 A row names a rule, layer, measured value, limit and position; the position alone

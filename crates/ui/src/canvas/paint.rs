@@ -340,7 +340,9 @@ viewport {:.0} x {:.0}
                 },
                 cursor,
                 overlay: self.overlay.clone(),
-                overlay_px: self.layout.selection_px,
+                // A selection narrower than a point and a half vanishes on a
+                // pour; the preference may make it wider, never thinner.
+                overlay_px: self.layout.selection_px.max(1.5),
                 labels,
                 labels_key,
                 under: self.layout.compositing == crate::layout::Compositing::Under,
@@ -350,6 +352,7 @@ viewport {:.0} x {:.0}
         // The selected part's fill is painted over the board with the UI
         // painter: the board pass carries lines, not translucent areas.
         self.paint_part_fill(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_selection_highlight(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_finding_highlight(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_finding_marks(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_trace_preview(&ui.painter_at(rect), rect, self.editors.ppp);
