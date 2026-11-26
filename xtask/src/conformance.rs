@@ -234,7 +234,7 @@ pub(crate) fn fetch(force: bool) -> Result<(), String> {
 /// that knowingly has no external corpus.
 pub(crate) fn run_cases(only: Option<&str>, allow_missing: bool) -> Result<(), String> {
     let root = workspace_root();
-    let app = root.join("target/debug/etcharion-app");
+    let app = crate::target_dir().join("debug/etcharion-app");
     if !app.is_file() {
         return Err("conformance: build the app first: cargo build -p etcharion-app".to_owned());
     }
@@ -330,7 +330,7 @@ pub(crate) fn run_cases(only: Option<&str>, allow_missing: bool) -> Result<(), S
 /// describe the same copper.
 pub(crate) fn run_external(only: Option<&str>) -> Result<(), String> {
     let root = workspace_root();
-    let app = root.join("target/debug/etcharion-app");
+    let app = crate::target_dir().join("debug/etcharion-app");
     if !app.is_file() {
         return Err("conformance: build the app first: cargo build -p etcharion-app".to_owned());
     }

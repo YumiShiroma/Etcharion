@@ -14074,3 +14074,20 @@ that is running rather than the command it launches.
 Command: `cargo machete crates/i18n` and `cargo fmt --all && cargo xtask check`
 (debug, default features), the latter with `cargo machete` 0.9.2 installed and
 actually executed. No fixture.
+
+## 0.0.864 — A build with an external target directory is found
+
+`xtask legacy` and both `conformance` runs that need the app looked in
+`target/debug/etcharion-app`, and `packaging/windows/build.sh` looked in
+`target/x86_64-pc-windows-msvc/release/`, so a build with `CARGO_TARGET_DIR`
+set reported "build the app first" while the binary existed. `xtask::target_dir`
+now resolves `CARGO_TARGET_DIR` (a relative value against the workspace root)
+and falls back to `<root>/target`; legacy, `conformance --local` and
+`conformance --external` all build the binary path from it, and the Windows
+script resolves the same directory from its environment before checking the exe.
+
+Command: `cargo build -p etcharion-app` with
+`CARGO_TARGET_DIR=/home/ann/etcharion-target-proof`, then
+`CARGO_TARGET_DIR=… cargo xtask legacy` (3 fixtures, 4 files byte-identical)
+and `CARGO_TARGET_DIR=… cargo xtask conformance --check` (64 cases, 2 known
+gaps). No fixture. `bash -n packaging/windows/build.sh` syntax check.

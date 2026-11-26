@@ -53,7 +53,13 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     cargo xwin build --release --target "$TARGET" -p etcharion-app
 fi
 
-EXE="target/$TARGET/release/etcharion-app.exe"
+# Cargo honours CARGO_TARGET_DIR; look for the exe where the build put it.
+TARGET_DIR=${CARGO_TARGET_DIR:-"$ROOT/target"}
+case "$TARGET_DIR" in
+    /*) ;;
+    *) TARGET_DIR="$ROOT/$TARGET_DIR" ;;
+esac
+EXE="$TARGET_DIR/$TARGET/release/etcharion-app.exe"
 [ -f "$EXE" ] || { echo "missing $EXE" >&2; exit 1; }
 
 # A clean Windows has no Visual C++ redistributable. Refuse to package an exe

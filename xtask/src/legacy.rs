@@ -45,7 +45,7 @@ pub(crate) fn legacy() -> Result<(), String> {
         return Err("legacy: the corpus is empty".to_owned());
     }
 
-    let app = root.join("target/debug/etcharion-app");
+    let app = crate::target_dir().join("debug/etcharion-app");
     if !app.exists() {
         return Err("legacy: build the app first: cargo build -p etcharion-app".to_owned());
     }

@@ -249,6 +249,25 @@ fn workspace_root() -> PathBuf {
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
+/// Cargo's target directory: `CARGO_TARGET_DIR` when set, else `<root>/target`.
+///
+/// A relative `CARGO_TARGET_DIR` is resolved against the workspace root, which
+/// is where `cargo xtask` and the packaging scripts run. Reading the variable
+/// here keeps every tool that looks for a built binary in step with the build.
+pub(crate) fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(
+        || workspace_root().join("target"),
+        |dir| {
+            let dir = PathBuf::from(dir);
+            if dir.is_absolute() {
+                dir
+            } else {
+                workspace_root().join(dir)
+            }
+        },
+    )
+}
+
 fn check_arch() -> Result<(), String> {
     let metadata = workspace_metadata()?;
     let packages = metadata
