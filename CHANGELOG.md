@@ -21,6 +21,7 @@ are in `docs/metrics-log.md`.
 
 ### Documentation
 
+- **dfm:** cite the secondary IPC editions beside every fallback, say which limits are not implemented and why, and list what still needs the owner
 - **dfm:** a fabricator capability form to ask a shop for, and the minimum profile it becomes
 
 - **shell:** name the real Help chapter mapping, including the shared edit, draw and parts page

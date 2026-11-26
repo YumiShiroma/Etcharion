@@ -14235,7 +14235,23 @@ fixture: the stage changes profile data and UI flow, so the evidence is the
 creation, empty-profile, deletion, CLI-refusal, IPC-range and report-header
 tests, not a measurement.
 
-## 0.0.872 — The engine checks what the template promises
+## 0.0.872 — A form a fabricator can fill in
+
+A user with no profile had nowhere to start: the one bundled template is a single
+shop's table, and DFM checks only what a shop promises. `docs/fabricator-template.md`
+is the form to send: copper, holes, mask, silkscreen, paste, board and panel
+limits, each with a unit and a column per service level and per copper foil,
+plus the three questions that matter most — which IPC class they assume, what
+they reject most often, and where their capability table lives. The last section
+shows the minimum JSON profile and says that an omitted key means "not checked",
+never "unlimited". README links it beside the DFM guide; the page promises no
+command that does not exist.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture. Default tests unchanged; locale keys unchanged; `check-links` green
+(49 pages, 69 links); `xtask/style-baseline.txt` empty.
+
+## 0.0.873 — The engine checks what the template promises
 
 Stage 2 of the profile work: the Rezonit rows that stage 1 copied but no rule
 read now have rules. `via.diameter` judges only holes the drill file marks as
@@ -14263,23 +14279,7 @@ fixture: the stage changes limits and rules, so the evidence is the firing and
 silent cases for each new rule, the per-class fallback, the refill and
 unchecked-list tests, not a measurement.
 
-## 0.0.872 — A form a fabricator can fill in
-
-A user with no profile had nowhere to start: the one bundled template is a single
-shop's table, and DFM checks only what a shop promises. `docs/fabricator-template.md`
-is the form to send: copper, holes, mask, silkscreen, paste, board and panel
-limits, each with a unit and a column per service level and per copper foil,
-plus the three questions that matter most — which IPC class they assume, what
-they reject most often, and where their capability table lives. The last section
-shows the minimum JSON profile and says that an omitted key means "not checked",
-never "unlimited". README links it beside the DFM guide; the page promises no
-command that does not exist.
-
-Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
-fixture. Default tests unchanged; locale keys unchanged; `check-links` green
-(49 pages, 69 links); `xtask/style-baseline.txt` empty.
-
-## 0.0.873 — The profile page says where every number came from
+## 0.0.874 — The profile page says where every number came from
 
 The DFM profile window is now sectioned by provenance instead of one flat grid:
 the template heading names the level and the foil, the IPC heading names the

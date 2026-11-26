@@ -316,6 +316,31 @@ class later rewrites only values whose source is `IPC-…`, identified by the
 manual edit are left alone, and a floor that the new class no longer cites is
 cleared rather than left behind.
 
+### IPC sources and what is missing
+
+Every number below is a **secondary source**: this build has no copy of the
+standard, so the value and the edition are recorded, the text is never
+reproduced, and the provenance string ends in `(secondary)`. The constants and
+their citations live beside each other in `crates/dfm/src/ipc.rs`.
+
+| Standard and edition | What is used | Where |
+|---|---|---|
+| IPC-7525B | area ratio 0.66 and aspect ratio 1.5 for stencil apertures; the standard states ratios, not a wall width, and does not split the limit by class | `paste_area_ratio_min`, checked by `paste.area_ratio`. The aspect ratio is not a DFM rule yet; the Stencil mode computes it. |
+| IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the rule reports an unknown layer span instead of firing. |
+| IPC-6012 | class 3 annular floor 0.050 mm external and 0.025 mm internal | class 3 only, and only when the template is silent. The edition was not supplied, so the provenance prints `IPC-6012` without one. |
+| IPC-2221B, Table 6-1 | conductor spacing at 31–50 V: B1 inner 0.100 mm, B2 external uncoated 0.600 mm, B4 external coated 0.130 mm; above 500 V, 0.0025 / 0.005 / 0.00305 mm/V | **not implemented**: the model has no voltage per net. |
+
+Waiting for the owner:
+
+- the IPC-6012 edition, so the citation is complete;
+- the IPC-2226A diameter and land table if the model ever gains a microvia
+  land concept (the published summaries give about 325 µm capture at class 2,
+  350 µm at class 3 and a 250 µm target, but this build has no field for them);
+- a per-net voltage attribute, which is the model change IPC-2221B Table 6-1
+  needs before a spacing rule can exist;
+- a way for a hole to say which layers it spans, which the microvia aspect
+  rule needs before it can measure instead of reporting an unknown depth.
+
 Limits a fabricator quotes per layer count are stored twice — `trace_width_nm`
 and `trace_width_multilayer_nm`, and the same for spacing, annular ring and the
 smallest drill. `Profile::resolve` picks one from the board: more than two copper
