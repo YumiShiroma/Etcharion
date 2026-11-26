@@ -15,6 +15,7 @@ are in `docs/metrics-log.md`.
 ### Fixes
 
 - **dfm:** report `copper.pour_spacing` at a zero gap only when both objects carry known, different nets; an unattributed touch is copper the pour owns, a same-net touch is a connection, and a stroked trace points the finding at its edge (12 findings to the 4 genuine 0.1 µm overlaps on the owner's 2 × 2 panel)
+- **dfm:** treat the template's single mask allowance as a minimum, leave `mask_expansion_max_nm` unset, compare both sides with a 2 µm rounding allowance, and keep a negative expansion reported; a stage-1 profile keeps its mirrored maximum and the rule ignores the template-sourced mirror (1462 findings to 216)
 - **ui:** stop the status coordinate card from warping the pointer on every frame; a warp is now asked for once per committed edit, is refused while a button is down, and the `wlrctl`/`ydotool` helper is opt-in in Preferences → Input (default off) with every decision written to the startup log
 
 ### Performance

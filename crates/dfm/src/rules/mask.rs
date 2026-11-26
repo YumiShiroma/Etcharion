@@ -11,12 +11,14 @@ use crate::*;
 /// under it is intentional (a test point, a fiducial) and skipped.
 pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     let minimum = profile.mask_expansion_min_nm;
-    let maximum = profile.mask_expansion_max_nm;
+    // Stage 1 copied the one published value into both fields. That mirrored
+    // maximum is not a second limit: it would reject every opening wider than
+    // the nominal. The stored profile is left untouched; the rule treats the
+    // mirror as unset until the user writes a maximum of their own.
+    let maximum = effective_maximum(profile, minimum);
     // Zero on both sides is an unset parameter, not a limit: the profile does
-    // not quote mask expansion, so the rule stays quiet.
-    if minimum <= 0 && maximum <= 0 {
-        return;
-    }
+    // not quote mask expansion, so only a negative expansion is reported. An
+    // opening smaller than its pad is always wrong.
 
     for layer in &board.layers {
         if layer.kind() != LayerKind::SolderMask {
@@ -41,9 +43,17 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
                 continue;
             };
             let expansion = opening_expansion_nm(opening, pad_bounds);
-            let (severity, problem, limit) = if expansion < minimum {
+            // An opening below the pad is always wrong, even when the profile
+            // quotes no minimum; otherwise the minimum is compared with the
+            // rounding allowance.
+            let below_minimum = if minimum > 0 {
+                expansion < minimum - MASK_EXPANSION_TOLERANCE_NM
+            } else {
+                expansion < 0
+            };
+            let (severity, problem, limit) = if below_minimum {
                 (Severity::Warning, "smaller", minimum)
-            } else if maximum > 0 && expansion > maximum {
+            } else if maximum > 0 && expansion > maximum + MASK_EXPANSION_TOLERANCE_NM {
                 (Severity::Warning, "larger", maximum)
             } else {
                 continue;
@@ -64,6 +74,33 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
             });
         }
     }
+}
+
+/// Rounding allowance for a mask expansion, in nanometres.
+///
+/// The template publishes 0.025 mm. A Gerber file keeps four decimals, so the
+/// same nominal can arrive as 0.0249 or 0.0251 mm once the aperture has been
+/// converted to nanometres; 2 µm covers that rounding on any pad edge and is
+/// still far below a manufacturing step (the published mask values move in
+/// 25 µm increments), so a measurement within 2 µm of a limit is at the limit.
+const MASK_EXPANSION_TOLERANCE_NM: i64 = 2_000;
+
+/// The upper limit the rule should apply.
+///
+/// A template value that was mirrored into both fields by an older build is
+/// one number, not a range: the maximum is unset until the user edits it and
+/// the profile records that edit as manual.
+fn effective_maximum(profile: &Profile, minimum: i64) -> i64 {
+    let maximum = profile.mask_expansion_max_nm;
+    if maximum <= 0 {
+        return 0;
+    }
+    let mirrored = maximum == minimum
+        && matches!(
+            profile.sources.get("mask_expansion_max_nm"),
+            Some(ValueSource::Template { .. })
+        );
+    if mirrored { 0 } else { maximum }
 }
 
 /// Every copper object on the given side, indexed by box.

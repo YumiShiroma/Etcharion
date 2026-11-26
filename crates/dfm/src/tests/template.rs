@@ -19,7 +19,10 @@ fn the_35_um_basic_profile_has_the_published_values() {
     assert_eq!(profile.annular_multilayer_nm, Some(200_000));
     assert!((profile.aspect_max - 7.0).abs() < f32::EPSILON);
     assert_eq!(profile.mask_expansion_min_nm, 25_000);
-    assert_eq!(profile.mask_expansion_max_nm, 25_000);
+    assert_eq!(
+        profile.mask_expansion_max_nm, 0,
+        "the published allowance is a minimum; the upper side is unset"
+    );
     assert_eq!(profile.mask_web_nm, 100_000);
     assert_eq!(profile.mask_trace_clearance_nm, 100_000);
     assert_eq!(profile.silkscreen_width_nm, 150_000);

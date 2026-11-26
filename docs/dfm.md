@@ -33,7 +33,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.spacing` | distance between neighbouring copper objects, skipping same-net pairs when connectivity is supplied | error |
 | `drill.annular_ring` | copper web between a drill and its pad, matched by position | error |
 | `via.aspect_ratio` | board thickness divided by drill diameter | error |
-| `mask.expansion` | mask opening smaller or larger than the copper pad it exposes | warning |
+| `mask.expansion` | mask opening smaller or larger than the copper pad it exposes, with a 2 µm rounding allowance | warning |
 | `silkscreen.min_width` | silkscreen stroke width | warning |
 | `silkscreen.pad_clearance` | silkscreen touching or inside a mask opening | warning |
 | `mask.bridging` | web between two solder-mask openings | warning |
@@ -135,7 +135,17 @@ pad wins over a pour that merely covers it, and a shifted opening is still
 compared with the pad it uncovers rather than reported as unmatched. Expansion is
 measured per side from the two bounding boxes, ignoring an axis where the copper
 is more than twice the opening: that is a trace running through, not a pad. An
-opening with no copper beneath it is intentional and skipped. `silkscreen.over_pad` indexes mask
+opening with no copper beneath it is intentional and skipped. Both comparisons
+carry a **2 µm** rounding allowance: the template's 0.025 mm is written as four
+decimals in Gerber, so a nominal opening arrives as 0.0249 or 0.0251 mm once the
+aperture is converted to nanometres; 2 µm covers that and is far below the
+published 25 µm mask step, so a measurement within 2 µm of a limit is treated
+as at the limit. An opening smaller than its pad (a negative expansion) is
+reported even when the profile quotes no minimum. One template value is a
+**minimum**; the maximum stays unset and is not checked until the user writes
+one. A stage-1 profile that copied 0.025 mm into both fields keeps that value on
+disk, but the rule recognises the template-sourced mirror, treats the maximum as
+unset, and so the old profile is not silently re-read as a range. `silkscreen.over_pad` indexes mask
 openings by box, then uses outline distance or containment, so a stroke inside an
 opening is caught even when it never touches the outline.
 
@@ -220,12 +230,16 @@ every value the template publishes into the flat fields the rules read:
 | copper to a non-plated hole | Отступ топологии от NPTH (0.200) |
 | annular ring, single and multilayer | Поясок монтажной площадки (PAD) |
 | aspect | Отношение сторон (7.0 / 10.0 / 15.0) |
-| mask expansion min and max | Припуск паяльной маски (0.025) |
+| mask expansion minimum | Припуск паяльной маски (0.025) |
 | mask web | Масочный мостик (0.100 green, blue, red; 0.150 black, white, film) |
 | mask-to-trace clearance | Отступ металла от вскрытия маски |
 | silkscreen width | Маркировка: линия (0.150) |
 | silkscreen clearance | Вскрытие текста в маске по текстолиту (0.150) |
 | hole spacing | Расстояние между краями двух отверстий (0.200) |
+
+The mask row publishes one allowance, so it fills only
+`mask_expansion_min_nm`; `mask_expansion_max_nm` stays unset (zero) and the
+upper side is not checked until a profile JSON sets it.
 
 A parameter the template does not publish stays empty: board minimum and
 maximum, the microvia range, and the four text parameters. The profile window

@@ -14391,3 +14391,21 @@ Fixture: the owner's 2 × 2 panel, not in the repository. The four remaining
 sites are the two long fanout traces in each of the two rows, where the stroke
 edge crosses a neighbouring region by 0.1 µm.
 
+## 0.0.879 — the mask allowance is a minimum
+
+Recreating the profile from the advanced row wrote 0.025 mm into both mask
+fields, so every opening wider than the nominal was a "larger" warning, and
+0.0249 against 0.025 was reported without a rounding allowance. The template now
+fills only the minimum, the maximum stays unset, and both comparisons allow
+2 µm. On the same panel `mask.expansion` fell from 1462 findings to 216: every
+remaining one is a negative expansion or at least 2.1 µm under the minimum. A
+stage-1 profile keeps its stored maximum; the rule recognises the
+template-sourced mirror and treats it as unset rather than silently rewriting
+the profile.
+
+| Rule | Before | After |
+|---|---:|---:|
+| `mask.expansion` | 1462 | 216 |
+
+Command: `cargo run -p etcharion-app -- dfm <panel> --profile <advanced-18µm>`.
+Fixture: the owner's 2 × 2 panel, not in the repository.

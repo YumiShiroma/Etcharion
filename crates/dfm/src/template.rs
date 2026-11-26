@@ -239,11 +239,11 @@ impl Template {
             ("copper_to_edge_nm", "routed_clearance", None),
             ("scored_edge_clearance_nm", "vscore_clearance", None),
             ("hole_spacing_nm", "hole_spacing", None),
-            (
-                "mask_expansion_min_nm",
-                "mask_expansion",
-                Some("mask_expansion_max_nm"),
-            ),
+            // The sheet publishes one mask allowance (0.025 mm). It is a
+            // minimum: anything wider is a design choice, and an upper limit
+            // the fabricator did not quote must stay unset rather than reject
+            // every opening above the nominal.
+            ("mask_expansion_min_nm", "mask_expansion", None),
             ("mask_web_nm", "mask_web", None),
             ("mask_trace_clearance_nm", "mask_trace_clearance", None),
             ("silkscreen_width_nm", "mark_line", None),

@@ -45,6 +45,160 @@ fn a_mask_opening_below_a_profile_minimum_is_reported() {
 }
 
 #[test]
+fn a_mask_opening_at_the_minimum_is_not_reported() {
+    // 1.05 mm over a 1.0 mm pad is 0.025 mm per side, exactly the minimum.
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&mask_and_copper(1_050_000), &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_mask_opening_one_micrometre_under_is_within_the_rounding_tolerance() {
+    // 0.024 mm per side is 1 µm under 0.025 mm: the Gerber conversion rounds
+    // by that much, so the limit is treated as met.
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&mask_and_copper(1_048_000), &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_mask_opening_ten_micrometres_under_is_reported() {
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&mask_and_copper(1_030_000), &profile);
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "mask.expansion")
+        .expect("10 µm under is outside the rounding allowance");
+    assert_eq!(finding.measured_nm, 15_000);
+    assert!(finding.message.contains("smaller"));
+}
+
+#[test]
+fn a_wide_opening_is_silent_when_the_maximum_is_unset() {
+    // 0.5 mm per side, no upper limit published: a design choice, not a defect.
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&mask_and_copper(2_000_000), &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_wide_opening_is_reported_when_the_maximum_is_set() {
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 25_000;
+    profile.mask_expansion_max_nm = 200_000;
+    let report = run(&mask_and_copper(2_000_000), &profile);
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "mask.expansion")
+        .expect("0.5 mm is over the 0.2 mm maximum");
+    assert_eq!(finding.measured_nm, 500_000);
+    assert!(finding.message.contains("larger"));
+}
+
+#[test]
+fn an_opening_smaller_than_its_pad_is_reported_even_with_no_limits() {
+    // 0.98 mm opening over a 1.0 mm pad is -0.01 mm per side: resist on the
+    // pad. A negative expansion is never a legal design choice.
+    let mut profile = profile();
+    profile.mask_expansion_min_nm = 0;
+    profile.mask_expansion_max_nm = 0;
+    let report = run(&mask_and_copper(980_000), &profile);
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "mask.expansion")
+        .expect("a negative expansion is always reported");
+    assert_eq!(finding.measured_nm, -10_000);
+    assert!(finding.message.contains("smaller"));
+}
+
+#[test]
+fn a_legacy_mirrored_maximum_is_not_a_second_limit() {
+    // A stage-1 profile copied 0.025 mm into both fields with a template
+    // source. The file is unchanged, but the rule checks only the minimum.
+    let mut legacy = profile();
+    legacy.mask_expansion_min_nm = 25_000;
+    legacy.mask_expansion_max_nm = 25_000;
+    legacy.sources.insert(
+        "mask_expansion_max_nm".to_owned(),
+        ValueSource::Template {
+            template: "rezonit".to_owned(),
+            level: "advanced".to_owned(),
+            foil_um: Some(18),
+        },
+    );
+    let wide = run(&mask_and_copper(2_000_000), &legacy);
+    assert!(
+        !wide
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        wide.findings
+    );
+    let narrow = run(&mask_and_copper(1_030_000), &legacy);
+    assert!(
+        narrow
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "the minimum still fires"
+    );
+}
+
+#[test]
+fn a_manual_maximum_equal_to_the_minimum_is_checked() {
+    // The user wrote the value, so it is a real upper limit even when it
+    // repeats the minimum.
+    let mut manual = profile();
+    manual.mask_expansion_min_nm = 25_000;
+    manual.mask_expansion_max_nm = 25_000;
+    manual
+        .sources
+        .insert("mask_expansion_max_nm".to_owned(), ValueSource::Manual);
+    let report = run(&mask_and_copper(2_000_000), &manual);
+    assert!(
+        report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "mask.expansion"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
 fn a_pad_inside_its_opening_is_not_a_trace_clearance() {
     // The opening is 1.2 mm over a 1.0 mm pad: the pad is the copper the
     // opening exposes, so it must not be reported as a neighbour.
