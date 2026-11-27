@@ -357,10 +357,10 @@ impl<'a> Parser<'a> {
             // from a `G02`/`G03`, so the writer can put them back.
             self.layer
                 .set_region_arcs(self.layer.objects.len() - 1, arcs);
-            // Region attributes are deliberately not attached: the reference
-            // reader drops X2 attributes on region contours, so keeping them
-            // would make the two writers disagree on layers that mix pours and
-            // pads.
+            // A region is an object like any other, and the spec attaches the
+            // object attributes in force at `G36` to it. Keeping a `%TO.N` here
+            // is what lets a pour carry a file-stated net.
+            self.bind_attributes();
         } else {
             self.contour.clear();
         }

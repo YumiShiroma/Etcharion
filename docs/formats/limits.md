@@ -44,6 +44,11 @@ Implemented in `crates/gerber`.
 | Objects after `SR`/`AB` amplification | 2 000 000 | `GerberError::Limit`, `what = "objects"`, names the projected count and the cap |
 | Image scale (`%SF`, `%LS`) | positive, finite | `GerberError::InvalidValue` |
 
+A malformed object attribute is not a limit: a `TO` command with no name or no
+comma is skipped and counted in `ParseStats::attribute_errors`, which is the
+reader's usual lenient path for a command it cannot use, rather than an error
+that refuses the file.
+
 The constants are `MAX_POLYGON_VERTICES`, `MAX_EXPR_DEPTH`, `MAX_EXPR_NODES`,
 `MAX_REPEAT_AXIS`, `MAX_REPEAT_COPIES` and `MAX_OBJECTS` in
 `crates/gerber/src/lib.rs`. The aperture count is checked by

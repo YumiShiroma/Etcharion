@@ -579,6 +579,44 @@ X0Y0D03*\nX1000000Y0D03*\nX2000000Y0D03*\n\
     }
 
     #[test]
+    fn a_net_attribute_is_kept_on_every_object_until_td() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\n%ADD11C,0.200000*%\n\
+%TO.N,ALPHA*%\nD10*\nX0Y0D03*\nD11*\nX0Y0D02*\nX1000000Y0D01*\n\
+%TO.N,BETA/1+5V,IGNORED*%\nX2000000Y0D03*\n\
+%TD*%\nX5000000Y0D03*\n\
+%TO.N,GAMMA\\u002c\"RET*%\nG36*\nX0Y2000000D02*\nX1000000Y2000000D01*\n\
+X1000000Y3000000D01*\nX0Y3000000D01*\nX0Y2000000D01*\nG37*\n\
+%TD*%\n%TO.C,U1*%\nX7000000Y0D03*\n%TO.N*%\nM02*\n";
+        let parsed = parse("nets.gbr", text).expect("parsed");
+        let layer = &parsed.layer;
+        let net = |index: usize| {
+            layer
+                .object_attributes(&layer.objects[index])
+                .and_then(|attributes| attributes.get(".N"))
+                .map(String::as_str)
+        };
+        assert_eq!(net(0), Some("ALPHA"), "a flash takes the net");
+        assert_eq!(net(1), Some("ALPHA"), "the following draw keeps it");
+        assert_eq!(
+            net(2),
+            Some("BETA/1+5V"),
+            "extra fields are further nets; the first name is kept"
+        );
+        assert_eq!(net(3), None, "TD clears the dictionary");
+        assert_eq!(
+            net(4),
+            Some("GAMMA\\u002c\"RET"),
+            "a region takes the net; the escaped comma and the quote are verbatim"
+        );
+        let component = layer
+            .object_attributes(&layer.objects[5])
+            .expect("TO.C is a different attribute");
+        assert_eq!(component.get(".N"), None);
+        assert_eq!(component.get(".C").map(String::as_str), Some("U1"));
+        assert_eq!(parsed.stats.attribute_errors, 1, "TO.N without a value");
+    }
+
+    #[test]
     fn an_arc_and_an_incremental_step_at_the_coordinate_limits_do_not_panic() {
         // Found by the panic sweep. A file may state i64::MAX twice; the hint's
         // centre and the steady position both added them and aborted a debug

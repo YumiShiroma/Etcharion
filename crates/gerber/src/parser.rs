@@ -47,6 +47,11 @@ pub struct ParseStats {
     pub macro_outlines: usize,
     /// `ADD` commands naming a macro that was never defined.
     pub unknown_macros: usize,
+    /// Object attribute commands with no name or no value separator.
+    ///
+    /// The reader is lenient like the rest of the parser: such a command is
+    /// skipped and counted here rather than aborting the file.
+    pub attribute_errors: usize,
     /// Files that requested step-repeat or layer transforms, which are not
     /// applied yet.
     pub unsupported_commands: usize,
@@ -298,7 +303,7 @@ impl<'a> Parser<'a> {
             self.parse_aperture(content);
         } else if content.starts_with(b"AM") {
             self.parse_macro(content);
-        } else if content.starts_with(b"TO.") || content == b"TD" || content.starts_with(b"TD*") {
+        } else if content.starts_with(b"TO") || content.starts_with(b"TD") {
             self.object_attribute_command(content);
         } else if let Some(body) = content.strip_prefix(b"TF.") {
             // `%TF.<key>,<value>*%` is a file attribute; the writer has to put

@@ -723,6 +723,101 @@ fn a_net_less_odb_job_falls_back_to_extracted_and_reports_no_short() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
+const X2_NETS: &str = "%FSLAX36Y36*%\n\
+%MOMM*%\n\
+%ADD10C,1.000000*%\n\
+%ADD11C,0.200000*%\n\
+%TO.N,ALPHA*%\n\
+D10*\nX0Y0D03*\n\
+D11*\nX0Y0D02*\nX3000000Y0D01*\n\
+%TD*%\n\
+%TO.N,BETA/1+5V*%\n\
+D10*\nX3000000Y0D03*\n\
+D11*\nX3000000Y0D02*\nX5000000Y0D01*\n\
+%TD*%\n\
+%TO.N,GAMMA*%\n\
+G36*\nX0Y10000000D02*\nX2000000Y10000000D01*\n\
+X2000000Y12000000D01*\nX0Y12000000D01*\nX0Y10000000D01*\nG37*\n\
+%TD*%\n\
+D10*\nX10000000Y10000000D03*\n\
+M02*\n";
+
+#[test]
+fn gerber_net_attributes_make_the_dfm_imported_and_name_a_short() {
+    let parsed = etcharion_gerber::parse("x2.gtl", X2_NETS.as_bytes()).expect("parsed");
+    let mut board = etcharion_model::Board::new();
+    board.push(parsed.layer);
+    let region = board.layers[0]
+        .objects
+        .iter()
+        .find(|object| object.kind == etcharion_model::ObjectKind::Region)
+        .expect("the region is kept");
+    assert_eq!(
+        board.layers[0]
+            .object_attributes(region)
+            .and_then(|attributes| attributes.get(".N"))
+            .map(String::as_str),
+        Some("GAMMA"),
+        "a region carries the net it was drawn under"
+    );
+
+    let report = super::net::run_dfm(&board, &test_profile());
+    assert_eq!(
+        report.net_source,
+        Some(etcharion_model::NetSource::Imported)
+    );
+    assert_eq!(report.nets, 3);
+    assert!(report.to_markdown().contains("Nets: 3 imported"));
+    let shorts = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "copper.short")
+        .collect::<Vec<_>>();
+    assert_eq!(shorts.len(), 1, "{:?}", report.findings);
+    assert!(shorts[0].message.contains("ALPHA"), "{}", shorts[0].message);
+    assert!(
+        shorts[0].message.contains("BETA/1+5V"),
+        "{}",
+        shorts[0].message
+    );
+    let unattributed = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.unattributed")
+        .expect("the unnamed pad is visible");
+    assert_eq!(unattributed.count, 1);
+}
+
+const GERBER_WITHOUT_NETS: &str = "%FSLAX36Y36*%\n\
+%MOMM*%\n\
+%ADD10C,0.200000*%\n\
+D10*\n\
+X0Y0D02*\nX4000000Y0D01*\n\
+X2000000Y-2000000D02*\nX2000000Y2000000D01*\n\
+M02*\n";
+
+#[test]
+fn a_gerber_without_net_attributes_keeps_extracted_connectivity() {
+    let parsed =
+        etcharion_gerber::parse("plain.gtl", GERBER_WITHOUT_NETS.as_bytes()).expect("parsed");
+    let mut board = etcharion_model::Board::new();
+    board.push(parsed.layer);
+    let report = super::net::run_dfm(&board, &test_profile());
+    assert_eq!(
+        report.net_source,
+        Some(etcharion_model::NetSource::Extracted)
+    );
+    assert!(report.to_markdown().contains("extracted"));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short"),
+        "{:?}",
+        report.findings
+    );
+}
+
 const IPC_SHORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 <IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
   <Content>

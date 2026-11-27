@@ -231,7 +231,23 @@ pub(crate) fn check_copper_shorts(
                     });
                 }
                 NetState::Short => junctions.push(group.point),
-                NetState::Unknown if group.objects.len() > 1 => {
+                // An imported file may name nothing at all, or only part of its
+                // copper. Every unnamed conductor is reported, even a lone
+                // pad, so a mixed file says how much stayed unattributed. The
+                // extractor's own leftovers stay one line per group to keep the
+                // approximation note quiet.
+                NetState::Unknown if source == NetSource::Imported || group.objects.len() > 1 => {
+                    let message = if source == NetSource::Imported {
+                        format!(
+                            "{} copper objects are unnamed by the file; they stay unattributed",
+                            group.objects.len()
+                        )
+                    } else {
+                        format!(
+                            "{} copper objects have no extracted net; connectivity is incomplete",
+                            group.objects.len()
+                        )
+                    };
                     findings.push(Finding {
                         rule: "copper.unattributed".to_owned(),
                         severity: Severity::Info,
@@ -241,10 +257,7 @@ pub(crate) fn check_copper_shorts(
                         measured_nm: 0,
                         limit_nm: 0,
                         position_nm: group.point,
-                        message: format!(
-                            "{} copper objects have no extracted net; connectivity is incomplete",
-                            group.objects.len()
-                        ),
+                        message,
                         sites: Vec::new(),
                     });
                 }

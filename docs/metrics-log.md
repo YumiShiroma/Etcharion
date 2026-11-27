@@ -14744,3 +14744,24 @@ limit, so the clearance rule still reports the real gaps.
 
 Command: `target/debug/etcharion-app dfm <document> --profile <profile> --json`.
 Fixture: a customer IPC-2581 document read only for the measurement, not in the repository.
+
+## 0.0.897 — a Gerber object net is imported
+
+`%TO.N` now reaches the `.N` attribute of every object created while the
+attribute is in force, regions included; `%TD*%` clears the set (or one named
+entry), the first comma-separated field is the name, and a malformed `TO`
+command is skipped into `ParseStats::attribute_errors`. The DFM treats a Gerber
+with any named copper as `Imported`, names both nets in a short, and reports
+each unnamed conductor as `copper.unattributed` with its object count.
+
+| Fixture | Header | Nets | `copper.short` | Unnamed objects |
+|---|---|---:|---:|---:|
+| synthetic Gerber: ALPHA pad + line, BETA pad + line touching it, a region on GAMMA, one unnamed pad | `Nets: 3 imported` | 3 | 1 | 1 |
+| the same copper without `%TO.N` | `extracted` | — | 0 | — |
+| customer Gerber set, 30 files, read only | `Nets: 1 669 extracted` | 1 669 | — | — |
+
+Command: `cargo test -p etcharion-app gerber_net_attributes -- --nocapture`;
+the customer set was read with `etcharion-app dfm <folder> --profile
+conformance/profiles/rezonit.json --json` and reported 8 784 findings.
+`grep -rl '%TO\.N'` found 0 of its 30 files carrying the attribute, so the
+header and counts are the same before and after this stage.

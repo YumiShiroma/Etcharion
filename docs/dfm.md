@@ -154,7 +154,9 @@ nanometres. A group carries the set of nets its members were given:
   emitted for extracted nets at all;
 - a group with no net at all cannot prove a short either; it contributes at most
   one `copper.unattributed` info line with its object count, so incomplete
-  extraction is visible without becoming hundreds of errors.
+  extraction is visible without becoming hundreds of errors. When the source is
+  `imported`, every unnamed conductor is reported, including a lone pad, so a
+  file that names only part of its copper says how much stayed unattributed.
 
 A pour's outer ring surrounds every pad it isolates. When the ring contains an
 object, the group pass also checks the pour's holes; a pad inside a clearance
@@ -243,11 +245,15 @@ A reader that carries names writes the file's name into each copper object's
 map, one id per distinct name across every copper layer, and marks it
 `Imported`; the CLI's `dfm` and the UI's DFM job try it first and fall back to
 the extractor only when no copper object names a net. The header therefore says
-what the run had: an ODB++ job whose `eda/data` netlist names its features and
-an IPC-2581 document whose `Set net` scopes name theirs both print
-`Nets: 634 imported` on the customer files this was checked with, while a
-Gerber set with no `.N` prints `extracted` and no connectivity prints
-`not checked`.
+what the run had: an ODB++ job whose `eda/data` netlist names its features, an
+IPC-2581 document whose `Set net` scopes name theirs, and a Gerber file whose
+`%TO.N` object attributes name its copper are all `imported`, while a Gerber
+file without `%TO.N` prints `extracted` and no connectivity prints
+`not checked`. A Gerber object that carries no name is not guessed: it stays out
+of the imported map, and a mixed file reports each unnamed conductor as
+`copper.unattributed` with its object count. The Gerber specification allows an
+object to name several nets; the model holds one name per object, so the reader
+keeps the first field and leaves the rest unread.
 
 Imported names also change clearance: a pad inside a pour's clearance hole is
 not the pour, so the gap is measured and reported between two names; with the

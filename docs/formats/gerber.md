@@ -11,11 +11,32 @@ pours and the report — are on [import-conventions.md](import-conventions.md). 
   obround, macro), step and repeat, polarity, offset, mirror, rotation.
 - Aperture macros evaluated at import, so a flash always has a concrete outline.
 - X2 object attributes (`.N`, `.P`, `.C` and the rest) preserved as metadata.
+- `%TO.N` becomes the object's net in `.N`; the attribute stays in force until
+  `%TD*%` clears the set or `%TD.<name>*%` deletes one entry.
 - `TF.FileFunction` decides the layer kind and side when it is present; the file
   name is only the fallback, so a sender that names a file `.gbr` still lands on
   the right layer.
 - Regions with holes, draws, arcs (single-quadrant and multi-quadrant), flashes.
 - Zero suppression, units, absolute and incremental coordinates.
+
+### Object nets
+
+`%TO.N,<name>*%` states the CAD net of the objects that follow. The reader
+attaches it to every flash, draw, arc and region created while the attribute is
+in force, exactly like the other object attributes; regions are not an exception
+because the specification attaches the dictionary in force at `G36` to them too.
+
+An attribute value is a list of comma-separated fields. `.N` takes the first
+field as the net name, so `%TO.N,VCC,EXTRA*%` is the net `VCC`; the remaining
+fields are further net names the single-name model cannot hold and are left
+unread. A comma inside a name is not a field separator: the specification writes
+it as `\u002c`, and the reader keeps that text verbatim, as it keeps quotes.
+`%TO.N,*%` is an empty name, which means "no net", and `%TO.C` is a component
+attribute, not a net.
+
+`%TD*%` clears the whole object dictionary; `%TD.<name>*%` removes one entry. A
+`TO` command with no name or no comma is malformed: the lenient reader skips it
+and counts it in `ParseStats::attribute_errors` rather than refusing the file.
 
 ## Write
 
