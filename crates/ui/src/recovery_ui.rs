@@ -86,6 +86,10 @@ impl Shell {
             None => self.present_trouble = false,
             Some(_) => {}
         }
+
+        // The resume wait and the delayed second attempt advance with the
+        // frame clock; this is the last thing a frame does with them.
+        self.poll_relaunch(ctx);
     }
 
     /// Feeds one event to the pure state machine and performs its action.
@@ -178,92 +182,231 @@ impl Shell {
         self.project_path().is_some() || !self.sources.is_empty() || self.board.object_count() > 0
     }
 
-    /// Decides whether the rebuild is enough or a new process is the answer.
+    /// Decides whether the rebuild is enough and prepares a delayed relaunch.
     ///
     /// The frame path cannot see a present, so nothing after the rebuild can
-    /// tell whether the compositor got the frame. The decision is therefore
-    /// made now, from what is known before the next frame: a board with no
-    /// edits reopens from its own file, a dirty board is written beside the
-    /// layout first, and a process that is itself a recovery only rebuilds.
+    /// tell whether the compositor got the frame. The decision is made now,
+    /// but the spawn waits for [`relaunch::SETTLE`] and for focus: the first
+    /// relaunch happened before the compositor was ready after wake and
+    /// produced a second black window. A process started by that relaunch may
+    /// make one more attempt of its own after [`relaunch::NO_FOCUS`].
     fn after_resume(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.viewport().focused).unwrap_or(false);
+        let visible = !ctx
+            .input(|input| input.viewport().occluded)
+            .unwrap_or(false);
+        let stamp = relaunch::now_stamp();
+        self.launch.wait = Some(relaunch::Wait {
+            stamp,
+            at: std::time::Instant::now(),
+            focus_seen: focused && visible,
+        });
         let situation = relaunch::Situation {
             open: self.board_open(),
             modified: self.history.depth() > 0,
             path: self.project_path().map(std::path::Path::to_path_buf),
             typing: ctx.egui_wants_keyboard_input(),
-            recovered: self.launch.recovered,
-            attempted: self.launch.attempted,
         };
-        match relaunch::decide(&situation) {
+        let decision = relaunch::decide(&situation);
+        let (reason, target) = match decision {
             relaunch::Decision::Rebuild(reason) => {
-                self.gpu_watch
-                    .note("recover", &format!("staying in process: {reason}"));
-                if reason == relaunch::ENTRY_IN_PROGRESS {
-                    self.saved = Some(self.localizer.tr("status-renderer-restarted").to_owned());
-                }
+                self.launch.wait = None;
+                self.blocked(reason);
+                return;
             }
-            relaunch::Decision::Path(path) => {
-                self.relaunch_on(&path, "unmodified board at its saved path", ctx);
-            }
-            relaunch::Decision::Recovery => self.relaunch_on_recovery(ctx),
+            relaunch::Decision::Path(path) => ("resumed with an unmodified board", Some(path)),
+            relaunch::Decision::Recovery => ("resumed from a recovery copy", None),
+        };
+        if !self.auto_allowed(stamp) {
+            self.launch.wait = None;
+            return;
         }
+        let path = target.or_else(|| self.write_recovery_copy(stamp));
+        let Some(path) = path else {
+            self.launch.wait = None;
+            return;
+        };
+        self.launch.pending = Some(relaunch::Pending {
+            path: Some(path),
+            reason,
+        });
+        self.gpu_watch
+            .note("relaunch", "waiting for the compositor");
+        ctx.request_repaint_after(std::time::Duration::from_millis(250));
     }
 
-    /// Writes the unsaved board and starts the child on the copy.
-    fn relaunch_on_recovery(&mut self, ctx: &egui::Context) {
-        let Some(path) = relaunch::recovery_path(relaunch::now_stamp()) else {
-            self.gpu_watch.note(
-                "recover",
-                "staying in process: no state folder for a recovery copy",
-            );
+    /// Advances the resume wait and the no-focus rule with the frame clock.
+    fn poll_relaunch(&mut self, ctx: &egui::Context) {
+        let focused = ctx.input(|input| input.viewport().focused).unwrap_or(false);
+        let visible = !ctx
+            .input(|input| input.viewport().occluded)
+            .unwrap_or(false);
+        if focused {
+            self.launch.saw_focus = true;
+        }
+        if let Some(wait) = self.launch.wait.as_mut() {
+            wait.focus_seen |= focused && visible;
+            if !relaunch::settled(wait.at.elapsed(), wait.focus_seen, visible) {
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+                return;
+            }
+        } else if self.launch.pending.is_none() && !self.launch.child_checked {
+            let Some(stamp) = self.launch.recovered else {
+                return;
+            };
+            if self.launch.saw_focus {
+                // A focused window is a working presentation; the no-focus
+                // rule must not fire later if focus moves away.
+                self.launch.child_checked = true;
+                return;
+            }
+            if !relaunch::child_stuck(
+                Some(stamp),
+                self.launch.saw_focus,
+                self.launch.started.elapsed(),
+            ) {
+                if !self.launch.saw_focus {
+                    ctx.request_repaint_after(std::time::Duration::from_millis(500));
+                }
+                return;
+            }
+            self.launch.child_checked = true;
+            if !self.auto_allowed(stamp) {
+                return;
+            }
+            let pending = relaunch::Pending {
+                path: self.launch.options.original_path.clone(),
+                reason: "no focus within 10 s",
+            };
+            let delay = self.launch.started.elapsed();
+            self.spawn_auto(&pending, stamp, delay, ctx);
+            return;
+        }
+        let Some(pending) = self.launch.pending.take() else {
+            // A wait without a target cannot spawn; clear it so a later
+            // resume is not blocked by a stale one.
+            self.launch.wait = None;
             return;
         };
-        if let Err(error) = self.write_recovery(&path) {
-            self.gpu_watch.note(
-                "recover",
-                &format!("staying in process: recovery file: {error}"),
-            );
-            self.saved = Some(format!(
-                "{}: {error}",
-                self.localizer.tr("status-renderer-restarted")
-            ));
+        let wait = self.launch.wait.take();
+        let Some(stamp) = wait
+            .as_ref()
+            .map_or(self.launch.recovered, |wait| Some(wait.stamp))
+        else {
             return;
+        };
+        let delay = wait
+            .as_ref()
+            .map_or(std::time::Duration::ZERO, |wait| wait.at.elapsed());
+        self.spawn_auto(&pending, stamp, delay, ctx);
+    }
+
+    /// Whether the automatic chain may produce another process for `stamp`.
+    fn auto_allowed(&mut self, stamp: u64) -> bool {
+        let Some(ledger) = relaunch::ledger_path() else {
+            self.blocked("no state folder for the relaunch ledger");
+            return false;
+        };
+        if !relaunch::allowed(relaunch::Trigger::Auto, &ledger, stamp) {
+            self.blocked(relaunch::AT_CAP);
+            return false;
+        }
+        true
+    }
+
+    /// Writes `recovery-<stamp>.etchio` and logs its path.
+    fn write_recovery_copy(&mut self, stamp: u64) -> Option<std::path::PathBuf> {
+        let Some(path) = relaunch::recovery_path(stamp) else {
+            self.blocked("no state folder for a recovery copy");
+            return None;
+        };
+        if let Err(error) = self.write_recovery(&path) {
+            self.blocked(&format!("recovery file: {error}"));
+            return None;
         }
         self.gpu_watch
             .note("recovery file", &relaunch::shown(&path, &self.privacy));
-        self.relaunch_on(&path, "modified board written to a recovery file", ctx);
+        Some(path)
     }
 
-    /// Spawns one child on `path` and asks this window to close.
-    fn relaunch_on(&mut self, path: &std::path::Path, reason: &str, ctx: &egui::Context) {
-        if !self.launch.take_attempt() {
-            self.gpu_watch.note(
-                "recover",
-                &format!("staying in process: {}", relaunch::ALREADY_ATTEMPTED),
-            );
+    /// Spawns the automatic child and records it in the ledger.
+    fn spawn_auto(
+        &mut self,
+        pending: &relaunch::Pending,
+        stamp: u64,
+        delay: std::time::Duration,
+        ctx: &egui::Context,
+    ) {
+        if !self.auto_allowed(stamp) {
             return;
         }
-        // The layout is saved by `on_exit`, but the child starts before this
-        // process leaves; writing it here means the new window never sees an
-        // older one.
+        let shown = pending.path.as_deref().map_or_else(
+            || "the empty window".to_owned(),
+            |path| relaunch::shown(path, &self.privacy),
+        );
         self.layout.save();
-        let shown = relaunch::shown(path, &self.privacy);
-        match relaunch::command(path, &self.launch.options).spawn() {
+        match relaunch::command(pending.path.as_deref(), &self.launch.options, stamp).spawn() {
             Ok(_child) => {
-                self.gpu_watch
-                    .note("relaunch", &format!("{reason}: {shown}"));
-                self.saved = Some(self.localizer.tr("status-renderer-restarted").to_owned());
+                if let Some(ledger) = relaunch::ledger_path() {
+                    relaunch::record(&ledger, stamp);
+                }
+                self.gpu_watch.note(
+                    "relaunch",
+                    &format!(
+                        "{} after {:.1} s: {shown}",
+                        pending.reason,
+                        delay.as_secs_f64()
+                    ),
+                );
                 self.frame.closing = true;
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
-            Err(error) => {
-                self.gpu_watch
-                    .note("recover", &format!("relaunch failed: {error}"));
-                self.saved = Some(format!(
-                    "{}: {error}",
-                    self.localizer.tr("status-renderer-restarted")
-                ));
+            Err(error) => self.blocked(&format!("spawn failed: {error}")),
+        }
+    }
+
+    /// The operator's escape hatch: always spawns, never consults the cap.
+    ///
+    /// It still writes the unsaved board beside the layout first, so a click
+    /// cannot lose an edit; an empty window restarts on the arguments this
+    /// process was launched with.
+    pub(crate) fn manual_restart(&mut self, ctx: &egui::Context) {
+        let stamp = relaunch::now_stamp();
+        let target = if self.board_open() {
+            if self.history.depth() > 0 || self.project_path().is_none() {
+                let Some(path) = self.write_recovery_copy(stamp) else {
+                    // A failed copy must not become an empty window: the
+                    // operator can save and press the action again.
+                    return;
+                };
+                Some(path)
+            } else {
+                self.project_path().map(std::path::Path::to_path_buf)
             }
+        } else {
+            self.launch.options.original_path.clone()
+        };
+        let shown = target.as_deref().map_or_else(
+            || "the empty window".to_owned(),
+            |path| relaunch::shown(path, &self.privacy),
+        );
+        self.layout.save();
+        match relaunch::command(target.as_deref(), &self.launch.options, stamp).spawn() {
+            Ok(_child) => {
+                self.gpu_watch.note("relaunch", &format!("manual: {shown}"));
+                self.frame.closing = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(error) => self.blocked(&format!("manual spawn failed: {error}")),
+        }
+    }
+
+    /// One blocked line, with the status note the modal exclusion promises.
+    fn blocked(&mut self, reason: &str) {
+        self.gpu_watch
+            .note("relaunch", &format!("blocked {reason}"));
+        if reason == relaunch::ENTRY_IN_PROGRESS {
+            self.saved = Some(self.localizer.tr("status-renderer-restarted").to_owned());
         }
     }
 

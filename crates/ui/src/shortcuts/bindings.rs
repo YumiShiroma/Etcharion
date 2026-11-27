@@ -40,6 +40,8 @@ pub(crate) enum Shortcut {
     FitWindow,
     /// Rebuild the GPU resources from the current board.
     RebuildGpu,
+    /// Start a new process on the same board and close this one.
+    RestartRenderer,
     /// Toggle D-code labels.
     Labels,
     /// Toggle part reference designators.
@@ -165,6 +167,13 @@ pub(crate) const BINDINGS: &[Binding] = &[
         help: "action-rebuild-gpu",
         group: "shortcut-group-view",
         shortcut: Shortcut::RebuildGpu,
+    },
+    Binding {
+        // Ctrl+Shift+R is already rotate-anticlockwise; Ctrl+Alt+R is free.
+        keys: &["Ctrl+Alt+R"],
+        help: "action-restart-renderer",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::RestartRenderer,
     },
     Binding {
         keys: &["L"],
@@ -377,6 +386,7 @@ impl Shortcut {
             Self::Fit => "fit",
             Self::FitWindow => "fit_window",
             Self::RebuildGpu => "rebuild_gpu",
+            Self::RestartRenderer => "restart_renderer",
             Self::Labels => "labels",
             Self::PartReferences => "part_references",
             Self::Measure => "measure",
@@ -419,6 +429,7 @@ impl Shortcut {
                 | Self::SaveAs
                 | Self::Import
                 | Self::CloseWindows
+                | Self::RestartRenderer
         )
     }
 }

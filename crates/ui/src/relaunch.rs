@@ -4,20 +4,22 @@
 //! `paint_and_update_textures`, and `egui-wgpu` only reports non-`Success`
 //! surface acquisitions. A resume that leaves a stale buffer therefore looks
 //! exactly like a working frame. What the process *can* see is how long it was
-//! not called, and whether a rebuild has already been tried. This module turns
-//! that into the one decision the shell makes after a rebuild:
+//! not called, whether the window has focus, and whether a rebuild has already
+//! been tried. This module turns that into the decisions the shell makes:
 //!
 //! - keep running, because there is nothing worth restarting for;
+//! - wait out the first seconds after wake, when the compositor is not ready;
 //! - start the same binary again on the project it came from;
 //! - write the unsaved board beside the layout and start on that copy.
 //!
 //! The choice is a pure function over a [`Situation`], so the table is a test
-//! rather than a habit. The restart is the honest answer precisely because the
+//! rather than a habit. A restart is the honest answer precisely because the
 //! process has no way to verify the compositor's buffer: a fresh device and a
 //! fresh surface are outside every API eframe 0.36 exposes.
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use crate::ViewOptions;
 use crate::privacy::PRIVATE_JOB;
@@ -25,21 +27,45 @@ use crate::startup;
 
 /// Set on the process this module starts, and read once at launch.
 ///
-/// It allows exactly one relaunch: the recovered process rebuilds on a second
-/// resume and logs that it did, instead of spawning another copy for ever.
+/// The value is the Unix second of the suspend that caused the relaunch. It
+/// identifies the suspend for the head-count in [`ledger_path`] and is what
+/// makes the second, delayed attempt possible without allowing a loop.
 pub(crate) const RECOVERED_ENV: &str = "ETCHARION_RECOVERED";
 
-/// The value that marks a recovery launch.
-const MARKER: &str = "1";
+/// How long after a resume the compositor is given before a relaunch.
+///
+/// The owner's first relaunch happened within the first seconds after wake and
+/// produced a second black window: the compositor was not ready. The wait is
+/// driven by the frame clock, not a thread sleep, so focus and visibility are
+/// read from the same viewport state the rest of the shell sees.
+pub(crate) const SETTLE: Duration = Duration::from_secs(4);
 
-/// Why the process stayed in place. The log line names it.
-pub(crate) const ALREADY_RECOVERED: &str = "this process is the recovery relaunch";
-/// Why the process stayed in place. The log line names it.
-pub(crate) const ALREADY_ATTEMPTED: &str = "a relaunch was already attempted";
+/// How long a child started by a recovery may go without focus before it
+/// starts one more process.
+///
+/// A dead presentation often never gains focus at all, which is the only
+/// observation a black window offers.
+pub(crate) const NO_FOCUS: Duration = Duration::from_secs(10);
+
+/// How many relaunches one suspend may produce, counting the parent and the
+/// child. A third process would only be another guess.
+pub(crate) const MAX_RELAUNCHES: u8 = 2;
+
 /// Why the process stayed in place. The log line names it.
 pub(crate) const NO_BOARD: &str = "no board is open";
 /// Why the process stayed in place. The log line names it.
 pub(crate) const ENTRY_IN_PROGRESS: &str = "a modal entry has unsaved changes";
+/// The cap that ends the chain.
+pub(crate) const AT_CAP: &str = "two relaunches for this suspend";
+
+/// Who asked for the relaunch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Trigger {
+    /// The resume/recovery path, which obeys the cap.
+    Auto,
+    /// The operator's View → Restart the renderer, which never does.
+    Manual,
+}
 
 /// What the shell knows at the moment a resume is detected.
 #[derive(Clone, Debug)]
@@ -52,10 +78,6 @@ pub(crate) struct Situation {
     pub(crate) path: Option<PathBuf>,
     /// A text field in a modal has the keyboard.
     pub(crate) typing: bool,
-    /// This process was itself started by a recovery relaunch.
-    pub(crate) recovered: bool,
-    /// A relaunch has already been spawned by this process.
-    pub(crate) attempted: bool,
 }
 
 /// What to do after the rebuild that follows a resume.
@@ -72,16 +94,12 @@ pub(crate) enum Decision {
 
 /// The table, in one place.
 ///
-/// A relaunch that was already tried wins over every other reason: a second
-/// resume in the recovered process must not spawn another window. With no board
-/// there is no work to protect, and with a modal entry over a dirty board that
-/// has no file, writing and restarting would take the text being typed.
+/// With no board there is no work to protect, and with a modal entry over a
+/// dirty board that has no file, writing and restarting would take the text
+/// being typed. The cap is not part of this decision: it is checked against
+/// the ledger by the caller, so the manual action can skip it.
 pub(crate) fn decide(situation: &Situation) -> Decision {
-    if situation.attempted {
-        Decision::Rebuild(ALREADY_ATTEMPTED)
-    } else if situation.recovered {
-        Decision::Rebuild(ALREADY_RECOVERED)
-    } else if !situation.open {
+    if !situation.open {
         Decision::Rebuild(NO_BOARD)
     } else if situation.typing && situation.modified && situation.path.is_none() {
         Decision::Rebuild(ENTRY_IN_PROGRESS)
@@ -96,6 +114,19 @@ pub(crate) fn decide(situation: &Situation) -> Decision {
     }
 }
 
+/// Whether the compositor has had its chance after a resume.
+///
+/// Both focus and visibility are required: a window the tiling compositor has
+/// not placed or focused yet is exactly the one that must not be replaced.
+pub(crate) fn settled(waited: Duration, focused: bool, visible: bool) -> bool {
+    focused && visible && waited >= SETTLE
+}
+
+/// Whether a process started by a recovery has gone ten seconds without focus.
+pub(crate) fn child_stuck(recovered: Option<u64>, saw_focus: bool, elapsed: Duration) -> bool {
+    recovered.is_some() && !saw_focus && elapsed >= NO_FOCUS
+}
+
 /// The options worth carrying into the new process.
 ///
 /// The board path comes from the decision, and `--frames` is deliberately not
@@ -108,6 +139,9 @@ pub(crate) struct LaunchOptions {
     pub(crate) zoom: f32,
     pub(crate) labels: bool,
     pub(crate) no_recent: bool,
+    /// The path this process was launched with, for a manual restart of an
+    /// empty window.
+    pub(crate) original_path: Option<PathBuf>,
 }
 
 impl From<&ViewOptions> for LaunchOptions {
@@ -119,60 +153,85 @@ impl From<&ViewOptions> for LaunchOptions {
             zoom: options.zoom,
             labels: options.labels,
             no_recent: options.no_recent,
+            original_path: options.path.clone(),
         }
     }
+}
+
+/// A resume the shell is waiting out, and the target prepared for it.
+#[derive(Debug)]
+pub(crate) struct Wait {
+    pub(crate) stamp: u64,
+    pub(crate) at: Instant,
+    pub(crate) focus_seen: bool,
+}
+
+/// Where the next relaunch would go.
+#[derive(Debug)]
+pub(crate) struct Pending {
+    pub(crate) path: Option<PathBuf>,
+    pub(crate) reason: &'static str,
 }
 
 /// What this process knows about restarting itself.
 #[derive(Debug)]
 pub(crate) struct Launch {
-    /// The marker was set when this process started.
-    pub(crate) recovered: bool,
-    /// One child has been spawned, or one attempt has failed.
-    pub(crate) attempted: bool,
+    /// The suspend this process was started for, from the environment.
+    pub(crate) recovered: Option<u64>,
+    /// When this process started, for the no-focus rule.
+    pub(crate) started: Instant,
+    /// Whether any frame since start found the window focused.
+    pub(crate) saw_focus: bool,
+    /// The no-focus rule has fired or been refused once.
+    pub(crate) child_checked: bool,
+    /// The resume being waited out, if any.
+    pub(crate) wait: Option<Wait>,
+    /// The relaunch prepared for that resume.
+    pub(crate) pending: Option<Pending>,
+    /// Set by the shortcut, consumed once by the frame.
+    pub(crate) restart_request: bool,
     pub(crate) options: LaunchOptions,
 }
 
 impl Launch {
     /// Reads the marker and keeps the options the child will need.
     pub(crate) fn new(options: &ViewOptions) -> Self {
-        let recovered = std::env::var_os(RECOVERED_ENV).is_some_and(|value| value == MARKER);
-        if recovered {
-            startup::note(
-                "relaunch: this process is the recovery relaunch; a second resume rebuilds only",
-            );
+        let recovered = std::env::var(RECOVERED_ENV)
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok());
+        if let Some(stamp) = recovered {
+            startup::note(&format!(
+                "relaunch: this process is the recovery relaunch for suspend {stamp}"
+            ));
         }
         Self {
             recovered,
-            attempted: false,
+            started: Instant::now(),
+            saw_focus: false,
+            child_checked: false,
+            wait: None,
+            pending: None,
+            restart_request: false,
             options: LaunchOptions::from(options),
-        }
-    }
-
-    /// Marks the one attempt this process may make; false afterwards.
-    pub(crate) fn take_attempt(&mut self) -> bool {
-        if self.attempted {
-            false
-        } else {
-            self.attempted = true;
-            true
         }
     }
 }
 
 /// The command that starts the same binary again on `path`.
-pub(crate) fn command(path: &Path, options: &LaunchOptions) -> Command {
+pub(crate) fn command(path: Option<&Path>, options: &LaunchOptions, marker: u64) -> Command {
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("etcharion"));
     let mut command = Command::new(executable);
     command
         .arg("view")
-        .arg(path)
         .arg("--lang")
         .arg(&options.language)
-        .env(RECOVERED_ENV, MARKER)
+        .env(RECOVERED_ENV, marker.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
+    if let Some(path) = path {
+        command.arg(path);
+    }
     if options.preference != etcharion_render::GpuPreference::default() {
         command.arg("--gpu").arg(options.preference.to_string());
     }
@@ -191,6 +250,77 @@ pub(crate) fn command(path: &Path, options: &LaunchOptions) -> Command {
     command
 }
 
+/// One suspend's relaunch head-count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Counts {
+    pub(crate) suspend: u64,
+    pub(crate) relaunches: u8,
+}
+
+impl Counts {
+    /// Reads `"<suspend> <count>"`, the ledger's whole content.
+    fn parse(text: &str) -> Option<Self> {
+        let mut parts = text.split_whitespace();
+        let suspend = parts.next()?.parse().ok()?;
+        let relaunches = parts.next()?.parse().ok()?;
+        Some(Self {
+            suspend,
+            relaunches,
+        })
+    }
+
+    fn text(self) -> String {
+        format!("{} {}\n", self.suspend, self.relaunches)
+    }
+}
+
+/// The small file beside the layout that counts this suspend's relaunches.
+pub(crate) fn ledger_path() -> Option<PathBuf> {
+    Some(
+        startup::state_folder()?
+            .join("etcharion")
+            .join("relaunch.count"),
+    )
+}
+
+/// The ledger, read from `path`.
+pub(crate) fn read_ledger(path: &Path) -> Option<Counts> {
+    std::fs::read_to_string(path)
+        .ok()
+        .and_then(|text| Counts::parse(&text))
+}
+
+/// Whether `suspend` may produce another relaunch.
+///
+/// A manual restart is never refused. An automatic one is refused once the
+/// ledger names the same suspend and already counts [`MAX_RELAUNCHES`].
+pub(crate) fn allowed(trigger: Trigger, path: &Path, suspend: u64) -> bool {
+    if trigger == Trigger::Manual {
+        return true;
+    }
+    match read_ledger(path) {
+        Some(counts) if counts.suspend == suspend => counts.relaunches < MAX_RELAUNCHES,
+        _ => true,
+    }
+}
+
+/// Records one automatic relaunch for `suspend`, saturating at the cap.
+pub(crate) fn record(path: &Path, suspend: u64) -> Option<Counts> {
+    let relaunches = match read_ledger(path) {
+        Some(counts) if counts.suspend == suspend => counts.relaunches.saturating_add(1),
+        _ => 1,
+    };
+    let counts = Counts {
+        suspend,
+        relaunches: relaunches.min(MAX_RELAUNCHES),
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let _ = std::fs::write(path, counts.text());
+    Some(counts)
+}
+
 /// The file name a recovery copy gets.
 pub(crate) fn recovery_name(stamp: u64) -> String {
     format!("recovery-{stamp}.etchio")
@@ -206,7 +336,7 @@ pub(crate) fn recovery_path(stamp: u64) -> Option<PathBuf> {
     Some(recovery_path_in(&startup::state_folder()?, stamp))
 }
 
-/// Unix seconds, the timestamp in the recovery file's name.
+/// Unix seconds, the timestamp in the recovery file's name and the marker.
 pub(crate) fn now_stamp() -> u64 {
     crate::now_secs()
 }
@@ -227,9 +357,17 @@ mod tests {
             modified: false,
             path: path.map(PathBuf::from),
             typing: false,
-            recovered: false,
-            attempted: false,
         }
+    }
+
+    fn scratch(label: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!(
+            "etcharion-{label}-{}-{}",
+            std::process::id(),
+            now_stamp()
+        ));
+        std::fs::create_dir_all(&folder).expect("the test owns this folder");
+        folder
     }
 
     #[test]
@@ -248,8 +386,6 @@ mod tests {
             ..situation(Some("/tmp/job/board.etchio"))
         };
         assert_eq!(decide(&modified), Decision::Recovery);
-        // A board read from sources has no path at all; the copy is still the
-        // only way to keep the edits.
         let unsaved = Situation {
             modified: true,
             ..situation(None)
@@ -267,16 +403,6 @@ mod tests {
     }
 
     #[test]
-    fn the_recovered_process_only_rebuilds() {
-        let recovered = Situation {
-            modified: true,
-            recovered: true,
-            ..situation(Some("/tmp/job/board.etchio"))
-        };
-        assert_eq!(decide(&recovered), Decision::Rebuild(ALREADY_RECOVERED));
-    }
-
-    #[test]
     fn a_modal_entry_over_an_unsaved_dirty_board_is_not_interrupted() {
         let typing = Situation {
             modified: true,
@@ -284,8 +410,6 @@ mod tests {
             ..situation(None)
         };
         assert_eq!(decide(&typing), Decision::Rebuild(ENTRY_IN_PROGRESS));
-        // The same modal over a saved path is not at risk: the copy is written
-        // and the process starts again.
         let saved = Situation {
             modified: true,
             typing: true,
@@ -295,32 +419,63 @@ mod tests {
     }
 
     #[test]
-    fn one_process_spawns_at_most_one_relaunch() {
-        let options = ViewOptions::default();
-        let mut launch = Launch {
-            recovered: false,
-            attempted: false,
-            options: LaunchOptions::from(&options),
-        };
-        assert!(launch.take_attempt(), "the first resume may relaunch");
+    fn a_relaunch_waits_for_focus_and_the_settle_delay() {
+        // Three seconds after wake, even a focused window is too early: the
+        // first relaunch produced a second black window exactly there.
+        assert!(!settled(Duration::from_secs(3), true, true));
+        // Five seconds and focus is the tested lower edge the shell uses.
+        assert!(settled(Duration::from_secs(5), true, true));
+        // Focus without visibility, or visibility without focus, is not enough.
+        assert!(!settled(Duration::from_secs(5), true, false));
+        assert!(!settled(Duration::from_secs(5), false, true));
+    }
+
+    #[test]
+    fn a_child_relaunches_after_ten_seconds_without_focus() {
+        let recovered = Some(61);
+        assert!(!child_stuck(recovered, false, Duration::from_secs(9)));
+        assert!(child_stuck(recovered, false, NO_FOCUS));
+        // A window that gained focus is a working presentation, whatever the
+        // board does later.
+        assert!(!child_stuck(recovered, true, Duration::from_secs(30)));
+        // An ordinary process has no recovered marker and no such rule.
+        assert!(!child_stuck(None, false, Duration::from_secs(30)));
+    }
+
+    #[test]
+    fn two_relaunches_are_allowed_per_suspend_and_the_third_is_not() {
+        let folder = scratch("ledger");
+        let path = folder.join("relaunch.count");
+        assert!(allowed(Trigger::Auto, &path, 61));
+        assert_eq!(record(&path, 61).map(|counts| counts.relaunches), Some(1));
+        assert!(allowed(Trigger::Auto, &path, 61));
+        assert_eq!(record(&path, 61).map(|counts| counts.relaunches), Some(2));
         assert!(
-            !launch.take_attempt(),
-            "a second resume in the same process must not spawn another window"
+            !allowed(Trigger::Auto, &path, 61),
+            "the parent and child have both had their attempt"
         );
-        let second = Situation {
-            attempted: launch.attempted,
-            ..situation(Some("/tmp/job/board.etchio"))
-        };
-        assert_eq!(decide(&second), Decision::Rebuild(ALREADY_ATTEMPTED));
+        // A later suspend is a new chain.
+        assert!(allowed(Trigger::Auto, &path, 62));
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn the_manual_restart_ignores_the_cap() {
+        let folder = scratch("manual");
+        let path = folder.join("relaunch.count");
+        record(&path, 61);
+        record(&path, 61);
+        assert!(!allowed(Trigger::Auto, &path, 61));
+        assert!(
+            allowed(Trigger::Manual, &path, 61),
+            "the operator's escape hatch cannot be blocked by the guard"
+        );
+        std::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn a_recovery_copy_is_named_beside_the_layout_and_opens() {
-        let base = std::env::temp_dir().join(format!(
-            "etcharion-recovery-{}-{}",
-            std::process::id(),
-            now_stamp()
-        ));
+        let base = scratch("recovery");
         let path = recovery_path_in(&base, 61);
         assert_eq!(
             path.file_name().and_then(std::ffi::OsStr::to_str),
@@ -351,19 +506,37 @@ mod tests {
     #[test]
     fn the_child_gets_the_path_and_the_marker() {
         let options = LaunchOptions::from(&ViewOptions::default());
-        let command = command(Path::new("/tmp/job/board.etchio"), &options);
+        let command = command(Some(Path::new("/tmp/job/board.etchio")), &options, 61);
         let args: Vec<String> = command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
         assert_eq!(args.first().map(String::as_str), Some("view"));
-        assert_eq!(
-            args.get(1).map(String::as_str),
-            Some("/tmp/job/board.etchio")
+        assert!(
+            args.iter().any(|arg| arg == "/tmp/job/board.etchio"),
+            "the path is one argument: {args:?}"
         );
         assert!(args.iter().any(|arg| arg == "--lang"));
-        assert!(command.get_envs().any(
-            |(key, value)| key == RECOVERED_ENV && value == Some(std::ffi::OsStr::new(MARKER))
-        ));
+        assert!(
+            command
+                .get_envs()
+                .any(|(key, value)| key == RECOVERED_ENV
+                    && value == Some(std::ffi::OsStr::new("61")))
+        );
+    }
+
+    #[test]
+    fn an_empty_window_can_still_be_restarted_by_hand() {
+        let options = LaunchOptions::from(&ViewOptions::default());
+        let command = command(None, &options, 61);
+        let args: Vec<String> = command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(args.first().map(String::as_str), Some("view"));
+        assert!(
+            !args.iter().any(|arg| arg.starts_with("/tmp")),
+            "no path is invented for an empty window"
+        );
     }
 }

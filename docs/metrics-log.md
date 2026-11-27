@@ -14800,3 +14800,34 @@ than a larger in-process retry.
 Command: `cargo test -p etcharion-ui --lib relaunch recovery`.
 Fixture: a one-flash Gerber source written into a temporary recovery archive and
 read back through `etcharion_project::read`; no customer data.
+
+## 0.0.899 — the relaunch waits for the compositor
+
+The first resume recovery spawned its child immediately after the 60 s gap.
+On the owner's machine that child was black too: the compositor was not ready
+in the first seconds after wake, and the one-attempt guard then left no
+automatic way out. The delay is the fix, not a longer retry: the child is now
+prepared at resume and spawned only after the window has focus and the frame
+clock has counted 4 s since the resume.
+
+| Case | Decision |
+|---|---|
+| resume + 3 s, focused | `relaunch: waiting for the compositor` |
+| resume + 5 s, focused and visible | spawn, `relaunch: <reason> <delay>` |
+| child, no focus for 10 s | one more spawn |
+| child, second resume ≥60 s | one more spawn |
+| third process in the same suspend | `relaunch: blocked two relaunches for this suspend` |
+| empty board | `relaunch: blocked no board is open` |
+| dirty modal entry with no save path | blocked, status `renderer restarted` |
+| View → Restart the renderer | always spawns, `relaunch: manual` |
+
+The child carries `ETCHARION_RECOVERED=<unix-seconds>`; a small
+`relaunch.count` beside the layout keys the head-count by that timestamp, so the
+parent and the child are the only automatic attempts. The manual action skips
+the count by construction, still writes a dirty board to
+`recovery-<unix-seconds>.etchio` first, and prints its path through the same
+privacy filter.
+
+Command: `cargo test -p etcharion-ui --lib relaunch shortcuts`.
+Fixture: the one-flash Gerber recovery archive from 0.0.898, written and read
+back in a temporary folder; no customer data.

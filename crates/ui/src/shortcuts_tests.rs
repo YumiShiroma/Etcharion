@@ -23,6 +23,21 @@ fn shift() -> Modifiers {
     }
 }
 
+fn alt() -> Modifiers {
+    Modifiers {
+        alt: true,
+        ..Modifiers::default()
+    }
+}
+
+#[test]
+fn the_restart_renderer_chord_does_not_collide_with_rotate() {
+    // Ctrl+Shift+R is rotate-anticlockwise, so the escape hatch uses Alt.
+    assert!(with(&[Key::R], command() | alt()).has(Shortcut::RestartRenderer));
+    assert!(!with(&[Key::R], command() | shift()).has(Shortcut::RestartRenderer));
+    assert!(with(&[Key::R], command() | shift()).has(Shortcut::RotateAnticlockwise));
+}
+
 #[test]
 fn the_project_asks_for_two_palette_bindings() {
     // The reference implementation accepts both Ctrl+P and Ctrl+K.

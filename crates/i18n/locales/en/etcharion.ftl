@@ -1797,6 +1797,8 @@ help-trouble-status-body-2 = If it is silent while behaviour is strange, turn on
 # these strings are the overlay that retries the rebuild.
 action-rebuild-gpu = Rebuild GPU resources
 action-rebuild-gpu-hint = Rebuild the board pass, the label buffers and the glyph atlas from the current board. Does not restart the program.
+action-restart-renderer = Restart the renderer
+action-restart-renderer-hint = Start a new process on the same board and close this window. Always available, even when the automatic recovery has used its attempts.
 gpu-lost-title = The GPU device was lost
 gpu-lost-body = Rebuilds attempted: { $attempts }. This window cannot draw on a lost device; save the project, then restart the program. The startup log names the reason and the adapter.
 gpu-lost-retry = Rebuild the renderer

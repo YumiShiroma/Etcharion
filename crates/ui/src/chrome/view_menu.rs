@@ -28,6 +28,7 @@ pub(super) enum ViewAction {
     Workspaces,
     ResetLayout,
     RebuildGpu,
+    RestartRenderer,
     Labels,
     NetNames,
     PinNumbers,
@@ -82,6 +83,7 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
             ViewRow::Action(ViewAction::Workspaces),
             ViewRow::Action(ViewAction::ResetLayout),
             ViewRow::Action(ViewAction::RebuildGpu),
+            ViewRow::Action(ViewAction::RestartRenderer),
         ],
     },
     ViewGroup {
@@ -260,6 +262,7 @@ impl Shell {
             ViewAction::Workspaces => self.view_command(ui, Command::Workspaces),
             ViewAction::ResetLayout => self.view_command(ui, Command::ResetLayout),
             ViewAction::RebuildGpu => self.view_rebuild(ui),
+            ViewAction::RestartRenderer => self.view_restart(ui),
             ViewAction::Labels => self.view_annotation(ui, Annotation::Labels),
             ViewAction::NetNames => self.view_annotation(ui, Annotation::Nets),
             ViewAction::PinNumbers => self.view_annotation(ui, Annotation::Pins),
@@ -396,6 +399,29 @@ impl Shell {
         }
     }
 
+    /// The operator's escape hatch for a presentation that stays black.
+    ///
+    /// It is the action the owner performs by hand today — a fresh process on
+    /// the same board — and it ignores the automatic relaunch cap.
+    fn view_restart(&mut self, ui: &mut egui::Ui) {
+        let shortcut = crate::shortcuts::label(
+            crate::shortcuts::Shortcut::RestartRenderer,
+            &self.layout.shortcut_overrides,
+        );
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Reset),
+                self.localizer.tr("action-restart-renderer"),
+                Some(&shortcut),
+            )
+            .on_hover_text(self.localizer.tr("action-restart-renderer-hint"))
+            .clicked()
+        {
+            self.manual_restart(ui.ctx());
+        }
+    }
+
     /// A command row: the panel to open, or the layout to reset.
     fn view_command(&mut self, ui: &mut egui::Ui, command: Command) {
         let (icon, key) = match command {
@@ -468,6 +494,7 @@ mod tests {
             ViewAction::Workspaces,
             ViewAction::ResetLayout,
             ViewAction::RebuildGpu,
+            ViewAction::RestartRenderer,
             ViewAction::Labels,
             ViewAction::NetNames,
             ViewAction::PinNumbers,
@@ -507,6 +534,7 @@ mod tests {
                 ViewAction::Workspaces,
                 ViewAction::ResetLayout,
                 ViewAction::RebuildGpu,
+                ViewAction::RestartRenderer,
             ]
         );
         assert_eq!(

@@ -625,6 +625,11 @@ impl Shell {
             // on every frame.
             self.rebuild_request = true;
         }
+        if keys.has(Shortcut::RestartRenderer) {
+            // The operator's escape hatch is also one action per press; the
+            // frame that consumes it spawns the child and closes this window.
+            self.launch.restart_request = true;
+        }
         if keys.has(Shortcut::Labels) {
             self.layout.show_labels = !self.layout.show_labels;
         }

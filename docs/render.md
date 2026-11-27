@@ -226,16 +226,16 @@ launch:
   frame, so the watchdog leaves it asleep instead of waking and rebuilding it;
 - `gpu [adapter] recover: rebuilt:` every recovery rebuild, with the object
   count, the board revision and whether the device was already lost;
-- `gpu [adapter] recover: staying in process:` why the rebuild was enough;
 - `gpu [adapter] recovery file:` the copy an unsaved board was written to
   before a relaunch;
-- `gpu [adapter] relaunch:` the reason and the path or recovery copy the new
-  process was started on.
+- `gpu [adapter] relaunch:` every decision: `waiting for the compositor`, the
+  reason and delay a child was started with, `manual`, or `blocked <why>`.
 
 The surface callback is installed in `crates/ui/src/lib.rs` before
 `eframe::run_native`; the device callback and the watchdog are installed in
 `gpu_watch::GpuWatch::attach`. The series after a suspend therefore reads
-`suspend/resume` → `surface ...` and/or `device lost` → `rebuild`.
+`resume` → `surface ...` and/or `device lost` → `recover: rebuilt` →
+`relaunch: ...`.
 
 ### Recovery
 
@@ -262,14 +262,23 @@ which installs it in `prepare`. It runs once per event: a repeated `Resume`
 without a new `Suspend` returns `Nothing`, and the shortcut sets a one-shot
 request.
 
-### After the rebuild: rebuild or restart
+### After the rebuild: wait, restart once, then ask the operator
 
 Nothing after the rebuild can confirm that the compositor received a frame:
 eframe ignores the result of `paint_and_update_textures`, and `egui-wgpu` only
 calls the surface policy for a non-`Success` acquisition. A resume that leaves
 a stale buffer therefore looks exactly like a working frame. A fresh device and
 a fresh surface are outside every public eframe 0.36 API, so the honest answer
-is a new process, decided at the moment the gap is seen.
+is a new process.
+
+The first version of this recovery spawned that process immediately after the
+gap and produced a second black window: the compositor was not ready in the
+first seconds after wake. The shell therefore prepares the target at the
+moment the resume is detected and logs `relaunch: waiting for the compositor`,
+but spawns only when the frame clock says `SETTLE` (4 s) has passed **and** the
+window has received focus and is visible. The wait drives repaints itself, so
+it does not depend on the user moving the mouse; a thread sleep would block
+the frame that has to observe focus.
 
 `crates/ui/src/relaunch.rs` is the pure table. The shell supplies a
 `Situation` and performs the one `Decision`:
@@ -280,20 +289,37 @@ is a new process, decided at the moment the gap is seen.
 | open | none | project or saved file | start again on that path |
 | open | any | any | write a recovery copy, start again on it |
 | open | any | none | write a recovery copy, start again on it |
-| any | — | — | `Rebuild` in a process started by a recovery relaunch |
 
-A relaunch is attempted at most once per process and once across the recovery:
-the child is started with `ETCHARION_RECOVERED=1`, and a second resume in that
-process only rebuilds and logs `recover: staying in process: this process is
-the recovery relaunch`. A spawn that fails is not retried either.
+The child is started with `ETCHARION_RECOVERED=<unix-seconds>`, the resume it
+belongs to. That marker identifies the suspend in a small
+`~/.local/state/etcharion/relaunch.count` file, which permits at most two
+relaunches per suspend — the parent and the child. The child gets one more
+attempt when either:
+
+- it has received no focus in the ten seconds since it started, which is the
+  only visible sign of a dead presentation; or
+- a second resume happens, with its own ≥60 s gap.
+
+The grandchild is blocked by the count, logs `relaunch: blocked two relaunches
+for this suspend`, and only rebuilds. A spawn that fails is not counted and
+does not close the window.
 
 Two cases are excluded because a restart would destroy something the operator
 cannot get back:
 
-- **no board is open** — the empty window after a bare launch;
+- **no board is open** — the empty window after a bare launch, logged as
+  `relaunch: blocked no board is open`;
 - **a modal is mid-entry over a dirty board with no save path** — the board has
   no file to reopen and the text being typed is not part of the undo history.
-  The rebuild stays and the status line says `renderer restarted`.
+  The rebuild stays, the log says `relaunch: blocked a modal entry has unsaved
+  changes`, and the status line says `renderer restarted`.
+
+**View → Restart the renderer** (`Ctrl+Alt+R`; `Ctrl+Shift+R` is already
+rotate-anticlockwise) is the operator's escape hatch. It spawns the child and
+closes the window immediately, without waiting and without consulting the cap;
+the log line is `relaunch: manual`. On a dirty board it still writes the
+recovery copy first, so the click cannot lose an edit, and an empty window
+restarts on the arguments this process was launched with.
 
 The recovery copy is a normal version 6 archive named
 `recovery-<unix-seconds>.etchio` in `~/.local/state/etcharion/`
@@ -326,6 +352,12 @@ The same rebuild is always available as **View → Rebuild GPU resources** and
 `Ctrl+Shift+G`, with strings in both locales. It rebuilds the board pass,
 labels and atlas from the current board without restarting.
 
+When even a rebuild is not enough, **View → Restart the renderer** and
+`Ctrl+Alt+R` start a new process on the same board and close the window. This
+is the action the owner performs by hand today; it bypasses the automatic
+relaunch cap, still writes a dirty board to a recovery copy first, and logs
+`relaunch: manual`.
+
 ### What to look at after the next resume
 
 ```bash
@@ -333,8 +365,8 @@ grep -E 'gpu \[|watchdog' "$HOME/.local/state/etcharion/startup.log"
 ```
 
 The first failing line names the surface status or the device loss; the last
-`recover: rebuilt` line says whether the recovery ran, and `relaunch:` or
-`recover: staying` says what followed. `journalctl -k -b |
+`recover: rebuilt` line says whether the recovery ran, and the `relaunch:` line
+says whether the process waited, started again or was blocked. `journalctl -k -b |
 grep -iE 'nvidia|nvrm|drm'` shows whether the kernel logged a GPU reset at the
 same time; `vulkaninfo --summary` after the wake says whether the adapter is
 still enumerated.

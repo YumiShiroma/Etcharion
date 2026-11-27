@@ -165,6 +165,9 @@ impl Shell {
         if std::mem::take(&mut self.rebuild_request) {
             self.rebuild_gpu(ui.ctx(), "shortcut");
         }
+        if std::mem::take(&mut self.launch.restart_request) {
+            self.manual_restart(ui.ctx());
+        }
     }
 
     /// The chrome, the left and right stacks, and the edge stubs.
