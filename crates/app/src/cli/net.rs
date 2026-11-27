@@ -203,14 +203,20 @@ fn dfm_text(report: &etcharion_dfm::Report, json: bool) -> Result<String, String
     }
 }
 
-/// Runs the rules with the connectivity the extractor finds, keeping its source.
+/// Runs the rules with the connectivity the file states, or with the
+/// extractor's when it states none.
 ///
 /// The source travels with the map so the report can say `Nets: 368 extracted`
-/// and the engine can refuse to call an extracted junction a short.
+/// or `Nets: 233 imported` and the engine can refuse to call an extracted
+/// junction a short. A file that names its copper wins; a file that does not is
+/// still checked by geometry, with the source marked as a guess.
 pub(crate) fn run_dfm(
     board: &etcharion_model::Board,
     profile: &etcharion_dfm::Profile,
 ) -> etcharion_dfm::Report {
+    if let Some(imported) = etcharion_dfm::imported_nets(board) {
+        return etcharion_dfm::run_with_nets(board, profile, Some(imported.nets()));
+    }
     let netlist = etcharion_netlist::extract(board);
     let nets = netlist.net_map();
     etcharion_dfm::run_with_nets(

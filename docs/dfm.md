@@ -216,6 +216,27 @@ graph unchanged. `NetSource` says whether those ids came from a file or from the
 extractor, and the report header prints the count with that word — `Nets: 368
 extracted` or `Nets: 368 imported`, `Nets: not checked` without connectivity.
 
+### Where the map comes from
+
+A reader that carries names writes the file's name into each copper object's
+`.N` attribute. `etcharion_dfm::imported_nets(board)` turns those names into the
+map, one id per distinct name across every copper layer, and marks it
+`Imported`; the CLI's `dfm` and the UI's DFM job try it first and fall back to
+the extractor only when no copper object names a net. The header therefore says
+what the run had: an ODB++ job whose `eda/data` netlist names its features and
+an IPC-2581 document whose `Set net` scopes name theirs both print
+`Nets: 634 imported` on the customer files this was checked with, while a
+Gerber set with no `.N` prints `extracted` and no connectivity prints
+`not checked`.
+
+Imported names also change clearance: a pad inside a pour's clearance hole is
+not the pour, so the gap is measured and reported between two names; with the
+extractor the same pad and pour often carry one id and the gap was silent. The
+two customer files show `copper.spacing` rising from 236 to 5 041 sites (ODB++)
+and from 244 to 5 452 (IPC-2581) for that reason, with no new short. A feature
+the file names twice is a data problem: the readers leave it unattributed and
+count it once in the load summary rather than pick a name.
+
 ### What an extracted net can and cannot prove
 
 An extracted net is a geometric guess about one conductor, not a statement from

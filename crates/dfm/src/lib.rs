@@ -15,7 +15,9 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use etcharion_model::{BBox, Board, LayerKind, LayerSide, NetSource, Nm, ObjectKind, Point};
+use etcharion_model::{
+    BBox, Board, GraphicObject, LayerKind, LayerSide, NetSource, Nm, ObjectKind, Point,
+};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
@@ -434,6 +436,102 @@ impl<'a> Nets<'a> {
             source: NetSource::Imported,
         }
     }
+}
+
+/// The nets an artwork states on its own objects.
+///
+/// A reader that carries a file's net names writes the name into the object's
+/// `.N` attribute, which is where the canonical model keeps the net a `Set net`
+/// or an ODB++ feature belongs to. This turns those names into the map the
+/// rules take, with one id per distinct name, so the report can say the names
+/// are imported instead of extracted.
+#[derive(Clone, Debug)]
+pub struct ImportedNets {
+    map: NetMap,
+    objects: usize,
+}
+
+impl ImportedNets {
+    /// The connectivity, marked as imported.
+    #[must_use]
+    pub fn nets(&self) -> Nets<'_> {
+        Nets {
+            map: &self.map,
+            source: NetSource::Imported,
+        }
+    }
+
+    /// Distinct net names.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.map.values().copied().collect::<BTreeSet<_>>().len()
+    }
+
+    /// Whether the artwork named no object.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.map.is_empty()
+    }
+
+    /// Objects the artwork put in a named net.
+    #[must_use]
+    pub fn objects(&self) -> usize {
+        self.objects
+    }
+}
+
+/// The nets the board's objects state, when any carry an `.N` name.
+///
+/// `None` means the file named nothing, so the caller has to fall back to the
+/// extractor. A name on mask or silk copper is ignored: only a copper layer
+/// decides connectivity.
+#[must_use]
+pub fn imported_nets(board: &Board) -> Option<ImportedNets> {
+    let mut names = BTreeSet::new();
+    for layer in board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == LayerKind::Copper)
+    {
+        for object in &layer.objects {
+            if let Some(name) = net_name(layer, object) {
+                names.insert(name.to_owned());
+            }
+        }
+    }
+    if names.is_empty() {
+        return None;
+    }
+    let ids: BTreeMap<String, u32> = names
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| (name, index as u32))
+        .collect();
+    let mut map = NetMap::new();
+    let mut objects = 0;
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind() != LayerKind::Copper {
+            continue;
+        }
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if let Some(name) = net_name(layer, object)
+                && let Some(id) = ids.get(name)
+            {
+                map.insert((layer_index, object_index), *id);
+                objects += 1;
+            }
+        }
+    }
+    Some(ImportedNets { map, objects })
+}
+
+/// An object's `.N` net name, when it carries a non-empty one.
+fn net_name<'a>(layer: &'a etcharion_model::Layer, object: &GraphicObject) -> Option<&'a str> {
+    layer
+        .object_attributes(object)
+        .and_then(|attributes| attributes.get(".N"))
+        .map(String::as_str)
+        .filter(|name| !name.is_empty())
 }
 
 /// Runs every implemented rule without connectivity.

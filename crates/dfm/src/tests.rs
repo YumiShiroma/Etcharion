@@ -308,3 +308,49 @@ fn the_report_header_names_the_net_source() {
     let bare = run(&close_pair(), &profile());
     assert!(bare.to_markdown().contains("Nets: not checked"));
 }
+
+#[test]
+fn an_artwork_that_names_its_copper_is_imported_not_extracted() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(0.0, 0.0), point(5.0, 0.0)],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(5.0, 0.0), point(5.0, 5.0)],
+        &[],
+    );
+    let same = layer.intern_attributes(&std::collections::BTreeMap::from([(
+        ".N".to_owned(),
+        "SIGNAL".to_owned(),
+    )]));
+    layer.assign_attributes(0, same);
+    layer.assign_attributes(1, same);
+    let mut board = Board::new();
+    board.push(layer);
+
+    let imported = imported_nets(&board).expect("the objects name a net");
+    assert_eq!(imported.len(), 1);
+    assert_eq!(imported.objects(), 2);
+    let report = run_with_nets(&board, &profile(), Some(imported.nets()));
+    assert_eq!(report.net_source, Some(NetSource::Imported));
+    assert!(report.to_markdown().contains("Nets: 1 imported"));
+    // The two touching traces are one name, so they are a connection.
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short")
+    );
+
+    // A board with no name at all leaves the caller to the extractor.
+    let mut unnamed = Board::new();
+    unnamed.push(Layer::new("F.CU", LayerKind::Copper, LayerSide::Top));
+    assert!(imported_nets(&unnamed).is_none());
+}

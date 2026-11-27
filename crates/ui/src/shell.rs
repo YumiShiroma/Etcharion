@@ -711,6 +711,13 @@ impl Shell {
                 // off: the message reaches the status line, and the UI lives.
                 let work = std::panic::AssertUnwindSafe(|| match (kind, profile) {
                     (JobKind::Dfm, Some(profile)) => {
+                        if let Some(imported) = etcharion_dfm::imported_nets(&board) {
+                            return JobResult::Dfm(etcharion_dfm::run_with_nets(
+                                &board,
+                                &profile,
+                                Some(imported.nets()),
+                            ));
+                        }
                         let netlist = etcharion_netlist::extract(&board);
                         let nets = netlist.net_map();
                         JobResult::Dfm(etcharion_dfm::run_with_nets(
@@ -724,6 +731,12 @@ impl Shell {
                     }
                     (JobKind::Dfm, None) => JobResult::Failed("DFM profile is missing".to_owned()),
                     (JobKind::Nets, _) => {
+                        if let Some(imported) = etcharion_dfm::imported_nets(&board) {
+                            return JobResult::Nets {
+                                count: imported.len(),
+                                objects: imported.objects(),
+                            };
+                        }
                         let netlist = etcharion_netlist::extract(&board);
                         JobResult::Nets {
                             count: netlist.nets.len(),

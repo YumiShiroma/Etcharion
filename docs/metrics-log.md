@@ -14695,3 +14695,30 @@ before) that the extractor had merged through containing pours, and no
 
 Command: `target/debug/etcharion-app dfm <document> --profile conformance/profiles/rezonit.json --json`.
 Fixture: a customer IPC-2581 document read only for the measurement, not in the repository.
+
+## 0.0.895 — DFM uses the names the file states
+
+`etcharion_dfm::imported_nets` turns the `.N` names a board's copper objects
+carry into the map the rules take, with one id per distinct name and
+`NetSource::Imported`; the CLI and the UI's DFM job try it first and fall back to
+the extractor only when no copper object names a net. The header therefore says
+`Nets: 634 imported`, `Nets: N extracted` or `Nets: not checked` according to
+what the run actually had.
+
+| Source | Net header | Rows | Instances | `copper.short` | `copper.spacing` sites | `copper.pour_spacing` |
+|---|---|---:|---:|---:|---:|---:|
+| ODB++ before | 233 extracted | 8 670 | 12 369 | 0 | 236 | 1 |
+| ODB++ after | 634 imported | 9 149 | 19 868 | 0 | 5 041 | 24 |
+| IPC-2581 before | 223 extracted | 8 665 | 12 347 | 0 | 244 | 1 |
+| IPC-2581 after | 634 imported | 8 693 | 17 901 | 0 | 5 452 | 24 |
+
+The clearance growth is the extractor's containing-pour join disappearing: a pad
+inside a pour's clearance hole used to share the pour's extracted id and its gap
+was silenced. With names the pad and the pour are different nets, so the gap is
+measured. The extractor's `copper.junctions` info row (36 in ODB++, 31 in
+IPC-2581) becomes silent, and the ODB++ job gains 2 357 `copper.unattributed`
+objects whose features the file itself leaves unnamed. No new `copper.short`
+appears in either run.
+
+Command: `target/debug/etcharion-app dfm <job> --profile conformance/profiles/rezonit.json --json`.
+Fixture: the same customer ODB++ job and IPC-2581 document, read only for the measurement, not in the repository.

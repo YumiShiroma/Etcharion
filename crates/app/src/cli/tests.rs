@@ -608,3 +608,189 @@ fn a_drill_with_no_pad_is_not_a_thin_ring() {
     assert_eq!(missing.measured_nm, 0);
     assert_eq!(missing.message, "drill has no pad on any copper layer");
 }
+
+/// A one-layer ODB++ job whose features are the given body, with an optional
+/// `eda/data` netlist.
+fn named_odb_job(tag: &str, features: &str, eda: Option<&str>) -> std::path::PathBuf {
+    let root =
+        std::env::temp_dir().join(format!("etcharion-dfm-nets-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+    std::fs::write(
+        root.join("matrix/matrix"),
+        "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n",
+    )
+    .unwrap();
+    let layer = root.join("steps/pcb/layers/f.cu");
+    std::fs::create_dir_all(&layer).unwrap();
+    std::fs::write(layer.join("features"), features).unwrap();
+    if let Some(eda) = eda {
+        std::fs::create_dir_all(root.join("steps/pcb/eda")).unwrap();
+        std::fs::write(root.join("steps/pcb/eda/data"), eda).unwrap();
+    }
+    root
+}
+
+fn test_profile() -> etcharion_dfm::Profile {
+    etcharion_dfm::Template::rezonit().create_profile(
+        "test",
+        "Test",
+        etcharion_dfm::Level::Advanced,
+        35,
+        2,
+    )
+}
+
+const TWO_PADS_AND_A_BRIDGE: &str = "UNITS=MM\n\
+$0 r1000.0\n\
+P 2.0 2.0 0 P 0 0\n\
+P 6.0 2.0 0 P 0 0\n\
+L 2.0 2.0 6.0 2.0 0 P 0\n";
+
+const TWO_PADS_AND_A_GAP: &str = "UNITS=MM\n\
+$0 r1000.0\n\
+P 2.0 2.0 0 P 0 0\n\
+P 6.0 2.0 0 P 0 0\n\
+L 3.5 2.0 4.5 2.0 0 P 0\n";
+
+const TWO_NETS: &str = "UNITS=MM\n\
+LYR F.CU\n\
+NET ALPHA\n\
+FID C 0 0\n\
+FID C 0 2\n\
+NET BETA\n\
+FID C 0 1\n";
+
+#[test]
+fn a_bridge_between_two_named_odb_nets_is_one_short() {
+    let root = named_odb_job("bridge", TWO_PADS_AND_A_BRIDGE, Some(TWO_NETS));
+    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let report = super::net::run_dfm(&parsed.board, &test_profile());
+    let shorts = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "copper.short")
+        .collect::<Vec<_>>();
+    assert_eq!(shorts.len(), 1, "{:?}", report.findings);
+    assert!(shorts[0].message.contains("ALPHA"), "{}", shorts[0].message);
+    assert!(shorts[0].message.contains("BETA"), "{}", shorts[0].message);
+    assert_eq!(
+        report.net_source,
+        Some(etcharion_model::NetSource::Imported)
+    );
+    assert!(report.to_markdown().contains("Nets: 2 imported"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_gap_between_the_same_two_named_odb_nets_is_not_a_short() {
+    let root = named_odb_job("gap", TWO_PADS_AND_A_GAP, Some(TWO_NETS));
+    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let report = super::net::run_dfm(&parsed.board, &test_profile());
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short"),
+        "{:?}",
+        report.findings
+    );
+    assert_eq!(
+        report.net_source,
+        Some(etcharion_model::NetSource::Imported)
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_net_less_odb_job_falls_back_to_extracted_and_reports_no_short() {
+    let root = named_odb_job("bare", TWO_PADS_AND_A_BRIDGE, None);
+    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let report = super::net::run_dfm(&parsed.board, &test_profile());
+    assert_eq!(
+        report.net_source,
+        Some(etcharion_model::NetSource::Extracted)
+    );
+    assert!(report.to_markdown().contains("extracted"));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short"),
+        "{:?}",
+        report.findings
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+const IPC_SHORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <Layer name="top" layerFunction="CONDUCTOR" side="TOP"/>
+    <Step name="board">
+      <LayerFeature layerRef="top">
+        <Set net="ALPHA">
+          <Line startX="0" startY="0" endX="6" endY="0"></Line>
+        </Set>
+        <Set net="BETA">
+          <Line startX="3" startY="-2" endX="3" endY="2"></Line>
+        </Set>
+      </LayerFeature>
+    </Step>
+  </Content>
+</IPC-2581>"#;
+
+#[test]
+fn a_crossing_between_two_named_ipc_nets_is_one_short() {
+    let root = std::env::temp_dir().join(format!("etcharion-dfm-ipc-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("board.cvg");
+    std::fs::write(&path, IPC_SHORT).unwrap();
+    let parsed = etcharion_ipc2581::read(&path).unwrap();
+    let report = super::net::run_dfm(&parsed.board, &test_profile());
+    let shorts = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "copper.short")
+        .collect::<Vec<_>>();
+    assert_eq!(shorts.len(), 1, "{:?}", report.findings);
+    assert!(shorts[0].message.contains("ALPHA"), "{}", shorts[0].message);
+    assert!(shorts[0].message.contains("BETA"), "{}", shorts[0].message);
+    assert!(report.to_markdown().contains("Nets: 2 imported"));
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn one_name_on_two_layers_is_one_imported_net() {
+    let root = std::env::temp_dir().join(format!("etcharion-dfm-layers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+    std::fs::write(
+        root.join("matrix/matrix"),
+        "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=B.CU\n    POLARITY=POSITIVE\n}\n",
+    )
+    .unwrap();
+    for name in ["f.cu", "b.cu"] {
+        let dir = root.join("steps/pcb/layers").join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("features"),
+            "UNITS=MM\n$0 r200.0\nL 0.0 0.0 5.0 0.0 0 P 0\n",
+        )
+        .unwrap();
+    }
+    std::fs::create_dir_all(root.join("steps/pcb/eda")).unwrap();
+    std::fs::write(
+        root.join("steps/pcb/eda/data"),
+        "UNITS=MM\nLYR F.CU B.CU\nNET ALPHA\nFID C 0 0\nFID C 1 0\n",
+    )
+    .unwrap();
+    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let imported = etcharion_dfm::imported_nets(&parsed.board).expect("named copper");
+    assert_eq!(imported.len(), 1, "one name is one net on both layers");
+    let report = super::net::run_dfm(&parsed.board, &test_profile());
+    assert!(report.to_markdown().contains("Nets: 1 imported"));
+    let _ = std::fs::remove_dir_all(&root);
+}
