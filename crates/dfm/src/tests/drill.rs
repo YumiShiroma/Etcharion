@@ -111,6 +111,42 @@ fn a_wide_annular_ring_is_not_reported() {
     );
 }
 
+#[test]
+fn a_drill_with_no_pad_is_its_own_rule() {
+    // No copper at the hole's centre is a different defect from a ring that is
+    // too narrow: the measured value is zero either way, so only the rule name
+    // tells a fabricator whether to add a pad or enlarge one.
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    drill.apertures.insert(
+        1,
+        Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(400_000),
+            },
+        },
+    );
+    drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    let mut board = Board::new();
+    board.push(drill);
+
+    let report = run(&board, &profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "drill.no_pad")
+        .expect("no-pad finding");
+    assert_eq!(finding.measured_nm, 0);
+    assert_eq!(finding.limit_nm, 180_000);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "drill.annular_ring"),
+        "a missing pad must not read as a thin ring"
+    );
+}
+
 /// One drill hit with the tool metadata the rules read.
 fn hole_of(
     diameter_nm: i64,

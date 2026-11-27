@@ -413,6 +413,22 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
     for hole in drill_holes(board) {
         let drill_radius = hole.diameter.get() / 2;
         let Some(candidates) = pads.get(&(hole.point.x.get(), hole.point.y.get())) else {
+            // A hole with no copper at its centre is not a thin ring: there is
+            // no ring at all. Reporting it as `drill.annular_ring` with a
+            // measured zero hid it among the rings that are merely too narrow,
+            // and skipping it hid the hole entirely.
+            findings.push(Finding {
+                rule: "drill.no_pad".to_owned(),
+                severity: Severity::Error,
+                count: 1,
+                layer: hole.name.to_owned(),
+                layer_index: Some(hole.layer),
+                measured_nm: 0,
+                limit_nm: profile.annular_nm,
+                position_nm: [hole.point.x.get(), hole.point.y.get()],
+                message: "drill has no pad on any copper layer".to_owned(),
+                sites: Vec::new(),
+            });
             continue;
         };
         // One hole, one finding: the ring is a property of the hole, and

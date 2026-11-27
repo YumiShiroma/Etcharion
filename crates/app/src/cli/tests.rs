@@ -489,3 +489,122 @@ fn the_old_identifier_is_refused_with_both_profile_sources_named() {
     assert!(error.contains("profile store"), "{error}");
     assert!(error.contains("--profile"), "{error}");
 }
+
+/// A two-inner-layer ODB++ job with one drill and, when `pad_mm` is set, a pad
+/// flashed on both inner layers at the hole's centre.
+///
+/// The geometry is invented here, not copied from a job: the reader and the
+/// annular rule are the subject, and a real board would only add noise.
+fn synthetic_via_job(tag: &str, pad_mm: Option<f64>) -> std::path::PathBuf {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static SERIAL: AtomicU64 = AtomicU64::new(0);
+    let root = std::env::temp_dir().join(format!(
+        "etcharion-odb-via-{}-{}-{}",
+        std::process::id(),
+        SERIAL.fetch_add(1, Ordering::Relaxed),
+        tag
+    ));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+
+    let mut matrix = String::from("STEP {\n    NAME=PCB\n}\n");
+    for (kind, name) in [
+        ("SIGNAL", "SIGNAL_LAYER_1"),
+        ("SIGNAL", "SIGNAL_LAYER_2"),
+        ("DRILL", "DRILL_PLATED"),
+    ] {
+        matrix.push_str(&format!(
+            "\nLAYER {{\n    CONTEXT=BOARD\n    TYPE={kind}\n    NAME={name}\n    POLARITY=POSITIVE\n}}\n"
+        ));
+    }
+    std::fs::write(root.join("matrix/matrix"), matrix).unwrap();
+
+    for layer in ["signal_layer_1", "signal_layer_2"] {
+        let (x, y, diameter) = match pad_mm {
+            Some(diameter) => (10.0, 10.0, diameter),
+            // A pad elsewhere on the layer: the drill has copper on the layer
+            // but none at its centre, which is the no-pad case.
+            None => (30.0, 30.0, 0.6),
+        };
+        let features = format!(
+            "UNITS=MM\n$0 r{:.4}\nP {x} {y} 0 P 0 0\n",
+            diameter * 1_000.0
+        );
+        let dir = root.join("steps/pcb/layers").join(layer);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("features"), features).unwrap();
+    }
+    let drill_dir = root.join("steps/pcb/layers/drill_plated");
+    std::fs::create_dir_all(&drill_dir).unwrap();
+    std::fs::write(
+        drill_dir.join("features"),
+        "UNITS=MM\n$0 r300.0000\nP 10.0 10.0 0 P 0 0\n",
+    )
+    .unwrap();
+    root
+}
+
+fn synthetic_report(pad_mm: Option<f64>, tag: &str) -> etcharion_dfm::Report {
+    let root = synthetic_via_job(tag, pad_mm);
+    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let profile = etcharion_dfm::Template::rezonit().create_profile(
+        "test",
+        "Test",
+        etcharion_dfm::Level::Advanced,
+        35,
+        2,
+    );
+    let report = etcharion_dfm::run(&parsed.board, &profile);
+    let _ = std::fs::remove_dir_all(&root);
+    report
+}
+
+#[test]
+fn a_via_pad_wider_than_its_drill_has_no_ring_finding() {
+    // 0.6 mm pad, 0.3 mm drill: the 0.15 mm ring meets the 0.15 mm limit. The
+    // pad is a flash on each inner layer, and the rule reads its diameter.
+    let report = synthetic_report(Some(0.6000), "wide");
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "drill.annular_ring"),
+        "{:?}",
+        report.findings
+    );
+}
+
+#[test]
+fn a_narrow_via_ring_is_reported_with_its_real_measurement() {
+    // 0.35 mm pad on a 0.3 mm drill is a 0.025 mm ring, not a missing pad.
+    let report = synthetic_report(Some(0.3500), "narrow");
+    let ring = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "drill.annular_ring")
+        .expect("one ring finding");
+    assert_eq!(ring.measured_nm, 25_000);
+    assert_eq!(ring.limit_nm, 150_000);
+}
+
+#[test]
+fn a_drill_with_no_pad_is_not_a_thin_ring() {
+    // Copper exists on both inner layers, just not at the hole. The finding
+    // must name the missing pad instead of measuring a zero-width ring.
+    let report = synthetic_report(None, "none");
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "drill.annular_ring"),
+        "a missing pad is not a ring: {:?}",
+        report.findings
+    );
+    let missing = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "drill.no_pad")
+        .expect("no-pad finding");
+    assert_eq!(missing.measured_nm, 0);
+    assert_eq!(missing.message, "drill has no pad on any copper layer");
+}

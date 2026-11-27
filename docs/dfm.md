@@ -32,6 +32,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `copper.copper_to_edge` | bounding-box inset from the outline | error |
 | `copper.spacing` | distance between copper in two different groups; a same-group pair is a connection and an extracted net id can only silence a pair | error |
 | `drill.annular_ring` | copper web between a drill and its pad, matched by position | error |
+| `drill.no_pad` | a drill with no copper pad at its centre on any layer | error |
 | `via.aspect_ratio` | board thickness divided by drill diameter | error |
 | `mask.expansion` | mask opening smaller or larger than the copper pad it exposes, with a 2 µm rounding allowance; a negative value can be an intentional mask-defined pad | warning |
 | `silkscreen.min_width` | silkscreen stroke width | warning |

@@ -13,8 +13,15 @@ use etcharion_model::{ApertureShape, MAX_APERTURE_VERTICES, Nm};
 /// micrometres while declaring millimetres, which turns a 1.7 mm pad into a
 /// 1700 mm one. Every symbol in the fixtures is in that convention, so this
 /// reader treats the number as micrometres and says so.
+///
+/// The unit is a whole micrometre: the sub-micrometre digits are the exporter's
+/// millimetre arithmetic, not a dimension. A 0.5 mm pad arrives as `r499.999`,
+/// and keeping the fraction stored a 499 999 nm pad whose 0.15 mm ring measured
+/// 149 999 nm against a 150 000 nm limit - one nanometre of noise turned every
+/// such via into a DFM error. Rounding the micrometre first gives the pad the
+/// file means.
 fn symbol_nm(value: f64) -> Nm {
-    Nm::new((value * 1_000.0).round() as i64)
+    Nm::new((value.round() * 1_000.0) as i64)
 }
 
 /// A symbol dimension: finite and not negative.
@@ -247,9 +254,18 @@ mod tests {
             parse_symbol("rect1200.00014x660.00122xr164.9984"),
             Some(ApertureShape::RoundedRectangle {
                 width: Nm::new(1_200_000),
-                height: Nm::new(660_001),
-                radius: Nm::new(164_998),
+                height: Nm::new(660_000),
+                radius: Nm::new(165_000),
                 rotation: etcharion_model::Deg::ZERO,
+            })
+        );
+        // A millimetre-derived value carries sub-micrometre noise: 0.5 mm is
+        // written 499.999 µm. The symbol's resolution is one micrometre, so the
+        // pad is 500 µm and not 499.999 µm; the difference was a 1 nm ring loss.
+        assert_eq!(
+            parse_symbol("r499.999"),
+            Some(ApertureShape::Circle {
+                diameter: Nm::new(500_000)
             })
         );
         assert_eq!(

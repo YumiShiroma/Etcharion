@@ -29,6 +29,13 @@ numbers as micrometres. A file from another exporter may disagree; the symptom
 would be pads three orders of magnitude too large, which is loud rather than
 subtle.
 
+The micrometre is the symbol's resolution, so the fraction below it is rounded
+away. A millimetre value converted through mils arrives as `r499.999` for a
+0.5 mm pad; keeping 499 999 nm made a pad whose 0.15 mm annular ring measured
+149 999 nm against a 150 000 nm limit, one nanometre short, and every such via
+became a DFM error. Rounding to the whole micrometre gives the pad the file
+means and leaves the geometry no coarser than the format already is.
+
 ### Cross-check against Gerber
 
 The Arduino fixture exists as both Gerber and ODB++ in the reference repository.

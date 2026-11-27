@@ -14631,3 +14631,30 @@ decide who may read a folder.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture; the tests build invented paths under `/tmp` and `C:\`, including a
 sibling with a common prefix, and assert on the produced status and log strings.
+
+## 0.0.892 — A via keeps its flashed pad and its ring
+
+An ODB++ symbol dimension is a whole micrometre, but a millimetre value that
+passed through mils arrives with sub-micrometre digits: a 0.5 mm pad is
+`r499.999`. The reader kept the fraction, so the pad was 499 999 nm and a
+0.2 mm drill left a 149 999 nm ring against the 150 000 nm limit. On a customer
+10-copper-layer job with 2 546 drill hits the annular rule reported 1 171 errors:
+1 162 were that one nanometre and 9 were genuine zero rings. The symbol
+dimension is now rounded to the micrometre the format declares, and a hole with
+no copper at its centre reports the new `drill.no_pad` instead of being skipped
+or read as a zero-width ring.
+
+| Rule | Before | After |
+|---|---:|---:|
+| `drill.annular_ring` | 1 171 | 9 |
+| `drill.no_pad` | not reported | 0 |
+
+The 9 that remain all measure 0.000 mm: seven on `SIGNAL_LAYER_1` and two on
+`TOP_LAYER`, where the flashed pad has the drill's diameter by design. The
+IPC-2581 export of the same design reports 13 annular findings, including these
+holes, so the remainder is a real property of the board rather than lost
+copper. A checked via now reads 0.500 mm pad over a 0.200 mm drill, a 0.150 mm
+ring.
+
+Command: `./target/debug/etcharion-app dfm <job> --profile conformance/profiles/rezonit.json --json`.
+Fixture: a customer job read only for the measurement, not in the repository.

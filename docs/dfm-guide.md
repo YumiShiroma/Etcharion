@@ -88,6 +88,7 @@ finding that is far outside the process window.
 |---|---|---|---|
 | `drill.diameter` | Error | A hole is smaller or larger than the process range. | Choose another tool, or resize the pad's hole. |
 | `drill.annular_ring` | Error | The copper ring around a hole is too thin: `(pad − hole) / 2`. | Enlarge the pad or shrink the hole; a ring below the limit breaks in drilling. |
+| `drill.no_pad` | Error | The drill has no copper pad at its centre on any layer. | Add the pad the hole was meant to sit in, or remove the stray drill. |
 | `drill.hole_to_hole` | Error | Two holes are closer than the web the shop can keep. | Move the holes apart. |
 | `via.aspect_ratio` | Error | Board thickness divided by drill diameter is too high. | Larger drill, thinner board, or a different via style. |
 | `via.microvia_drill` | Info | The hole is microvia-sized; it needs laser drilling. | No action, or confirm with the shop that laser vias are available. |
