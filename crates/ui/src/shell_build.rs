@@ -73,8 +73,7 @@ impl Shell {
         let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
-        let bounds = scene.bounds;
-        let camera = camera::initial(gpu.bounds(), options.zoom);
+        let (bounds, camera) = (scene.bounds, camera::initial(gpu.bounds(), options.zoom));
         let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
         let privacy = crate::privacy::Privacy::from_env(options.no_recent);
         let (mut layout, localizer) = language::start(&mut board, options, localizer, &privacy);
@@ -164,6 +163,7 @@ impl Shell {
                 options.exit_after,
             ),
             recovery: recovery::Recovery::default(),
+            launch: relaunch::Launch::new(options),
             focused: None,
             occluded: None,
             present_trouble: false,

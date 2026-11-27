@@ -320,6 +320,7 @@ panel-hits = Отверстия
 panel-slots = Слоты
 status-saved = Сохранено
 status-private-job = приватная работа
+status-renderer-restarted = Рендерер перезапущен
 
 action-undo = Отменить
 action-redo = Повторить

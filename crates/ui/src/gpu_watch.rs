@@ -18,7 +18,7 @@
 
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eframe::egui;
 use eframe::egui_wgpu::{RenderState, SurfaceErrorAction, wgpu};
@@ -53,6 +53,9 @@ pub(crate) struct GpuWatch {
     width: AtomicU32,
     height: AtomicU32,
     last_frame_ms: AtomicU64,
+    /// The same frame on the wall clock, which keeps counting while the
+    /// machine is suspended.
+    last_wall_ms: AtomicU64,
     last_idle_notice_ms: AtomicU64,
     failure: Mutex<Option<Failure>>,
     lost: Mutex<Option<String>>,
@@ -111,6 +114,7 @@ impl GpuWatch {
             width: AtomicU32::new(0),
             height: AtomicU32::new(0),
             last_frame_ms: AtomicU64::new(0),
+            last_wall_ms: AtomicU64::new(0),
             last_idle_notice_ms: AtomicU64::new(0),
             failure: Mutex::new(None),
             lost: Mutex::new(None),
@@ -191,6 +195,7 @@ impl GpuWatch {
             .store((rect.height() * ppp).max(0.0) as u32, Ordering::Relaxed);
         self.last_frame_ms
             .store(self.elapsed_ms(), Ordering::Relaxed);
+        self.last_wall_ms.store(wall_ms(), Ordering::Relaxed);
     }
 
     /// Records whether the frame that just ended asked for another.
@@ -209,15 +214,23 @@ impl GpuWatch {
     }
 
     /// How long since the last frame was ticked.
+    ///
+    /// The larger of the monotonic and the wall-clock gap is reported. The
+    /// monotonic clock stops while the machine is suspended and the wall clock
+    /// keeps going, so the wall clock is what makes a real sleep visible on
+    /// Linux; the monotonic one protects against the wall clock being set back
+    /// or forward by a time server.
     pub(crate) fn idle_for(&self) -> Duration {
         if self.frame.load(Ordering::Relaxed) == 0 {
             // The window has not painted yet: a slow first frame is startup,
             // not a suspend.
             return Duration::ZERO;
         }
-        let elapsed = self.elapsed_ms();
-        let last = self.last_frame_ms.load(Ordering::Relaxed);
-        Duration::from_millis(elapsed.saturating_sub(last))
+        let monotonic = self
+            .elapsed_ms()
+            .saturating_sub(self.last_frame_ms.load(Ordering::Relaxed));
+        let wall = wall_ms().saturating_sub(self.last_wall_ms.load(Ordering::Relaxed));
+        Duration::from_millis(monotonic.max(wall))
     }
 
     /// The device-lost reason, reported to the shell exactly once.
@@ -384,6 +397,15 @@ impl GpuWatch {
             startup::note(&format!("gpu: watchdog thread not started: {error}"));
         }
     }
+}
+
+/// Milliseconds since the Unix epoch, saturating before 1970.
+fn wall_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |since| {
+            since.as_millis().min(u128::from(u64::MAX)) as u64
+        })
 }
 
 /// The type `WgpuConfiguration::on_surface_status` expects.

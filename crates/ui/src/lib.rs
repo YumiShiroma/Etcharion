@@ -76,6 +76,7 @@ mod recipe;
 mod recovery;
 mod recovery_ui;
 mod refresh;
+mod relaunch;
 mod round;
 mod scene3d;
 mod shared;
@@ -793,6 +794,8 @@ struct Shell {
     /// What happened to the surface and the device, and what to do about it.
     gpu_watch: Arc<gpu_watch::GpuWatch>,
     recovery: recovery::Recovery,
+    /// Whether a resume may restart this process, and the arguments it keeps.
+    launch: relaunch::Launch,
     /// The focus and occlusion the last frame saw, for transition logging.
     focused: Option<bool>,
     occluded: Option<bool>,

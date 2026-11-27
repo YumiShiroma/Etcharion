@@ -38,7 +38,7 @@ pub fn path() -> PathBuf {
 }
 
 #[cfg(windows)]
-fn state_folder() -> Option<PathBuf> {
+pub(crate) fn state_folder() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .filter(|folder| folder.is_absolute())
@@ -50,7 +50,7 @@ fn state_folder() -> Option<PathBuf> {
 }
 
 #[cfg(not(windows))]
-fn state_folder() -> Option<PathBuf> {
+pub(crate) fn state_folder() -> Option<PathBuf> {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .filter(|folder| folder.is_absolute())

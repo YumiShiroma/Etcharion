@@ -14765,3 +14765,38 @@ the customer set was read with `etcharion-app dfm <folder> --profile
 conformance/profiles/rezonit.json --json` and reported 8 784 findings.
 `grep -rl '%TO\.N'` found 0 of its 30 files carrying the attribute, so the
 header and counts are the same before and after this stage.
+
+## 0.0.898 — a resume that cannot be seen restarts the process
+
+A resume is detected by the frame gap alone: 60 s or more, measured as the
+larger of the monotonic and the wall-clock interval. The monotonic clock is
+still running before the sleep and small after it on Linux, so the wall clock
+is the half that sees the machine was away; 59 s stays an ordinary frame.
+
+After the one rebuild (`recover: rebuilt`) the shell decides whether to stay
+or start again. The table is pure and tested: an unmodified board reopens from
+its path, a dirty board is written to `recovery-<unix-seconds>.etchio` beside
+the startup log and the child opens that, an empty window stays, and a process
+started with `ETCHARION_RECOVERED=1` only rebuilds. The relaunch attempts one
+child and never a second.
+
+| Case | Decision |
+|---|---|
+| 59 s gap | no resume |
+| 61 s gap | resume, one rebuild |
+| board unmodified, saved path | relaunch on the path |
+| board dirty, saved path | recovery copy, relaunch on it |
+| board opened from sources, never saved | recovery copy, relaunch on it |
+| empty window | rebuild only |
+| modal typing over a dirty board with no path | rebuild only and `renderer restarted` |
+| second resume in the recovered process | rebuild only |
+
+The present result is not observable: eframe 0.36.2 ignores the result of
+`paint_and_update_textures`, and `egui-wgpu` reports only non-`Success`
+acquisitions. A stale compositor buffer therefore cannot be confirmed or
+cleared from inside the process, which is why the restart is the answer rather
+than a larger in-process retry.
+
+Command: `cargo test -p etcharion-ui --lib relaunch recovery`.
+Fixture: a one-flash Gerber source written into a temporary recovery archive and
+read back through `etcharion_project::read`; no customer data.

@@ -12,7 +12,7 @@
 //! - focus is a transition of [`egui::ViewportInfo::focused`], because egui
 //!   0.36 has no `WindowFocused` viewport event (only `Close`);
 //! - sleep is a gap between frames long enough that the process was not just
-//!   busy (see [`SLEEP_GAP`]);
+//!   busy and the machine cannot have been drawing (see [`RESUME_GAP`]);
 //! - surface trouble arrives through `WgpuConfiguration::on_surface_status`,
 //!   which is only called for a non-`Success` acquisition;
 //! - device loss arrives through `wgpu::Device::set_device_lost_callback`
@@ -20,11 +20,19 @@
 
 use std::time::Duration;
 
-/// A frame gap longer than this means the process was suspended, not busy.
+/// A frame gap longer than this means the machine slept, not that a frame was
+/// slow.
 ///
-/// A normal frame is 16 ms and a heavy rebuild is a few hundred; five seconds
-/// cannot be a slow frame on this renderer.
-pub(crate) const SLEEP_GAP: Duration = Duration::from_secs(5);
+/// A frame is 16 ms and a heavy rebuild a few hundred; a minute of silence is
+/// not a slow frame. The gap is measured on the wall clock as well as the
+/// monotonic one, because the monotonic clock on Linux stops while the machine
+/// is suspended and would otherwise hide the very gap this recovers from.
+pub(crate) const RESUME_GAP: Duration = Duration::from_secs(60);
+
+/// The gap as the resume line reports it, or `None` for an ordinary frame.
+pub(crate) fn resume_gap(gap: Duration) -> Option<u64> {
+    (gap >= RESUME_GAP).then_some(gap.as_secs())
+}
 
 /// How long a focused window may fail to acquire a surface before the shell
 /// asks the integration to throw the surface away.
@@ -172,6 +180,20 @@ mod tests {
             .iter()
             .map(|event| recovery.apply(event.clone()))
             .collect()
+    }
+
+    #[test]
+    fn a_frame_gap_under_a_minute_is_an_ordinary_frame() {
+        assert_eq!(resume_gap(Duration::from_secs(59)), None);
+        // Just below the threshold is still a frame that took too long, not a
+        // machine that slept.
+        assert_eq!(resume_gap(Duration::from_millis(59_900)), None);
+    }
+
+    #[test]
+    fn a_frame_gap_over_a_minute_is_a_resume() {
+        assert_eq!(resume_gap(Duration::from_secs(61)), Some(61));
+        assert_eq!(resume_gap(RESUME_GAP), Some(60));
     }
 
     #[test]

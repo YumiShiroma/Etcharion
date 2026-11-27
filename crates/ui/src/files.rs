@@ -334,6 +334,46 @@ impl Shell {
         }
     }
 
+    /// The project this board came from or was last saved to.
+    pub(crate) fn project_path(&self) -> Option<&std::path::Path> {
+        self.files.save_path.as_deref()
+    }
+
+    /// Writes the board synchronously to `path`, for a recovery copy.
+    ///
+    /// Unlike [`Self::save_to`] this must be finished before the process
+    /// starts again, so it runs on this thread. It is used once, on the frame a
+    /// resume is detected, and the copy lives beside the layout rather than in
+    /// the job's own folder.
+    pub(crate) fn write_recovery(&self, path: &std::path::Path) -> Result<(), String> {
+        let source = if self.ui.documents.active == crate::documents::DocumentId::Panel {
+            self.ui
+                .documents
+                .source
+                .as_ref()
+                .map(shared::SharedBoard::snapshot)
+        } else {
+            Some(self.board.snapshot())
+        };
+        let Some(board) = source else {
+            return Err("no board to write".to_owned());
+        };
+        if let Some(parent) = path.parent() {
+            let _ = std::fs::create_dir_all(parent);
+        }
+        etcharion_project::write_board_with(
+            path,
+            &self.document_name(),
+            &self.sources,
+            &board,
+            etcharion_project::Extras {
+                panel: self.ui.documents.built_spec.as_ref(),
+                film: self.ui.documents.film.as_ref(),
+            },
+        )
+        .map_err(|error| error.to_string())
+    }
+
     pub(crate) fn save_to(&mut self, path: std::path::PathBuf) {
         let path = project_path(&path);
         if let Some(parent) = path.parent() {

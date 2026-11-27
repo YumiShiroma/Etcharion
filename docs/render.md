@@ -217,13 +217,20 @@ launch:
 - `gpu [adapter] window:` focus lost/gained and occluded/visible transitions.
   egui 0.36 has no `WindowFocused` viewport event — `ViewportEvent` only has
   `Close` — so the shell watches `ViewportInfo::focused` and `occluded`;
-- `gpu [adapter] resume:` a frame gap of five seconds or more while the loop
-  still owed a frame, with its length;
+- `gpu [adapter] resume:` a frame gap of a minute or more, as `gap N s`. The
+  gap is the larger of the monotonic and the wall-clock interval between two
+  frames: the monotonic clock stops while the machine is suspended, so on Linux
+  only the wall clock can show the sleep. A minute cannot be a slow frame;
 - `gpu [adapter] watchdog:` no frame for ten seconds while a frame was due, plus
   a repaint request so a stuck loop gets another chance. An idle window owes no
   frame, so the watchdog leaves it asleep instead of waking and rebuilding it;
-- `gpu [adapter] rebuild:` every recovery rebuild, with the object count, the
-  board revision and whether the device was already lost.
+- `gpu [adapter] recover: rebuilt:` every recovery rebuild, with the object
+  count, the board revision and whether the device was already lost;
+- `gpu [adapter] recover: staying in process:` why the rebuild was enough;
+- `gpu [adapter] recovery file:` the copy an unsaved board was written to
+  before a relaunch;
+- `gpu [adapter] relaunch:` the reason and the path or recovery copy the new
+  process was started on.
 
 The surface callback is installed in `crates/ui/src/lib.rs` before
 `eframe::run_native`; the device callback and the watchdog are installed in
@@ -239,7 +246,7 @@ The surface callback is installed in `crates/ui/src/lib.rs` before
 
 | Event | Condition | Action |
 |---|---|---|
-| `Suspend` | a frame gap of at least 5 s while a frame was owed | `Nothing` (the gap is recorded) |
+| `Suspend` | a frame gap of at least 60 s | `Nothing` (the gap is recorded) |
 | `Resume` | after `Suspend` | `RecreateResources` |
 | `FocusGained` | while still marked asleep | `RecreateResources` |
 | `FocusGained` | ordinary focus change | `Repaint` |
@@ -247,11 +254,54 @@ The surface callback is installed in `crates/ui/src/lib.rs` before
 | `DeviceLost` | any | `ShowOverlay` |
 | `Rebuild` | menu, shortcut or overlay button | `RecreateResources` |
 
-`RecreateResources` rebuilds `BoardGpu`, the label buffers, clears the label
-cache and lays out the egui glyph atlas again, from
+`RecreateResources` rebuilds `BoardGpu`, the scene's buffers, the label buffers,
+clears the label cache and lays out the egui glyph atlas again, from
 `SharedBoard::snapshot()` — never from `&mut SharedBoard`, so recovery does not
-move the debug revision. It runs once per event: a repeated `Resume` without a
-new `Suspend` returns `Nothing`, and the shortcut sets a one-shot request.
+move the debug revision. The new `BoardGpu` is queued to the paint callback,
+which installs it in `prepare`. It runs once per event: a repeated `Resume`
+without a new `Suspend` returns `Nothing`, and the shortcut sets a one-shot
+request.
+
+### After the rebuild: rebuild or restart
+
+Nothing after the rebuild can confirm that the compositor received a frame:
+eframe ignores the result of `paint_and_update_textures`, and `egui-wgpu` only
+calls the surface policy for a non-`Success` acquisition. A resume that leaves
+a stale buffer therefore looks exactly like a working frame. A fresh device and
+a fresh surface are outside every public eframe 0.36 API, so the honest answer
+is a new process, decided at the moment the gap is seen.
+
+`crates/ui/src/relaunch.rs` is the pure table. The shell supplies a
+`Situation` and performs the one `Decision`:
+
+| Board | Edits since launch | Path | Decision |
+|---|---|---|---|
+| none | — | — | `Rebuild` — an empty window has no work to lose |
+| open | none | project or saved file | start again on that path |
+| open | any | any | write a recovery copy, start again on it |
+| open | any | none | write a recovery copy, start again on it |
+| any | — | — | `Rebuild` in a process started by a recovery relaunch |
+
+A relaunch is attempted at most once per process and once across the recovery:
+the child is started with `ETCHARION_RECOVERED=1`, and a second resume in that
+process only rebuilds and logs `recover: staying in process: this process is
+the recovery relaunch`. A spawn that fails is not retried either.
+
+Two cases are excluded because a restart would destroy something the operator
+cannot get back:
+
+- **no board is open** — the empty window after a bare launch;
+- **a modal is mid-entry over a dirty board with no save path** — the board has
+  no file to reopen and the text being typed is not part of the undo history.
+  The rebuild stays and the status line says `renderer restarted`.
+
+The recovery copy is a normal version 6 archive named
+`recovery-<unix-seconds>.etchio` in `~/.local/state/etcharion/`
+(`%LOCALAPPDATA%\etcharion\` on Windows), beside the startup log. It is written
+synchronously before the child starts, because the write must be complete when
+the child opens it; the layout is saved first, so the new window inherits the
+same panels. The log line for it goes through `privacy.rs`, so a private job's
+folder is replaced by `a private job` exactly as in every other line.
 
 A true device loss cannot be repaired inside eframe 0.36.2. The painter owns
 its `RenderState` privately, and `egui_wgpu::winit::Painter` has no method to
@@ -283,7 +333,8 @@ grep -E 'gpu \[|watchdog' "$HOME/.local/state/etcharion/startup.log"
 ```
 
 The first failing line names the surface status or the device loss; the last
-`rebuild` line says whether the recovery ran. `journalctl -k -b |
+`recover: rebuilt` line says whether the recovery ran, and `relaunch:` or
+`recover: staying` says what followed. `journalctl -k -b |
 grep -iE 'nvidia|nvrm|drm'` shows whether the kernel logged a GPU reset at the
 same time; `vulkaninfo --summary` after the wake says whether the adapter is
 still enumerated.

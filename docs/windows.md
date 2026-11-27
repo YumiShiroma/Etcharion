@@ -162,7 +162,8 @@ runs on Windows. A sleep or a driver reset can make DX12 report
 `DXGI_ERROR_DEVICE_REMOVED`, and Vulkan a lost device; wgpu delivers either as
 a device-lost callback, which eframe 0.36.2 does not read. The startup log gets
 the same lines (`gpu [adapter] device lost:`, `surface:`, `resume:`,
-`rebuild:`), in `%LOCALAPPDATA%\etcharion\startup.log`.
+`recover:`, `recovery file:`, `relaunch:`), in
+`%LOCALAPPDATA%\etcharion\startup.log`.
 
 A monitor power-off, a Remote Desktop disconnect or a GPU driver update can
 lose the surface or the device in exactly the same way. The recovery state

@@ -320,6 +320,7 @@ panel-hits = Hits
 panel-slots = Slots
 status-saved = Saved
 status-private-job = a private job
+status-renderer-restarted = Renderer restarted
 
 action-undo = Undo
 action-redo = Redo

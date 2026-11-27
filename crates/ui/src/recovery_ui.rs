@@ -16,23 +16,19 @@ impl Shell {
     /// frame. Every transition is written to the startup log with the adapter,
     /// which is the artifact the next suspend is diagnosed from.
     pub(crate) fn poll_gpu(&mut self, ctx: &egui::Context) {
-        // Read the idle gap before ticking: the tick is what closes it. A gap
-        // only means a suspend when the loop still owed a frame; an idle window
-        // can go quiet for any length of time and must not rebuild on wake.
+        // Read the idle gap before ticking: the tick is what closes it. A
+        // minute without a frame is not a slow frame; it is the machine having
+        // slept, whether or not the loop owed one.
         let idle = self.gpu_watch.idle_for();
-        let owed = self.gpu_watch.expecting();
         self.gpu_watch.tick(ctx);
-        if idle >= recovery::SLEEP_GAP && owed {
+        if let Some(seconds) = recovery::resume_gap(idle) {
             self.gpu_watch.note(
                 "resume",
-                &format!(
-                    "no frame for {:.1} s (frame {}); treating the gap as a suspend/resume",
-                    idle.as_secs_f64(),
-                    self.frame.frames,
-                ),
+                &format!("gap {seconds} s (frame {})", self.frame.frames),
             );
             self.recover(Event::Suspend, ctx, "suspend");
             self.recover(Event::Resume, ctx, "resume");
+            self.after_resume(ctx);
         }
 
         let focused = ctx.input(|input| input.viewport().focused).unwrap_or(true);
@@ -164,9 +160,9 @@ impl Shell {
         // stale glyph texture impossible after a driver reset.
         crate::fonts::rebuild(ctx);
         self.gpu_watch.note(
-            "rebuild",
+            "recover",
             &format!(
-                "{why}: {objects} objects at revision {revision}, device lost: {lost}, resources {}",
+                "rebuilt {why}: {objects} objects at revision {revision}, device lost: {lost}, resources {}",
                 if queued {
                     "queued for the callback"
                 } else {
@@ -175,6 +171,100 @@ impl Shell {
             ),
         );
         ctx.request_repaint();
+    }
+
+    /// Whether the window has a board rather than the empty bare launch.
+    fn board_open(&self) -> bool {
+        self.project_path().is_some() || !self.sources.is_empty() || self.board.object_count() > 0
+    }
+
+    /// Decides whether the rebuild is enough or a new process is the answer.
+    ///
+    /// The frame path cannot see a present, so nothing after the rebuild can
+    /// tell whether the compositor got the frame. The decision is therefore
+    /// made now, from what is known before the next frame: a board with no
+    /// edits reopens from its own file, a dirty board is written beside the
+    /// layout first, and a process that is itself a recovery only rebuilds.
+    fn after_resume(&mut self, ctx: &egui::Context) {
+        let situation = relaunch::Situation {
+            open: self.board_open(),
+            modified: self.history.depth() > 0,
+            path: self.project_path().map(std::path::Path::to_path_buf),
+            typing: ctx.egui_wants_keyboard_input(),
+            recovered: self.launch.recovered,
+            attempted: self.launch.attempted,
+        };
+        match relaunch::decide(&situation) {
+            relaunch::Decision::Rebuild(reason) => {
+                self.gpu_watch
+                    .note("recover", &format!("staying in process: {reason}"));
+                if reason == relaunch::ENTRY_IN_PROGRESS {
+                    self.saved = Some(self.localizer.tr("status-renderer-restarted").to_owned());
+                }
+            }
+            relaunch::Decision::Path(path) => {
+                self.relaunch_on(&path, "unmodified board at its saved path", ctx);
+            }
+            relaunch::Decision::Recovery => self.relaunch_on_recovery(ctx),
+        }
+    }
+
+    /// Writes the unsaved board and starts the child on the copy.
+    fn relaunch_on_recovery(&mut self, ctx: &egui::Context) {
+        let Some(path) = relaunch::recovery_path(relaunch::now_stamp()) else {
+            self.gpu_watch.note(
+                "recover",
+                "staying in process: no state folder for a recovery copy",
+            );
+            return;
+        };
+        if let Err(error) = self.write_recovery(&path) {
+            self.gpu_watch.note(
+                "recover",
+                &format!("staying in process: recovery file: {error}"),
+            );
+            self.saved = Some(format!(
+                "{}: {error}",
+                self.localizer.tr("status-renderer-restarted")
+            ));
+            return;
+        }
+        self.gpu_watch
+            .note("recovery file", &relaunch::shown(&path, &self.privacy));
+        self.relaunch_on(&path, "modified board written to a recovery file", ctx);
+    }
+
+    /// Spawns one child on `path` and asks this window to close.
+    fn relaunch_on(&mut self, path: &std::path::Path, reason: &str, ctx: &egui::Context) {
+        if !self.launch.take_attempt() {
+            self.gpu_watch.note(
+                "recover",
+                &format!("staying in process: {}", relaunch::ALREADY_ATTEMPTED),
+            );
+            return;
+        }
+        // The layout is saved by `on_exit`, but the child starts before this
+        // process leaves; writing it here means the new window never sees an
+        // older one.
+        self.layout.save();
+        let shown = relaunch::shown(path, &self.privacy);
+        match relaunch::command(path, &self.launch.options).spawn() {
+            Ok(_child) => {
+                self.gpu_watch
+                    .note("relaunch", &format!("{reason}: {shown}"));
+                self.saved = Some(self.localizer.tr("status-renderer-restarted").to_owned());
+                self.frame.closing = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+            Err(error) => {
+                self.gpu_watch
+                    .note("recover", &format!("relaunch failed: {error}"));
+                self.saved = Some(format!(
+                    "{}: {error}",
+                    self.localizer.tr("status-renderer-restarted")
+                ));
+            }
+        }
     }
 
     /// The panel that says the GPU is gone, drawn over the board only.
