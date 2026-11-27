@@ -431,6 +431,18 @@ mod tests {
     }
 
     #[test]
+    fn a_resume_while_unfocused_rebuilds_without_relaunching() {
+        // The gap is a real suspend, so the shell rebuilds immediately.
+        assert!(
+            crate::recovery::resume_gap(Duration::from_secs(600), Duration::from_secs(3)).is_some()
+        );
+        // But the relaunch waits for focus, however long it has been.
+        assert!(!settled(Duration::from_secs(10), false, true));
+        assert!(!settled(Duration::from_secs(10), true, false));
+        assert!(settled(Duration::from_secs(5), true, true));
+    }
+
+    #[test]
     fn a_child_relaunches_after_ten_seconds_without_focus() {
         let recovered = Some(61);
         assert!(!child_stuck(recovered, false, Duration::from_secs(9)));

@@ -217,10 +217,14 @@ launch:
 - `gpu [adapter] window:` focus lost/gained and occluded/visible transitions.
   egui 0.36 has no `WindowFocused` viewport event — `ViewportEvent` only has
   `Close` — so the shell watches `ViewportInfo::focused` and `occluded`;
-- `gpu [adapter] resume:` a frame gap of a minute or more, as `gap N s`. The
-  gap is the larger of the monotonic and the wall-clock interval between two
-  frames: the monotonic clock stops while the machine is suspended, so on Linux
-  only the wall clock can show the sleep. A minute cannot be a slow frame;
+- `gpu [adapter] resume:` the wall-clock gap has run at least a minute ahead of
+  the monotonic gap over the same interval, logged as
+  `gap N s (monotonic M s)`. Neither gap alone is evidence: a background
+  window that owes no frame produces no frames, so ten idle minutes grow both
+  clocks by ten minutes. Only a suspend separates them, because Linux stops
+  `CLOCK_MONOTONIC` while the wall clock keeps going. A minute of skew is far
+  beyond scheduler delay or a slow frame. A long idle is therefore silent, with
+  no `resume:` line and no relaunch;
 - `gpu [adapter] watchdog:` no frame for ten seconds while a frame was due, plus
   a repaint request so a stuck loop gets another chance. An idle window owes no
   frame, so the watchdog leaves it asleep instead of waking and rebuilding it;
@@ -230,6 +234,12 @@ launch:
   before a relaunch;
 - `gpu [adapter] relaunch:` every decision: `waiting for the compositor`, the
   reason and delay a child was started with, `manual`, or `blocked <why>`.
+
+The discriminator is the wall-minus-monotonic skew, not `CLOCK_BOOTTIME`: this
+build has no direct `libc` dependency, and `std::time::Instant` is the
+monotonic clock already carried by the frame. A wall clock stepped by NTP is
+the remaining approximation; a one-minute step is rare, and the recovery only
+starts after a board is open and its edits are preserved.
 
 The surface callback is installed in `crates/ui/src/lib.rs` before
 `eframe::run_native`; the device callback and the watchdog are installed in
@@ -246,7 +256,7 @@ The surface callback is installed in `crates/ui/src/lib.rs` before
 
 | Event | Condition | Action |
 |---|---|---|
-| `Suspend` | a frame gap of at least 60 s | `Nothing` (the gap is recorded) |
+| `Suspend` | wall gap − monotonic gap ≥ 60 s | `Nothing` (the gap is recorded) |
 | `Resume` | after `Suspend` | `RecreateResources` |
 | `FocusGained` | while still marked asleep | `RecreateResources` |
 | `FocusGained` | ordinary focus change | `Repaint` |

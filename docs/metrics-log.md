@@ -14831,3 +14831,31 @@ privacy filter.
 Command: `cargo test -p etcharion-ui --lib relaunch shortcuts`.
 Fixture: the one-flash Gerber recovery archive from 0.0.898, written and read
 back in a temporary folder; no customer data.
+
+## 0.0.900 — a resume is clock skew, not silence
+
+The 0.0.899 detector took the larger of the wall-clock and monotonic gaps, so
+a window left in the background for ten minutes looked exactly like a suspend:
+no frames are drawn while it is idle, and the next frame saw a ten-minute gap
+on both clocks. It restarted itself on return.
+
+The predicate is now `wall_gap - monotonic_gap >= 60 s`, and neither gap alone
+is enough. On Linux `CLOCK_MONOTONIC` stops during suspend while the wall clock
+continues, so only a suspended interval separates them; ten minutes of idle
+leave both clocks at ten minutes.
+
+| Case | Wall | Monotonic | `resume:` | Relaunch |
+|---|---:|---:|---|---|
+| background idle, 10 min | 600 s | 600 s | none | none |
+| suspend, 10 min asleep + 3 s awake | 600 s | 3 s | `gap 600 s (monotonic 3 s)` | after 4 s and focus |
+| suspend, 60 s asleep | 60 s | 0 s | yes | after 4 s and focus |
+| suspend while unfocused | 600 s | 3 s | yes | only after focus |
+
+The real resume line carries both numbers, so a false positive can be told
+apart from a real suspend without guessing. `CLOCK_BOOTTIME` is not used:
+`etcharion-ui` has no direct `libc`, and `Instant` is the monotonic clock the
+frame already keeps.
+
+Command: `cargo test -p etcharion-ui --lib recovery relaunch`.
+Fixture: none; the predicate is pure and the recovery-file fixture is the one
+from 0.0.898, written and read in a temporary folder.

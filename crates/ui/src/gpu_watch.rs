@@ -213,24 +213,35 @@ impl GpuWatch {
         self.expecting.load(Ordering::Relaxed)
     }
 
-    /// How long since the last frame was ticked.
+    /// Both clocks' interval since the last frame was ticked.
     ///
-    /// The larger of the monotonic and the wall-clock gap is reported. The
-    /// monotonic clock stops while the machine is suspended and the wall clock
-    /// keeps going, so the wall clock is what makes a real sleep visible on
-    /// Linux; the monotonic one protects against the wall clock being set back
-    /// or forward by a time server.
-    pub(crate) fn idle_for(&self) -> Duration {
+    /// Neither interval alone distinguishes a suspend from a background idle
+    /// window: an idle process produces no frames, so both gaps grow together.
+    /// The clocks only disagree when the machine was suspended, because the
+    /// monotonic clock stops there and the wall clock keeps going.
+    pub(crate) fn gap(&self) -> FrameGap {
         if self.frame.load(Ordering::Relaxed) == 0 {
             // The window has not painted yet: a slow first frame is startup,
             // not a suspend.
-            return Duration::ZERO;
+            return FrameGap::default();
         }
         let monotonic = self
             .elapsed_ms()
             .saturating_sub(self.last_frame_ms.load(Ordering::Relaxed));
         let wall = wall_ms().saturating_sub(self.last_wall_ms.load(Ordering::Relaxed));
-        Duration::from_millis(monotonic.max(wall))
+        FrameGap {
+            wall: Duration::from_millis(wall),
+            monotonic: Duration::from_millis(monotonic),
+        }
+    }
+
+    /// How long since the last frame was ticked, on the monotonic clock.
+    ///
+    /// The watchdog asks whether the loop is stuck, and a stuck loop advances
+    /// this clock. A suspended machine does not; its gap is the resume line's
+    /// business, not the watchdog's.
+    pub(crate) fn idle_for(&self) -> Duration {
+        self.gap().monotonic
     }
 
     /// The device-lost reason, reported to the shell exactly once.
@@ -397,6 +408,15 @@ impl GpuWatch {
             startup::note(&format!("gpu: watchdog thread not started: {error}"));
         }
     }
+}
+
+/// The same interval measured by both clocks.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct FrameGap {
+    /// Wall-clock interval, which keeps counting while the machine sleeps.
+    pub(crate) wall: Duration,
+    /// Monotonic interval, which stops while the machine sleeps on Linux.
+    pub(crate) monotonic: Duration,
 }
 
 /// Milliseconds since the Unix epoch, saturating before 1970.

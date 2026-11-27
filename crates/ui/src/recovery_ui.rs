@@ -16,15 +16,18 @@ impl Shell {
     /// frame. Every transition is written to the startup log with the adapter,
     /// which is the artifact the next suspend is diagnosed from.
     pub(crate) fn poll_gpu(&mut self, ctx: &egui::Context) {
-        // Read the idle gap before ticking: the tick is what closes it. A
-        // minute without a frame is not a slow frame; it is the machine having
-        // slept, whether or not the loop owed one.
-        let idle = self.gpu_watch.idle_for();
+        // Read both gaps before ticking: the tick is what closes them. A long
+        // gap in both clocks is a background window that owed no frame; only
+        // the wall clock running ahead of the monotonic one is a suspend.
+        let gap = self.gpu_watch.gap();
         self.gpu_watch.tick(ctx);
-        if let Some(seconds) = recovery::resume_gap(idle) {
+        if let Some((wall, monotonic)) = recovery::resume_gap(gap.wall, gap.monotonic) {
             self.gpu_watch.note(
                 "resume",
-                &format!("gap {seconds} s (frame {})", self.frame.frames),
+                &format!(
+                    "gap {wall} s (monotonic {monotonic} s) (frame {})",
+                    self.frame.frames
+                ),
             );
             self.recover(Event::Suspend, ctx, "suspend");
             self.recover(Event::Resume, ctx, "resume");

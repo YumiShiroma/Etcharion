@@ -20,18 +20,22 @@
 
 use std::time::Duration;
 
-/// A frame gap longer than this means the machine slept, not that a frame was
-/// slow.
+/// How far the wall clock must run ahead of the monotonic clock to mean a
+/// suspend.
 ///
-/// A frame is 16 ms and a heavy rebuild a few hundred; a minute of silence is
-/// not a slow frame. The gap is measured on the wall clock as well as the
-/// monotonic one, because the monotonic clock on Linux stops while the machine
-/// is suspended and would otherwise hide the very gap this recovers from.
-pub(crate) const RESUME_GAP: Duration = Duration::from_secs(60);
+/// Neither interval alone is evidence: a background window that owes no frame
+/// produces no frames, so a ten-minute idle grows both clocks by ten minutes.
+/// They only diverge when the machine slept, because Linux stops
+/// `CLOCK_MONOTONIC` there while the wall clock keeps going. A minute of skew
+/// is far beyond scheduler delay or a slow frame (tens of milliseconds), so it
+/// can only be a suspended interval.
+pub(crate) const SUSPEND_SKEW: Duration = Duration::from_secs(60);
 
-/// The gap as the resume line reports it, or `None` for an ordinary frame.
-pub(crate) fn resume_gap(gap: Duration) -> Option<u64> {
-    (gap >= RESUME_GAP).then_some(gap.as_secs())
+/// The wall and monotonic gaps as the resume line reports them, or `None` for
+/// an ordinary frame or a plain idle window.
+pub(crate) fn resume_gap(wall: Duration, monotonic: Duration) -> Option<(u64, u64)> {
+    (wall.saturating_sub(monotonic) >= SUSPEND_SKEW)
+        .then_some((wall.as_secs(), monotonic.as_secs()))
 }
 
 /// How long a focused window may fail to acquire a surface before the shell
@@ -183,17 +187,37 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_gap_under_a_minute_is_an_ordinary_frame() {
-        assert_eq!(resume_gap(Duration::from_secs(59)), None);
-        // Just below the threshold is still a frame that took too long, not a
-        // machine that slept.
-        assert_eq!(resume_gap(Duration::from_millis(59_900)), None);
+    fn a_long_idle_window_is_not_a_resume() {
+        // Ten minutes in the background: no frames, so both clocks grew by
+        // the same ten minutes. Neither gap alone may trigger recovery.
+        assert_eq!(
+            resume_gap(Duration::from_secs(600), Duration::from_secs(600)),
+            None
+        );
+        // Just below the skew is still scheduler delay, not a suspend.
+        assert_eq!(
+            resume_gap(Duration::from_millis(59_900), Duration::ZERO),
+            None
+        );
     }
 
     #[test]
-    fn a_frame_gap_over_a_minute_is_a_resume() {
-        assert_eq!(resume_gap(Duration::from_secs(61)), Some(61));
-        assert_eq!(resume_gap(RESUME_GAP), Some(60));
+    fn a_suspend_is_the_wall_clock_running_while_the_monotonic_one_stopped() {
+        // Ten minutes asleep, three seconds of it awake: the wall clock ran
+        // 597 s ahead of the monotonic one.
+        assert_eq!(
+            resume_gap(Duration::from_secs(600), Duration::from_secs(3)),
+            Some((600, 3))
+        );
+        // The threshold itself is enough.
+        assert_eq!(
+            resume_gap(Duration::from_secs(60), Duration::ZERO),
+            Some((60, 0))
+        );
+        assert_eq!(
+            resume_gap(Duration::from_secs(61), Duration::from_secs(1)),
+            Some((61, 1))
+        );
     }
 
     #[test]
