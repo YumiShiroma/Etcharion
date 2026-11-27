@@ -14676,3 +14676,22 @@ through the pour it sat in. No `copper.short` appears in either run.
 
 Command: `target/debug/etcharion-app dfm <job> --profile conformance/profiles/rezonit.json --json`.
 Fixture: a customer ODB++ job read only for the measurement, not in the repository.
+
+## 0.0.894 — An IPC-2581 document names its copper
+
+The IPC-2581 reader now keeps the net scope an element sits in. A `Set net`
+wraps layer features and a `PadStack net` wraps a component's pads; while either
+is open the reader gives every pad, line, polyline, arc and region it builds the
+innermost name as its `.N` attribute. `No Net`, an empty name and `$NONE$` are
+not names. A nested scope that contradicts its parent is counted once and the
+innermost name is kept; the load summary prints that count. Pads collected
+outside a `LayerFeature` are named after the layer merge, so their attributes
+stay in the layer's pool.
+
+On the customer document the DFM header changes from `Nets: 223 extracted` to
+`Nets: 634 imported`. With names the clearance pass exposes 5 452 sites (244
+before) that the extractor had merged through containing pours, and no
+`copper.short` appears in either run.
+
+Command: `target/debug/etcharion-app dfm <document> --profile conformance/profiles/rezonit.json --json`.
+Fixture: a customer IPC-2581 document read only for the measurement, not in the repository.

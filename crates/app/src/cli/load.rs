@@ -200,6 +200,14 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
         parsed.stats.components,
         parsed.stats.component_pins
     );
+    let summary = if parsed.stats.net_conflicts > 0 {
+        format!(
+            "{summary}\n{} net conflict(s): a feature was named by two scopes and kept the innermost",
+            parsed.stats.net_conflicts
+        )
+    } else {
+        summary
+    };
     let board_name = path.file_stem().map_or_else(
         || "document".to_owned(),
         |name| name.to_string_lossy().into_owned(),

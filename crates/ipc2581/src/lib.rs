@@ -47,6 +47,10 @@ pub struct IpcStats {
     pub components: usize,
     /// Component pins.
     pub component_pins: usize,
+    /// Distinct net names the document stated for its copper.
+    pub nets: usize,
+    /// Objects two contradictory net scopes named; left unattributed.
+    pub net_conflicts: usize,
 }
 
 /// A loaded document.

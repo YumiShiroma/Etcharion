@@ -42,6 +42,8 @@ fn pads_lines_and_polygons_are_read() {
     assert_eq!(parsed.stats.pads, 1);
     assert_eq!(parsed.stats.traces, 1);
     assert_eq!(parsed.stats.regions, 1);
+    // One `Set net` names the line; the pad and the polygon sit outside one.
+    assert_eq!(parsed.stats.nets, 1);
 
     let layer = &parsed.board.layers[0];
     assert_eq!(layer.kind(), LayerKind::Copper);
@@ -414,6 +416,112 @@ fn an_unknown_document_reads_as_an_empty_board() {
     let parsed = parse("<Other><Thing/></Other>").unwrap();
     assert!(parsed.board.layers.is_empty());
     assert_eq!(parsed.stats.pads, 0);
+}
+
+#[test]
+fn a_set_net_names_the_line_and_the_trace_under_it() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top" layerFunction="CONDUCTOR" side="TOP"/>
+      <Layer name="bottom" layerFunction="CONDUCTOR" side="BOTTOM"/>
+      <Step name="board">
+        <LayerFeature layerRef="top">
+          <Set net="POWER">
+            <Line startX="0" startY="0" endX="5" endY="0"></Line>
+          </Set>
+          <Set net="GROUND">
+            <Line startX="0" startY="1" endX="5" endY="1"></Line>
+          </Set>
+        </LayerFeature>
+        <LayerFeature layerRef="bottom">
+          <Set net="POWER">
+            <Line startX="0" startY="0" endX="5" endY="0"></Line>
+          </Set>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+    let parsed = parse(text).unwrap();
+    assert_eq!(parsed.stats.nets, 2);
+    let top = &parsed.board.layers[0];
+    assert_eq!(net_of(top, 0), Some("POWER"));
+    assert_eq!(net_of(top, 1), Some("GROUND"));
+    // The same name on the other layer is the same net, not a third one.
+    let bottom = &parsed.board.layers[1];
+    assert_eq!(net_of(bottom, 0), Some("POWER"));
+}
+
+#[test]
+fn a_pad_stack_net_reaches_the_pad_it_names() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <CadData>
+      <Layer name="top" layerFunction="CONDUCTOR" side="TOP"/>
+      <Step name="board">
+        <DictionaryStandard units="MILLIMETER">
+          <EntryStandard id="c1"><Circle diameter="1.0"/></EntryStandard>
+        </DictionaryStandard>
+        <Component refDes="R1" part="R" layerRef="top">
+          <PadStack net="SIGNAL">
+            <LayerPad layerRef="top">
+              <StandardPrimitiveRef id="c1"/>
+              <Location x="1" y="1"/>
+            </LayerPad>
+          </PadStack>
+        </Component>
+        <LayerFeature layerRef="top">
+          <Set net="SIGNAL">
+            <Line startX="0" startY="0" endX="3" endY="1"></Line>
+          </Set>
+        </LayerFeature>
+      </Step>
+    </CadData>
+  </Content>
+</IPC-2581>"#;
+    let parsed = parse(text).unwrap();
+    assert_eq!(parsed.stats.nets, 1);
+    let top = &parsed.board.layers[0];
+    assert_eq!(top.objects.len(), 2);
+    // The loose pad was merged into the layer and kept its name.
+    assert_eq!(net_of(top, 0), Some("SIGNAL"));
+    assert_eq!(net_of(top, 1), Some("SIGNAL"));
+}
+
+#[test]
+fn a_nested_set_that_contradicts_its_parent_is_a_counted_conflict() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C">
+  <Content>
+    <CadHeader units="MILLIMETER"/>
+    <Layer name="top" layerFunction="CONDUCTOR" side="TOP"/>
+    <Step name="board">
+      <LayerFeature layerRef="top">
+        <Set net="POWER">
+          <Set net="GROUND">
+            <Line startX="0" startY="0" endX="5" endY="0"></Line>
+          </Set>
+        </Set>
+      </LayerFeature>
+    </Step>
+  </Content>
+</IPC-2581>"#;
+    let parsed = parse(text).unwrap();
+    assert_eq!(parsed.stats.net_conflicts, 1);
+    // The innermost name wins; the conflict is reported, not hidden.
+    assert_eq!(net_of(&parsed.board.layers[0], 0), Some("GROUND"));
+}
+
+fn net_of(layer: &Layer, index: usize) -> Option<&str> {
+    layer
+        .object_attributes(&layer.objects[index])
+        .and_then(|attributes| attributes.get(".N"))
+        .map(String::as_str)
 }
 
 mod component_tests {

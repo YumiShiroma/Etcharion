@@ -2,6 +2,7 @@
 
 use super::*;
 use quick_xml::events::BytesEnd;
+use std::collections::BTreeSet;
 
 /// Which shape the points of a `PolyBegin`/`PolyStepSegment` run belong to.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,14 @@ struct State {
     arc: Option<(Point, Point, Point, bool)>,
     component: Option<Component>,
     pin: Option<ComponentPin>,
+    /// Net name of every open `Set` or `PadStack`, innermost last.
+    net_stack: Vec<Option<String>>,
+    /// Objects that were named twice by contradictory scopes.
+    net_conflicts: usize,
+    /// Distinct names attached to copper, for the reader's count.
+    named_nets: BTreeSet<String>,
+    /// Nets of loose pads, by layer name and object index, applied after merge.
+    pending_nets: BTreeMap<String, Vec<(usize, String)>>,
     /// Set from [`DEBUG_PADS`] when the parse starts.
     debug_pads: bool,
 }
@@ -97,6 +106,10 @@ impl State {
             arc: None,
             component: Default::default(),
             pin: Default::default(),
+            net_stack: Vec::new(),
+            net_conflicts: 0,
+            named_nets: BTreeSet::new(),
+            pending_nets: BTreeMap::new(),
             debug_pads: false,
         }
     }
@@ -107,7 +120,10 @@ impl State {
     )]
     fn start(&mut self, start: &BytesStart<'_>) {
         let name = local(start);
-        if self.start_shape(name, start) || self.start_standard(name, start) {
+        if self.start_net_scope(name, start)
+            || self.start_shape(name, start)
+            || self.start_standard(name, start)
+        {
             return;
         }
         let Self {
@@ -219,6 +235,44 @@ impl State {
             }
             _ => {}
         }
+    }
+
+    /// Opens a net scope: a `<Set net="...">` around layer features, or a
+    /// `<PadStack net="...">` around a component's pads.
+    ///
+    /// Returns true when the element opened one.
+    fn start_net_scope(&mut self, name: &str, element: &BytesStart<'_>) -> bool {
+        if !matches!(name, "Set" | "PadStack") {
+            return false;
+        }
+        let net = net_name(&attr(element, "net").unwrap_or_default());
+        // A nested scope that contradicts an outer one names the same copper
+        // twice. That is a data problem, counted once rather than believed.
+        if let Some(outer) = self.net_stack.iter().rev().find_map(Option::as_deref)
+            && let Some(inner) = net.as_deref()
+            && inner != outer
+        {
+            self.net_conflicts += 1;
+        }
+        self.net_stack.push(net);
+        true
+    }
+
+    /// The net of the innermost scope that names one.
+    fn current_net(&self) -> Option<String> {
+        self.net_stack.iter().rev().find_map(Clone::clone)
+    }
+
+    /// Gives the object just added on the open layer its scope's net.
+    fn name_last_object(&mut self, index: usize) {
+        let Some(name) = self.current_net() else {
+            return;
+        };
+        let Some(layer) = self.layer.as_mut() else {
+            return;
+        };
+        assign_net(layer, index, &name);
+        self.named_nets.insert(name);
     }
 
     /// A standard primitive may be described by its outline rather than by a
@@ -454,6 +508,9 @@ impl State {
                 self.in_pad = false;
                 self.end_pad();
             }
+            "Set" | "PadStack" => {
+                self.net_stack.pop();
+            }
             "Polygon" => self.end_polygon(),
             "Cutout" => self.end_cutout(),
             "Contour" => self.end_contour(),
@@ -483,6 +540,7 @@ impl State {
         let debug = self.debug_pads;
         let primitive = self.pad_primitive.take();
         let location = self.pad_location.take();
+        let net = self.current_net();
         let (Some(id), Some(point)) = (primitive.clone(), location) else {
             if debug {
                 eprintln!("ipc pad: primitive={primitive:?} location missing");
@@ -520,14 +578,21 @@ impl State {
             let layer = self
                 .loose
                 .entry(reference.clone())
-                .or_insert_with(|| Layer::new(reference, kind, side));
+                .or_insert_with(|| Layer::new(reference.clone(), kind, side));
             let code = 10 + layer.apertures.len() as u32;
             layer.apertures.entry(code).or_insert_with(|| Aperture {
                 code,
                 shape: shape.clone(),
             });
+            let index = layer.objects.len();
             layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
             self.stats.pads += 1;
+            if let Some(net) = net {
+                self.pending_nets
+                    .entry(reference)
+                    .or_default()
+                    .push((index, net));
+            }
             return;
         };
         if debug && self.stats.pads < 3 {
@@ -538,8 +603,13 @@ impl State {
             code,
             shape: shape.clone(),
         });
+        let index = layer.objects.len();
         layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
         self.stats.pads += 1;
+        if let Some(net) = net {
+            assign_net(layer, index, &net);
+            self.named_nets.insert(net);
+        }
     }
 
     fn end_polygon(&mut self) {
@@ -605,8 +675,10 @@ impl State {
         let Some(layer) = self.layer.as_mut() else {
             return;
         };
+        let index = layer.objects.len();
         layer.add_object_with_polarity(ObjectKind::Region, 0, Nm::ZERO, points, rings, false);
         self.stats.regions += 1;
+        self.name_last_object(index);
     }
 
     fn end_polyline(&mut self) {
@@ -614,8 +686,10 @@ impl State {
             && let Some(layer) = self.layer.as_mut()
         {
             let width = self.pending_width.unwrap_or(Nm::new(100_000));
+            let index = layer.objects.len();
             layer.add_object_with_polarity(ObjectKind::Trace, 0, width, &self.polyline, &[], false);
             self.stats.traces += 1;
+            self.name_last_object(index);
         }
         self.polyline.clear();
     }
@@ -628,8 +702,10 @@ impl State {
             return;
         };
         let width = self.pending_width.unwrap_or(Nm::new(100_000));
+        let index = layer.objects.len();
         layer.add_object_with_polarity(ObjectKind::Trace, 0, width, &[start, end], &[], false);
         self.stats.traces += 1;
+        self.name_last_object(index);
     }
 
     fn end_arc(&mut self) {
@@ -644,8 +720,10 @@ impl State {
         if points.len() < 2 {
             return;
         }
+        let index = layer.objects.len();
         layer.add_object_with_polarity(ObjectKind::Arc, 0, width, &points, &[], false);
         self.stats.traces += 1;
+        self.name_last_object(index);
     }
 
     fn end_pin(&mut self) {
@@ -674,22 +752,39 @@ impl State {
     }
 
     fn finish(self) -> Parsed {
-        let mut board = self.board;
-        for (name, mut loose) in self.loose {
+        let Self {
+            mut board,
+            loose,
+            pending_nets,
+            mut named_nets,
+            net_conflicts,
+            mut stats,
+            ..
+        } = self;
+        for (name, mut loose) in loose {
+            let nets = pending_nets.get(&name).cloned().unwrap_or_default();
             if let Some(existing) = board.layers.iter_mut().find(|layer| layer.name == name) {
+                let base = existing.objects.len();
                 merge_pads(existing, &mut loose);
                 existing.absorb(loose);
+                for (index, net) in &nets {
+                    assign_net(existing, base + index, net);
+                    named_nets.insert(net.clone());
+                }
             } else {
+                for (index, net) in &nets {
+                    assign_net(&mut loose, *index, net);
+                    named_nets.insert(net.clone());
+                }
                 board.push(loose);
             }
         }
         board
             .components
             .sort_by(|left, right| left.reference.cmp(&right.reference));
-        Parsed {
-            board,
-            stats: self.stats,
-        }
+        stats.nets = named_nets.len();
+        stats.net_conflicts = net_conflicts;
+        Parsed { board, stats }
     }
 }
 
@@ -714,6 +809,20 @@ pub fn parse(text: &str) -> Result<Parsed, IpcError> {
         buffer.clear();
     }
     Ok(state.finish())
+}
+
+/// A net name worth attaching; the placeholder names are not.
+fn net_name(text: &str) -> Option<String> {
+    let name = text.trim();
+    (!name.is_empty() && name != "$NONE$" && !name.eq_ignore_ascii_case("no net"))
+        .then(|| name.to_owned())
+}
+
+/// Gives one object the net its scope stated.
+fn assign_net(layer: &mut Layer, object: usize, name: &str) {
+    let attributes = BTreeMap::from([(".N".to_owned(), name.to_owned())]);
+    let index = layer.intern_attributes(&attributes);
+    layer.assign_attributes(object, index);
 }
 
 /// Moves the pads read outside a layer feature into the layer itself.
