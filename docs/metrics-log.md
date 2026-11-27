@@ -14615,3 +14615,19 @@ error, and can be waived with that reason.
 Command: `./target/release/etcharion-app dfm <panel> --profile <custom> --json`.
 Fixture: the owner's 2 × 2 panel, not in the repository; profile: mask expansion
 minimum 0.025 mm, maximum unset.
+
+## 0.0.891 — Customer folders stay out of the interface
+
+The recent lists, the browser history, the startup log and `layout.json` could
+all name a folder the owner keeps outside the repositories. `--no-recent` now
+stops a session from recording any path, and `ETCHARION_PRIVATE_ROOTS` drops
+every path equal to or under a listed folder from the lists, the history and
+every layout write; a stale entry from an earlier run is removed as the layout
+is read. The comparison walks path components, so a sibling that only shares a
+prefix is unaffected, and the status line and log say "a private job" instead
+of the path. This is not a security boundary: file system permissions still
+decide who may read a folder.
+
+Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
+fixture; the tests build invented paths under `/tmp` and `C:\`, including a
+sibling with a common prefix, and assert on the produced status and log strings.

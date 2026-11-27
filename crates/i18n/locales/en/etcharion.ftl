@@ -319,6 +319,7 @@ panel-no-match = Nothing matches the search
 panel-hits = Hits
 panel-slots = Slots
 status-saved = Saved
+status-private-job = a private job
 
 action-undo = Undo
 action-redo = Redo

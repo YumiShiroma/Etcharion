@@ -575,11 +575,52 @@ fn the_preferences_topic_survives_a_restart_and_clamps_to_the_list() {
         ..Layout::default()
     };
     std::fs::write(&path, serde_json::to_string(&future).unwrap()).unwrap();
-    let loaded = Layout::load_from(Some(&path));
+    let loaded = Layout::load_from(Some(&path), &Privacy::default());
     let _ = std::fs::remove_file(&path);
     assert_eq!(
         loaded.preferences_topic,
         crate::preferences::PrefTopic::ALL.len() - 1
+    );
+}
+
+#[test]
+fn a_stale_recent_entry_under_a_private_root_disappears_on_load() {
+    let root = std::env::temp_dir().join(format!("etcharion-private-load-{}", std::process::id()));
+    std::fs::create_dir_all(&root).unwrap();
+    let private = root.join("job.etchio");
+    let sibling = root
+        .with_file_name(format!(
+            "{}-archive",
+            root.file_name().unwrap().to_string_lossy()
+        ))
+        .join("job.etchio");
+    let path = root.with_extension("json");
+    let saved = Layout {
+        recent: vec![private.display().to_string(), sibling.display().to_string()],
+        ..Layout::default()
+    };
+    std::fs::write(&path, serde_json::to_string(&saved).unwrap()).unwrap();
+
+    let privacy = Privacy::new(false, vec![root.clone()]);
+    let loaded = Layout::load_from(Some(&path), &privacy);
+    std::fs::remove_file(&path).ok();
+    std::fs::remove_dir_all(&root).ok();
+
+    assert!(
+        !loaded
+            .recent
+            .iter()
+            .any(|entry| entry == &private.display().to_string()),
+        "{:?}",
+        loaded.recent
+    );
+    assert!(
+        loaded
+            .recent
+            .iter()
+            .any(|entry| entry == &sibling.display().to_string()),
+        "{:?}",
+        loaded.recent
     );
 }
 
@@ -589,7 +630,7 @@ fn a_missing_layout_file_keeps_the_defaults() {
         "etcharion-layout-missing-{}.json",
         std::process::id()
     ));
-    let layout = Layout::load_from(Some(&missing));
+    let layout = Layout::load_from(Some(&missing), &Privacy::default());
     assert_eq!(layout, Layout::default());
 }
 

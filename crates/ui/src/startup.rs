@@ -22,6 +22,8 @@ use std::time::Instant;
 struct Log {
     file: Option<std::fs::File>,
     started: Instant,
+    /// Hides every private folder that a path or an error message carries.
+    redactor: crate::privacy::Privacy,
 }
 
 static LOG: Mutex<Option<Log>> = Mutex::new(None);
@@ -75,6 +77,7 @@ fn begin_at(path: &Path, version: &str) {
         *log = Some(Log {
             file,
             started: Instant::now(),
+            redactor: crate::privacy::Privacy::from_env(false),
         });
     }
     note(&format!("etcharion {version}"));
@@ -118,6 +121,7 @@ pub fn note(line: &str) {
         return;
     };
     let elapsed = log.started.elapsed().as_millis();
+    let line = log.redactor.redact(line);
     let _ = writeln!(file, "[+{elapsed} ms] {line}");
     let _ = file.flush();
 }

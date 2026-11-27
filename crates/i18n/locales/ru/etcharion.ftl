@@ -319,6 +319,7 @@ panel-no-match = Поиск ничего не нашёл
 panel-hits = Отверстия
 panel-slots = Слоты
 status-saved = Сохранено
+status-private-job = приватная работа
 
 action-undo = Отменить
 action-redo = Повторить

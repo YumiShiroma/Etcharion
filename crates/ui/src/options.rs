@@ -23,6 +23,9 @@ pub struct ViewOptions {
     pub zoom: f32,
     /// Show D-code labels at startup.
     pub labels: bool,
+    /// Record nothing in the recent lists and persist no path from this session
+    /// into the layout file.
+    pub no_recent: bool,
     /// Short git hash the binary was built from, or `unknown`.
     pub commit: &'static str,
     /// Date of that commit, or `unknown`.
@@ -47,6 +50,7 @@ impl Default for ViewOptions {
             exit_after: None,
             zoom: 1.0,
             labels: false,
+            no_recent: false,
             commit: "unknown",
             built: "unknown",
             sources: Vec::new(),

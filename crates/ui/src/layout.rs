@@ -14,6 +14,8 @@ use std::path::PathBuf;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
+use crate::privacy::Privacy;
+
 /// Distance from the window edge to the chrome.
 pub(crate) const CHROME_MARGIN: f32 = 12.0;
 /// Space between the top bar, the toolbar and the stage panels.
@@ -671,10 +673,13 @@ impl Layout {
     /// Loads the saved layout with `origin` recorded as the newest path.
     ///
     /// The board the command line opened belongs in the same list as the ones
-    /// opened from the interface: it is a file the user was just looking at.
-    pub(crate) fn load_for(origin: Option<&std::path::Path>) -> Self {
-        let mut layout = Self::load();
-        if let Some(path) = origin {
+    /// opened from the interface; a private folder is never recorded, and a
+    /// stale entry under one is dropped as the file is read.
+    pub(crate) fn load_for(origin: Option<&std::path::Path>, privacy: &Privacy) -> Self {
+        let mut layout = Self::load_from(config_path().as_deref(), privacy);
+        if let Some(path) = origin
+            && privacy.may_remember(path)
+        {
             remember(
                 &mut layout.recent,
                 &path.display().to_string(),
@@ -687,12 +692,12 @@ impl Layout {
     /// Reads the layout, falling back to defaults for a missing or broken file.
     #[must_use]
     pub fn load() -> Self {
-        Self::load_from(config_path().as_deref())
+        Self::load_from(config_path().as_deref(), &Privacy::from_env(false))
     }
 
     /// Reads the layout at `path`, or the defaults when it is absent or
     /// refused.
-    fn load_from(path: Option<&std::path::Path>) -> Self {
+    fn load_from(path: Option<&std::path::Path>, privacy: &Privacy) -> Self {
         let Some(path) = path else {
             return Self::default();
         };
@@ -707,6 +712,9 @@ impl Layout {
             layout = Self::default();
             layout.save();
         }
+        // A private entry left by an earlier run is dropped before anything
+        // reads the list and before a migration can write the file again.
+        layout = privacy.scrub_layout(&layout);
         // A ribbon saved before the modes got their own arrangement held one
         // list for all four. Copy it into each mode once; the old fields are
         // not written back.
@@ -782,7 +790,7 @@ impl Layout {
     /// Writes the layout, ignoring failures.
     ///
     /// A layout that cannot be saved is not worth interrupting the user for; the
-    /// defaults are always usable.
+    /// defaults are always usable. Every private folder is removed first.
     pub fn save(&self) {
         let Some(path) = config_path() else {
             return;
@@ -790,9 +798,14 @@ impl Layout {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
+        if let Some(text) = self.to_json(&Privacy::from_env(false)) {
             let _ = std::fs::write(path, text);
         }
+    }
+
+    /// The layout as it is written, with the private folders removed.
+    pub(crate) fn to_json(&self, privacy: &Privacy) -> Option<String> {
+        serde_json::to_string_pretty(&privacy.scrub_layout(self)).ok()
     }
 
     /// The rectangle left for the canvas by the chrome, in points.

@@ -42,6 +42,8 @@ pub(crate) struct Look<'a> {
     pub(crate) localizer: &'a etcharion_i18n::Localizer,
     /// The icon pack in force.
     pub(crate) icons: &'a IconPack,
+    /// The folders this session may not remember.
+    pub(crate) privacy: &'a crate::privacy::Privacy,
 }
 
 /// Browsing state for one dialog.
@@ -226,8 +228,8 @@ impl Browser {
     }
 
     /// Records the folder `dir` as shown, keeping the newest first.
-    fn visit(&mut self, dir: &std::path::Path) {
-        if self.history.first().is_some_and(|seen| seen == dir) {
+    fn visit(&mut self, dir: &std::path::Path, privacy: &crate::privacy::Privacy) {
+        if privacy.covers(dir) || self.history.first().is_some_and(|seen| seen == dir) {
             return;
         }
         self.history.retain(|seen| seen != dir);
@@ -237,10 +239,14 @@ impl Browser {
 
     /// Folders worth offering as a jump: the ones shown before this one,
     /// newest first, skipping any that has since been removed.
-    pub(crate) fn recent_folders(&self, limit: usize) -> Vec<std::path::PathBuf> {
+    pub(crate) fn recent_folders(
+        &self,
+        limit: usize,
+        privacy: &crate::privacy::Privacy,
+    ) -> Vec<std::path::PathBuf> {
         self.history
             .iter()
-            .filter(|dir| Some(*dir) != self.dir.as_ref() && dir.is_dir())
+            .filter(|dir| Some(*dir) != self.dir.as_ref() && dir.is_dir() && !privacy.covers(dir))
             .take(limit)
             .cloned()
             .collect()
@@ -257,7 +263,7 @@ impl Browser {
         allow_folder: bool,
     ) -> Option<std::path::PathBuf> {
         let dir = self.dir.clone()?;
-        self.visit(&dir);
+        self.visit(&dir, look.privacy);
         let folder_label = allow_folder.then(|| look.localizer.tr("import-use-folder"));
         if self.breadcrumb(ui, theme, look.localizer, &dir, folder_label.as_deref()) {
             self.selection = vec![dir.clone()];
@@ -269,7 +275,7 @@ impl Browser {
             return None;
         }
         self.search_row(ui, look.localizer);
-        self.recent_row(ui, theme, look.localizer, recent);
+        self.recent_row(ui, theme, look.localizer, recent, look.privacy);
         let entries = self.entries(&dir);
         if self.is_loading() {
             ui.ctx()
@@ -498,6 +504,7 @@ impl Browser {
         theme: Theme,
         localizer: &etcharion_i18n::Localizer,
         recent: &[String],
+        privacy: &crate::privacy::Privacy,
     ) {
         if recent.is_empty() {
             return;
@@ -510,6 +517,9 @@ impl Browser {
             );
             for path in recent.iter().take(5) {
                 let path = std::path::Path::new(path);
+                if privacy.covers(path) {
+                    continue;
+                }
                 let name = path.file_name().map_or_else(
                     || path.display().to_string(),
                     |name| name.to_string_lossy().to_string(),
@@ -815,24 +825,25 @@ mod tests {
             })
             .collect::<Vec<_>>();
         let mut browser = Browser::default();
+        let privacy = crate::privacy::Privacy::default();
         for dir in &folders {
-            browser.visit(dir);
+            browser.visit(dir, &privacy);
         }
         assert_eq!(browser.history.len(), HISTORY_LIMIT);
         assert_eq!(browser.history[0], folders[7]);
         // Going back to a seen folder moves it up instead of adding a copy.
-        browser.visit(&folders[4]);
+        browser.visit(&folders[4], &privacy);
         assert_eq!(browser.history[0], folders[4]);
         assert_eq!(browser.history.len(), HISTORY_LIMIT);
         // The folder on screen is not a jump, a removed one is dropped, and the
         // list honours its limit.
         browser.dir = Some(folders[4].clone());
         std::fs::remove_dir_all(&folders[7]).expect("the test owns this folder");
-        let recent = browser.recent_folders(10);
+        let recent = browser.recent_folders(10, &privacy);
         assert!(recent.contains(&folders[6]));
         assert!(!recent.contains(&folders[4]));
         assert!(!recent.contains(&folders[7]));
-        assert_eq!(browser.recent_folders(2).len(), 2);
+        assert_eq!(browser.recent_folders(2, &privacy).len(), 2);
         std::fs::remove_dir_all(&root).expect("the test owns this folder");
     }
 

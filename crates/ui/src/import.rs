@@ -111,14 +111,17 @@ impl Shell {
             }
         }
         if close || !open {
-            self.layout.import_folders = self
-                .files
-                .import
-                .browser
-                .history
-                .iter()
-                .map(|dir| dir.display().to_string())
-                .collect();
+            if self.privacy.records() {
+                self.layout.import_folders = self
+                    .files
+                    .import
+                    .browser
+                    .history
+                    .iter()
+                    .filter(|dir| !self.privacy.covers(dir))
+                    .map(|dir| dir.display().to_string())
+                    .collect();
+            }
             self.files.dialog = FileDialog::None;
         }
     }
@@ -236,6 +239,7 @@ impl Shell {
                         crate::browser::Look {
                             localizer: &self.localizer,
                             icons: &self.icons,
+                            privacy: &self.privacy,
                         },
                         true,
                         &self.layout.recent,
@@ -314,7 +318,7 @@ impl Shell {
 
     /// Folders visited before this one, so a fixture reopens in one click.
     fn import_recent_folders(&mut self, ui: &mut egui::Ui) {
-        let folders = self.files.import.browser.recent_folders(4);
+        let folders = self.files.import.browser.recent_folders(4, &self.privacy);
         if folders.is_empty() {
             return;
         }

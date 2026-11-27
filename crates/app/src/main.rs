@@ -226,6 +226,7 @@ fn usage() {
     println!("  --frames <n>          close after n frames and print a summary");
     println!("  --no-vsync            disable vertical sync, for measurement");
     println!("  --labels              show D-code labels at startup");
+    println!("  --no-recent           remember no path in the recent lists or layout");
     println!("  --zoom <factor>       start zoomed relative to fit");
     println!();
     println!("bench options:");

@@ -118,6 +118,16 @@ Settings and projects are per-user files, not registry state. The uninstaller
 removes the program, the Start Menu and desktop shortcuts and the uninstall
 entry, and deliberately leaves `%APPDATA%\etcharion\` in place.
 
+`--no-recent` on a bare launch or on `view` records no opened or saved path in
+the recent lists for that session; the entries already in `layout.json` stay.
+`ETCHARION_PRIVATE_ROOTS` lists folders whose contents must not appear: a path
+equal to or under one is dropped from the recent lists, the browser history, the
+startup log and every layout write, and a stale entry disappears on load. The
+list is semicolon-separated on Windows and colon-separated on Unix, with both
+separators accepted on Unix; comparison is by path component, so a sibling with
+a common prefix still shows. It keeps customer work out of the interface, not
+out of reach: file system permissions are the security boundary.
+
 ## What "tested" means here
 
 The 0.0.1 Windows binary is **cross-compiled on Linux and smoke-tested under

@@ -150,6 +150,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
         exit_after: parsed.exit_after,
         zoom: parsed.zoom,
         labels: parsed.labels,
+        no_recent: parsed.no_recent,
         commit: env!("ETCHARION_GIT"),
         built: env!("ETCHARION_BUILT"),
         sources,

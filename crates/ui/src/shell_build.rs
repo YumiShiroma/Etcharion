@@ -40,8 +40,12 @@ impl Shell {
     }
 
     /// The layout for this board, with its origins adopted from the saved data.
-    pub(crate) fn initial_layout(board: &mut Board, options: &ViewOptions) -> Layout {
-        let layout = Layout::load_for(options.path.as_deref());
+    pub(crate) fn initial_layout(
+        board: &mut Board,
+        options: &ViewOptions,
+        privacy: &crate::privacy::Privacy,
+    ) -> Layout {
+        let layout = Layout::load_for(options.path.as_deref(), privacy);
         origins_ui::OriginsUi::adopt_layout(board, &layout);
         layout
     }
@@ -72,7 +76,8 @@ impl Shell {
         let bounds = scene.bounds;
         let camera = camera::initial(gpu.bounds(), options.zoom);
         let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
-        let (mut layout, localizer) = language::start(&mut board, options, localizer);
+        let privacy = crate::privacy::Privacy::from_env(options.no_recent);
+        let (mut layout, localizer) = language::start(&mut board, options, localizer, &privacy);
         startup::note_config(&layout, &localizer.language().to_string());
         crate::pointer_trace::announce();
         layout.show_labels |= options.labels;
@@ -105,6 +110,7 @@ impl Shell {
             build_commit: options.commit,
             build_date: options.built,
             layout: layout.clone(),
+            privacy,
             mode: layout.mode,
             view3d: false,
             selected_finding: None,

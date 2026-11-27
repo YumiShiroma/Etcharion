@@ -258,6 +258,13 @@ impl Shell {
         save_name(&self.title)
     }
 
+    /// A path as the status line may show it: a private job keeps its name out
+    /// of the window.
+    fn status_path(&self, path: &std::path::Path) -> String {
+        let private = self.localizer.tr("status-private-job");
+        self.privacy.display_path(path, &private)
+    }
+
     /// Where `Save` writes: the project this board came from, if it came from
     /// one, and otherwise the name a first save would propose.
     pub(crate) fn current_save_path(&self) -> std::path::PathBuf {
@@ -354,6 +361,7 @@ impl Shell {
         let panel = self.ui.documents.built_spec.clone();
         let film = self.ui.documents.film.clone();
         let note = self.localizer.tr("status-saved");
+        let shown = self.status_path(&path);
         let _ = self.write_board_in_background(source, move |board| {
             etcharion_project::write_board_with(
                 &path,
@@ -367,7 +375,7 @@ impl Shell {
             )
             .map_err(|error| format!("save failed: {error}"))?;
             Ok(WriteDone {
-                note: format!("{note}: {}", path.display()),
+                note: format!("{note}: {shown}"),
                 recent: Some(path.clone()),
                 save_path: Some(path),
             })
@@ -455,7 +463,9 @@ impl Shell {
                 self.files.writer.label = None;
                 self.files.writer.started = None;
                 self.saved = Some(done.note);
-                if let Some(path) = done.recent {
+                if let Some(path) = done.recent
+                    && self.privacy.may_remember(&path)
+                {
                     let limit = self.layout.recent_count;
                     crate::layout::remember(
                         &mut self.layout.recent,
@@ -468,6 +478,7 @@ impl Shell {
                 }
             }
             Ok(Err(message)) => {
+                let message = self.privacy.redact(&message);
                 self.saved = Some(if message == "cancelled" {
                     self.localizer.tr("status-cancelled").to_owned()
                 } else {
@@ -490,14 +501,12 @@ impl Shell {
     pub(crate) fn poll_io(&mut self, ctx: &egui::Context) {
         match self.files.io.poll() {
             Some(IoResult::ReportSaved { path, result }) => {
-                self.saved = Some(match result {
-                    Ok(()) => format!(
-                        "{} · {}",
-                        self.localizer.tr("status-report-saved"),
-                        path.display()
-                    ),
-                    Err(error) => format!("{}: {error}", path.display()),
-                });
+                let shown = self.status_path(&path);
+                let message = match result {
+                    Ok(()) => format!("{} · {shown}", self.localizer.tr("status-report-saved")),
+                    Err(error) => format!("{shown}: {error}"),
+                };
+                self.saved = Some(self.privacy.redact(&message));
             }
             Some(IoResult::ReportPrinted { rows, result }) => {
                 self.saved = Some(match result {
@@ -707,16 +716,11 @@ impl Shell {
                 let _ = tx.send(result);
             });
         if let Err(error) = spawned {
-            self.saved = Some(format!("open: {error}"));
+            self.saved = Some(self.privacy.redact(&format!("open: {error}")));
             return;
         }
-        self.files.loader.paths = vec![first];
-        self.files.loader.label = self
-            .files
-            .loader
-            .paths
-            .first()
-            .map(|path| path.display().to_string());
+        self.files.loader.paths = vec![first.clone()];
+        self.files.loader.label = Some(self.status_path(&first));
         self.files.loader.rx = Some(rx);
         self.files.loader.started = Some(std::time::Instant::now());
         self.saved = Some(self.localizer.tr("status-loading").to_owned());
@@ -733,14 +737,17 @@ impl Shell {
                 self.install_loaded(opened, scene, gpu);
                 let first = self.files.loader.paths.first().cloned();
                 if let Some(first) = first {
-                    let limit = self.layout.recent_count;
-                    crate::layout::remember(
-                        &mut self.layout.recent,
-                        &first.display().to_string(),
-                        limit,
-                    );
+                    let shown = self.status_path(&first);
+                    if self.privacy.may_remember(&first) {
+                        let limit = self.layout.recent_count;
+                        crate::layout::remember(
+                            &mut self.layout.recent,
+                            &first.display().to_string(),
+                            limit,
+                        );
+                    }
                     self.files.save_path = (is_project_file(&first)).then_some(first.clone());
-                    self.saved = Some(format!("opened {}", first.display()));
+                    self.saved = Some(format!("opened {shown}"));
                 }
                 self.files.dialog = FileDialog::None;
                 self.files.loader.label = None;
@@ -748,7 +755,7 @@ impl Shell {
                 self.files.loader.paths.clear();
             }
             Ok(Err(message)) => {
-                self.saved = Some(message);
+                self.saved = Some(self.privacy.redact(&message));
                 self.files.loader.label = None;
                 self.files.loader.started = None;
                 self.files.loader.paths.clear();
@@ -813,6 +820,7 @@ impl Shell {
                         crate::browser::Look {
                             localizer: &self.localizer,
                             icons: &self.icons,
+                            privacy: &self.privacy,
                         },
                         false,
                         &self.layout.recent,

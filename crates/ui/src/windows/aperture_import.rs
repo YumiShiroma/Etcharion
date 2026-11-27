@@ -130,6 +130,7 @@ impl Shell {
                     crate::browser::Look {
                         localizer: &self.localizer,
                         icons: &self.icons,
+                        privacy: &self.privacy,
                     },
                     false,
                     &[],
@@ -192,7 +193,9 @@ impl Shell {
                 self.editors.aperture_state.import.entries = entries;
                 self.editors.aperture_state.import.selection = None;
             }
-            Err(error) => self.editors.aperture_state.import.note = Some(error),
+            Err(error) => {
+                self.editors.aperture_state.import.note = Some(self.privacy.redact(&error))
+            }
         }
     }
 

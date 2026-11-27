@@ -69,6 +69,7 @@ mod pointer;
 mod pointer_trace;
 mod polygon;
 mod preferences;
+mod privacy;
 mod profile_book;
 mod properties;
 mod recipe;
@@ -723,6 +724,8 @@ struct Shell {
     /// Date of that commit.
     build_date: &'static str,
     layout: Layout,
+    /// What this session may remember and which folders it must hide.
+    privacy: privacy::Privacy,
     mode: Mode,
     view3d: bool,
     selected_finding: Option<usize>,

@@ -311,6 +311,18 @@ The recent list holds ten paths, newest first, without duplicates, and lives in
 `layout.json` beside the panel geometry, so it survives a restart. The board the
 command line opened is recorded too.
 
+`--no-recent` on a bare launch or on `view` keeps this session out of those
+lists: no opened or saved path is recorded, while the entries already in
+`layout.json` stay as they were. `ETCHARION_PRIVATE_ROOTS` names folders whose
+contents must not appear at all: a path equal to or under one is dropped from
+the recent lists, the browser history, the startup log and every layout write,
+and an entry left by an earlier run disappears as the layout is read. The
+variable is colon-separated on Unix and semicolon-separated on Windows, with
+both separators accepted on Unix. Comparison is by path component, so a
+sibling that merely shares a prefix is untouched. This is a courtesy for keeping
+customer work out of the interface, not a security boundary; whether a folder
+may be read is decided by the file system's permissions.
+
 ## Active layer
 
 Clicking a layer name in the Layers panel makes it the target for new objects;

@@ -44,6 +44,7 @@ impl Shell {
                     crate::browser::Look {
                         localizer: &self.localizer,
                         icons: &self.icons,
+                        privacy: &self.privacy,
                     },
                     &selected,
                     &target,

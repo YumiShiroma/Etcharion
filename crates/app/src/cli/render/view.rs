@@ -12,6 +12,7 @@ pub(super) struct ViewArgs {
     pub(super) exit_after: Option<u32>,
     pub(super) zoom: f32,
     pub(super) labels: bool,
+    pub(super) no_recent: bool,
 }
 
 /// Reads the view command's options.
@@ -24,6 +25,7 @@ pub(super) fn parse_view_args(args: &[String]) -> Result<ViewArgs, i32> {
         exit_after: None,
         zoom: 1.0,
         labels: false,
+        no_recent: false,
     };
     let mut path = None;
     let mut index = 0;
@@ -64,6 +66,10 @@ pub(super) fn parse_view_args(args: &[String]) -> Result<ViewArgs, i32> {
             }
             "--labels" => {
                 parsed.labels = true;
+                index += 1;
+            }
+            "--no-recent" => {
+                parsed.no_recent = true;
                 index += 1;
             }
             "--zoom" => {
@@ -206,4 +212,23 @@ pub(super) fn startup(path: Option<&std::path::Path>, deferred: bool) -> Result<
     let loaded = load(path)?;
     println!("{}", loaded.summary);
     Ok(Startup::Now(Box::new(loaded)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn no_recent_records_nothing_but_still_opens_the_file() {
+        let path = "/tmp/sample-job/board.etchio";
+        let parsed = parse_view_args(&["--no-recent".to_owned(), path.to_owned()])
+            .expect("the flag and the path parse");
+        assert!(parsed.no_recent);
+        assert_eq!(parsed.path, Some(PathBuf::from(path)));
+
+        // A bare launch accepts the same flag without asking for a board.
+        let parsed = parse_view_args(&["--no-recent".to_owned()]).expect("the flag parses");
+        assert!(parsed.no_recent);
+        assert!(parsed.path.is_none());
+    }
 }
