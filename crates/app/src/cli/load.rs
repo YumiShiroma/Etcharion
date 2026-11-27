@@ -89,6 +89,14 @@ pub(crate) fn load_odb(path: &Path) -> Result<Loaded, String> {
         parsed.stats.components,
         parsed.stats.component_pins
     );
+    let summary = if parsed.stats.net_conflicts > 0 {
+        format!(
+            "{summary}\n{} net conflict(s): a feature was named by two nets and left unattributed",
+            parsed.stats.net_conflicts
+        )
+    } else {
+        summary
+    };
     let board_name = path.file_stem().map_or_else(
         || "job".to_owned(),
         |name| name.to_string_lossy().into_owned(),

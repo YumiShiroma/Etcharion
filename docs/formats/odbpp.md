@@ -20,6 +20,30 @@ Implemented in `crates/odbpp`.
   Anything else, such as `donut_r…`, is counted as an unknown symbol and the
   feature is dropped rather than guessed at.
 
+### Nets
+
+A feature's net comes from the job's `steps/<step>/eda/data` netlist. The file
+states a name with `NET` and then lists the features that belong to it as
+`FID C <layer index> <feature index>`; the feature index is the record's
+position in the layer's `features` file, counted from zero over `P`, `L`, `A`,
+`T` and `S` records. The reader keeps that position while it builds the layer
+and stores the name in the object's `.N` attribute, which is the canonical
+model's per-object net and the name DFM prints in a short. `LYR` gives the layer
+order the indices refer to.
+
+A feature listed under two different nets is a data problem: it is left
+unattributed and counted once in the load summary, because either name would be
+a guess. `$NONE$` and `No Net` are not names and are ignored. The per-feature
+number field on the `P`/`L`/`A`/`S` records is not used: in the exports this
+reader was checked against it is zero while `eda/data` carries the real map, and
+the pad record's trailing numbers are orientation and rotation rather than a
+net. A job with no `eda/data` has no imported names, so DFM falls back to the
+geometric extractor.
+
+Component pins keep their own path through
+`steps/<step>/netlists/cadnet/netlist`; the two files agree on the names and
+each is read where it is authoritative.
+
 ### The micrometre quirk
 
 ODB++ declares that symbol dimensions use the file's units. KiCad writes them in
@@ -169,3 +193,6 @@ copper; the reader reports the same, with `unknown` zero.
 - Parity corpus: model comparison and archive comparison against committed golden files.
 - Round-trip: read → write → read produces the same canonical board.
 - A features file with a `rect…xr…` symbol must produce one pad and no unknown.
+- A synthetic job with an `eda/data` netlist must give each feature the name the
+  file states, count two names once each, leave a feature named twice
+  unattributed with one conflict, and name nothing when the netlist is absent.

@@ -319,3 +319,93 @@ fn unknown_symbols_are_counted_not_guessed() {
     assert_eq!(stats.pads, 0);
     assert!(layer.is_empty());
 }
+
+/// A synthetic one-layer job, with an `eda/data` netlist when one is given.
+fn synthetic_job(tag: &str, eda: Option<&str>) -> std::path::PathBuf {
+    let root =
+        std::env::temp_dir().join(format!("etcharion-odb-nets-{}-{tag}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+    std::fs::write(
+        root.join("matrix/matrix"),
+        "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n",
+    )
+    .unwrap();
+    let layer = root.join("steps/pcb/layers/f.cu");
+    std::fs::create_dir_all(&layer).unwrap();
+    std::fs::write(
+        layer.join("features"),
+        "UNITS=MM\n\
+$0 r1000.0\n\
+P 1.0 1.0 0 P 0 0\n\
+P 4.0 1.0 0 P 0 0\n\
+L 1.0 1.0 4.0 1.0 0 P 0\n",
+    )
+    .unwrap();
+    let netlists = root.join("steps/pcb/netlists/cadnet");
+    std::fs::create_dir_all(&netlists).unwrap();
+    std::fs::write(netlists.join("netlist"), "UNITS=MM\n$0 $NONE$\n").unwrap();
+    if let Some(eda) = eda {
+        std::fs::create_dir_all(root.join("steps/pcb/eda")).unwrap();
+        std::fs::write(root.join("steps/pcb/eda/data"), eda).unwrap();
+    }
+    root
+}
+
+fn net_names(board: &etcharion_model::Board) -> Vec<Option<String>> {
+    board.layers[0]
+        .objects
+        .iter()
+        .map(|object| {
+            board.layers[0]
+                .object_attributes(object)
+                .and_then(|attributes| attributes.get(".N"))
+                .cloned()
+        })
+        .collect()
+}
+
+#[test]
+fn the_eda_netlist_names_each_feature_it_owns() {
+    let eda = "UNITS=MM\n\
+LYR F.CU\n\
+NET $NONE$\n\
+NET ALPHA\n\
+FID C 0 0\n\
+FID C 0 2\n\
+NET BETA\n\
+FID C 0 1\n";
+    let root = synthetic_job("named", Some(eda));
+    let parsed = read_job(&root).unwrap();
+    assert_eq!(parsed.stats.nets, 2);
+    assert_eq!(parsed.stats.net_conflicts, 0);
+    assert_eq!(
+        net_names(&parsed.board),
+        [
+            Some("ALPHA".to_owned()),
+            Some("BETA".to_owned()),
+            Some("ALPHA".to_owned())
+        ]
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_feature_named_by_two_nets_is_counted_and_left_unattributed() {
+    let eda = "UNITS=MM\nLYR F.CU\nNET ALPHA\nFID C 0 0\nNET BETA\nFID C 0 0\n";
+    let root = synthetic_job("conflict", Some(eda));
+    let parsed = read_job(&root).unwrap();
+    assert_eq!(parsed.stats.net_conflicts, 1);
+    assert_eq!(parsed.stats.nets, 0);
+    assert_eq!(net_names(&parsed.board)[0], None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_job_with_no_netlist_names_nothing() {
+    let root = synthetic_job("bare", None);
+    let parsed = read_job(&root).unwrap();
+    assert_eq!(parsed.stats.nets, 0);
+    assert!(net_names(&parsed.board).iter().all(Option::is_none));
+    let _ = std::fs::remove_dir_all(&root);
+}

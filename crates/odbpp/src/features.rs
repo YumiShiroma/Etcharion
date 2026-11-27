@@ -24,13 +24,36 @@ pub(crate) struct FeatureStats {
     pub(crate) texts: usize,
 }
 
+/// What one features file produced.
+pub(crate) struct FeatureRead {
+    /// The counters the reader reports.
+    pub(crate) stats: FeatureStats,
+    /// Feature ordinal in the file, and the object index it produced.
+    ///
+    /// `eda/data` names a net per feature ordinal, so this is the bridge from
+    /// the job's netlist to the canonical layer.
+    pub(crate) features: Vec<(u32, usize)>,
+}
+
 /// Reads a features file, drawing text with the job's own font when it has one.
+#[cfg(test)]
 pub(crate) fn parse_features_with_font(
     text: &str,
     layer: &mut Layer,
     font: Option<&crate::font::Font>,
 ) -> FeatureStats {
+    read_features(text, layer, font).stats
+}
+
+/// Reads a features file and keeps the object each feature became.
+pub(crate) fn read_features(
+    text: &str,
+    layer: &mut Layer,
+    font: Option<&crate::font::Font>,
+) -> FeatureRead {
     let mut stats = FeatureStats::default();
+    let mut features = Vec::new();
+    let mut ordinal = 0u32;
     let mut symbols: BTreeMap<u32, Option<ApertureShape>> = BTreeMap::new();
     let mut scale = NM_PER_MM;
     let mut surface = Surface::default();
@@ -74,15 +97,52 @@ pub(crate) fn parse_features_with_font(
         let Some(kind) = fields.next() else {
             continue;
         };
-        if surface.consume(kind, &mut fields, layer, &mut stats, scale) {
+        // A feature ordinal counts every geometric record, including one this
+        // reader drops: `eda/data` numbers them in file order, so a skipped
+        // feature must still advance the counter.
+        let is_feature = matches!(kind, "P" | "L" | "A" | "T" | "S");
+        let ordinal_here = if is_feature {
+            let here = ordinal;
+            ordinal += 1;
+            Some(here)
+        } else {
+            None
+        };
+        // `OB`, `OS`, `OE` and `SE` belong to the surface the `S` opened; they
+        // are shapes inside one feature, not features of their own.
+        let is_surface_step = matches!(kind, "S" | "OB" | "OS" | "OE" | "SE");
+        if is_surface_step
+            && surface.consume(
+                kind,
+                &mut fields,
+                layer,
+                &mut stats,
+                scale,
+                ordinal_here.unwrap_or(ordinal),
+                &mut features,
+            )
+        {
             continue;
         }
-        match kind {
+        let Some(ordinal_here) = ordinal_here else {
+            stats.skipped += 1;
+            continue;
+        };
+        let object = match kind {
             "P" => pad(&mut fields, scale, &symbols, layer, &mut stats),
             "L" => line_feature(&mut fields, scale, &symbols, layer, &mut stats),
             "A" => arc_feature(&mut fields, scale, &symbols, layer, &mut stats),
-            "T" => text_feature(&mut fields, scale, font, layer, &mut stats),
-            _ => stats.skipped += 1,
+            "T" => {
+                text_feature(&mut fields, scale, font, layer, &mut stats);
+                None
+            }
+            _ => {
+                stats.skipped += 1;
+                None
+            }
+        };
+        if let Some(object) = object {
+            features.push((ordinal_here, object));
         }
     }
 
@@ -92,17 +152,20 @@ pub(crate) fn parse_features_with_font(
             stats.pads, stats.lines, stats.arcs, stats.surfaces, stats.unknown, stats.skipped
         );
     }
-    stats
+    FeatureRead { stats, features }
 }
 
 /// The open surface: its polarity and the rings read so far.
 #[derive(Default)]
 struct Surface {
     open: Option<(bool, Vec<Vec<Point>>)>,
+    /// The feature ordinal of the `S` record that opened the surface.
+    ordinal: Option<u32>,
 }
 
 impl Surface {
     /// Handles a surface keyword; returns false when the line is not one.
+    #[allow(clippy::too_many_arguments)]
     fn consume<'a>(
         &mut self,
         kind: &str,
@@ -110,11 +173,14 @@ impl Surface {
         layer: &mut Layer,
         stats: &mut FeatureStats,
         scale: i64,
+        ordinal: u32,
+        features: &mut Vec<(u32, usize)>,
     ) -> bool {
         match kind {
             "S" => {
                 let polarity = fields.next().unwrap_or("P");
                 self.open = Some((polarity == "N", Vec::new()));
+                self.ordinal = Some(ordinal);
                 true
             }
             "OB" => {
@@ -133,8 +199,11 @@ impl Surface {
             }
             "OE" => true,
             "SE" => {
-                if let Some((clear, rings)) = self.open.take() {
-                    close(clear, rings, layer, stats);
+                if let Some((clear, rings)) = self.open.take()
+                    && let Some(object) = close(clear, rings, layer, stats)
+                    && let Some(ordinal) = self.ordinal.take()
+                {
+                    features.push((ordinal, object));
                 }
                 true
             }
@@ -144,18 +213,25 @@ impl Surface {
 }
 
 /// Turns the rings of one surface into a region plus its holes.
-fn close(clear: bool, rings: Vec<Vec<Point>>, layer: &mut Layer, stats: &mut FeatureStats) {
+fn close(
+    clear: bool,
+    rings: Vec<Vec<Point>>,
+    layer: &mut Layer,
+    stats: &mut FeatureStats,
+) -> Option<usize> {
     let rings = rings
         .into_iter()
         .filter(|ring| ring.len() >= 3)
         .collect::<Vec<_>>();
     let Some((body, holes)) = rings.split_first() else {
         stats.skipped += 1;
-        return;
+        return None;
     };
+    let index = layer.objects.len();
     let holes = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
     layer.add_object_with_polarity(ObjectKind::Region, 0, Nm::ZERO, body, &holes, clear);
     stats.surfaces += 1;
+    Some(index)
 }
 
 fn pad<'a>(
@@ -164,24 +240,24 @@ fn pad<'a>(
     symbols: &BTreeMap<u32, Option<ApertureShape>>,
     layer: &mut Layer,
     stats: &mut FeatureStats,
-) {
+) -> Option<usize> {
     let x = fields.next().and_then(parse_mm);
     let y = fields.next().and_then(parse_mm);
     let aperture = fields.next().and_then(|value| value.parse::<u32>().ok());
     let (Some(x), Some(y), Some(aperture)) = (x, y, aperture) else {
         stats.skipped += 1;
-        return;
+        return None;
     };
     let clear = fields.next() == Some("N");
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
-        return;
+        return None;
     };
     // A symbol index a whole `u32` away from the reader's base would wrap the
     // D-code in a debug build; the feature is skipped and counted instead.
     let Some(code) = aperture.checked_add(10) else {
         stats.skipped += 1;
-        return;
+        return None;
     };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
@@ -191,8 +267,10 @@ fn pad<'a>(
         Nm::new((x * scale as f64) as i64),
         Nm::new((y * scale as f64) as i64),
     );
+    let index = layer.objects.len();
     layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], clear);
     stats.pads += 1;
+    Some(index)
 }
 
 fn line_feature<'a>(
@@ -201,7 +279,7 @@ fn line_feature<'a>(
     symbols: &BTreeMap<u32, Option<ApertureShape>>,
     layer: &mut Layer,
     stats: &mut FeatureStats,
-) {
+) -> Option<usize> {
     let xs = fields.next().and_then(parse_mm);
     let ys = fields.next().and_then(parse_mm);
     let xe = fields.next().and_then(parse_mm);
@@ -210,12 +288,12 @@ fn line_feature<'a>(
     let (Some(xs), Some(ys), Some(xe), Some(ye), Some(aperture)) = (xs, ys, xe, ye, aperture)
     else {
         stats.skipped += 1;
-        return;
+        return None;
     };
     let clear = fields.next() == Some("N");
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
-        return;
+        return None;
     };
     let width = match shape {
         ApertureShape::Circle { diameter } => *diameter,
@@ -224,7 +302,7 @@ fn line_feature<'a>(
     };
     let Some(code) = aperture.checked_add(10) else {
         stats.skipped += 1;
-        return;
+        return None;
     };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
@@ -240,8 +318,10 @@ fn line_feature<'a>(
             Nm::new((ye * scale as f64) as i64),
         ),
     ];
+    let index = layer.objects.len();
     layer.add_object_with_polarity(ObjectKind::Trace, code, width, &points, &[], clear);
     stats.lines += 1;
+    Some(index)
 }
 
 /// An arc feature: two ends and a centre, stroked with its symbol.
@@ -254,7 +334,7 @@ fn arc_feature<'a>(
     symbols: &BTreeMap<u32, Option<ApertureShape>>,
     layer: &mut Layer,
     stats: &mut FeatureStats,
-) {
+) -> Option<usize> {
     let xs = fields.next().and_then(parse_mm);
     let ys = fields.next().and_then(parse_mm);
     let xe = fields.next().and_then(parse_mm);
@@ -266,12 +346,12 @@ fn arc_feature<'a>(
         (xs, ys, xe, ye, xc, yc, aperture)
     else {
         stats.skipped += 1;
-        return;
+        return None;
     };
     let clear = fields.next() == Some("N");
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
-        return;
+        return None;
     };
     let width = match shape {
         ApertureShape::Circle { diameter } => *diameter,
@@ -280,7 +360,7 @@ fn arc_feature<'a>(
     };
     let Some(code) = aperture.checked_add(10) else {
         stats.skipped += 1;
-        return;
+        return None;
     };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
@@ -293,8 +373,10 @@ fn arc_feature<'a>(
         )
     };
     let points = etcharion_model::arc_geometry::sample(at(xc, yc), at(xs, ys), at(xe, ye), false);
+    let index = layer.objects.len();
     layer.add_object_with_polarity(ObjectKind::Arc, code, width, &points, &[], clear);
     stats.arcs += 1;
+    Some(index)
 }
 
 /// A text feature, drawn from the model's stroke font.

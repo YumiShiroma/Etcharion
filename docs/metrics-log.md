@@ -14658,3 +14658,21 @@ ring.
 
 Command: `./target/debug/etcharion-app dfm <job> --profile conformance/profiles/rezonit.json --json`.
 Fixture: a customer job read only for the measurement, not in the repository.
+
+## 0.0.893 — An ODB++ job names its nets
+
+The ODB++ reader takes the job's own `eda/data` netlist: each net lists the
+features it owns as `FID C <layer> <feature>`, where the feature number is the
+record's position in that layer's features file. The reader keeps that position
+while it builds the layer and writes the name into the object's `.N` attribute.
+A feature the file names with two different nets is left unattributed and counted
+once, rather than given whichever name came last; the load summary prints that
+count.
+
+On the customer ten-copper-layer job the DFM header changes from
+`Nets: 233 extracted` to `Nets: 634 imported`. The imported names expose 5 041
+clearance sites (236 before) that the extractor had joined into one conductor
+through the pour it sat in. No `copper.short` appears in either run.
+
+Command: `target/debug/etcharion-app dfm <job> --profile conformance/profiles/rezonit.json --json`.
+Fixture: a customer ODB++ job read only for the measurement, not in the repository.

@@ -24,7 +24,7 @@ use archive::find_matrix;
 pub use archive::{is_job, read};
 use paths::{matrix_component, under_root};
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use etcharion_model::{
@@ -59,6 +59,10 @@ pub struct OdbStats {
     pub components: usize,
     /// Component pins, including unconnected ones.
     pub component_pins: usize,
+    /// Distinct net names the job stated for its copper.
+    pub nets: usize,
+    /// Features the job named with two different nets, left unattributed.
+    pub net_conflicts: usize,
 }
 
 /// A loaded job.
@@ -136,6 +140,7 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     )?;
 
     let stroke_font = read_font(&job_root);
+    let eda = parse_eda_nets(&step_root.join("eda/data"));
     let mut board = etcharion_model::Board::new();
     let mut stats = OdbStats::default();
     read_layers(
@@ -143,9 +148,11 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         &step_root,
         layers,
         stroke_font.as_ref(),
+        &eda,
         &mut board,
         &mut stats,
     )?;
+    stats.net_conflicts = eda.conflicts.len();
     read_components(&job_root, &step_root, &mut board, &mut stats)?;
 
     // The matrix says `SIGNAL` for a plane layer and the name says nothing, so
@@ -178,9 +185,11 @@ fn read_layers(
     step_root: &Path,
     layers: Vec<MatrixLayer>,
     stroke_font: Option<&font::Font>,
+    eda: &EdaNets,
     board: &mut etcharion_model::Board,
     stats: &mut OdbStats,
 ) -> Result<(), OdbError> {
+    let mut named: BTreeSet<String> = BTreeSet::new();
     for entry in layers {
         matrix_component(&entry.name)?;
         let features = under_root(
@@ -210,12 +219,21 @@ fn read_layers(
             layer.ty = etcharion_model::LayerType::NegativePlane;
         }
         layer.polarity = entry.polarity;
-        let result = features::parse_features_with_font(&text, &mut layer, stroke_font);
-        stats.pads += result.pads;
-        stats.lines += result.lines;
-        stats.surfaces += result.surfaces;
-        stats.skipped_features += result.skipped;
-        stats.unknown_symbols += result.unknown;
+        let read = features::read_features(&text, &mut layer, stroke_font);
+        stats.pads += read.stats.pads;
+        stats.lines += read.stats.lines;
+        stats.surfaces += read.stats.surfaces;
+        stats.skipped_features += read.stats.skipped;
+        stats.unknown_symbols += read.stats.unknown;
+        if let Some(index) = eda.layer_index(&entry.name) {
+            for (ordinal, object) in &read.features {
+                let Some(name) = eda.names.get(&(index, *ordinal as usize)) else {
+                    continue;
+                };
+                assign_net(&mut layer, *object, name);
+                named.insert(name.clone());
+            }
+        }
 
         // Every layer the matrix lists is part of the stack, even when it
         // carries no features: the reference program shows such a layer with
@@ -224,7 +242,93 @@ fn read_layers(
         stats.layers += 1;
         board.push(layer);
     }
+    stats.nets = named.len();
     Ok(())
+}
+
+/// One object's net, as the file named it.
+fn assign_net(layer: &mut Layer, object: usize, name: &str) {
+    let attributes = BTreeMap::from([(".N".to_owned(), name.to_owned())]);
+    let index = layer.intern_attributes(&attributes);
+    layer.assign_attributes(object, index);
+}
+
+/// Nets the job's `eda/data` states per feature ordinal.
+struct EdaNets {
+    /// Layer names in the order the file numbers them.
+    layers: Vec<String>,
+    /// Feature ordinal to net name, keyed by layer index and ordinal.
+    names: BTreeMap<(usize, usize), String>,
+    /// Features named by two different nets; neither name can be trusted.
+    conflicts: BTreeSet<(usize, usize)>,
+}
+
+impl EdaNets {
+    /// The index `eda/data` gives a layer, matched by its matrix name.
+    fn layer_index(&self, name: &str) -> Option<usize> {
+        self.layers
+            .iter()
+            .position(|layer| layer.eq_ignore_ascii_case(name))
+    }
+}
+
+/// Reads the optional `eda/data` netlist.
+///
+/// The file names a net with `NET`, then lists the features it owns as
+/// `FID C <layer> <ordinal>`. An ordinal is the feature's position in that
+/// layer's features file, counted from zero, which is why the feature reader
+/// keeps the mapping. A feature that appears under two nets is a conflict: it
+/// is left unattributed and counted once rather than guessed.
+fn parse_eda_nets(path: &Path) -> EdaNets {
+    let mut result = EdaNets {
+        layers: Vec::new(),
+        names: BTreeMap::new(),
+        conflicts: BTreeSet::new(),
+    };
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return result;
+    };
+    let mut current: Option<String> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(rest) = line.strip_prefix("LYR ") {
+            result.layers = rest.split_whitespace().map(str::to_owned).collect();
+        } else if let Some(rest) = line.strip_prefix("NET ") {
+            current = net_name(rest);
+        } else if let Some(rest) = line.strip_prefix("FID ") {
+            let mut fields = rest.split_whitespace();
+            let (Some("C"), Some(layer), Some(ordinal)) = (
+                fields.next(),
+                fields.next().and_then(|value| value.parse::<usize>().ok()),
+                fields.next().and_then(|value| value.parse::<usize>().ok()),
+            ) else {
+                continue;
+            };
+            let Some(name) = current.as_ref() else {
+                continue;
+            };
+            match result.names.get(&(layer, ordinal)) {
+                Some(known) if known != name => {
+                    result.conflicts.insert((layer, ordinal));
+                }
+                Some(_) => {}
+                None => {
+                    result.names.insert((layer, ordinal), name.clone());
+                }
+            }
+        }
+    }
+    for conflict in &result.conflicts {
+        result.names.remove(conflict);
+    }
+    result
+}
+
+/// A net name worth attaching; the placeholder names are not.
+fn net_name(text: &str) -> Option<String> {
+    let name = text.trim();
+    (!name.is_empty() && name != "$NONE$" && !name.eq_ignore_ascii_case("no net"))
+        .then(|| name.to_owned())
 }
 
 /// Reads the optional netlist and component files.
