@@ -51,12 +51,12 @@ pub(crate) fn check_mask_expansion(board: &Board, profile: &Profile, findings: &
             // An opening below the pad is always wrong, even when the profile
             // quotes no minimum; otherwise the minimum is compared with the
             // rounding allowance.
-            let below_minimum = if minimum > 0 {
+            let below_the_minimum = if minimum > 0 {
                 expansion < minimum - MASK_EXPANSION_TOLERANCE_NM
             } else {
                 expansion < 0
             };
-            let (severity, problem, limit) = if below_minimum {
+            let (severity, problem, limit) = if below_the_minimum {
                 (Severity::Warning, "smaller", minimum)
             } else if maximum > 0 && expansion > maximum + MASK_EXPANSION_TOLERANCE_NM {
                 (Severity::Warning, "larger", maximum)
@@ -329,7 +329,7 @@ pub(crate) fn check_mask_web(
                     continue;
                 };
                 // Two openings that touch are one opening, not a web.
-                if gap <= 0 || gap >= limit_nm {
+                if gap <= 0 || !below_minimum(gap, limit_nm) {
                     continue;
                 }
                 let position = layer
@@ -422,7 +422,7 @@ pub(crate) fn check_mask_trace_clearance(
                     continue;
                 };
                 // Touching is the exposed pad or a deliberate connection.
-                if gap <= 0 || gap >= limit_nm {
+                if gap <= 0 || !below_minimum(gap, limit_nm) {
                     continue;
                 }
                 if let Some(connectivity) = connectivity {

@@ -94,7 +94,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
             continue;
         }
 
-        let (limit, severity, message) = if diameter < minimum {
+        let (limit, severity, message) = if below_minimum(diameter, minimum) {
             (
                 minimum,
                 Severity::Error,
@@ -138,14 +138,14 @@ pub(crate) fn check_via_diameter(board: &Board, profile: &Profile, findings: &mu
             continue;
         }
         let diameter = hole.diameter.get();
-        let (limit, field, comparison) = if profile.via_min_nm > 0 && diameter < profile.via_min_nm
-        {
-            (profile.via_min_nm, "via_min_nm", "smaller than")
-        } else if profile.via_max_nm > 0 && diameter > profile.via_max_nm {
-            (profile.via_max_nm, "via_max_nm", "larger than")
-        } else {
-            continue;
-        };
+        let (limit, field, comparison) =
+            if profile.via_min_nm > 0 && below_minimum(diameter, profile.via_min_nm) {
+                (profile.via_min_nm, "via_min_nm", "smaller than")
+            } else if profile.via_max_nm > 0 && diameter > profile.via_max_nm {
+                (profile.via_max_nm, "via_max_nm", "larger than")
+            } else {
+                continue;
+            };
         findings.push(Finding {
             rule: "via.diameter".to_owned(),
             severity: Severity::Error,
@@ -295,7 +295,7 @@ fn check_hole_clearance(
             let Some(gap) = worst else {
                 continue;
             };
-            if gap >= limit_nm {
+            if !below_minimum(gap, limit_nm) {
                 continue;
             }
             let kind = if inner_only { "plated" } else { "non-plated" };
@@ -364,7 +364,7 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
 
     for hole in drill_holes(board) {
         let diameter = hole.diameter.get();
-        if diameter >= minimum {
+        if !below_minimum(diameter, minimum) {
             continue;
         }
         findings.push(Finding {
@@ -458,7 +458,7 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
         let Some(copper) = board.layers.get(copper_index) else {
             continue;
         };
-        if annular >= profile.annular_nm {
+        if !below_minimum(annular, profile.annular_nm) {
             continue;
         }
         findings.push(Finding {
@@ -562,7 +562,7 @@ fn check_spacing(
             let dy = i128::from(hole.y) - i128::from(other.y);
             let distance = ((dx * dx + dy * dy) as f64).sqrt() as i64;
             let gap = distance - hole.radius - other.radius;
-            if gap >= limit_nm {
+            if !below_minimum(gap, limit_nm) {
                 continue;
             }
             findings.push(Finding {

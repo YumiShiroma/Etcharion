@@ -11,7 +11,8 @@ pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut
             if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
                 continue;
             }
-            if object.width.get() == 0 || object.width.get() >= profile.trace_width_nm {
+            if object.width.get() == 0 || !below_minimum(object.width.get(), profile.trace_width_nm)
+            {
                 continue;
             }
             let Some(point) = layer.object_points(object).first() else {
@@ -297,8 +298,9 @@ fn spacing_pair(
         return None;
     }
     let (gap, from, to) = crate::shape::shape_pair((layer, object), (layer, neighbour))?;
-    // Touching objects are a connection, not a clearance problem.
-    (gap > 0 && gap < limit_nm).then_some((gap, from, to))
+    // Touching objects are a connection, not a clearance problem, and a gap
+    // within the rounding allowance meets the limit.
+    (gap > 0 && below_minimum(gap, limit_nm)).then_some((gap, from, to))
 }
 
 /// Every boundary segment of every pour on the layer, indexed for a box query.
@@ -436,7 +438,7 @@ impl PourSpacing<'_> {
                 }
                 let (best, on_copper, on_pour) = closest_to_segment(&ring, segment);
                 let gap = (best - reach).max(0);
-                if gap == 0 || gap >= self.limit_nm {
+                if gap == 0 || !below_minimum(gap, self.limit_nm) {
                     continue;
                 }
                 if !clearance_between(self.connectivity, self.nets, self.layer_index, index, pour) {
@@ -477,7 +479,7 @@ impl PourSpacing<'_> {
                     continue;
                 }
                 let gap = segment_distance(segment.a, segment.b, other.a, other.b);
-                if gap == 0 || gap >= self.limit_nm {
+                if gap == 0 || !below_minimum(gap, self.limit_nm) {
                     continue;
                 }
                 if !clearance_between(
@@ -608,7 +610,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
             else {
                 continue;
             };
-            if distance >= limit_nm {
+            if !below_minimum(distance, limit_nm) {
                 continue;
             }
             // The pair from the copper to the edge it is closest to, so the

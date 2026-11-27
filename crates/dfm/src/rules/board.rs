@@ -16,7 +16,7 @@ pub(crate) fn check_board_size(board: &Board, profile: &Profile, findings: &mut 
         return;
     }
 
-    if width < minimum_width || height < minimum_height {
+    if below_minimum(width, minimum_width) || below_minimum(height, minimum_height) {
         findings.push(Finding {
             rule: "board.size".to_owned(),
             severity: Severity::Error,

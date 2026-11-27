@@ -30,7 +30,7 @@ pub(crate) fn check_paste_wall(board: &Board, profile: &Profile, findings: &mut 
             let Some(wall) = wall_nm(&ring) else {
                 continue;
             };
-            if wall >= limit_nm {
+            if !below_minimum(wall, limit_nm) {
                 continue;
             }
             count += 1;

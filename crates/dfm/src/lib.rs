@@ -780,6 +780,26 @@ fn point_in_ring(point: Point, ring: &[Point]) -> bool {
     inside
 }
 
+/// Allowance when a measurement is compared with a minimum, in nanometres.
+///
+/// A Gerber coordinate keeps four decimals, a 100 nm grid, and a clearance is
+/// the difference of two rounded points, so a conductor drawn exactly to the
+/// limit can measure a fraction of a micrometre short. One micrometre is ten
+/// times that grid and still below the smallest step a fabricator controls
+/// (tens of micrometres). On the job this was measured on, the rounding cluster
+/// ended at 879 nm short and the next gap was 2 258 nm short: one micrometre
+/// absorbs the first without turning the second into a pass, so it is not a
+/// licence to ignore a real error.
+pub(crate) const CLEARANCE_TOLERANCE_NM: i64 = 1_000;
+
+/// Whether a measurement is below a minimum by more than the rounding allowance.
+///
+/// At the limit and within [`CLEARANCE_TOLERANCE_NM`] of it count as meeting
+/// the limit; only a value still short after the allowance is a violation.
+pub(crate) fn below_minimum(measured_nm: i64, limit_nm: i64) -> bool {
+    measured_nm < limit_nm.saturating_sub(CLEARANCE_TOLERANCE_NM)
+}
+
 fn mm(nm: i64) -> String {
     format!("{:.4}", Nm::new(nm).to_mm())
 }

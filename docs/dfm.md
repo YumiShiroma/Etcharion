@@ -105,6 +105,26 @@ to the far side of the pad instead of to the edge it crosses. Only a closed shap
 can contain anything: the points of a bent trace form a polygon if they are taken
 as one, and a pad would otherwise test "inside" a trace it merely passes near.
 
+### A measurement at the minimum
+
+A Gerber coordinate keeps four decimals, a 100 nm grid, and a clearance is the
+difference of two rounded points. A conductor drawn exactly to the profile's
+minimum can therefore measure a fraction of a micrometre short, and comparing
+the integer nanometres exactly reports a site whose measured and limit columns
+both print `0.1000 mm`. Every board rule that compares a measurement with a
+minimum uses `CLEARANCE_TOLERANCE_NM` (1 µm): a value within that allowance of
+the limit meets it, and only a value below the allowance is a finding. Maximum
+checks do not use it, because exceeding a maximum is not made harmless by
+rounding.
+
+One micrometre is ten times the 100 nm grid and still below the smallest step a
+fabricator controls, which is measured in tens of micrometres. It is also small
+enough to leave real errors visible: on the customer IPC-2581 document the
+rounding cluster ended at 879 nm short and the next gap was 2 258 nm short, so
+the 1 µm allowance removes the first and keeps the second. `mask.expansion`
+keeps its separate 2 µm allowance because a mask opening is matched to a pad
+outline rather than measured as a copper-to-copper distance.
+
 ### Connectivity before clearance
 
 Clearance and a short are two questions, not one measurement. KiCad's DRC skips

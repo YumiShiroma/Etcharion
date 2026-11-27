@@ -19,7 +19,7 @@ pub(crate) fn check_silkscreen_width(
             if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
                 continue;
             }
-            if object.width.get() >= profile.silkscreen_width_nm {
+            if !below_minimum(object.width.get(), profile.silkscreen_width_nm) {
                 continue;
             }
             let Some(point) = layer.object_points(object).first() else {
@@ -100,7 +100,7 @@ pub(crate) fn check_silkscreen_over_pad(
             let Some((gap, _)) = nearest(&tree, layer, object, clearance) else {
                 continue;
             };
-            if gap > clearance {
+            if !below_minimum(gap, clearance) {
                 continue;
             }
             if gap == 0 {

@@ -14722,3 +14722,25 @@ appears in either run.
 
 Command: `target/debug/etcharion-app dfm <job> --profile conformance/profiles/rezonit.json --json`.
 Fixture: the same customer ODB++ job and IPC-2581 document, read only for the measurement, not in the repository.
+
+## 0.0.896 — A measurement at the minimum is the minimum
+
+A Gerber coordinate is a 100 nm grid, and a clearance is the difference of two
+rounded points, so a conductor drawn to the profile's 0.100 mm spacing can
+measure 99 999 nm and was reported against the same 0.100 mm limit. Every
+minimum comparison now goes through one helper: `CLEARANCE_TOLERANCE_NM` is
+1 000 nm, ten times the grid and below a fabrication step, and a value within it
+of the limit meets the limit. Maximum comparisons stay exact.
+
+| What | Before | After |
+|---|---:|---:|
+| `copper.spacing` sites | 2 449 | 250 |
+| Sites within 1 µm of the limit | 2 199 | 0 |
+| Smallest measured among remaining | — | 94 367 nm |
+
+The 250 that remain are all at least 2 258 nm short: 247 sit in a 9.1 µm cluster,
+one measures 96 406 nm, one 97 742 nm and one 94 367 nm. None is rounding at the
+limit, so the clearance rule still reports the real gaps.
+
+Command: `target/debug/etcharion-app dfm <document> --profile <profile> --json`.
+Fixture: a customer IPC-2581 document read only for the measurement, not in the repository.
