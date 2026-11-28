@@ -121,6 +121,7 @@ mod finding_search_tests {
             template: None,
             level: None,
             foil_um: None,
+            spacing: None,
             nets: 0,
             net_source: None,
             netlist: None,

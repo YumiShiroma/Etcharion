@@ -133,6 +133,24 @@ impl Shell {
             {
                 ui.label(counts);
             }
+            if let Some(spacing) = &report.spacing
+                && spacing.ipc_nm > spacing.profile_nm
+            {
+                let profile = if spacing.profile_nm > 0 {
+                    format!("{:.3}", Nm::new(spacing.profile_nm).to_mm())
+                } else {
+                    "—".to_owned()
+                };
+                ui.label(self.localizer.tr_args(
+                    "dfm-report-spacing",
+                    &[
+                        ("profile", profile),
+                        ("ipc", format!("{:.2}", Nm::new(spacing.ipc_nm).to_mm())),
+                        ("condition", format!("{:?}", spacing.condition)),
+                        ("voltage", format!("{}", spacing.voltage_v)),
+                    ],
+                ));
+            }
             ui.separator();
             let mut jump: Option<[i64; 2]> = None;
             egui::ScrollArea::vertical().show(ui, |ui| {

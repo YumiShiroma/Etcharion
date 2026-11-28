@@ -6,7 +6,7 @@
 //! «не проверяется» rather than looking like a passing check.
 
 use crate::*;
-use etcharion_dfm::{NotChecked, Profile, Template, ValueSource};
+use etcharion_dfm::{ConductorCondition, NotChecked, Profile, Template, ValueSource};
 
 /// What kind of control a row needs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -232,6 +232,7 @@ pub(super) fn limits(
         .num_columns(2)
         .spacing([10.0, 4.0])
         .show(ui, |ui| {
+            voltage_section(ui, localizer, draft);
             section(ui, localizer, draft, Group::Template);
             section(ui, localizer, draft, Group::Ipc);
             section(ui, localizer, draft, Group::Manual);
@@ -245,6 +246,75 @@ pub(super) fn limits(
                 Group::Unset(NotChecked::NoTextMetrics),
             );
         });
+}
+
+/// The two board-wide rows IPC-2221B Table 6-1 needs.
+///
+/// One voltage stands for the whole board because the model has no voltage on a
+/// net; the condition is the declared external coating. The spacing rule still
+/// moves an outer gap exposed by a mask opening to `B2`, whatever is chosen.
+fn voltage_section(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, draft: &mut Profile) {
+    ui.label(
+        egui::RichText::new(localizer.tr("dfm-profile-voltage-group"))
+            .size(10.0)
+            .strong()
+            .color(ui.visuals().weak_text_color()),
+    );
+    ui.end_row();
+
+    ui.label(localizer.tr("dfm-voltage"));
+    let mut voltage = draft.voltage_v;
+    if ui
+        .add(
+            egui::DragValue::new(&mut voltage)
+                .range(0.0..=100_000.0)
+                .speed(5.0)
+                .suffix(" V"),
+        )
+        .changed()
+    {
+        draft.voltage_v = voltage.max(0.0);
+        draft
+            .sources
+            .insert("voltage_v".to_owned(), ValueSource::Manual);
+    }
+    ui.label(
+        egui::RichText::new(localizer.tr("dfm-voltage-hint"))
+            .size(9.0)
+            .color(ui.visuals().weak_text_color()),
+    );
+    ui.end_row();
+
+    ui.label(localizer.tr("dfm-condition"));
+    let mut condition = draft.conductor_condition;
+    egui::ComboBox::from_id_salt("dfm-conductor-condition")
+        .selected_text(condition_label(localizer, condition))
+        .show_ui(ui, |ui| {
+            for value in [
+                ConductorCondition::B1,
+                ConductorCondition::B2,
+                ConductorCondition::B4,
+            ] {
+                ui.selectable_value(&mut condition, value, condition_label(localizer, value));
+            }
+        });
+    draft.conductor_condition = condition;
+    ui.label(
+        egui::RichText::new(localizer.tr("dfm-condition-hint"))
+            .size(9.0)
+            .color(ui.visuals().weak_text_color()),
+    );
+    ui.end_row();
+}
+
+/// The label of one coating column.
+fn condition_label(localizer: &etcharion_i18n::Localizer, condition: ConductorCondition) -> String {
+    let key = match condition {
+        ConductorCondition::B1 => "dfm-condition-b1",
+        ConductorCondition::B2 => "dfm-condition-b2",
+        ConductorCondition::B4 => "dfm-condition-b4",
+    };
+    localizer.tr(key)
 }
 
 /// One source section: its heading and every row that belongs to it.
