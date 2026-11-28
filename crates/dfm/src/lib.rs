@@ -36,7 +36,7 @@ mod tests;
 
 use connectivity::{Connectivity, NetState};
 pub use d356::{NetlistReport, apply_netlist};
-pub use profile::{NotChecked, Profile, ValueSource};
+pub use profile::{ConductorCondition, NotChecked, Profile, ValueSource};
 use rules::*;
 use shape::{ShapeItem, index_layer, shape_distance};
 pub use template::{FoilValues, Level, Template, TemplateRow};
@@ -214,6 +214,19 @@ pub struct WaivedFinding {
     pub reason: Option<String>,
 }
 
+/// The profile sizes, for the report header.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct SpacingSummary {
+    /// The profile-level copper-to-copper spacing, in nanometres.
+    pub profile_nm: i64,
+    /// The strictest IPC-2221B spacing the board's layers can need, in nm.
+    pub ipc_nm: i64,
+    /// The column that strictest value came from.
+    pub condition: ConductorCondition,
+    /// Highest peak voltage the value was read for.
+    pub voltage_v: f64,
+}
+
 /// A finished report.
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Report {
@@ -231,6 +244,9 @@ pub struct Report {
     /// Copper foil thickness that was selected, in micrometres.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub foil_um: Option<u16>,
+    /// The spacing the voltage band required, absent when no voltage is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing: Option<SpacingSummary>,
     /// Distinct nets the run was given; zero when it had no connectivity.
     #[serde(default)]
     pub nets: usize,
@@ -522,12 +538,14 @@ pub fn run_with_netlist(
         let distinct = nets.map.values().copied().collect::<BTreeSet<_>>().len();
         (distinct, Some(nets.source))
     });
+    let spacing = spacing_summary(board, profile);
     Report {
         profile: profile.id.clone(),
         ipc_class: profile.ipc_class,
         template: origin.as_ref().map(|(name, _, _)| name.clone()),
         level: origin.as_ref().map(|(_, level, _)| level.clone()),
         foil_um: origin.as_ref().and_then(|(_, _, foil)| *foil),
+        spacing,
         nets: net_count,
         net_source,
         netlist: netlist.map(|note| Box::new(note.clone())),
@@ -597,6 +615,9 @@ fn aggregate(findings: Vec<Finding>) -> Vec<Finding> {
             kept.measured_nm = finding.measured_nm;
             kept.limit_nm = finding.limit_nm;
             kept.position_nm = finding.position_nm;
+            // The worst measurement may be the one the voltage column set, so
+            // the message that names the column has to travel with it.
+            kept.message = finding.message;
         }
         if finding.severity > kept.severity {
             kept.severity = finding.severity;
@@ -615,6 +636,62 @@ fn copper_layers(board: &Board) -> usize {
         .iter()
         .filter(|layer| layer.kind() == LayerKind::Copper)
         .count()
+}
+
+/// Whether a solder-mask layer exists on this side, openings or not.
+fn side_has_mask_layer(board: &Board, side: LayerSide) -> bool {
+    board
+        .layers
+        .iter()
+        .any(|layer| layer.kind() == LayerKind::SolderMask && layer.side == side)
+}
+
+/// Whether a solder-mask layer on this side carries an opening.
+fn side_has_mask_opening(board: &Board, side: LayerSide) -> bool {
+    board.layers.iter().any(|layer| {
+        layer.kind() == LayerKind::SolderMask
+            && layer.side == side
+            && layer.objects.iter().any(|object| !object.clear)
+    })
+}
+
+/// The strictest spacing the profile's voltage can require on this board.
+///
+/// The header may only claim the IPC column governs when it can: inner copper
+/// is `B1`, an outer layer with any mask opening can reach `B2`, and an outer
+/// layer fully covered by mask is `B4`. Taking the widest of those is the same
+/// conservative choice the per-pair rule makes.
+fn spacing_summary(board: &Board, profile: &Profile) -> Option<SpacingSummary> {
+    if profile.voltage_v <= 0.0 {
+        return None;
+    }
+    let mut worst: Option<(ConductorCondition, i64)> = None;
+    for layer in &board.layers {
+        if layer.kind() != LayerKind::Copper {
+            continue;
+        }
+        let condition = if layer.side == LayerSide::Inner {
+            ConductorCondition::B1
+        } else if profile.conductor_condition == ConductorCondition::B2
+            || !side_has_mask_layer(board, layer.side)
+            || side_has_mask_opening(board, layer.side)
+        {
+            ConductorCondition::B2
+        } else {
+            ConductorCondition::B4
+        };
+        let limit_nm = ipc::spacing_limit_nm(profile.voltage_v, condition);
+        if worst.is_none_or(|(_, current)| limit_nm > current) {
+            worst = Some((condition, limit_nm));
+        }
+    }
+    let (condition, ipc_nm) = worst?;
+    Some(SpacingSummary {
+        profile_nm: profile.spacing_nm,
+        ipc_nm,
+        condition,
+        voltage_v: profile.voltage_v,
+    })
 }
 
 fn pad_radius(shape: &etcharion_model::ApertureShape) -> Option<i64> {

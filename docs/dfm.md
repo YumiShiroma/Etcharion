@@ -482,12 +482,42 @@ standards, so the edition is recorded and the provenance string says
 edition was not supplied and is printed without one until the owner confirms
 it.
 
-Conductor spacing by voltage (IPC-2221B, Table 6-1) is not implemented. The
-31–50 V band is B1 inner 0.100 mm, B2 external uncoated 0.600 mm and B4
-external coated 0.130 mm, with per-volt coefficients above 500 V of 0.0025,
-0.005 and 0.00305 mm/V. The canonical model has no voltage per net, so a
-spacing rule would have to invent the voltage; it waits for a per-net voltage
-attribute.
+### Conductor spacing by voltage
+
+IPC-2221B Table 6-1 is applied as a **profile-level, conservative** limit. A
+profile carries `voltage_v`, the highest peak voltage between conductors on the
+board, where 0 means "not considered", and `conductor_condition`, one of `B1`,
+`B2` or `B4`. The columns mean: **B1** internal copper, **B2** external copper
+with no coating, **B4** external copper under permanent coating such as solder
+mask. The default is `B4`, because a board is normally covered by mask. The
+values live in `crates/dfm/src/ipc.rs` as nanometre constants cited
+`IPC-2221B Table 6-1 (secondary)`; they were retrieved 2026-11-28 from a
+consistent secondary source and must be checked against the current edition.
+No standard text or table is kept in the repository beyond those constants.
+
+A pair is measured against `max(profile.spacing_nm, ipc_limit(voltage, column))`.
+Inner copper is always `B1`, whatever the condition field says. Outer copper
+under mask is `B4`; an outer pair where either conductor intersects a mask
+opening is `B2`. When the model cannot tell whether a specific gap is covered —
+the web between two mask openings may still be covered by mask if it is wide
+enough, but the web width and the registration are not in the model — the
+conservative `B2` column is used, because it is never smaller than `B4`. A side
+with no solder-mask layer at all is bare copper and is also `B2`. The finding
+names the column, the voltage and the value that applied, and the Markdown
+header prints `Spacing: profile 0.150 · IPC-2221B 2.50 (B2, 325 V)` when the IPC
+limit governs. `copper.pour_spacing` applies the same pair limit, so a pour
+boundary is treated as a conductor too.
+
+The one board-wide voltage is the honest limit of this build. The canonical
+model has no voltage on a net, so a per-net limit would need a model change (an
+attribute on the net or the copper, carried by every reader) and an ADR before
+it could be implemented; that change is not made here, and one number standing
+for the whole board can only over-report, never miss a pair.
+
+IPC-2221 is a **design reference** for conductor spacing, not a safety standard
+and not a qualification of the finished assembly. It does not replace the
+fabricator's process capability or the safety standard the product is tested
+against.
 
 A scored job needs 0.400 mm of copper-to-edge rather than the routed 0.250.
 The canonical board does not store a V-cut specification, so the engine uses the
@@ -498,7 +528,9 @@ inset, the limit and the source in one message.
 The profile page groups the limits by source: one section for the template
 (naming its level and foil), one for the IPC values (naming the editions and the
 class, marked secondary), one for manual edits, and one for everything no rule
-can read. An unset row says «не задано — DFM не проверяет»; the board size says
+can read. Above them sit the two IPC-2221B rows: «Highest voltage on the board»
+(0 = ignore) and «Conductor condition», with the B1/B2/B4 meanings on one line.
+An unset row says «не задано — DFM не проверяет»; the board size says
 «задаёт фабрика» and the text parameters say «модель не несёт размер текста».
 Editing a field turns it manual and moves it to that section on the next frame.
 Changing the IPC class re-fills only the `IPC-…`-sourced rows and leaves template
@@ -542,7 +574,7 @@ their citations live beside each other in `crates/dfm/src/ipc.rs`.
 | IPC-7525B | area ratio 0.66 and aspect ratio 1.5 for stencil apertures; the standard states ratios, not a wall width, and does not split the limit by class | `paste_area_ratio_min`, checked by `paste.area_ratio`. The aspect ratio is not a DFM rule yet; the Stencil mode computes it. |
 | IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the rule reports an unknown layer span instead of firing. |
 | IPC-6012 | class 3 annular floor 0.050 mm external and 0.025 mm internal | class 3 only, and only when the template is silent. The edition was not supplied, so the provenance prints `IPC-6012` without one. |
-| IPC-2221B, Table 6-1 | conductor spacing at 31–50 V: B1 inner 0.100 mm, B2 external uncoated 0.600 mm, B4 external coated 0.130 mm; above 500 V, 0.0025 / 0.005 / 0.00305 mm/V | **not implemented**: the model has no voltage per net. |
+| IPC-2221B, Table 6-1 | conductor spacing by peak voltage, with B1 inner, B2 external uncoated and B4 external coated columns | `voltage_v` and `conductor_condition`, applied by `copper.spacing` and `copper.pour_spacing`; the layer and mask choose the column, `B2` when coverage cannot be proved. |
 
 Waiting for the owner:
 
@@ -550,8 +582,9 @@ Waiting for the owner:
 - the IPC-2226A diameter and land table if the model ever gains a microvia
   land concept (the published summaries give about 325 µm capture at class 2,
   350 µm at class 3 and a 250 µm target, but this build has no field for them);
-- a per-net voltage attribute, which is the model change IPC-2221B Table 6-1
-  needs before a spacing rule can exist;
+- a per-net voltage attribute, so a spacing limit can follow the actual net
+  instead of one board-wide number; that is a model change and an ADR, and the
+  profile-level limit above is what can be finished honestly without it;
 - a way for a hole to say which layers it spans, which the microvia aspect
   rule needs before it can measure instead of reporting an unknown depth.
 

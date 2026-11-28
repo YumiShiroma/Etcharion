@@ -10,6 +10,7 @@ mod clearance_tolerance;
 mod copper;
 mod drill;
 mod ipc;
+mod ipc2221;
 mod mask;
 mod silkscreen;
 mod template;

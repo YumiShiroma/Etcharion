@@ -41,6 +41,25 @@ pub enum ValueSource {
     Manual,
 }
 
+/// Coating condition a conductor spacing limit is read for.
+///
+/// The names are IPC-2221B Table 6-1's columns: `B1` is inner copper, `B2` is
+/// external copper with no coating, and `B4` is external copper under permanent
+/// coating such as solder mask. A board is normally covered by mask, so `B4` is
+/// the default; the spacing rule still moves an outer gap to `B2` when a mask
+/// opening leaves it exposed.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "UPPERCASE")]
+pub enum ConductorCondition {
+    /// Inner copper.
+    B1,
+    /// External copper, uncoated.
+    B2,
+    /// External copper under permanent coating.
+    #[default]
+    B4,
+}
+
 /// Why a parameter is not checked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotChecked {
@@ -64,6 +83,19 @@ pub struct Profile {
     /// IPC performance class the limits are meant for: 1, 2 or 3.
     #[serde(default = "default_ipc_class")]
     pub ipc_class: u8,
+    /// Highest peak voltage between conductors on the board, in volts.
+    ///
+    /// Zero is the unset value: the profile-level spacing is the only limit.
+    /// The canonical model has no voltage on a net, so one number stands for
+    /// the whole board and the strictest applicable column is used.
+    #[serde(default)]
+    pub voltage_v: f64,
+    /// Coating condition the voltage spacing limit is read for.
+    ///
+    /// Inner copper always uses `B1` and an outer gap exposed by a mask opening
+    /// uses `B2`, whatever this field says; `B2` declares the whole board bare.
+    #[serde(default)]
+    pub conductor_condition: ConductorCondition,
     /// Minimum trace width on a one- or two-layer board.
     pub trace_width_nm: i64,
     /// Minimum trace width on a multilayer board, where the process is finer.
@@ -186,6 +218,8 @@ impl Profile {
             id: id.into(),
             name: name.into(),
             ipc_class: default_ipc_class(),
+            voltage_v: 0.0,
+            conductor_condition: ConductorCondition::default(),
             trace_width_nm: 0,
             trace_width_multilayer_nm: None,
             copper_to_edge_nm: 0,
@@ -284,6 +318,7 @@ impl Profile {
             || self.aspect_max > 0.0
             || self.paste_area_ratio_min > 0.0
             || self.microvia_aspect_max > 0.0
+            || self.voltage_v > 0.0
     }
 
     /// The same profile with the layer-count variants resolved for `board`.
@@ -392,6 +427,8 @@ impl Profile {
             "mask_text_laminate_nm" => self.mask_text_laminate_nm != 0,
             "mask_text_copper_nm" => self.mask_text_copper_nm != 0,
             "scored_edge_clearance_nm" => self.scored_edge_clearance_nm != 0,
+            "voltage_v" => self.voltage_v > 0.0,
+            "conductor_condition" => true,
             _ => false,
         }
     }
@@ -540,6 +577,13 @@ impl Profile {
                 key: "ipc_class",
                 value: self.ipc_class.to_string(),
                 reason: "an IPC class is one of 1, 2 or 3",
+            });
+        }
+        if !self.voltage_v.is_finite() || self.voltage_v < 0.0 {
+            return Err(DfmError::Invalid {
+                key: "voltage_v",
+                value: self.voltage_v.to_string(),
+                reason: "a voltage must be finite and not negative",
             });
         }
         let lengths = [

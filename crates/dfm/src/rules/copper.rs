@@ -46,101 +46,146 @@ pub(crate) fn check_spacing(
     connectivity: Option<&Connectivity>,
     findings: &mut Vec<Finding>,
 ) {
-    use rstar::RTree;
-
-    let limit_nm = profile.spacing_nm;
-    if limit_nm <= 0 {
+    let profile_limit_nm = profile.spacing_nm;
+    if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 {
         return;
     }
-    let limit = Nm::new(limit_nm).to_mm();
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
             continue;
         }
+        // Mask exposure only matters when a voltage is set; without one the
+        // profile's single spacing limit is used and no mask index is built.
+        let exposed = if profile.voltage_v > 0.0 {
+            exposed_objects(board, layer)
+        } else {
+            Vec::new()
+        };
+        let query_limit_nm = layer_query_limit_nm(profile, layer, &exposed);
+        let limit = Nm::new(query_limit_nm).to_mm();
+        check_layer_spacing(
+            layer,
+            layer_index,
+            &exposed,
+            profile,
+            profile_limit_nm,
+            nets,
+            connectivity,
+            limit,
+            findings,
+        );
+    }
+}
 
-        let mut candidates = Vec::new();
-        for (index, object) in layer.objects.iter().enumerate() {
-            if !matches!(
-                object.kind,
-                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
-            ) {
-                continue;
-            }
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
-                continue;
-            };
-            candidates.push(Candidate {
-                envelope: rstar::AABB::from_corners(
-                    [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
-                    [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
-                ),
-                object: index as u32,
-            });
-        }
-        if candidates.len() < 2 {
+/// Every pad and trace pair on one copper layer, against the pair's own limit.
+#[allow(clippy::too_many_arguments)]
+fn check_layer_spacing(
+    layer: &etcharion_model::Layer,
+    layer_index: usize,
+    exposed: &[bool],
+    profile: &Profile,
+    profile_limit_nm: i64,
+    nets: Option<&NetMap>,
+    connectivity: Option<&Connectivity>,
+    limit: f64,
+    findings: &mut Vec<Finding>,
+) {
+    use rstar::RTree;
+
+    let mut candidates = Vec::new();
+    for (index, object) in layer.objects.iter().enumerate() {
+        if !matches!(
+            object.kind,
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+        ) {
             continue;
         }
-        let tree = RTree::bulk_load(candidates);
+        let Some(bounds) = layer.object_bounds_geometry(object) else {
+            continue;
+        };
+        candidates.push(Candidate {
+            envelope: rstar::AABB::from_corners(
+                [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
+            ),
+            object: index as u32,
+        });
+    }
+    if candidates.len() < 2 {
+        return;
+    }
+    let tree = RTree::bulk_load(candidates);
 
-        for (index, object) in layer.objects.iter().enumerate() {
-            if !matches!(
-                object.kind,
-                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+    for (index, object) in layer.objects.iter().enumerate() {
+        if !matches!(
+            object.kind,
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Flash
+        ) {
+            continue;
+        }
+        let Some(bounds) = layer.object_bounds_geometry(object) else {
+            continue;
+        };
+        let query = rstar::AABB::from_corners(
+            [
+                bounds.min().x.to_mm() - limit,
+                bounds.min().y.to_mm() - limit,
+            ],
+            [
+                bounds.max().x.to_mm() + limit,
+                bounds.max().y.to_mm() + limit,
+            ],
+        );
+
+        for other in tree.locate_in_envelope_intersecting(query) {
+            if other.object as usize <= index {
+                continue;
+            }
+            let (limit_nm, condition, governs) =
+                pair_limit_nm(profile, layer, exposed, index, other.object as usize);
+            if limit_nm <= 0 {
+                continue;
+            }
+            let Some((gap, from, to)) =
+                spacing_pair(layer, object, other.object as usize, limit_nm)
+            else {
+                continue;
+            };
+            if !clearance_between(
+                connectivity,
+                nets,
+                layer_index,
+                index,
+                other.object as usize,
             ) {
                 continue;
             }
-            let Some(bounds) = layer.object_bounds_geometry(object) else {
-                continue;
-            };
-            let query = rstar::AABB::from_corners(
-                [
-                    bounds.min().x.to_mm() - limit,
-                    bounds.min().y.to_mm() - limit,
-                ],
-                [
-                    bounds.max().x.to_mm() + limit,
-                    bounds.max().y.to_mm() + limit,
-                ],
-            );
-
-            for other in tree.locate_in_envelope_intersecting(query) {
-                if other.object as usize <= index {
-                    continue;
-                }
-                let Some((gap, from, to)) =
-                    spacing_pair(layer, object, other.object as usize, limit_nm)
-                else {
-                    continue;
-                };
-                if !clearance_between(
-                    connectivity,
-                    nets,
-                    layer_index,
-                    index,
-                    other.object as usize,
-                ) {
-                    continue;
-                }
-                let position = [from.x.get(), from.y.get()];
-                findings.push(Finding {
-                    rule: "copper.spacing".to_owned(),
-                    severity: Severity::Error,
-                    count: 1,
-                    layer: layer.name.clone(),
-                    layer_index: Some(layer_index),
-                    measured_nm: gap,
+            let position = [from.x.get(), from.y.get()];
+            findings.push(Finding {
+                rule: "copper.spacing".to_owned(),
+                severity: Severity::Error,
+                count: 1,
+                layer: layer.name.clone(),
+                layer_index: Some(layer_index),
+                measured_nm: gap,
+                limit_nm,
+                position_nm: position,
+                message: spacing_message(
                     limit_nm,
+                    condition,
+                    profile.voltage_v,
+                    governs,
+                    profile_limit_nm,
+                    "a neighbour",
+                ),
+                sites: vec![Site {
                     position_nm: position,
-                    message: "copper is closer to a neighbour than the profile allows".to_owned(),
-                    sites: vec![Site {
-                        position_nm: position,
-                        measured_nm: gap,
-                        a_nm: Some(position),
-                        b_nm: Some([to.x.get(), to.y.get()]),
-                    }],
-                });
-            }
+                    measured_nm: gap,
+                    a_nm: Some(position),
+                    b_nm: Some([to.x.get(), to.y.get()]),
+                }],
+            });
         }
     }
 }
@@ -294,6 +339,169 @@ pub(crate) fn check_copper_shorts(
 }
 
 /// The gap between two objects, with the pair of points that achieved it.
+/// One solder-mask opening's box, for the exposure query.
+struct MaskOpening {
+    envelope: rstar::AABB<[f64; 2]>,
+}
+
+impl rstar::RTreeObject for MaskOpening {
+    type Envelope = rstar::AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+/// Whether a copper layer is an inner layer, for the IPC-2221B column.
+fn is_inner(layer: &etcharion_model::Layer) -> bool {
+    layer.side == LayerSide::Inner
+}
+
+/// Which copper objects an outer mask opening exposes, by object index.
+///
+/// The model has no per-gap coating statement: an opening's outline is known,
+/// but whether the web between two openings really covers the copper between
+/// them depends on the web width and the mask registration. A copper object
+/// whose box intersects an opening is therefore treated as exposed, and any
+/// pair that involves one is measured with the uncoated `B2` column. That is
+/// the conservative column: `B2` is never smaller than `B4`. An outer layer
+/// with no solder-mask layer at all is bare copper and every object is exposed.
+fn exposed_objects(board: &Board, layer: &etcharion_model::Layer) -> Vec<bool> {
+    let length = layer.objects.len();
+    if is_inner(layer) {
+        return vec![false; length];
+    }
+    let mut openings = Vec::new();
+    let mut has_mask = false;
+    for mask in &board.layers {
+        if mask.kind() != LayerKind::SolderMask || mask.side != layer.side {
+            continue;
+        }
+        has_mask = true;
+        for object in &mask.objects {
+            // A clear object is a hole in the film, not an opening.
+            if object.clear {
+                continue;
+            }
+            let Some(bounds) = mask.object_bounds_geometry(object) else {
+                continue;
+            };
+            openings.push(MaskOpening {
+                envelope: rstar::AABB::from_corners(
+                    [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                    [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
+                ),
+            });
+        }
+    }
+    if !has_mask {
+        return vec![true; length];
+    }
+    if openings.is_empty() {
+        return vec![false; length];
+    }
+    let tree = rstar::RTree::bulk_load(openings);
+    layer
+        .objects
+        .iter()
+        .map(|object| {
+            let Some(bounds) = layer.object_bounds_geometry(object) else {
+                return false;
+            };
+            let query = rstar::AABB::from_corners(
+                [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
+            );
+            tree.locate_in_envelope_intersecting(query).next().is_some()
+        })
+        .collect()
+}
+
+/// The coating column a pair belongs to, from its layer and mask exposure.
+fn pair_condition(
+    profile: &Profile,
+    layer: &etcharion_model::Layer,
+    exposed: &[bool],
+    left: usize,
+    right: usize,
+) -> ConductorCondition {
+    if is_inner(layer) {
+        return ConductorCondition::B1;
+    }
+    // A profile that declares bare external copper is believed even where the
+    // mask would otherwise cover the pair.
+    if profile.conductor_condition == ConductorCondition::B2
+        || exposed.get(left).copied().unwrap_or(false)
+        || exposed.get(right).copied().unwrap_or(false)
+    {
+        return ConductorCondition::B2;
+    }
+    ConductorCondition::B4
+}
+
+/// The limit a pair is measured against, and whether the IPC column set it.
+fn pair_limit_nm(
+    profile: &Profile,
+    layer: &etcharion_model::Layer,
+    exposed: &[bool],
+    left: usize,
+    right: usize,
+) -> (i64, ConductorCondition, bool) {
+    let condition = pair_condition(profile, layer, exposed, left, right);
+    let ipc = crate::ipc::spacing_limit_nm(profile.voltage_v, condition);
+    if ipc > profile.spacing_nm {
+        (ipc, condition, true)
+    } else {
+        (profile.spacing_nm, condition, false)
+    }
+}
+
+/// The widest limit any pair on this layer can have, for the tree query.
+fn layer_query_limit_nm(
+    profile: &Profile,
+    layer: &etcharion_model::Layer,
+    exposed: &[bool],
+) -> i64 {
+    let condition = if is_inner(layer) {
+        ConductorCondition::B1
+    } else if profile.conductor_condition == ConductorCondition::B2
+        || exposed.iter().any(|value| *value)
+    {
+        ConductorCondition::B2
+    } else {
+        ConductorCondition::B4
+    };
+    profile
+        .spacing_nm
+        .max(crate::ipc::spacing_limit_nm(profile.voltage_v, condition))
+}
+
+/// Names the column and the value that applied when IPC-2221B governs a pair.
+fn spacing_message(
+    limit_nm: i64,
+    condition: ConductorCondition,
+    voltage_v: f64,
+    governs: bool,
+    profile_limit_nm: i64,
+    target: &str,
+) -> String {
+    if !governs {
+        return format!("copper is closer to {target} than the profile allows");
+    }
+    let why = match condition {
+        ConductorCondition::B1 => "internal",
+        ConductorCondition::B2 => "external uncoated; the mask does not provably cover the gap",
+        ConductorCondition::B4 => "external coated",
+    };
+    format!(
+        "copper is closer to {target} than the profile allows; {} requires {:.3} mm ({:?}, {voltage_v} V, {why}), profile {:.3} mm",
+        crate::ipc::IPC_2221,
+        Nm::new(limit_nm).to_mm(),
+        condition,
+        Nm::new(profile_limit_nm).to_mm()
+    )
+}
+
 fn spacing_pair(
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
@@ -359,8 +567,8 @@ pub(crate) fn check_region_spacing(
     connectivity: Option<&Connectivity>,
     findings: &mut Vec<Finding>,
 ) {
-    let limit_nm = profile.spacing_nm;
-    if limit_nm <= 0 {
+    let profile_limit_nm = profile.spacing_nm;
+    if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 {
         return;
     }
     for (layer_index, layer) in board.layers.iter().enumerate() {
@@ -372,12 +580,20 @@ pub(crate) fn check_region_spacing(
             continue;
         }
         let tree = rstar::RTree::bulk_load(segments);
+        let exposed = if profile.voltage_v > 0.0 {
+            exposed_objects(board, layer)
+        } else {
+            Vec::new()
+        };
+        let limit_nm = layer_query_limit_nm(profile, layer, &exposed);
         let check = PourSpacing {
             layer,
             layer_index,
             nets,
             connectivity,
-            limit_nm,
+            profile,
+            profile_limit_nm,
+            exposed: &exposed,
             limit: Nm::new(limit_nm).to_mm(),
         };
         check.against_copper(&tree, findings);
@@ -391,23 +607,30 @@ struct PourSpacing<'a> {
     layer_index: usize,
     nets: Option<&'a NetMap>,
     connectivity: Option<&'a Connectivity>,
-    limit_nm: i64,
+    profile: &'a Profile,
+    profile_limit_nm: i64,
+    exposed: &'a [bool],
     limit: f64,
 }
 
 impl PourSpacing<'_> {
+    /// The limit for one pair, with the IPC column when it governs.
+    fn pair_limit_nm(&self, left: usize, right: usize) -> (i64, ConductorCondition, bool) {
+        pair_limit_nm(self.profile, self.layer, self.exposed, left, right)
+    }
+
     /// One finding, with the layer and limit this check carries.
-    fn finding(&self, measured_nm: i64, position_nm: [i64; 2], message: &str) -> Finding {
+    fn finding(&self, gap: i64, limit_nm: i64, message: String, position_nm: [i64; 2]) -> Finding {
         Finding {
             rule: "copper.pour_spacing".to_owned(),
             severity: Severity::Error,
             count: 1,
             layer: self.layer.name.clone(),
             layer_index: Some(self.layer_index),
-            measured_nm,
-            limit_nm: self.limit_nm,
+            measured_nm: gap,
+            limit_nm,
             position_nm,
-            message: message.to_owned(),
+            message,
             sites: Vec::new(),
         }
     }
@@ -451,7 +674,8 @@ impl PourSpacing<'_> {
                 }
                 let (best, on_copper, on_pour) = closest_to_segment(&ring, segment);
                 let gap = (best - reach).max(0);
-                if gap == 0 || !below_minimum(gap, self.limit_nm) {
+                let (limit_nm, condition, governs) = self.pair_limit_nm(index, pour);
+                if limit_nm <= 0 || gap == 0 || !below_minimum(gap, limit_nm) {
                     continue;
                 }
                 if !clearance_between(self.connectivity, self.nets, self.layer_index, index, pour) {
@@ -461,8 +685,16 @@ impl PourSpacing<'_> {
                 let position = copper_edge(on_copper, on_pour, reach, best);
                 findings.push(self.finding(
                     gap,
+                    limit_nm,
+                    spacing_message(
+                        limit_nm,
+                        condition,
+                        self.profile.voltage_v,
+                        governs,
+                        self.profile_limit_nm,
+                        "a pour",
+                    ),
                     position,
-                    "copper is closer to a pour than the profile allows",
                 ));
                 break;
             }
@@ -492,7 +724,9 @@ impl PourSpacing<'_> {
                     continue;
                 }
                 let gap = segment_distance(segment.a, segment.b, other.a, other.b);
-                if gap == 0 || !below_minimum(gap, self.limit_nm) {
+                let (limit_nm, condition, governs) =
+                    self.pair_limit_nm(segment.object as usize, other.object as usize);
+                if limit_nm <= 0 || gap == 0 || !below_minimum(gap, limit_nm) {
                     continue;
                 }
                 if !clearance_between(
@@ -507,11 +741,19 @@ impl PourSpacing<'_> {
                 reported.insert(pair);
                 findings.push(self.finding(
                     gap,
+                    limit_nm,
+                    spacing_message(
+                        limit_nm,
+                        condition,
+                        self.profile.voltage_v,
+                        governs,
+                        self.profile_limit_nm,
+                        "pours",
+                    ),
                     [
                         (segment.a.x.get() + segment.b.x.get()) / 2,
                         (segment.a.y.get() + segment.b.y.get()) / 2,
                     ],
-                    "pours are closer than the profile allows",
                 ));
             }
         }

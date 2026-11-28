@@ -14949,3 +14949,30 @@ one propagated trace and three matched pads; after `Убрать` the same board
 `Nets: 3 extracted`. One candidate in a folder is attached, two are refused and
 left in the picker, and a text file without the header returns the reader's
 `not an IPC-D-356 file` message.
+
+## 0.0.904 — Conductor spacing follows the IPC-2221B voltage column
+
+`cargo test -p etcharion-dfm ipc2221`, debug test profile. Fixture: a synthetic
+board with two 0.2 mm traces whose copper edges are 0.050 mm apart, one copper
+layer, run with no mask, with a covering mask and with one mask opening; no
+customer data.
+
+| Voltage | Condition | Column used | Limit |
+|---:|---|---|---:|
+| 0 V | B4 (default) | profile only | 0.150 mm |
+| 48 V | B1, inner | B1 | 0.100 mm |
+| 48 V | B2, bare outer | B2 | 0.600 mm |
+| 48 V | B4, masked outer | B4 | 0.130 mm |
+| 48 V | mask opening over one trace | B2 | 0.600 mm |
+| 325 V | B2 | B2 | 2.500 mm |
+| 1000 V | B2 | B2 | 5.000 mm |
+| 1000 V | B4 | B4 | 2.325 mm (0.80 + 0.00305 × 500) |
+
+Twelve tests pass. The Markdown header prints
+`Spacing: profile 0.150 · IPC-2221B 2.50 (B2, 325 V)` when the voltage limit is
+the tighter one, and prints no `Spacing:` line when the profile's 0.150 mm is
+stricter.
+
+The 1000 V B4 row is the table's 0.80 mm plus 1.525 mm. Using 2.50 mm as the
+base would give 4.025 mm, but 2.50 mm is the B2 500 V row; Table 6-1's B4 row
+is 0.80 mm, so 2.325 mm is the value the table states.

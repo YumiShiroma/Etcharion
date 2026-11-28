@@ -113,6 +113,7 @@ pub fn check(layout: &Layout, limits: &Limits) -> Report {
         template: None,
         level: None,
         foil_um: None,
+        spacing: None,
         nets: 0,
         net_source: None,
         netlist: None,

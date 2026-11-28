@@ -173,6 +173,21 @@ impl Report {
             }
             text.push('\n');
         }
+        if let Some(spacing) = &self.spacing
+            && spacing.ipc_nm > spacing.profile_nm
+        {
+            let profile = if spacing.profile_nm > 0 {
+                format!("{:.3}", Nm::new(spacing.profile_nm).to_mm())
+            } else {
+                "unset".to_owned()
+            };
+            text.push_str(&format!(
+                "Spacing: profile {profile} · IPC-2221B {:.2} ({:?}, {} V)\n\n",
+                Nm::new(spacing.ipc_nm).to_mm(),
+                spacing.condition,
+                spacing.voltage_v
+            ));
+        }
         text.push_str(&format!(
             "IPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
             self.ipc_class,
