@@ -137,6 +137,24 @@ canonicalises every resolved member and refuses one that leaves the canonical
 job root. Both report `OdbError::Escape` with the matrix member, so a symlink
 planted in a job cannot turn a layer lookup into a read elsewhere.
 
+## IPC-D-356
+
+Implemented in `crates/dfm/src/d356.rs`.
+
+| Limit | Value | Above it |
+|---|---:|---|
+| Empty input | 0 bytes | `Error::Empty` |
+| A file without a line naming `IPC-D-356` in its first 4 KiB | — | `Error::Header` |
+| File size | 256 MiB | `Error::TooLarge`, names the size and the cap |
+| `317`/`327` records | 1 000 000 | `Error::TooMany`, names the count and the cap |
+
+`MAX_BYTES` and `MAX_RECORDS` are checked by `d356::parse` before the record is
+kept, so a file that asks for more is refused rather than truncated. A line that
+is too short or whose `X`/`Y` is not a signed integer is not a limit: it is
+dropped and counted in `Stats::skipped`, the reader's usual lenient path for a
+record it cannot use. The parser never recurses and decodes a field at a time,
+so a long line costs linear work and cannot overflow the stack.
+
 ## IPC-2581
 
 Implemented in `crates/ipc2581`.

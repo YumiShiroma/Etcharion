@@ -22,9 +22,11 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 mod connectivity;
+pub mod d356;
 mod ipc;
 pub mod panel;
 mod profile;
+mod report;
 mod rules;
 mod shape;
 mod template;
@@ -33,6 +35,7 @@ mod template;
 mod tests;
 
 use connectivity::{Connectivity, NetState};
+pub use d356::{NetlistReport, apply_netlist};
 pub use profile::{NotChecked, Profile, ValueSource};
 use rules::*;
 use shape::{ShapeItem, index_layer, shape_distance};
@@ -234,150 +237,14 @@ pub struct Report {
     /// Where those nets came from, absent when the run had no connectivity.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net_source: Option<NetSource>,
+    /// What an IPC-D-356 netlist import did, absent when no netlist was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub netlist: Option<NetlistReport>,
     /// Findings, sorted by rule, layer and position.
     pub findings: Vec<Finding>,
     /// Findings accepted by a waiver.
     #[serde(default)]
     pub waived: Vec<WaivedFinding>,
-}
-
-impl Report {
-    /// Counts active findings of one severity.
-    ///
-    /// The dock asks for the three counts several times per frame. Waivers are
-    /// usually none and never many, so the set is built only when there are
-    /// any: checking each finding against each waiver made the count grow with
-    /// the product of the two.
-    #[must_use]
-    pub fn count(&self, severity: Severity) -> usize {
-        if self.waived.is_empty() {
-            return self
-                .findings
-                .iter()
-                .filter(|finding| finding.severity == severity)
-                .count();
-        }
-        let waived: BTreeSet<usize> = self.waived.iter().map(|waived| waived.index).collect();
-        self.findings
-            .iter()
-            .enumerate()
-            .filter(|(index, finding)| finding.severity == severity && !waived.contains(index))
-            .count()
-    }
-
-    /// Number of waived findings.
-    #[must_use]
-    pub fn waived_count(&self) -> usize {
-        self.waived.len()
-    }
-
-    /// Number of violations the waived findings stand for.
-    ///
-    /// One clearance finding can stand for hundreds of sites; the header and
-    /// the checklist say how many places a waiver silenced, not how many rows
-    /// were folded away.
-    #[must_use]
-    pub fn waived_instances(&self) -> usize {
-        self.waived
-            .iter()
-            .filter_map(|waived| self.findings.get(waived.index))
-            .map(|finding| finding.count)
-            .sum()
-    }
-
-    /// Whether a finding index was accepted by a waiver.
-    #[must_use]
-    pub fn is_waived(&self, index: usize) -> bool {
-        self.waived.iter().any(|waived| waived.index == index)
-    }
-
-    /// Applies waivers to the report. Measurements are not changed.
-    pub fn apply_waivers(&mut self, waivers: &[Waiver]) {
-        for waiver in waivers {
-            for (index, finding) in self.findings.iter().enumerate() {
-                if !waiver.accepts(finding, &self.profile) {
-                    continue;
-                }
-                if self.is_waived(index) {
-                    continue;
-                }
-                self.waived.push(WaivedFinding {
-                    index,
-                    rule: finding.rule.clone(),
-                    layer: finding.layer.clone(),
-                    position_nm: finding.position_nm,
-                    reason: waiver.reason.clone(),
-                });
-            }
-        }
-    }
-
-    /// Recomputes the waived list from the waivers that remain.
-    ///
-    /// Un-waiving one rule must restore exactly the findings the other waivers
-    /// accepted, so the list is rebuilt rather than patched.
-    pub fn rebuild_waivers(&mut self, waivers: &[Waiver]) {
-        self.waived.clear();
-        self.apply_waivers(waivers);
-    }
-
-    /// Renders the report as JSON.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`DfmError::Profile`] if serialisation fails, which it cannot in
-    /// practice.
-    pub fn to_json(&self) -> Result<String, DfmError> {
-        serde_json::to_string_pretty(self).map_err(|error| DfmError::Profile(error.to_string()))
-    }
-
-    /// Renders the report as Markdown.
-    #[must_use]
-    pub fn to_markdown(&self) -> String {
-        let mut text = format!("# DFM report\n\nProfile: **{}**\n\n", self.profile);
-        if let Some(template) = &self.template {
-            let level = self.level.as_deref().unwrap_or("unknown");
-            let foil = self
-                .foil_um
-                .map_or_else(String::new, |foil| format!(", foil {foil} µm"));
-            text.push_str(&format!(
-                "Template: **{template}** — level {level}{foil}\n\n"
-            ));
-        }
-        let nets = match self.net_source {
-            Some(source) => format!("Nets: {} {}", self.nets, source.label()),
-            None => "Nets: not checked".to_owned(),
-        };
-        text.push_str(&format!(
-            "{nets}\n\nIPC class: {}\n\n| Severity | Count |\n|---|---:|\n| error | {} |\n| warning | {} |\n| info | {} |\n",
-            self.ipc_class,
-            self.count(Severity::Error),
-            self.count(Severity::Warning),
-            self.count(Severity::Info)
-        ));
-        if self.waived_count() > 0 {
-            text.push_str(&format!("\n{} finding(s) waived.\n", self.waived_count()));
-        }
-        if self.findings.is_empty() {
-            text.push_str("\nNo findings.\n");
-            return text;
-        }
-        text.push_str("\n| Rule | Severity | Layer | Count | Measured | Limit | Position |\n|---|---|---|---:|---:|---:|---|\n");
-        for finding in &self.findings {
-            text.push_str(&format!(
-                "| {} | {:?} | {} | {} | {} mm | {} mm | {:.3}, {:.3} |\n",
-                finding.rule,
-                finding.severity,
-                finding.layer,
-                finding.count,
-                mm(finding.measured_nm),
-                mm(finding.limit_nm),
-                Nm::new(finding.position_nm[0]).to_mm(),
-                Nm::new(finding.position_nm[1]).to_mm()
-            ));
-        }
-        text
-    }
 }
 
 fn default_ipc_class() -> u8 {
@@ -543,6 +410,22 @@ pub fn run(board: &Board, profile: &Profile) -> Report {
 /// Runs every implemented rule, optionally skipping same-net clearance pairs.
 #[must_use]
 pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<Nets<'_>>) -> Report {
+    run_with_netlist(board, profile, nets, None)
+}
+
+/// Runs every rule with connectivity and, optionally, an imported test netlist.
+///
+/// The import itself is [`apply_netlist`]: it writes the names into the pads it
+/// matched. This entry point only carries what the import measured into the
+/// report, so the header can say `Nets: N imported (netlist)` and a name the
+/// artwork and the file disagree on becomes one data finding.
+#[must_use]
+pub fn run_with_netlist(
+    board: &Board,
+    profile: &Profile,
+    nets: Option<Nets<'_>>,
+    netlist: Option<&NetlistReport>,
+) -> Report {
     let profile = &profile.resolve(board);
     let connectivity = nets.map(|nets| Connectivity::new(board, nets.map));
     let mut findings = Vec::new();
@@ -584,6 +467,26 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<Nets<'_>>) -
         let source = nets.map_or(NetSource::Extracted, |nets| nets.source);
         check_copper_shorts(board, connectivity, source, &mut findings);
     }
+    if let Some(netlist) = netlist
+        && netlist.conflicts > 0
+    {
+        findings.push(Finding {
+            rule: "netlist.conflict".to_owned(),
+            severity: Severity::Warning,
+            count: netlist.conflicts,
+            layer: String::new(),
+            layer_index: None,
+            measured_nm: 0,
+            limit_nm: 0,
+            position_nm: [0, 0],
+            message: format!(
+                "{} pad{} named differently by the netlist and the artwork; the artwork keeps its name",
+                netlist.conflicts,
+                if netlist.conflicts == 1 { "" } else { "s" }
+            ),
+            sites: Vec::new(),
+        });
+    }
 
     let mut findings = aggregate(findings);
 
@@ -621,6 +524,7 @@ pub fn run_with_nets(board: &Board, profile: &Profile, nets: Option<Nets<'_>>) -
         foil_um: origin.as_ref().and_then(|(_, _, foil)| *foil),
         nets: net_count,
         net_source,
+        netlist: netlist.cloned(),
         findings,
         waived: Vec::new(),
     }

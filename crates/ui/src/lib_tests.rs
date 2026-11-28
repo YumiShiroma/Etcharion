@@ -123,6 +123,7 @@ mod finding_search_tests {
             foil_um: None,
             nets: 0,
             net_source: None,
+            netlist: None,
             findings: vec![
                 finding("copper.spacing", "F.Cu", "Close pair"),
                 finding("drill.hole", "", "Small hole"),

@@ -233,6 +233,7 @@ mod tests {
             foil_um: None,
             nets: 0,
             net_source: None,
+            netlist: None,
             findings: vec![finding(rule)],
             waived: Vec::new(),
         }
@@ -321,6 +322,7 @@ mod tests {
             foil_um: None,
             nets: 0,
             net_source: None,
+            netlist: None,
             findings,
             waived: Vec::new(),
         };

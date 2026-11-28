@@ -907,6 +907,7 @@ mod grouping_tests {
             foil_um: None,
             nets: 0,
             net_source: None,
+            netlist: None,
             findings: vec![
                 finding("copper.spacing", 3, 16_000),
                 finding("copper.spacing", 29, 12_000),
@@ -950,6 +951,7 @@ mod grouping_tests {
             foil_um: None,
             nets: 0,
             net_source: None,
+            netlist: None,
             findings: vec![
                 finding("mask.expansion", 108, 50_000),
                 finding("mask.expansion", 108, 40_000),

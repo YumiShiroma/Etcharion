@@ -44,6 +44,7 @@ fn a_waiver_removes_a_finding_from_the_counts() {
         foil_um: None,
         nets: 0,
         net_source: None,
+        netlist: None,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,
@@ -83,6 +84,7 @@ fn a_waiver_for_another_layer_does_not_apply() {
         foil_um: None,
         nets: 0,
         net_source: None,
+        netlist: None,
         findings: vec![Finding {
             rule: "copper.spacing".to_owned(),
             severity: Severity::Error,
@@ -136,6 +138,7 @@ fn report_of(profile: &str, findings: Vec<Finding>) -> Report {
         foil_um: None,
         nets: 0,
         net_source: None,
+        netlist: None,
         findings,
         waived: Vec::new(),
     }
