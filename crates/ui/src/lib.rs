@@ -652,6 +652,8 @@ struct ShellUi {
     tab: panels::TabTool,
     /// The net assignment dialog.
     net: windows::NetUi,
+    /// The voltage draft of the net selected in the Info card.
+    net_voltage: panels::NetVoltageUi,
     /// The via dialog.
     via: windows::ViaUi,
     /// The connect-two-objects dialog.

@@ -486,6 +486,74 @@ pub struct Board {
     /// Coordinate origins. Parsers start at zero, which is the coordinate
     /// system the exporter used.
     pub origins: crate::origins::Origins,
+    /// Peak working voltage per net name, in volts.
+    ///
+    /// Empty means no net has a stated voltage and a rule falls back to a
+    /// board-wide value. The archive treats a missing `net_voltages` object as
+    /// empty, which is the same default an optional `serde(default)` field
+    /// gives; a present entry is accepted only when it is a positive, finite
+    /// number. Values are keyed by the `.N` name the artwork states, not by an
+    /// extractor's transient number.
+    pub net_voltages: BTreeMap<String, f64>,
+}
+
+/// Why a per-net voltage was refused.
+#[derive(Clone, Debug, Error, PartialEq)]
+pub enum NetVoltageError {
+    /// The net name is empty, so no object could ever match it.
+    #[error("a net voltage needs a non-empty net name")]
+    EmptyNet,
+    /// The value is not a positive, finite number of volts.
+    #[error("net `{net}` voltage {value} V is not a positive finite number")]
+    Invalid {
+        /// Net name involved.
+        net: String,
+        /// Value as the caller spelled it.
+        value: f64,
+    },
+}
+
+impl Board {
+    /// The stated peak voltage of one net, when it has one.
+    #[must_use]
+    pub fn net_voltage(&self, net: &str) -> Option<f64> {
+        self.net_voltages.get(net).copied()
+    }
+
+    /// Sets or clears one net's peak voltage.
+    ///
+    /// `None` removes the entry and returns the board to "unknown". A value
+    /// must be positive and finite: zero is not a voltage a clearance table can
+    /// use, and an infinite one cannot be serialised into the archive.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`NetVoltageError::EmptyNet`] for a blank name and
+    /// [`NetVoltageError::Invalid`] for a value that is not positive and finite.
+    pub fn set_net_voltage(
+        &mut self,
+        net: &str,
+        volts: Option<f64>,
+    ) -> Result<(), NetVoltageError> {
+        let net = net.trim();
+        if net.is_empty() {
+            return Err(NetVoltageError::EmptyNet);
+        }
+        match volts {
+            Some(value) if !value.is_finite() || value <= 0.0 => Err(NetVoltageError::Invalid {
+                net: net.to_owned(),
+                value,
+            }),
+            Some(value) => {
+                self.net_voltages.insert(net.to_owned(), value);
+                Ok(())
+            }
+            None => {
+                self.net_voltages.remove(net);
+                Ok(())
+            }
+        }
+    }
 }
 
 impl Board {

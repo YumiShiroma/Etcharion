@@ -508,11 +508,18 @@ header prints `Spacing: profile 0.150 · IPC-2221B 2.50 (B2, 325 V)` when the IP
 limit governs. `copper.pour_spacing` applies the same pair limit, so a pour
 boundary is treated as a conductor too.
 
-The one board-wide voltage is the honest limit of this build. The canonical
-model has no voltage on a net, so a per-net limit would need a model change (an
-attribute on the net or the copper, carried by every reader) and an ADR before
-it could be implemented; that change is not made here, and one number standing
-for the whole board can only over-report, never miss a pair.
+The board also carries a per-net peak voltage: `Board::net_voltages` maps the
+`.N` name an artwork states to volts, and the Info card edits it with three
+decimals. For a pair of nets A and B the voltage is `|V_A − V_B|` when both
+nets state one. When only one states it, that magnitude is used against zero,
+because the other side is assumed ground. When neither does, the profile-wide
+`voltage_v` is the fallback; that fallback is what a board without net names
+gets, and it can only over-report, never miss a pair. A value of zero is not
+stored — ground is an absent entry, not `0 V` — so the archive refuses a
+non-positive voltage on read. The finding names the pair as
+`VCC–GND, 240.000 V` or `VCC against ground, 240.000 V` beside the column.
+`docs/formats/project.md` records the optional archive field and
+[ADR 0015](adr/0015-per-net-voltage.md) why it did not move the format version.
 
 IPC-2221 is a **design reference** for conductor spacing, not a safety standard
 and not a qualification of the finished assembly. It does not replace the
@@ -529,7 +536,8 @@ The profile page groups the limits by source: one section for the template
 (naming its level and foil), one for the IPC values (naming the editions and the
 class, marked secondary), one for manual edits, and one for everything no rule
 can read. Above them sit the two IPC-2221B rows: «Highest voltage on the board»
-(0 = ignore) and «Conductor condition», with the B1/B2/B4 meanings on one line.
+(0 = ignore; used only for pairs where neither net states a voltage) and
+«Conductor condition», with the B1/B2/B4 meanings on one line.
 An unset row says «не задано — DFM не проверяет»; the board size says
 «задаёт фабрика» and the text parameters say «модель не несёт размер текста».
 Editing a field turns it manual and moves it to that section on the next frame.
@@ -574,7 +582,7 @@ their citations live beside each other in `crates/dfm/src/ipc.rs`.
 | IPC-7525B | area ratio 0.66 and aspect ratio 1.5 for stencil apertures; the standard states ratios, not a wall width, and does not split the limit by class | `paste_area_ratio_min`, checked by `paste.area_ratio`. The aspect ratio is not a DFM rule yet; the Stencil mode computes it. |
 | IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the rule reports an unknown layer span instead of firing. |
 | IPC-6012 | class 3 annular floor 0.050 mm external and 0.025 mm internal | class 3 only, and only when the template is silent. The edition was not supplied, so the provenance prints `IPC-6012` without one. |
-| IPC-2221B, Table 6-1 | conductor spacing by peak voltage, with B1 inner, B2 external uncoated and B4 external coated columns | `voltage_v` and `conductor_condition`, applied by `copper.spacing` and `copper.pour_spacing`; the layer and mask choose the column, `B2` when coverage cannot be proved. |
+| IPC-2221B, Table 6-1 | conductor spacing by peak voltage, with B1 inner, B2 external uncoated and B4 external coated columns | `voltage_v`, `Board::net_voltages` and `conductor_condition`, applied by `copper.spacing` and `copper.pour_spacing`; a pair uses the two nets' difference when both are known, one against ground when one is, and the profile value otherwise. |
 
 Waiting for the owner:
 
@@ -582,9 +590,6 @@ Waiting for the owner:
 - the IPC-2226A diameter and land table if the model ever gains a microvia
   land concept (the published summaries give about 325 µm capture at class 2,
   350 µm at class 3 and a 250 µm target, but this build has no field for them);
-- a per-net voltage attribute, so a spacing limit can follow the actual net
-  instead of one board-wide number; that is a model change and an ADR, and the
-  profile-level limit above is what can be finished honestly without it;
 - a way for a hole to say which layers it spans, which the microvia aspect
   rule needs before it can measure instead of reporting an unknown depth.
 

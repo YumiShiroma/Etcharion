@@ -85,41 +85,13 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
     if let Some(library) = &commit.library {
         board.library = direction.state(&library.before, &library.after).clone();
     }
+    if let Some(voltages) = &commit.net_voltages {
+        board.net_voltages = direction.state(&voltages.before, &voltages.after).clone();
+    }
     // A component delta touches only the entries it names, in the order the
     // command made them: undo takes an appended component out and puts a changed
     // one back, redo does the reverse.
-    for edit in direction.order(&commit.components) {
-        match (direction, edit) {
-            (Direction::Back, ComponentEdit::Added { index, .. }) => {
-                if *index < board.components.len() {
-                    board.components.remove(*index);
-                }
-            }
-            (Direction::Forward, ComponentEdit::Added { index, component }) => {
-                let at = (*index).min(board.components.len());
-                board.components.insert(at, component.clone());
-            }
-            (Direction::Back, ComponentEdit::Changed { index, before, .. }) => {
-                if let Some(slot) = board.components.get_mut(*index) {
-                    *slot = before.clone();
-                }
-            }
-            (Direction::Forward, ComponentEdit::Changed { index, after, .. }) => {
-                if let Some(slot) = board.components.get_mut(*index) {
-                    *slot = after.clone();
-                }
-            }
-            (Direction::Back, ComponentEdit::Removed { index, component }) => {
-                let at = (*index).min(board.components.len());
-                board.components.insert(at, component.clone());
-            }
-            (Direction::Forward, ComponentEdit::Removed { index, .. }) => {
-                if *index < board.components.len() {
-                    board.components.remove(*index);
-                }
-            }
-        }
-    }
+    replay_components(board, &commit.components, direction);
     for change in direction.order(&commit.changes) {
         let state = direction.state(&change.before, &change.after);
         if let Some(layer) = board.layers.get_mut(change.layer) {
@@ -166,6 +138,42 @@ pub(super) fn replay(board: &mut Board, commit: &Commit, direction: Direction) {
             let index = layer.objects.len() - 1;
             layer.set_arc(index, object.object.arc);
             layer.assign_attributes(index, object.object.attributes);
+        }
+    }
+}
+
+/// Writes the component deltas of one commit in the direction's order.
+fn replay_components(board: &mut Board, edits: &[ComponentEdit], direction: Direction) {
+    for edit in direction.order(edits) {
+        match (direction, edit) {
+            (Direction::Back, ComponentEdit::Added { index, .. }) => {
+                if *index < board.components.len() {
+                    board.components.remove(*index);
+                }
+            }
+            (Direction::Forward, ComponentEdit::Added { index, component }) => {
+                let at = (*index).min(board.components.len());
+                board.components.insert(at, component.clone());
+            }
+            (Direction::Back, ComponentEdit::Changed { index, before, .. }) => {
+                if let Some(slot) = board.components.get_mut(*index) {
+                    *slot = before.clone();
+                }
+            }
+            (Direction::Forward, ComponentEdit::Changed { index, after, .. }) => {
+                if let Some(slot) = board.components.get_mut(*index) {
+                    *slot = after.clone();
+                }
+            }
+            (Direction::Back, ComponentEdit::Removed { index, component }) => {
+                let at = (*index).min(board.components.len());
+                board.components.insert(at, component.clone());
+            }
+            (Direction::Forward, ComponentEdit::Removed { index, .. }) => {
+                if *index < board.components.len() {
+                    board.components.remove(*index);
+                }
+            }
         }
     }
 }

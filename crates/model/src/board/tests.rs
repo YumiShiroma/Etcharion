@@ -353,6 +353,30 @@ fn a_new_aperture_starts_at_ten_whatever_the_low_codes() {
 }
 
 #[test]
+fn a_net_voltage_is_set_and_cleared() {
+    let mut board = Board::new();
+    board.set_net_voltage("VBUS", Some(240.0)).expect("set");
+    assert_eq!(board.net_voltage("VBUS"), Some(240.0));
+
+    board.set_net_voltage("VBUS", None).expect("clear");
+    assert_eq!(board.net_voltage("VBUS"), None);
+    assert!(board.net_voltages.is_empty());
+}
+
+#[test]
+fn a_non_positive_net_voltage_is_refused() {
+    let mut board = Board::new();
+    for value in [0.0, -1.0, f64::NAN, f64::INFINITY] {
+        assert!(
+            board.set_net_voltage("VBUS", Some(value)).is_err(),
+            "{value} must be refused"
+        );
+    }
+    assert!(board.set_net_voltage("", Some(12.0)).is_err());
+    assert!(board.net_voltages.is_empty());
+}
+
+#[test]
 fn a_new_aperture_takes_the_code_after_the_highest_one() {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
     let shape = || ApertureShape::Circle {

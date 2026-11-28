@@ -320,4 +320,23 @@ mod tests {
 
         assert!(ui.is_stale(&shared), "the drill rule reads the thickness");
     }
+
+    #[test]
+    fn a_net_voltage_marks_the_previous_findings_stale() {
+        let mut shared = SharedBoard::new(board());
+        let ui = DfmUi {
+            report_key: Some(shared.key()),
+            ..DfmUi::default()
+        };
+        let mut history = etcharion_ops::History::new(4);
+
+        etcharion_ops::set_net_voltage(&mut shared, &mut history, "VCC", Some(240.0))
+            .expect("set a voltage");
+
+        assert_eq!(history.depth(), 1, "one voltage is one history step");
+        assert!(
+            ui.is_stale(&shared),
+            "the spacing rule reads the per-net voltage"
+        );
+    }
 }

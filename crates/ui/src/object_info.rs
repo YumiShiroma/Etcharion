@@ -70,6 +70,7 @@ impl Shell {
                 .map(|row| (row.label(&self.localizer), row.value.clone()))
                 .collect::<Vec<_>>();
             self.field_grid(ui, &pairs);
+            self.net_voltage_field(ui, &net);
             return;
         }
 
@@ -102,6 +103,7 @@ impl Shell {
             .object_attributes(object)
             .and_then(|attributes| attributes.get(".N").cloned())
             .unwrap_or_else(|| "—".to_owned());
+        let voltage_net = net.clone();
         rows.push((self.localizer.tr("panel-net"), net));
         rows.push((self.localizer.tr("panel-layer"), layer_name));
         rows.push((self.localizer.tr("panel-layer-type"), layer.ty.to_string()));
@@ -125,6 +127,7 @@ impl Shell {
         // Details below the reference block.
         rows.extend(self.object_detail_rows(layer, object, hit.object));
         self.field_grid(ui, &rows);
+        self.net_voltage_field(ui, &voltage_net);
     }
 
     /// The rows under the reference block: side, tool, stroke and the rest.

@@ -128,6 +128,7 @@ mod replay;
 mod shapes;
 mod trim;
 mod via;
+mod voltage;
 
 pub use align::{AlignShift, align_layer};
 pub use cut::{cut_region, cut_trace};
@@ -139,6 +140,7 @@ pub use part::{delete_component, quick_part};
 pub use shapes::{add_arc, add_circle, add_ellipse, add_polygon, add_regions, add_trace};
 pub use trim::{TrimReport, trim_line, trim_line_on};
 pub use via::place_via;
+pub use voltage::{NetVoltagesEdit, set_net_voltage};
 
 use replay::{Direction, replay};
 
@@ -256,6 +258,8 @@ pub struct Commit {
     pub layers: Vec<LayerEdit>,
     /// Library contents before and after a library command.
     pub library: Option<LibraryEdit>,
+    /// Per-net peak voltages before and after a voltage command.
+    pub net_voltages: Option<NetVoltagesEdit>,
     /// A panel built from the board.
     pub panel: Option<PanelEdit>,
     /// The panel specification changed by a placed-tab command.
@@ -288,7 +292,6 @@ pub struct History {
 
 impl Commit {
     /// A commit that replaced, inserted or removed whole layers.
-    #[must_use]
     pub fn layers(label: impl Into<String>, layers: Vec<LayerEdit>) -> Self {
         Self {
             label: label.into(),
@@ -298,7 +301,6 @@ impl Commit {
     }
 
     /// A commit that changed only the project library.
-    #[must_use]
     pub fn library(label: impl Into<String>, before: Library, after: Library) -> Self {
         Self {
             label: label.into(),
@@ -308,7 +310,6 @@ impl Commit {
     }
 
     /// A commit that changed layer properties.
-    #[must_use]
     pub fn layer_meta(label: impl Into<String>, meta: Vec<LayerMeta>) -> Self {
         Self {
             label: label.into(),
@@ -318,7 +319,6 @@ impl Commit {
     }
 
     /// A commit that changed nothing but layer colours.
-    #[must_use]
     pub fn colours(label: impl Into<String>, colours: Vec<LayerColourEdit>) -> Self {
         Self {
             label: label.into(),
@@ -332,6 +332,7 @@ impl Commit {
         !self.colours.is_empty()
             && self.layers.is_empty()
             && self.library.is_none()
+            && self.net_voltages.is_none()
             && self.panel.is_none()
             && self.tabs.is_none()
             && self.meta.is_empty()
@@ -354,7 +355,6 @@ impl Commit {
     }
 
     /// A commit that replaced the board with a panel.
-    #[must_use]
     pub fn panel(label: impl Into<String>, before: Board, spec: PanelSpec) -> Self {
         Self {
             label: label.into(),

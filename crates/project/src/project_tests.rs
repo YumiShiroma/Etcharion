@@ -79,6 +79,43 @@ fn a_written_archive_reads_back() {
 }
 
 #[test]
+fn a_net_voltage_survives_a_project_archive() {
+    let dir = std::env::temp_dir().join("etcharion-project-net-voltages");
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("voltages.etchio");
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    board.set_net_voltage("VBUS", Some(240.0)).expect("set");
+    board.set_net_voltage("GND", Some(0.5)).expect("set");
+
+    write_board(&path, "voltages", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+
+    assert_eq!(project.board.net_voltage("VBUS"), Some(240.0));
+    assert_eq!(project.board.net_voltage("GND"), Some(0.5));
+    assert_eq!(project.board.net_voltages.len(), 2);
+    std::fs::remove_file(&path).ok();
+}
+
+#[test]
+fn an_invalid_net_voltage_in_the_manifest_is_refused() {
+    let mut board = Board::new();
+    let manifest = serde_json::json!({
+        "board": { "net_voltages": { "VBUS": 0.0 } }
+    });
+    let error = apply_net_voltages(&mut board, &manifest).expect_err("zero volts");
+    assert!(error.to_string().contains("VBUS"), "{error}");
+    assert!(board.net_voltages.is_empty());
+}
+
+#[test]
+fn a_missing_net_voltage_object_reads_as_empty() {
+    let mut board = Board::new();
+    apply_net_voltages(&mut board, &serde_json::json!({ "board": {} })).expect("default");
+    assert!(board.net_voltages.is_empty());
+}
+
+#[test]
 fn a_panel_spec_survives_a_project_archive() {
     let dir = std::env::temp_dir().join("etcharion-project-panel");
     std::fs::create_dir_all(&dir).unwrap();

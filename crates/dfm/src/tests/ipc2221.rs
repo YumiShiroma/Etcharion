@@ -49,6 +49,135 @@ fn spacing(profile: &Profile, board: &Board) -> Finding {
         .expect("a spacing finding")
 }
 
+/// The 0.05 mm pair with a net name and an optional voltage on each trace.
+fn pair_with_nets(names: [&str; 2], volts: [Option<f64>; 2]) -> Board {
+    let mut board = pair_on(LayerSide::Top);
+    let layer = &mut board.layers[0];
+    for (index, name) in names.iter().enumerate() {
+        let attributes = layer.intern_attributes(&std::collections::BTreeMap::from([(
+            ".N".to_owned(),
+            (*name).to_owned(),
+        )]));
+        layer.assign_attributes(index, attributes);
+        if let Some(volts) = volts[index] {
+            board.net_voltages.insert((*name).to_owned(), volts);
+        }
+    }
+    board
+}
+
+#[test]
+fn a_net_at_240_volts_against_ground_uses_the_b_column() {
+    let mut profile = profile();
+    profile.spacing_nm = 50_000;
+    profile.voltage_v = 0.0;
+    let board = pair_with_nets(["HV", "GND"], [Some(240.0), None]);
+    let finding = spacing(&profile, &board);
+    assert_eq!(finding.limit_nm, 1_250_000);
+    assert!(
+        finding.message.contains("HV against ground"),
+        "{}",
+        finding.message
+    );
+    assert!(finding.message.contains("240.000 V"), "{}", finding.message);
+    assert!(finding.message.contains("B2"), "{}", finding.message);
+}
+
+#[test]
+fn two_close_net_voltages_leave_almost_nothing_to_the_ipc_table() {
+    let mut profile = profile();
+    profile.spacing_nm = 50_000;
+    profile.voltage_v = 0.0;
+    let board = pair_with_nets(["HV", "LV"], [Some(240.0), Some(235.0)]);
+    let finding = spacing(&profile, &board);
+    assert_eq!(
+        finding.limit_nm, 100_000,
+        "a 5 V difference is the 0.1 mm row"
+    );
+    assert!(
+        finding.message.contains("HV–LV, 5.000 V"),
+        "{}",
+        finding.message
+    );
+}
+
+#[test]
+fn one_known_net_is_measured_against_zero() {
+    let mut profile = profile();
+    profile.spacing_nm = 50_000;
+    profile.voltage_v = 0.0;
+    let board = pair_with_nets(["HV", "UNKNOWN"], [Some(240.0), None]);
+    let finding = spacing(&profile, &board);
+    assert_eq!(finding.limit_nm, 1_250_000, "the unknown side is ground");
+}
+
+#[test]
+fn two_unknown_nets_fall_back_to_the_profile_voltage() {
+    let mut profile = profile();
+    profile.spacing_nm = 50_000;
+    profile.voltage_v = 240.0;
+    let board = pair_with_nets(["A", "B"], [None, None]);
+    let finding = spacing(&profile, &board);
+    assert_eq!(finding.limit_nm, 1_250_000);
+    assert!(
+        !finding.message.contains("against ground"),
+        "{}",
+        finding.message
+    );
+}
+
+#[test]
+fn a_pour_pair_uses_the_same_net_voltages() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            point(0.0, 0.0),
+            point(10.0, 0.0),
+            point(10.0, 10.0),
+            point(0.0, 10.0),
+        ],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[point(10.3, 5.0), point(12.0, 5.0)],
+        &[],
+    );
+    let gnd = layer.intern_attributes(&std::collections::BTreeMap::from([(
+        ".N".to_owned(),
+        "GND".to_owned(),
+    )]));
+    let hv = layer.intern_attributes(&std::collections::BTreeMap::from([(
+        ".N".to_owned(),
+        "HV".to_owned(),
+    )]));
+    layer.assign_attributes(0, gnd);
+    layer.assign_attributes(1, hv);
+    let mut board = Board::new();
+    board.push(layer);
+    board.net_voltages.insert("HV".to_owned(), 240.0);
+
+    let mut profile = profile();
+    profile.spacing_nm = 50_000;
+    profile.voltage_v = 0.0;
+    let finding = run(&board, &profile)
+        .findings
+        .into_iter()
+        .find(|finding| finding.rule == "copper.pour_spacing")
+        .expect("a pour spacing finding");
+    assert_eq!(finding.limit_nm, 1_250_000);
+    assert!(
+        finding.message.contains("HV against ground"),
+        "{}",
+        finding.message
+    );
+}
+
 #[test]
 fn zero_volts_leaves_the_profile_limit_in_charge() {
     let mut profile = profile();

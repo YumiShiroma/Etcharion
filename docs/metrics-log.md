@@ -14976,3 +14976,21 @@ stricter.
 The 1000 V B4 row is the table's 0.80 mm plus 1.525 mm. Using 2.50 mm as the
 base would give 4.025 mm, but 2.50 mm is the B2 500 V row; Table 6-1's B4 row
 is 0.80 mm, so 2.325 mm is the value the table states.
+
+## 0.0.905 — A pair's spacing follows the two nets' voltages
+
+Command: `cargo test -p etcharion-dfm ipc2221`, debug test profile.
+Fixture: the existing synthetic 0.05 mm two-trace board, now with `.N` names and
+`Board::net_voltages`; no customer data.
+
+| Net A | Net B | Difference | Column | Limit |
+|---:|---:|---:|---|---:|
+| 240 V | absent (ground) | 240 V | B2, bare outer | 1.250 mm |
+| 240 V | 235 V | 5 V | B2, bare outer | 0.100 mm |
+| 240 V | unknown | 240 V | B2, bare outer | 1.250 mm |
+| absent | absent, profile 240 V | 240 V | B2, bare outer | 1.250 mm |
+| 240 V pour | absent (ground) | 240 V | B2, bare outer | 1.250 mm |
+
+Five new DFM tests pass, the model sets and refuses values, the project archive
+round-trips the map and refuses a zero on read, ops undo restores the previous
+map, and the UI test shows the DFM key moving after one `set_net_voltage`.

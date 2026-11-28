@@ -195,6 +195,7 @@ fn write_project(
             "components": components_value(board),
             "layers": [],
             "origins": origins_value(board),
+            "net_voltages": net_voltages_value(board),
             "panel_spec": extras.panel.map_or(Value::Null, |spec| {
                 serde_json::to_value(spec).unwrap_or(Value::Null)
             }),
@@ -400,6 +401,7 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     };
     apply_components(&mut board, &manifest);
     apply_origins(&mut board, &manifest);
+    apply_net_voltages(&mut board, &manifest)?;
     let sidecar = guard.read(&mut archive, LAYER_TYPES)?;
     layers::restore(sidecar.as_deref(), &mut board);
     if let Some(entries) = manifest.get("library").and_then(Value::as_array) {
@@ -489,6 +491,47 @@ fn apply_origins(board: &mut Board, manifest: &Value) {
     board
         .origins
         .set(etcharion_model::OriginKind::PanelArray, read("panel_array"));
+}
+
+/// Writes the per-net peak voltages beside the nets the artwork carries.
+///
+/// The key is the `.N` name a copper object states. An empty map is written as
+/// `{}` rather than omitted, because the field is optional in the schema and a
+/// reader that predates it ignores it either way.
+fn net_voltages_value(board: &Board) -> Value {
+    json!(board.net_voltages)
+}
+
+/// Reads the optional per-net voltage map; an older archive has none.
+///
+/// A missing object is the empty map, which is the archive's `serde(default)`
+/// for this field. A present entry must be a positive finite number: zero and
+/// a negative value are not voltages the IPC table can use, and silently
+/// dropping one would make the spacing check look stricter or looser than the
+/// archive says.
+fn apply_net_voltages(board: &mut Board, manifest: &Value) -> Result<(), ProjectError> {
+    let Some(entries) = manifest
+        .get("board")
+        .and_then(|board| board.get("net_voltages"))
+    else {
+        return Ok(());
+    };
+    let Some(entries) = entries.as_object() else {
+        return Err(ProjectError::Manifest(
+            "board.net_voltages is not an object".to_owned(),
+        ));
+    };
+    for (net, value) in entries {
+        let Some(volts) = value.as_f64() else {
+            return Err(ProjectError::Manifest(format!(
+                "net `{net}` voltage is not a number"
+            )));
+        };
+        board
+            .set_net_voltage(net, Some(volts))
+            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
+    }
+    Ok(())
 }
 
 fn components_value(board: &Board) -> Value {
@@ -708,6 +751,7 @@ pub fn manifest_value(title: &str, sources: &[SourceFile]) -> Value {
             "libraries": [],
             "library_paths": [],
             "object_nets": [],
+            "net_voltages": {},
             "aperture_descriptions": [],
             "net_points": {},
             "tool_tables": [],

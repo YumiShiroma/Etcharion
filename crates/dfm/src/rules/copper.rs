@@ -47,7 +47,7 @@ pub(crate) fn check_spacing(
     findings: &mut Vec<Finding>,
 ) {
     let profile_limit_nm = profile.spacing_nm;
-    if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 {
+    if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 && board.net_voltages.is_empty() {
         return;
     }
 
@@ -57,14 +57,15 @@ pub(crate) fn check_spacing(
         }
         // Mask exposure only matters when a voltage is set; without one the
         // profile's single spacing limit is used and no mask index is built.
-        let exposed = if profile.voltage_v > 0.0 {
+        let exposed = if profile.voltage_v > 0.0 || !board.net_voltages.is_empty() {
             exposed_objects(board, layer)
         } else {
             Vec::new()
         };
-        let query_limit_nm = layer_query_limit_nm(profile, layer, &exposed);
+        let query_limit_nm = layer_query_limit_nm(board, profile, layer_index, layer, &exposed);
         let limit = Nm::new(query_limit_nm).to_mm();
         check_layer_spacing(
+            board,
             layer,
             layer_index,
             &exposed,
@@ -81,6 +82,7 @@ pub(crate) fn check_spacing(
 /// Every pad and trace pair on one copper layer, against the pair's own limit.
 #[allow(clippy::too_many_arguments)]
 fn check_layer_spacing(
+    board: &Board,
     layer: &etcharion_model::Layer,
     layer_index: usize,
     exposed: &[bool],
@@ -142,8 +144,15 @@ fn check_layer_spacing(
             if other.object as usize <= index {
                 continue;
             }
-            let (limit_nm, condition, governs) =
-                pair_limit_nm(profile, layer, exposed, index, other.object as usize);
+            let (limit_nm, condition, governs, volts) = pair_limit_nm(
+                board,
+                profile,
+                layer_index,
+                layer,
+                exposed,
+                index,
+                other.object as usize,
+            );
             if limit_nm <= 0 {
                 continue;
             }
@@ -174,7 +183,7 @@ fn check_layer_spacing(
                 message: spacing_message(
                     limit_nm,
                     condition,
-                    profile.voltage_v,
+                    &volts,
                     governs,
                     profile_limit_nm,
                     "a neighbour",
@@ -440,25 +449,30 @@ fn pair_condition(
 }
 
 /// The limit a pair is measured against, and whether the IPC column set it.
-fn pair_limit_nm(
+fn pair_limit_nm<'a>(
+    board: &'a Board,
     profile: &Profile,
+    layer_index: usize,
     layer: &etcharion_model::Layer,
     exposed: &[bool],
     left: usize,
     right: usize,
-) -> (i64, ConductorCondition, bool) {
+) -> (i64, ConductorCondition, bool, PairVolts<'a>) {
     let condition = pair_condition(profile, layer, exposed, left, right);
-    let ipc = crate::ipc::spacing_limit_nm(profile.voltage_v, condition);
+    let volts = pair_volts(board, profile, layer_index, left, right);
+    let ipc = crate::ipc::spacing_limit_nm(volts.volts, condition);
     if ipc > profile.spacing_nm {
-        (ipc, condition, true)
+        (ipc, condition, true, volts)
     } else {
-        (profile.spacing_nm, condition, false)
+        (profile.spacing_nm, condition, false, volts)
     }
 }
 
 /// The widest limit any pair on this layer can have, for the tree query.
 fn layer_query_limit_nm(
+    board: &Board,
     profile: &Profile,
+    layer_index: usize,
     layer: &etcharion_model::Layer,
     exposed: &[bool],
 ) -> i64 {
@@ -471,22 +485,27 @@ fn layer_query_limit_nm(
     } else {
         ConductorCondition::B4
     };
+    let voltage = layer_net_voltage(board, layer_index, layer).max(profile.voltage_v);
     profile
         .spacing_nm
-        .max(crate::ipc::spacing_limit_nm(profile.voltage_v, condition))
+        .max(crate::ipc::spacing_limit_nm(voltage, condition))
 }
 
 /// Names the column and the value that applied when IPC-2221B governs a pair.
 fn spacing_message(
     limit_nm: i64,
     condition: ConductorCondition,
-    voltage_v: f64,
+    volts: &PairVolts<'_>,
     governs: bool,
     profile_limit_nm: i64,
     target: &str,
 ) -> String {
+    let pair = volts
+        .describe()
+        .map(|pair| format!(" ({pair})"))
+        .unwrap_or_default();
     if !governs {
-        return format!("copper is closer to {target} than the profile allows");
+        return format!("copper is closer to {target} than the profile allows{pair}");
     }
     let why = match condition {
         ConductorCondition::B1 => "internal",
@@ -494,10 +513,11 @@ fn spacing_message(
         ConductorCondition::B4 => "external coated",
     };
     format!(
-        "copper is closer to {target} than the profile allows; {} requires {:.3} mm ({:?}, {voltage_v} V, {why}), profile {:.3} mm",
+        "copper is closer to {target} than the profile allows; {} requires {:.3} mm ({:?}, {:.3} V, {why}), profile {:.3} mm{pair}",
         crate::ipc::IPC_2221,
         Nm::new(limit_nm).to_mm(),
         condition,
+        volts.volts,
         Nm::new(profile_limit_nm).to_mm()
     )
 }
@@ -568,7 +588,7 @@ pub(crate) fn check_region_spacing(
     findings: &mut Vec<Finding>,
 ) {
     let profile_limit_nm = profile.spacing_nm;
-    if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 {
+    if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 && board.net_voltages.is_empty() {
         return;
     }
     for (layer_index, layer) in board.layers.iter().enumerate() {
@@ -580,13 +600,14 @@ pub(crate) fn check_region_spacing(
             continue;
         }
         let tree = rstar::RTree::bulk_load(segments);
-        let exposed = if profile.voltage_v > 0.0 {
+        let exposed = if profile.voltage_v > 0.0 || !board.net_voltages.is_empty() {
             exposed_objects(board, layer)
         } else {
             Vec::new()
         };
-        let limit_nm = layer_query_limit_nm(profile, layer, &exposed);
+        let limit_nm = layer_query_limit_nm(board, profile, layer_index, layer, &exposed);
         let check = PourSpacing {
+            board,
             layer,
             layer_index,
             nets,
@@ -603,6 +624,7 @@ pub(crate) fn check_region_spacing(
 
 /// One layer's pour spacing, with the limit and connectivity it is judged against.
 struct PourSpacing<'a> {
+    board: &'a Board,
     layer: &'a etcharion_model::Layer,
     layer_index: usize,
     nets: Option<&'a NetMap>,
@@ -615,8 +637,20 @@ struct PourSpacing<'a> {
 
 impl PourSpacing<'_> {
     /// The limit for one pair, with the IPC column when it governs.
-    fn pair_limit_nm(&self, left: usize, right: usize) -> (i64, ConductorCondition, bool) {
-        pair_limit_nm(self.profile, self.layer, self.exposed, left, right)
+    fn pair_limit_nm(
+        &self,
+        left: usize,
+        right: usize,
+    ) -> (i64, ConductorCondition, bool, PairVolts<'_>) {
+        pair_limit_nm(
+            self.board,
+            self.profile,
+            self.layer_index,
+            self.layer,
+            self.exposed,
+            left,
+            right,
+        )
     }
 
     /// One finding, with the layer and limit this check carries.
@@ -674,7 +708,7 @@ impl PourSpacing<'_> {
                 }
                 let (best, on_copper, on_pour) = closest_to_segment(&ring, segment);
                 let gap = (best - reach).max(0);
-                let (limit_nm, condition, governs) = self.pair_limit_nm(index, pour);
+                let (limit_nm, condition, governs, volts) = self.pair_limit_nm(index, pour);
                 if limit_nm <= 0 || gap == 0 || !below_minimum(gap, limit_nm) {
                     continue;
                 }
@@ -689,7 +723,7 @@ impl PourSpacing<'_> {
                     spacing_message(
                         limit_nm,
                         condition,
-                        self.profile.voltage_v,
+                        &volts,
                         governs,
                         self.profile_limit_nm,
                         "a pour",
@@ -724,7 +758,7 @@ impl PourSpacing<'_> {
                     continue;
                 }
                 let gap = segment_distance(segment.a, segment.b, other.a, other.b);
-                let (limit_nm, condition, governs) =
+                let (limit_nm, condition, governs, volts) =
                     self.pair_limit_nm(segment.object as usize, other.object as usize);
                 if limit_nm <= 0 || gap == 0 || !below_minimum(gap, limit_nm) {
                     continue;
@@ -745,7 +779,7 @@ impl PourSpacing<'_> {
                     spacing_message(
                         limit_nm,
                         condition,
-                        self.profile.voltage_v,
+                        &volts,
                         governs,
                         self.profile_limit_nm,
                         "pours",

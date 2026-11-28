@@ -47,8 +47,9 @@ Both are valid v6.
 The manifest carries the fields the reader needs: `format`, `version`, `title`,
 `view`, one `layers` entry per artwork file with `path`, `name`, `kind`, `side`
 and `index: null`, one `drills` entry per drill file with `nc_role`, and a
-`board` section whose arrays are empty. Net, stackup, component and library
-semantics are not written yet; they land with the model that holds them.
+`board` section whose arrays are empty. Net values are written only when they
+are known (see below); stackup, component and library semantics are not written
+yet; they land with the model that holds them.
 
 ## Interop check
 
@@ -88,6 +89,22 @@ The manifest's `board.components` array carries reference, part, side,
 position in nanometres, rotation, attributes and pins with their nets. This is
 the payload shape a project written here keeps for all 204 OpenAir-Max
 components and their pins.
+
+## Per-net voltage
+
+`board.net_voltages` is an object beside `board.object_nets`: the key is the
+`.N` net name the artwork states, the value is its peak voltage in volts. It is
+optional. An archive written by an older build has no object and reads as an
+empty map; a reader that predates it ignores the field it does not know. That is
+why `VERSION` in `crates/project/src/lib.rs` stays 6: the field is additive and
+absent means "no net states a voltage", not "zero volts". The full argument is
+[ADR 0015](../adr/0015-per-net-voltage.md).
+
+A present value must be a positive, finite number. Zero and a negative value are
+refused with a manifest error naming the net, and the archive does not load;
+ground is represented by leaving the entry out. The DFM rule treats an unmapped
+side as ground when the other side is known, and falls back to the profile's
+`voltage_v` only when neither side is mapped.
 
 A package import (ODB++, IPC-2581) has no Gerber members to archive. `project
 write` normalises the loaded board back to Gerber/Excellon members first, then
