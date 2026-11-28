@@ -79,6 +79,25 @@ fn class_three_adds_the_annular_floor_only_when_the_template_is_silent() {
 }
 
 #[test]
+fn the_dielectric_floor_is_filled_from_the_class_and_stays_secondary() {
+    for class in 1..=3 {
+        let mut profile = Profile::empty("mine", "Mine");
+        profile.ipc_class = class;
+        profile.apply_ipc();
+        if class == 1 {
+            assert_eq!(profile.dielectric_min_nm, 0);
+            assert!(!profile.sources.contains_key("dielectric_min_nm"));
+        } else {
+            assert_eq!(profile.dielectric_min_nm, 65_000);
+            let text = profile.source_text("dielectric_min_nm");
+            assert!(text.contains("IPC-6012F"), "{text}");
+            assert!(text.contains("secondary"), "{text}");
+            assert!(text.contains(&format!("class {class}")), "{text}");
+        }
+    }
+}
+
+#[test]
 fn changing_the_class_rewrites_the_ipc_value_and_leaves_manual_ones() {
     let mut profile =
         crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);

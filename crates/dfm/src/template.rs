@@ -307,6 +307,7 @@ fn set_field(profile: &mut Profile, field: &str, value: i64) {
         "pth_clearance_inner_nm" => profile.pth_clearance_inner_nm = value,
         "npth_clearance_nm" => profile.npth_clearance_nm = value,
         "scored_edge_clearance_nm" => profile.scored_edge_clearance_nm = value,
+        "dielectric_min_nm" => profile.dielectric_min_nm = value,
         _ => {}
     }
 }

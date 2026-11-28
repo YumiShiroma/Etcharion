@@ -448,6 +448,7 @@ pub fn run_with_netlist(
     let connectivity = nets.map(|nets| Connectivity::new(board, nets.map));
     let mut findings = Vec::new();
     check_board_size(board, profile, &mut findings);
+    check_stackup_dielectric(board, profile, &mut findings);
     check_outline(board, &mut findings);
     check_trace_width(board, profile, &mut findings);
     check_drills(board, profile, &mut findings);

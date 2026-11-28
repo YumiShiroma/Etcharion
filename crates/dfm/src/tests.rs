@@ -13,6 +13,7 @@ mod ipc;
 mod ipc2221;
 mod mask;
 mod silkscreen;
+mod stackup;
 mod template;
 
 /// The limits the rule tests were written against, kept explicit now that no

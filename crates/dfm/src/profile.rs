@@ -75,7 +75,12 @@ pub enum NotChecked {
 }
 
 /// One fabrication limit set.
+///
+/// Deserialisation goes through [`ProfileWire`] so a missing
+/// `dielectric_min_nm` can be derived from `ipc_class`: a plain field default
+/// cannot see another field, and a class-1 profile must stay unchecked.
 #[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(from = "ProfileWire")]
 pub struct Profile {
     /// Identifier, used by the profile store.
     pub id: String,
@@ -123,6 +128,13 @@ pub struct Profile {
     /// Largest laser-drilled microvia.
     #[serde(default)]
     pub microvia_max_nm: Option<i64>,
+    /// Minimum dielectric thickness between two copper layers after lamination.
+    ///
+    /// Zero is "not checked". A missing field takes the IPC class default:
+    /// 0.065 mm for class 2 and 3, zero for class 1. A drawing first released
+    /// before 2024 keeps the older 0.090 mm unless the user raises this field.
+    #[serde(default)]
+    pub dielectric_min_nm: i64,
     /// Smallest board, as width and height.
     pub board_min_nm: [i64; 2],
     /// Largest board, as width and height.
@@ -203,8 +215,154 @@ pub struct Profile {
     pub sources: BTreeMap<String, ValueSource>,
 }
 
+/// The wire form of [`Profile`], kept in step with it field by field.
+///
+/// The only difference is `dielectric_min_nm`: it is optional here so a
+/// missing key can be told apart from an explicit zero and resolved from the
+/// class once the whole document is read.
+#[derive(Deserialize)]
+struct ProfileWire {
+    id: String,
+    name: String,
+    #[serde(default = "default_ipc_class")]
+    ipc_class: u8,
+    #[serde(default)]
+    voltage_v: f64,
+    #[serde(default)]
+    conductor_condition: ConductorCondition,
+    trace_width_nm: i64,
+    #[serde(default)]
+    trace_width_multilayer_nm: Option<i64>,
+    copper_to_edge_nm: i64,
+    #[serde(default)]
+    spacing_nm: i64,
+    #[serde(default)]
+    spacing_multilayer_nm: Option<i64>,
+    drill_min_nm: i64,
+    #[serde(default)]
+    drill_min_nm_multilayer: Option<i64>,
+    drill_max_nm: i64,
+    #[serde(default)]
+    microvia_min_nm: Option<i64>,
+    #[serde(default)]
+    microvia_max_nm: Option<i64>,
+    #[serde(default)]
+    dielectric_min_nm: Option<i64>,
+    board_min_nm: [i64; 2],
+    board_max_nm: [i64; 2],
+    #[serde(default)]
+    annular_nm: i64,
+    #[serde(default)]
+    annular_multilayer_nm: Option<i64>,
+    #[serde(default)]
+    aspect_max: f32,
+    #[serde(default)]
+    mask_expansion_min_nm: i64,
+    #[serde(default)]
+    mask_expansion_max_nm: i64,
+    #[serde(default)]
+    silkscreen_width_nm: i64,
+    #[serde(default)]
+    silkscreen_clearance_nm: i64,
+    #[serde(default)]
+    mask_web_nm: i64,
+    #[serde(default)]
+    mask_trace_clearance_nm: i64,
+    #[serde(default)]
+    paste_wall_nm: i64,
+    #[serde(default)]
+    paste_area_ratio_min: f32,
+    #[serde(default)]
+    stencil_thickness_nm: i64,
+    #[serde(default)]
+    microvia_aspect_max: f32,
+    #[serde(default)]
+    hole_spacing_nm: i64,
+    #[serde(default)]
+    via_min_nm: i64,
+    #[serde(default)]
+    via_max_nm: i64,
+    #[serde(default)]
+    pth_clearance_inner_nm: i64,
+    #[serde(default)]
+    npth_clearance_nm: i64,
+    #[serde(default)]
+    silk_text_height_nm: i64,
+    #[serde(default)]
+    silk_text_stroke_nm: i64,
+    #[serde(default)]
+    mask_text_laminate_nm: i64,
+    #[serde(default)]
+    mask_text_copper_nm: i64,
+    #[serde(default)]
+    scored_edge_clearance_nm: i64,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    sources: BTreeMap<String, ValueSource>,
+}
+
+impl From<ProfileWire> for Profile {
+    fn from(wire: ProfileWire) -> Self {
+        let dielectric_min_nm = wire
+            .dielectric_min_nm
+            .unwrap_or_else(|| default_dielectric_min_nm(wire.ipc_class));
+        Self {
+            id: wire.id,
+            name: wire.name,
+            ipc_class: wire.ipc_class,
+            voltage_v: wire.voltage_v,
+            conductor_condition: wire.conductor_condition,
+            trace_width_nm: wire.trace_width_nm,
+            trace_width_multilayer_nm: wire.trace_width_multilayer_nm,
+            copper_to_edge_nm: wire.copper_to_edge_nm,
+            spacing_nm: wire.spacing_nm,
+            spacing_multilayer_nm: wire.spacing_multilayer_nm,
+            drill_min_nm: wire.drill_min_nm,
+            drill_min_nm_multilayer: wire.drill_min_nm_multilayer,
+            drill_max_nm: wire.drill_max_nm,
+            microvia_min_nm: wire.microvia_min_nm,
+            microvia_max_nm: wire.microvia_max_nm,
+            dielectric_min_nm,
+            board_min_nm: wire.board_min_nm,
+            board_max_nm: wire.board_max_nm,
+            annular_nm: wire.annular_nm,
+            annular_multilayer_nm: wire.annular_multilayer_nm,
+            aspect_max: wire.aspect_max,
+            mask_expansion_min_nm: wire.mask_expansion_min_nm,
+            mask_expansion_max_nm: wire.mask_expansion_max_nm,
+            silkscreen_width_nm: wire.silkscreen_width_nm,
+            silkscreen_clearance_nm: wire.silkscreen_clearance_nm,
+            mask_web_nm: wire.mask_web_nm,
+            mask_trace_clearance_nm: wire.mask_trace_clearance_nm,
+            paste_wall_nm: wire.paste_wall_nm,
+            paste_area_ratio_min: wire.paste_area_ratio_min,
+            stencil_thickness_nm: wire.stencil_thickness_nm,
+            microvia_aspect_max: wire.microvia_aspect_max,
+            hole_spacing_nm: wire.hole_spacing_nm,
+            via_min_nm: wire.via_min_nm,
+            via_max_nm: wire.via_max_nm,
+            pth_clearance_inner_nm: wire.pth_clearance_inner_nm,
+            npth_clearance_nm: wire.npth_clearance_nm,
+            silk_text_height_nm: wire.silk_text_height_nm,
+            silk_text_stroke_nm: wire.silk_text_stroke_nm,
+            mask_text_laminate_nm: wire.mask_text_laminate_nm,
+            mask_text_copper_nm: wire.mask_text_copper_nm,
+            scored_edge_clearance_nm: wire.scored_edge_clearance_nm,
+            sources: wire.sources,
+        }
+    }
+}
+
 fn default_ipc_class() -> u8 {
     2
+}
+
+/// The IPC-6012F press-out dielectric floor for a class, or zero.
+///
+/// Class 2 and 3 get 0.065 mm; class 1 is left unchecked. The older 0.090 mm
+/// applies to drawings first released before 2024 and is not derived: the
+/// user raises the field when the drawing says so.
+fn default_dielectric_min_nm(class: u8) -> i64 {
+    if matches!(class, 2 | 3) { 65_000 } else { 0 }
 }
 
 impl Profile {
@@ -231,6 +389,7 @@ impl Profile {
             drill_max_nm: 0,
             microvia_min_nm: None,
             microvia_max_nm: None,
+            dielectric_min_nm: 0,
             board_min_nm: [0, 0],
             board_max_nm: [0, 0],
             annular_nm: 0,
@@ -290,6 +449,7 @@ impl Profile {
             self.drill_max_nm,
             self.microvia_min_nm.unwrap_or(0),
             self.microvia_max_nm.unwrap_or(0),
+            self.dielectric_min_nm,
             self.board_min_nm[0],
             self.board_min_nm[1],
             self.board_max_nm[0],
@@ -405,6 +565,7 @@ impl Profile {
             "drill_max_nm" => self.drill_max_nm != 0,
             "microvia_min_nm" => self.microvia_min_nm.unwrap_or(0) != 0,
             "microvia_max_nm" => self.microvia_max_nm.unwrap_or(0) != 0,
+            "dielectric_min_nm" => self.dielectric_min_nm != 0,
             "board_min_nm" => self.board_min_nm.iter().any(|value| *value != 0),
             "board_max_nm" => self.board_max_nm.iter().any(|value| *value != 0),
             "annular_nm" => self.annular_nm != 0,
@@ -460,7 +621,7 @@ impl Profile {
     /// Every parameter without a check, with the reason.
     #[must_use]
     pub fn not_checked(&self) -> Vec<(&'static str, NotChecked)> {
-        const FIELDS: [&str; 33] = [
+        const FIELDS: [&str; 34] = [
             "trace_width_nm",
             "trace_width_multilayer_nm",
             "spacing_nm",
@@ -471,6 +632,7 @@ impl Profile {
             "drill_max_nm",
             "microvia_min_nm",
             "microvia_max_nm",
+            "dielectric_min_nm",
             "board_min_nm",
             "board_max_nm",
             "annular_nm",
@@ -524,9 +686,10 @@ impl Profile {
     /// left unset stays unset: an old profile gains the fallbacks when it is
     /// re-created from the template, not by having its class touched.
     pub fn refill_ipc(&mut self) {
-        const IPC_FIELDS: [&str; 4] = [
+        const IPC_FIELDS: [&str; 5] = [
             "paste_area_ratio_min",
             "microvia_aspect_max",
+            "dielectric_min_nm",
             "annular_nm",
             "annular_multilayer_nm",
         ];
@@ -613,6 +776,7 @@ impl Profile {
             ("mask_text_copper_nm", self.mask_text_copper_nm),
             ("scored_edge_clearance_nm", self.scored_edge_clearance_nm),
             ("stencil_thickness_nm", self.stencil_thickness_nm),
+            ("dielectric_min_nm", self.dielectric_min_nm),
             ("board_min_nm[0]", self.board_min_nm[0]),
             ("board_min_nm[1]", self.board_min_nm[1]),
             ("board_max_nm[0]", self.board_max_nm[0]),
@@ -670,6 +834,7 @@ fn set_optional_length(profile: &mut Profile, field: &str, value: i64) {
         "annular_multilayer_nm" => profile.annular_multilayer_nm = Some(value),
         "microvia_min_nm" => profile.microvia_min_nm = Some(value),
         "microvia_max_nm" => profile.microvia_max_nm = Some(value),
+        "dielectric_min_nm" => profile.dielectric_min_nm = value,
         "paste_wall_nm" => profile.paste_wall_nm = value,
         _ => {}
     }
@@ -682,6 +847,7 @@ fn clear_ipc_field(profile: &mut Profile, field: &str) {
         "annular_multilayer_nm" => profile.annular_multilayer_nm = None,
         "paste_area_ratio_min" => profile.paste_area_ratio_min = 0.0,
         "microvia_aspect_max" => profile.microvia_aspect_max = 0.0,
+        "dielectric_min_nm" => profile.dielectric_min_nm = 0,
         _ => {}
     }
 }

@@ -15027,3 +15027,25 @@ untouched. `Profile::resolve` no longer rewrites `annular_nm`, so an
 outer 0.030 mm ring can no longer pass on a board whose inner limit is
 0.025 mm. The IPC-6012 class-3 fallback already filled the two fields
 differently (0.050 / 0.025) and needed no change.
+
+## 0.0.908 — a dielectric row is judged against the class floor
+
+Command: `cargo test -p etcharion-dfm --lib stackup`, debug test profile.
+Fixture: synthetic two-copper-row stackups with one 35 µm copper row on each
+side and a single dielectric row at 0, 0.060, 0.065, 0.066, 0.080 or 0.090 mm;
+IPC-6012F limit 0.065 mm unless the profile raises it; no customer data.
+
+| Row | Limit | Result |
+|---:|---:|---|
+| 0.060 mm | 0.065 mm | error, measured 0.060 mm, pair L1–L2 |
+| 0.065 mm | 0.065 mm | silent |
+| 0.066 mm | 0.065 mm | silent |
+| 0.080 mm | 0.090 mm, raised field | error, measured 0.080 mm |
+| missing stackup | 0.065 mm | info, `stackup has no dielectric thicknesses` |
+| zero-thickness row | 0.065 mm | info, `stackup has no dielectric thicknesses` |
+
+Seven new tests pass. A missing `dielectric_min_nm` deserialises to 0.065 mm for
+class 2 and 3 and to zero for class 1; a template-created class-2 or class-3
+profile gets the same value from the IPC-6012F fallback with a `(secondary)`
+provenance string. A pre-2024 drawing keeps 0.090 mm only when the user raises
+the field.

@@ -77,6 +77,13 @@ const FIELDS: &[Field] = &[
         max: 10.0,
     },
     Field {
+        key: "dielectric_min_nm",
+        label: "dfm-dielectric-min",
+        kind: Kind::Length,
+        min: 0.0,
+        max: 1.0,
+    },
+    Field {
         key: "via_min_nm",
         label: "dfm-via-min",
         kind: Kind::Length,
@@ -467,7 +474,13 @@ fn row(
             );
         }
     }
-    if let Some(reason) = draft.not_checked_reason(field.key) {
+    if field.key == "dielectric_min_nm" {
+        ui.label(
+            egui::RichText::new(localizer.tr("dfm-profile-dielectric-note"))
+                .size(9.0)
+                .color(ui.visuals().weak_text_color()),
+        );
+    } else if let Some(reason) = draft.not_checked_reason(field.key) {
         ui.label(
             egui::RichText::new(note(localizer, reason))
                 .size(9.0)
@@ -506,6 +519,7 @@ fn length_mut<'a>(profile: &'a mut Profile, key: &str) -> Option<&'a mut i64> {
         "scored_edge_clearance_nm" => &mut profile.scored_edge_clearance_nm,
         "drill_min_nm" => &mut profile.drill_min_nm,
         "drill_max_nm" => &mut profile.drill_max_nm,
+        "dielectric_min_nm" => &mut profile.dielectric_min_nm,
         "via_min_nm" => &mut profile.via_min_nm,
         "via_max_nm" => &mut profile.via_max_nm,
         "annular_nm" => &mut profile.annular_nm,

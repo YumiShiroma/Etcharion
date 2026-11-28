@@ -17,6 +17,13 @@ pub(crate) const IPC_7525: &str = "IPC-7525B";
 pub(crate) const IPC_2226: &str = "IPC-2226A";
 /// Annular-ring floor, IPC-6012 (secondary; the edition was not supplied).
 pub(crate) const IPC_6012: &str = "IPC-6012";
+/// Press-out dielectric floor, IPC-6012F, September/October 2023 (secondary).
+///
+/// The 0.065 mm (2.56 mil) floor replaced 0.090 mm (3.54 mil) for drawings
+/// first released after 2024-01-01. This build has no licensed copy; the value
+/// is recorded from a secondary source and must be checked against the current
+/// edition. No table or standard text is reproduced.
+pub(crate) const IPC_6012F: &str = "IPC-6012F";
 /// Conductor spacing by voltage, IPC-2221B, Table 6-1 (secondary).
 ///
 /// Values retrieved 2026-11-28 from a consistent secondary source (INDiPCB and
@@ -116,6 +123,17 @@ pub(crate) fn fallbacks(class: u8) -> Vec<Fallback> {
             note: "aspect ratio",
         },
     ];
+    // IPC-6012F gives class 2 and 3 a 0.065 mm press-out dielectric floor; a
+    // class-1 drawing has no default and stays unchecked. The older 0.090 mm
+    // is not derived here: the user raises the field for a pre-2024 drawing.
+    if matches!(class, 2 | 3) {
+        values.push(Fallback {
+            field: "dielectric_min_nm",
+            value: Value::Length(65_000),
+            standard: IPC_6012F,
+            note: "dielectric thickness",
+        });
+    }
     // IPC-6012 class 3 gives a floor only when the template is silent; the
     // Rezonit table publishes larger values, so it wins. Class 2 permits a
     // breakout and its floor depends on the line width, which is a rule-time

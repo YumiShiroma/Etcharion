@@ -51,6 +51,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `paste.stencil_wall` | paste opening area divided by its perimeter | warning |
 | `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
 | `via.microvia_aspect` | a microvia whose derived aspect exceeds the profile limit (error), or one with no span or no stackup (info) | error / info |
+| `stackup.dielectric` | the thinnest dielectric row between adjacent copper rows against the profile minimum; no dielectric thickness at all is one info row | error / info |
 | `outline.missing` | no outline layer at all | warning |
 | `copper.short` | one connected piece of copper that carries more than one **imported** net | error |
 | `copper.junctions` | how many junctions the extractor numbered inconsistently, with a pointer to connect a netlist | info |
@@ -470,6 +471,19 @@ published summaries give land sizes (approximately 325 µm capture for class 2,
 350 µm for class 3), but this build has no microvia land concept and no copy of
 the diameter table, so those numbers are left out.
 
+The press-out dielectric floor is IPC-6012F (September/October 2023), a
+**secondary** source here: 0.065 mm (2.56 mil) for class 2 and 3, replacing
+0.090 mm (3.54 mil) for drawings first released after 2024-01-01. A profile
+whose JSON omits `dielectric_min_nm` gets 0.065 mm for class 2 and 3 and zero
+for class 1; an explicit zero disables the check. The older 0.090 mm is not
+derived, because the drawing's date is not in the model: a pre-2024 job keeps it
+by raising the field, and the profile page says so. `stackup.dielectric` reads
+the dielectric rows between adjacent copper rows and reports the thinnest one
+with its copper pair and the limit. A stackup with no dielectric thickness at
+all — missing, with fewer than two copper rows, or with a zero-thickness
+dielectric row — is one info row, `stackup has no dielectric thicknesses`,
+never silence.
+
 Silkscreen text height (1.000), text stroke (0.150), mask text on laminate
 (0.150) and mask text on copper (0.250) are published by the template but cannot
 become rules: the canonical model stores strokes, not text, so it has no text
@@ -594,6 +608,7 @@ their citations live beside each other in `crates/dfm/src/ipc.rs`.
 | IPC-7525B | area ratio 0.66 and aspect ratio 1.5 for stencil apertures; the standard states ratios, not a wall width, and does not split the limit by class | `paste_area_ratio_min`, checked by `paste.area_ratio`. The aspect ratio is not a DFM rule yet; the Stencil mode computes it. |
 | IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the span is derived from pads within 5 µm and the depth from the stackup rows between them. |
 | IPC-6012 | class 3 annular floor 0.050 mm external and 0.025 mm internal | class 3 only, and only when the template is silent. The edition was not supplied, so the provenance prints `IPC-6012` without one. |
+| IPC-6012F | press-out dielectric floor 0.065 mm (2.56 mil) for class 2 and 3; 0.090 mm before the 2024 cut-off | `dielectric_min_nm`, checked by `stackup.dielectric`. A missing field is filled from the class; a pre-2024 drawing needs the user to raise it to 0.090 mm. The provenance prints `IPC-6012F … (secondary)`. |
 | IPC-2221B, Table 6-1 | conductor spacing by peak voltage, with B1 inner, B2 external uncoated and B4 external coated columns | `voltage_v`, `Board::net_voltages` and `conductor_condition`, applied by `copper.spacing` and `copper.pour_spacing`; a pair uses the two nets' difference when both are known, one against ground when one is, and the profile value otherwise. |
 
 Waiting for the owner:
