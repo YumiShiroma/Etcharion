@@ -10,6 +10,9 @@ mod summary;
 
 #[cfg(test)]
 pub(crate) use editor::PROFILE_WINDOW;
+pub(crate) use summary::{
+    Counts as LimitCounts, LimitRow, LimitSource, counts as limit_counts, rows as limit_rows,
+};
 
 /// The profile window, the creation form and the saved profile book.
 #[derive(Debug)]
@@ -42,6 +45,8 @@ pub(crate) struct ProfileUi {
     pub(crate) baseline: Option<String>,
     /// Forces the target rect while egui's own memory differs.
     pub(crate) rect_force: RectForce,
+    /// Whether the profile window's delete confirmation is open.
+    pub(crate) confirm_delete: bool,
 }
 
 impl Default for ProfileUi {
@@ -61,6 +66,7 @@ impl Default for ProfileUi {
             foil_um: 35,
             baseline: None,
             rect_force: RectForce::default(),
+            confirm_delete: false,
         }
     }
 }
@@ -157,6 +163,7 @@ impl Shell {
                 privacy: &self.privacy,
                 note: noted.as_deref(),
                 baseline: baseline.as_deref(),
+                confirm_delete: &mut self.ui.profiles.confirm_delete,
             };
             editor::show(
                 ctx,
@@ -210,6 +217,11 @@ impl Shell {
                 &templates,
             );
             self.editors.profile = saved.id;
+            self.ui.profiles.open = false;
+            self.ui.profiles.creating = false;
+            self.ui.profiles.baseline = None;
+        } else if event.remove_profile {
+            self.delete_profile();
             self.ui.profiles.open = false;
             self.ui.profiles.creating = false;
             self.ui.profiles.baseline = None;

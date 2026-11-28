@@ -28,5 +28,5 @@ pub(crate) use net::NetVoltageUi;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps, PanelTool, TabTool};
 pub(crate) use parts_table::PartSearch;
 pub(crate) use status::{HINT_MAX_LINES, hint_band_height};
-pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups};
+pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups, TopRules};
 pub(crate) use table_rows::{band, cell, list_band, row_height, search_row, striped_row};

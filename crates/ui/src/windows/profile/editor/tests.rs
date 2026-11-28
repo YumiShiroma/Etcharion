@@ -35,6 +35,7 @@ struct Probe {
     baseline: Option<String>,
     /// What the Choose… button answers, standing in for the file dialog.
     choose: Option<std::path::PathBuf>,
+    confirm_delete: bool,
     remembered: Option<[f32; 4]>,
     force: RectForce,
     size: WindowSize,
@@ -56,6 +57,7 @@ fn probe() -> Probe {
         note: None,
         baseline: None,
         choose: None,
+        confirm_delete: false,
         remembered: None,
         force: RectForce::default(),
         size: PROFILE_WINDOW,
@@ -79,6 +81,7 @@ fn draw(ui: &mut egui::Ui, state: &mut Probe) {
         privacy: &state.privacy,
         note: state.note.as_deref(),
         baseline: baseline.as_deref(),
+        confirm_delete: &mut state.confirm_delete,
     };
     let (rect, event) = show(
         ui.ctx(),
@@ -94,6 +97,7 @@ fn draw(ui: &mut egui::Ui, state: &mut Probe) {
     state.event.save |= event.save;
     state.event.choose |= event.choose;
     state.event.import |= event.import;
+    state.event.remove_profile |= event.remove_profile;
     if event.choose
         && let Some(path) = state.choose.clone()
     {
@@ -497,4 +501,30 @@ fn all_three_level_chips_stay_visible_at_the_minimum_width() {
             "{label} is clipped at the minimum width: {rect:?} outside {pane:?}"
         );
     }
+}
+
+#[test]
+fn deleting_a_profile_asks_once_and_then_reports_it() {
+    let mut state = probe();
+    state.creating = false;
+    let mut harness = harness([1000.0, 900.0], state);
+    for _ in 0..4 {
+        harness.run();
+    }
+    harness.get_by_label("Delete").click();
+    harness.run();
+    assert!(
+        harness.state().confirm_delete,
+        "the first click opens the question, not the deed"
+    );
+    harness.get_by_label("Delete").click();
+    harness.run();
+    assert!(
+        harness.state().event.remove_profile,
+        "the second click removes the profile"
+    );
+    assert!(
+        !harness.state().confirm_delete,
+        "the question closes when the profile goes"
+    );
 }

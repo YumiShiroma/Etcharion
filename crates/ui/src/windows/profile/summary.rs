@@ -32,33 +32,85 @@ enum Group {
 /// The groups in the order the column prints them.
 const GROUPS: [Group; 4] = [Group::Template, Group::Ipc, Group::Manual, Group::Unset];
 
+/// Where one row's value came from, as the dock's source column names it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LimitSource {
+    /// Copied from the template, including its guideline rows.
+    Template,
+    /// Filled from an IPC standard.
+    Ipc,
+    /// Typed by the user.
+    Manual,
+    /// No rule can use it.
+    Unchecked,
+}
+
+/// One row of the dock's limits table: its name, its value and its source.
+pub(crate) struct LimitRow {
+    /// The row's name in the interface language.
+    pub(crate) label: String,
+    /// The value in millimetres, or the localised "not checked".
+    pub(crate) value: String,
+    /// Where the value came from.
+    pub(crate) source: LimitSource,
+    /// Why an unchecked row is not checked, for its tooltip.
+    pub(crate) note: Option<String>,
+}
+
 /// Rows per group.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct Counts {
+pub(crate) struct Counts {
     /// Copied from the template.
-    pub(super) template: usize,
+    pub(crate) template: usize,
     /// Filled from an IPC standard.
-    pub(super) ipc: usize,
+    pub(crate) ipc: usize,
     /// Typed by the user.
-    pub(super) manual: usize,
+    pub(crate) manual: usize,
     /// Not checked.
-    pub(super) unset: usize,
+    pub(crate) unset: usize,
 }
 
 impl Counts {
     /// Rows a rule will read.
-    pub(super) fn checked(self) -> usize {
+    pub(crate) fn checked(self) -> usize {
         self.template + self.ipc + self.manual
     }
 
     /// Every row in the column.
-    pub(super) fn total(self) -> usize {
+    pub(crate) fn total(self) -> usize {
         self.checked() + self.unset
     }
 }
 
+/// Every row of the editor's table with its value and its source.
+///
+/// The dock's limits table and the profile window's summary read the same
+/// [`FIELDS`] and the same [`group_of`], so the dock cannot count a row the
+/// profile window does not show or name a source the window disagrees with.
+pub(crate) fn rows(profile: &Profile, localizer: &etcharion_i18n::Localizer) -> Vec<LimitRow> {
+    FIELDS
+        .iter()
+        .map(|field| {
+            let source = match group_of(profile, field.key) {
+                Group::Template => LimitSource::Template,
+                Group::Ipc => LimitSource::Ipc,
+                Group::Manual => LimitSource::Manual,
+                Group::Unset => LimitSource::Unchecked,
+            };
+            LimitRow {
+                label: localizer.tr(field.label),
+                value: value_text(profile, field, localizer),
+                source,
+                note: profile
+                    .not_checked_reason(field.key)
+                    .map(|reason| note_text(localizer, reason)),
+            }
+        })
+        .collect()
+}
+
 /// Counts every row of [`FIELDS`] by the source its value carries.
-pub(super) fn counts(profile: &Profile) -> Counts {
+pub(crate) fn counts(profile: &Profile) -> Counts {
     let mut counts = Counts::default();
     for field in FIELDS {
         match group_of(profile, field.key) {

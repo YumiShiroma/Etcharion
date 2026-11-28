@@ -272,25 +272,6 @@ pub(crate) fn net_counts(board: &Board, attachment: Option<&Attachment>) -> (usi
     (netlist.nets.len(), netlist.connected_objects())
 }
 
-/// The source line of the netlist row. It is also the report's own header, so
-/// the panel cannot call a run extracted while an attachment is in force.
-pub(crate) fn source_line(
-    report: Option<&etcharion_dfm::Report>,
-    attached: bool,
-    nets: Option<usize>,
-    localizer: &Localizer,
-) -> String {
-    match report {
-        Some(report) if !attached || report.netlist.is_some() => report.net_summary(),
-        Some(_) => localizer.tr("dfm-netlist-pending").to_owned(),
-        None if attached => localizer.tr("dfm-netlist-pending").to_owned(),
-        None => nets.map_or_else(
-            || localizer.tr("dfm-nets-needed").to_owned(),
-            |count| localizer.tr_args("dfm-netlist-extracted", &[("count", count.to_string())]),
-        ),
-    }
-}
-
 /// The unmatched and unnamed counts the CLI prints, joined for one label.
 pub(crate) fn counts_line(
     note: &etcharion_dfm::NetlistReport,
@@ -589,31 +570,6 @@ mod tests {
         assert!(ui.attachment().is_none());
         assert_eq!(ui.candidates.len(), 2);
         std::fs::remove_dir_all(&two).ok();
-    }
-
-    #[test]
-    fn the_header_and_the_panel_row_use_the_same_words() {
-        let dir = folder("agree");
-        let file = dir.join("synthetic.ipc");
-        std::fs::write(&file, three_nets()).expect("netlist");
-        let mut ui = NetlistUi::default();
-        ui.attach(&file, &Privacy::default(), "a private netlist", true)
-            .expect("attached");
-        let localizer = Localizer::new("en").unwrap();
-        let report = run_report(&board(), &profile(), ui.attachment());
-
-        assert_eq!(
-            source_line(Some(&report), true, Some(2), &localizer),
-            report.net_summary(),
-            "the panel row repeats the report header"
-        );
-        assert!(!source_line(Some(&report), true, Some(2), &localizer).contains("extracted"));
-        assert_eq!(
-            source_line(None, true, Some(2), &localizer),
-            localizer.tr("dfm-netlist-pending")
-        );
-        assert!(!source_line(None, true, Some(2), &localizer).contains("extracted"));
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

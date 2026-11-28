@@ -1,5 +1,6 @@
 //! The DFM window.
 
+use crate::panels::TopRules;
 use crate::*;
 
 /// Error Explorer state: the search field and the waivers of this session.
@@ -55,6 +56,8 @@ pub(crate) struct DfmUi {
     /// that folds findings knows when it is describing the past. A new report
     /// gets a new number even when its findings are identical.
     pub(crate) report_epoch: u64,
+    /// The rules that fire most often, folded once per report.
+    pub(crate) top_rules: TopRules,
 }
 
 impl DfmUi {

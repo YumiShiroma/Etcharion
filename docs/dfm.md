@@ -271,19 +271,35 @@ one conductor; a negative plane is skipped, because its flash is a clearance
 opening rather than copper. Without the flag, a folder that holds exactly one
 file whose head names IPC-D-356 is used automatically.
 
-The DFM panel attaches the same file without the command line. Its netlist row
-names the attached file, or `нет` when there is none, and offers `Выбрать…` and
-`Убрать`; the picker lists `.ipc`, `.d356`, `.net` and `.txt` files, and a file
-whose head does not name the format is refused with the reader's message.
-Attaching while a report is open runs DFM again; with no report it only arms
-`Run DFM`. Opening a Gerber folder with exactly one netlist attaches it and says
-so in the status line, while more than one is left alone and listed in the
-picker. The attachment is parsed beside the board, not written into it: the next
-run applies the names to a copy for the report, so `Убрать` returns the next run
-to `Nets: N extracted`. No archive field is added; a saved project remembers only
-the board and the user re-attaches the file after reopening it. The report's
-header and the panel row both print `Report::net_summary`, and the row adds the
-matched, unmatched, unnamed and skipped counts the CLI prints.
+The DFM panel attaches the same file without the command line. The dock is a
+report, not a settings form: one line reads `DFM · Custom 1 · 0 errors · 236
+warnings · 9 info`, the three numbers take the theme's severity colours, and a
+zero error count is green. Before a run the line says `DFM · Custom 1 · not run`
+and only **Run DFM** is offered; after a run **Checklist** sits beside it. The
+sections below are separated by rules rather than cards, so the panel reads as
+one report. **Limits** is a table of the editor's 29 rows with a source column
+(`template`, `IPC`, `manual`, `not checked`) and a trailing count line
+(`17 template · 1 IPC · 0 manual · 11 not checked`) that opens the profile
+window; clicking any row does the same. At the dock's normal 430 points the
+source column is drawn; below 340 it moves into each row's tooltip and the
+header counts take a second line, so no row asks the dock to grow.
+**Netlist** is one line with the count and the source the report recorded —
+`634 imported (netlist, propagated)` or `368 extracted` — and one action:
+**Attach IPC-D-356…** when no file is attached, **Replace…** when one is, with
+**Remove** in a small menu. The picker lists `.ipc`, `.d356`, `.net` and `.txt`
+files, and a file whose head does not name the format is refused with the
+reader's message. Attaching while a report is open runs DFM again; with no
+report it arms **Run DFM**. Opening a Gerber folder with exactly one netlist
+attaches it and says so in the status line, while more than one is left alone
+and listed in the picker. The attachment is parsed beside the board, not written
+into it: the next run applies the names to a copy for the report, so **Remove**
+returns the next run to extracted connectivity. No archive field is added; a
+saved project keeps only the board and the user re-attaches the file after
+reopening it. **Findings** lists the three severities and the waived instances,
+each severity row filtering the checklist, and the three rules with the most
+findings, each opening the checklist's search on that rule. The footer is
+outside the scroll body and reads `38063 objects · 11 layers`, with the stale
+note beside it once the board moves.
 
 The names then travel through the connectivity groups the clearance and short
 rules already build: a group with exactly one name gives it to every pad, trace,
@@ -482,7 +498,8 @@ comes from. Every scroll area draws its content at
 `scroll_content_width`, so a right-aligned value or count never ends under the
 floating scroll bar. Below 720 points of content the columns stack in one scroll
 area (identity above the effect) instead of making the frame wider. `Esc`
-cancels; `Enter` saves when no text field has focus.
+cancels; `Enter` saves when no text field has focus. The footer's **Delete**
+asks once before it removes the profile; the board and its waivers stay.
 
 The creation window asks for a name, a template or an empty profile, a service
 level (Базовый / Продвинутый / Предельный) and, when the template varies by

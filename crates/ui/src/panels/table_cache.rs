@@ -204,6 +204,56 @@ impl FindingGroups {
     }
 }
 
+/// The three rules that fire most often, kept until the report changes.
+///
+/// The dock names the top rules above the checklist, and folding a report of
+/// thousands of findings every frame would repeat the work the checklist's own
+/// cache already does once. The key is the report epoch: a waiver does not
+/// change the ranking, because it silences rows rather than removing them from
+/// the report.
+#[derive(Default)]
+pub(crate) struct TopRules {
+    /// Report epoch the ranking belongs to.
+    epoch: Option<u64>,
+    /// Rule and count, largest first, at most three.
+    rules: Arc<Vec<(String, usize)>>,
+    /// Findings folded by the last call, for the cache test.
+    pub(crate) folded: usize,
+}
+
+impl TopRules {
+    /// The three largest rule counts, ties ordered by rule name.
+    pub(crate) fn top(
+        &mut self,
+        epoch: u64,
+        report: &etcharion_dfm::Report,
+    ) -> Arc<Vec<(String, usize)>> {
+        self.folded = 0;
+        if self.epoch == Some(epoch) {
+            return Arc::clone(&self.rules);
+        }
+        let included = (0..report.findings.len()).collect::<Vec<_>>();
+        let mut groups = group_findings(report, &included);
+        self.folded = groups.len();
+        groups.sort_by(|left, right| {
+            right
+                .count
+                .cmp(&left.count)
+                .then_with(|| left.rule.cmp(&right.rule))
+        });
+        groups.truncate(3);
+        let rules = Arc::new(
+            groups
+                .into_iter()
+                .map(|group| (group.rule, group.count))
+                .collect(),
+        );
+        self.epoch = Some(epoch);
+        self.rules = Arc::clone(&rules);
+        rules
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

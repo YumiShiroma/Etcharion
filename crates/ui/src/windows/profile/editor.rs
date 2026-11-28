@@ -52,6 +52,8 @@ pub(super) struct Form<'a> {
     pub(super) note: Option<&'a str>,
     /// The state the window opened with, for the dirty note.
     pub(super) baseline: Option<&'a str>,
+    /// Whether the delete confirmation is open.
+    pub(super) confirm_delete: &'a mut bool,
 }
 
 /// What one frame of the window asked for.
@@ -67,6 +69,8 @@ pub(super) struct Event {
     pub(super) import: bool,
     /// Delete the template with this identifier.
     pub(super) delete: Option<String>,
+    /// Delete the profile being edited.
+    pub(super) remove_profile: bool,
 }
 
 /// Draws the window and returns the rect Layout keeps and the frame's event.
@@ -836,6 +840,24 @@ fn footer(
     };
     ui.add_space(2.0);
     ui.horizontal(|ui| {
+        if !form.creating {
+            if *form.confirm_delete {
+                ui.label(
+                    egui::RichText::new(localizer.tr("dfm-profile-delete-confirm"))
+                        .size(9.0)
+                        .color(theme.danger()),
+                );
+                if ui.button(localizer.tr("action-delete")).clicked() {
+                    event.remove_profile = true;
+                    *form.confirm_delete = false;
+                }
+                if ui.button(localizer.tr("cancel")).clicked() {
+                    *form.confirm_delete = false;
+                }
+            } else if ui.button(localizer.tr("action-delete")).clicked() {
+                *form.confirm_delete = true;
+            }
+        }
         let text = localizer.tr_args(
             "dfm-profile-limit-count",
             &[

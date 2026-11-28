@@ -1,388 +1,400 @@
-//! The DFM dock: profile, run, connectivity and findings.
+//! The DFM dock: a report header, then limits, netlist and findings.
 //!
-//! The panel is a report first and a form second: the run and its counts sit
-//! above the sections, and the netlist names what the last run actually had.
+//! The panel is a report first and a form second. The run and its counts sit
+//! above the scroll body so they stay put while the sections scroll; the
+//! sections are separated by rules rather than boxed as cards; the footer names
+//! the board and never scrolls. The widgets here take a [`PanelView`] and return
+//! the [`PanelAction`]s the user asked for, so the shell owns every write and
+//! the drawing has no state of its own.
 
+use std::collections::BTreeSet;
+
+use crate::windows::{DfmUi, LimitCounts, LimitRow, LimitSource};
 use crate::*;
 
-impl Shell {
-    /// Left panel in DFM mode: profile, run and connectivity.
-    ///
-    /// The command comes first: one primary button, the profile above it and
-    /// the netlist below, because the netlist is a prerequisite rather than a
-    /// peer of the profile.
-    pub(crate) fn dfm_panel(&mut self, ui: &mut egui::Ui) {
-        egui::ScrollArea::vertical()
-            .id_salt("dfm-left")
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                let profile = self.current_profile();
-                ui.horizontal(|ui| {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("mode-dfm").to_uppercase())
-                            .size(11.0)
-                            .strong()
-                            .color(self.theme.accent_strong()),
-                    );
-                    if let Some(profile) = &profile {
-                        let name = profile.name.clone();
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            self.help_link(ui, windows::HelpTopic::Dfm);
-                            ui.label(
-                                egui::RichText::new(name)
-                                    .size(10.0)
-                                    .color(self.theme.text_tertiary()),
-                            );
-                        });
-                    } else {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            self.help_link(ui, windows::HelpTopic::Dfm);
-                        });
-                    }
-                });
-                ui.separator();
+/// Width below which the dock reflows: the limits lose their source column and
+/// the header splits its counts onto a second line.
+const NARROW: f32 = 340.0;
 
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("panel-profile").to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-                self.dfm_profile_controls(ui);
-                self.dfm_run_button(ui);
-                if let Some(profile) = &profile {
-                    self.dfm_limits(ui, profile);
-                    if !profile.checks_anything() {
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("dfm-profile-unset-all"))
-                                .size(10.0)
-                                .color(self.theme.warn()),
-                        );
-                    }
-                } else {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("dfm-profile-none"))
-                            .size(10.0)
-                            .color(self.theme.warn()),
-                    );
-                }
+/// One piece of the report header, drawn with its own colour.
+struct Segment {
+    /// Text as the localiser printed it.
+    text: String,
+    /// Colour and font of the piece.
+    style: Style,
+}
 
-                ui.add_space(12.0);
-                ui.separator();
-                self.dfm_netlist_row(ui);
+/// What a header segment looks like.
+#[derive(Clone, Copy)]
+enum Style {
+    /// The "DFM" word mark.
+    Brand,
+    /// The profile name.
+    Name,
+    /// A number coloured by its severity.
+    Count(etcharion_dfm::Severity),
+    /// The word after a count.
+    Word,
+    /// The separator dot and the "not run" phrase.
+    Quiet,
+}
 
-                if self.frame.job == Some(JobKind::Dfm) {
-                    ui.horizontal(|ui| {
-                        ui.spinner();
-                        ui.label(self.localizer.tr("job-running-dfm"));
-                    });
-                }
-
-                ui.add_space(12.0);
-                ui.separator();
-                self.dfm_findings_summary(ui);
-
-                // The panel reaches Coords, so it carries the board line at its
-                // foot the way the layer table does.
-                ui.add_space((ui.available_height() - 18.0).max(0.0));
-                ui.label(
-                    egui::RichText::new(format!(
-                        "{} {} · {} {}",
-                        self.frame.objects,
-                        self.localizer.tr("dfm-objects-short"),
-                        self.board.layers.len(),
-                        self.localizer.tr("dfm-layers-short")
-                    ))
-                    .size(10.0)
-                    .color(self.theme.text_tertiary()),
-                );
-            });
-    }
-
-    /// Profile chips and the actions that edit them.
-    fn dfm_profile_controls(&mut self, ui: &mut egui::Ui) {
-        let custom = self
-            .ui
-            .profiles
-            .book
-            .profiles
-            .iter()
-            .map(|profile| (profile.id.clone(), profile.name.clone()))
-            .collect::<Vec<_>>();
-        if custom.is_empty() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("dfm-profile-none"))
-                    .size(10.0)
-                    .color(self.theme.warn()),
-            );
-        }
-        ui.horizontal_wrapped(|ui| {
-            for (id, name) in &custom {
-                if ui
-                    .selectable_label(self.editors.profile == *id, name.as_str())
-                    .clicked()
-                {
-                    self.editors.profile = id.clone();
-                }
-            }
-        });
-        let custom_selected = custom.iter().any(|(id, _)| *id == self.editors.profile);
-        ui.horizontal(|ui| {
-            let link = |ui: &mut egui::Ui, text: String, enabled: bool| {
-                ui.add_enabled(
-                    enabled,
-                    egui::Button::new(egui::RichText::new(text).size(11.0)).frame(false),
-                )
-                .clicked()
-            };
-            if link(ui, self.localizer.tr("dfm-profile-new"), true) {
-                self.new_profile();
-            }
-            if link(ui, self.localizer.tr("dfm-profile-edit"), custom_selected) {
-                self.edit_profile();
-            }
-            if link(ui, self.localizer.tr("action-delete"), custom_selected) {
-                self.delete_profile();
-            }
-        });
-    }
-
-    /// The one primary action, with the last run's counts beside it.
-    fn dfm_run_button(&mut self, ui: &mut egui::Ui) {
-        let epoch = self.ui.dfm.report_epoch;
-        let counts = self.dfm.as_ref().map(|report| {
-            let [errors, warnings, _] = self.finding_counts.counts(epoch, report);
-            (errors, warnings)
-        });
-        ui.add_space(8.0);
-        ui.horizontal(|ui| {
-            // A field-styled button, not a wide amber bar: the rest of the
-            // console has no filled call-to-action, and a primary action reads
-            // as primary by its accent text and its one-per-panel position.
-            if crate::widgets::bordered_button(
-                ui,
-                egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("action-run-dfm"))
-                        .size(11.5)
-                        .color(self.theme.accent_strong()),
-                )
-                .fill(self.theme.field())
-                .min_size(egui::vec2(104.0, 24.0)),
-                egui::Stroke::new(1.0, self.theme.panel_stroke()),
-                4,
-            )
-            .clicked()
-            {
-                self.run_dfm();
-            }
-            if let Some((errors, warnings)) = counts {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{warnings} {}",
-                            self.localizer.tr("dfm-warn-short")
-                        ))
-                        .size(10.0)
-                        .color(self.theme.warn()),
-                    );
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{errors} {}",
-                            self.localizer.tr("dfm-err-short")
-                        ))
-                        .size(10.0)
-                        .color(self.theme.danger()),
-                    );
-                });
-            }
-        });
-    }
-
-    /// The resolved limits, in the density of the layer table next door.
-    fn dfm_limits(&self, ui: &mut egui::Ui, profile: &etcharion_dfm::Profile) {
-        let limits = profile.resolve(&self.board);
-        ui.add_space(8.0);
-        ui.label(
-            egui::RichText::new(self.localizer.tr("dfm-profile-limits").to_uppercase())
-                .size(9.0)
-                .color(self.theme.text_tertiary()),
-        );
-        let mm = |value: i64| format!("{:.3} mm", Nm::new(value).to_mm());
-        for (key, value) in [
-            ("dfm-trace-width", mm(limits.trace_width_nm)),
-            ("dfm-spacing", mm(limits.spacing_nm)),
-            ("dfm-annular", mm(limits.annular_nm)),
-            ("dfm-drill-min", mm(limits.drill_min_nm)),
-            ("dfm-silk-width", mm(limits.silkscreen_width_nm)),
-        ] {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                        .size(9.0)
-                        .color(self.theme.text_tertiary()),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(value)
-                            .size(10.0)
-                            .monospace()
-                            .color(self.theme.text_secondary()),
-                    );
-                });
-            });
-        }
-    }
-
-    /// Errors, warnings and info, as the left column's own summary.
-    fn dfm_findings_summary(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            egui::RichText::new(self.localizer.tr("dfm-findings").to_uppercase())
-                .size(9.0)
-                .color(self.theme.text_tertiary()),
-        );
-        let Some(report) = self.dfm.as_ref() else {
-            ui.weak(self.localizer.tr("panel-run-dfm"));
-            return;
-        };
-        for (severity, key) in [
-            (etcharion_dfm::Severity::Error, "dfm-errors"),
-            (etcharion_dfm::Severity::Warning, "dfm-warnings"),
-            (etcharion_dfm::Severity::Info, "dfm-info"),
-        ] {
-            let count = report.count(severity);
-            ui.horizontal(|ui| {
-                let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
-                ui.painter().circle_filled(
-                    rect.center(),
-                    3.0,
-                    widgets::severity_colour(&self.theme, severity),
-                );
-                ui.label(
-                    egui::RichText::new(self.localizer.tr(key))
-                        .size(11.0)
-                        .color(self.theme.text_secondary()),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(
-                        egui::RichText::new(format!("{count}"))
-                            .size(11.0)
-                            .monospace()
-                            .color(self.theme.text()),
-                    );
-                });
-            });
-        }
-        let waived = report.waived_instances();
-        if waived > 0 {
-            ui.label(
-                egui::RichText::new(format!("{waived} {}", self.localizer.tr("dfm-waived")))
-                    .size(10.0)
-                    .color(self.theme.ok()),
-            );
-        }
-    }
-
-    /// The netlist as the prerequisite it is, not as another toolbar row.
-    fn dfm_netlist_row(&mut self, ui: &mut egui::Ui) {
-        ui.label(
-            egui::RichText::new(self.localizer.tr("panel-netlist").to_uppercase())
-                .size(9.0)
-                .color(self.theme.text_tertiary()),
-        );
-        let attached = self.ui.netlist.attachment().is_some();
-        let name = self.ui.netlist.display_name(&self.localizer);
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(name).size(11.0).color(if attached {
-                self.theme.text()
-            } else {
-                self.theme.text_tertiary()
-            }));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if attached
-                    && ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(self.localizer.tr("dfm-netlist-remove"))
-                                    .size(11.0),
-                            )
-                            .frame(false),
-                        )
-                        .clicked()
-                {
-                    self.remove_netlist();
-                }
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("dfm-netlist-choose")).size(11.0),
-                        )
-                        .frame(false),
-                    )
-                    .clicked()
-                {
-                    self.start_dialog(FileDialog::Netlist);
-                }
-            });
-        });
-        let source =
-            crate::netlist_ui::source_line(self.dfm.as_ref(), attached, self.nets, &self.localizer);
-        ui.label(
-            egui::RichText::new(source)
-                .size(10.5)
-                .color(self.theme.text_secondary()),
-        );
-        if attached
-            && let Some(note) = self
-                .dfm
-                .as_ref()
-                .and_then(|report| report.netlist.as_deref())
-            && let Some(counts) = crate::netlist_ui::counts_line(note, &self.localizer)
-        {
-            ui.label(
-                egui::RichText::new(counts)
-                    .size(9.5)
-                    .color(self.theme.text_tertiary()),
-            );
-        }
-        if let Some(error) = &self.ui.netlist.error {
-            ui.label(
-                egui::RichText::new(error)
-                    .size(9.5)
-                    .color(self.theme.danger()),
-            );
-        }
-        let hint = if attached {
-            "dfm-netlist-run-hint"
-        } else if self.nets.is_some() {
-            "dfm-nets-hint"
-        } else {
-            "dfm-nets-needed"
-        };
-        ui.label(
-            egui::RichText::new(self.localizer.tr(hint))
-                .size(10.0)
-                .color(self.theme.text_tertiary()),
-        );
-        if !attached {
-            ui.horizontal(|ui| {
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-extract-netlist"))
-                                .size(10.0),
-                        )
-                        .frame(false),
-                    )
-                    .clicked()
-                {
-                    self.extract_nets();
-                }
-            });
-        }
-        if self.frame.job == Some(JobKind::Nets) {
-            ui.horizontal(|ui| {
-                ui.spinner();
-                ui.label(self.localizer.tr("job-running-nets"));
-            });
+impl Segment {
+    /// One segment with its style.
+    fn new(text: impl Into<String>, style: Style) -> Self {
+        Self {
+            text: text.into(),
+            style,
         }
     }
 }
+
+/// The header rows for a profile and a report state.
+///
+/// One row at the dock's normal width; at 300 points the counts move under the
+/// profile instead of asking the dock to grow. A separate function so the test
+/// can read the line the mockup specifies without drawing it.
+fn header_rows(
+    profile: &str,
+    counts: Option<[usize; 3]>,
+    narrow: bool,
+    localizer: &Localizer,
+) -> Vec<Vec<Segment>> {
+    let mut head = vec![
+        Segment::new(localizer.tr("mode-dfm"), Style::Brand),
+        Segment::new(" · ", Style::Quiet),
+        Segment::new(profile, Style::Name),
+    ];
+    let Some([errors, warnings, info]) = counts else {
+        if narrow {
+            return vec![
+                head,
+                vec![Segment::new(
+                    localizer.tr("dfm-panel-not-run"),
+                    Style::Quiet,
+                )],
+            ];
+        }
+        head.push(Segment::new(" · ", Style::Quiet));
+        head.push(Segment::new(
+            localizer.tr("dfm-panel-not-run"),
+            Style::Quiet,
+        ));
+        return vec![head];
+    };
+    let counts_row = |localizer: &Localizer| {
+        let mut row = Vec::new();
+        for (index, (count, key, severity)) in [
+            (errors, "dfm-errors", etcharion_dfm::Severity::Error),
+            (warnings, "dfm-warnings", etcharion_dfm::Severity::Warning),
+            (info, "dfm-info", etcharion_dfm::Severity::Info),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            if index > 0 {
+                row.push(Segment::new(" · ", Style::Quiet));
+            }
+            row.push(Segment::new(format!("{count} "), Style::Count(severity)));
+            row.push(Segment::new(localizer.tr(key).to_lowercase(), Style::Word));
+        }
+        row
+    };
+    if narrow {
+        return vec![head, counts_row(localizer)];
+    }
+    head.push(Segment::new(" · ", Style::Quiet));
+    head.extend(counts_row(localizer));
+    vec![head]
+}
+
+/// The header row as one string, for the tests.
+#[cfg(test)]
+fn header_text(rows: &[Vec<Segment>]) -> String {
+    rows.iter()
+        .map(|row| {
+            row.iter()
+                .map(|segment| segment.text.as_str())
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// Where a limit row's value came from, with the dock's own wording.
+fn source_text(source: LimitSource, localizer: &Localizer) -> String {
+    localizer
+        .tr(match source {
+            LimitSource::Template => "dfm-panel-source-template",
+            LimitSource::Ipc => "dfm-panel-source-ipc",
+            LimitSource::Manual => "dfm-panel-source-manual",
+            LimitSource::Unchecked => "dfm-panel-source-unchecked",
+        })
+        .to_owned()
+}
+
+/// Whether the dock is wide enough for the limits source column.
+fn shows_source_column(width: f32) -> bool {
+    width >= NARROW
+}
+
+/// The source and its reason, as the narrow row's tooltip prints them.
+fn limit_tooltip(row: &LimitRow, localizer: &Localizer) -> String {
+    let mut text = source_text(row.source, localizer);
+    if let Some(note) = &row.note {
+        text += " · ";
+        text += note;
+    }
+    text
+}
+
+/// The dot that tells the four sources apart, in the dock's palette.
+fn source_colour(theme: Theme, source: LimitSource) -> egui::Color32 {
+    match source {
+        LimitSource::Template => theme.accent(),
+        LimitSource::Ipc => theme.text_secondary(),
+        LimitSource::Manual => theme.ok(),
+        LimitSource::Unchecked => theme.text_tertiary(),
+    }
+}
+
+/// The count line under the limits: template, IPC, manual and not checked.
+fn limits_total(counts: LimitCounts, localizer: &Localizer) -> String {
+    localizer.tr_args(
+        "dfm-panel-limits-total",
+        &[
+            ("template", counts.template.to_string()),
+            ("ipc", counts.ipc.to_string()),
+            ("manual", counts.manual.to_string()),
+            ("unchecked", counts.unset.to_string()),
+        ],
+    )
+}
+
+/// The netlist row: the count and where the names came from.
+fn netlist_line(
+    report: Option<&etcharion_dfm::Report>,
+    attachment: Option<&str>,
+    nets: Option<usize>,
+    localizer: &Localizer,
+) -> String {
+    if let Some(report) = report {
+        let propagated = report
+            .netlist
+            .as_ref()
+            .is_some_and(|note| note.matched > 0 && note.propagated > 0);
+        let count = report.nets.to_string();
+        return match report.net_source {
+            Some(etcharion_model::NetSource::Imported) if propagated => {
+                localizer.tr_args("dfm-panel-netlist-propagated", &[("count", count)])
+            }
+            Some(etcharion_model::NetSource::Imported) => {
+                localizer.tr_args("dfm-panel-netlist-imported", &[("count", count)])
+            }
+            Some(etcharion_model::NetSource::Extracted) => {
+                localizer.tr_args("dfm-panel-netlist-extracted", &[("count", count)])
+            }
+            None => localizer.tr("dfm-nets-needed").to_owned(),
+        };
+    }
+    if let Some(name) = attachment {
+        return localizer.tr_args("dfm-panel-netlist-attached", &[("name", name.to_owned())]);
+    }
+    nets.map_or_else(
+        || localizer.tr("dfm-nets-needed").to_owned(),
+        |count| {
+            localizer.tr_args(
+                "dfm-panel-netlist-extracted",
+                &[("count", count.to_string())],
+            )
+        },
+    )
+}
+
+/// How many rules and layers the waived instances cover.
+fn waiver_scope(report: &etcharion_dfm::Report) -> (usize, usize) {
+    let rules: BTreeSet<&str> = report
+        .waived
+        .iter()
+        .map(|waived| waived.rule.as_str())
+        .collect();
+    let layers: BTreeSet<&str> = report
+        .waived
+        .iter()
+        .map(|waived| waived.layer.as_str())
+        .filter(|layer| !layer.is_empty())
+        .collect();
+    (rules.len(), layers.len())
+}
+
+/// The board line at the foot of the dock.
+fn footer_line(objects: usize, layers: usize, localizer: &Localizer) -> String {
+    format!(
+        "{objects} {} · {layers} {}",
+        localizer.tr("dfm-objects-short"),
+        localizer.tr("dfm-layers-short")
+    )
+}
+
+/// What the user asked the dock to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum PanelAction {
+    /// Run the checks against the board in front.
+    Run,
+    /// Clear the checklist filter and put the keyboard in its search.
+    Checklist,
+    /// Open the selected profile, or create one when none exists.
+    OpenProfile,
+    /// Open the creation wizard.
+    NewProfile,
+    /// Open the IPC-D-356 picker.
+    AttachNetlist,
+    /// Drop the attachment and re-run when a report is open.
+    RemoveNetlist,
+    /// Open the checklist at its waiver rows.
+    ReviewWaivers,
+    /// Show one severity in the checklist.
+    Severity(etcharion_dfm::Severity),
+    /// Search the checklist for one rule.
+    Rule(String),
+}
+
+/// Everything the dock draws, borrowed from the shell for one frame.
+struct PanelView<'a> {
+    /// The selected profile, when there is one.
+    profile: Option<&'a etcharion_dfm::Profile>,
+    /// The name in the header: the selected profile, or the report's own.
+    profile_name: Option<&'a str>,
+    /// The report on screen, if any.
+    report: Option<&'a etcharion_dfm::Report>,
+    /// Errors, warnings and infos, or `None` before a run.
+    counts: Option<[usize; 3]>,
+    /// The three rules that fire most often.
+    top_rules: &'a [(String, usize)],
+    /// The attached file's label, if any.
+    attachment: Option<&'a str>,
+    /// Nets the last extraction found, before a report exists.
+    nets: Option<usize>,
+    /// Why the last attachment was refused.
+    netlist_error: Option<&'a str>,
+    /// Objects on the board.
+    objects: usize,
+    /// Layers on the board.
+    layers: usize,
+    /// Whether the board moved after the report was produced.
+    stale: bool,
+    /// Whether a DFM job is running.
+    dfm_running: bool,
+    /// Whether the netlist extractor is running.
+    nets_running: bool,
+}
+
+impl Shell {
+    /// Left panel in DFM mode: the run, its counts and the sections below it.
+    pub(crate) fn dfm_panel(&mut self, ui: &mut egui::Ui) {
+        let epoch = self.ui.dfm.report_epoch;
+        let profile = self.current_profile();
+        let report = self.dfm.as_ref();
+        let counts = report.map(|report| self.finding_counts.counts(epoch, report));
+        let top = report.map(|report| self.ui.dfm.top_rules.top(epoch, report));
+        let top_rules = top.as_deref().map_or(&[][..], Vec::as_slice);
+        let view = PanelView {
+            profile: profile.as_ref(),
+            profile_name: profile
+                .as_ref()
+                .map(|profile| profile.name.as_str())
+                .or_else(|| report.map(|report| report.profile.as_str())),
+            report,
+            counts,
+            top_rules,
+            attachment: self
+                .ui
+                .netlist
+                .attachment()
+                .map(|attachment| attachment.label.as_str()),
+            nets: self.nets,
+            netlist_error: self.ui.netlist.error.as_deref(),
+            objects: self.frame.objects,
+            layers: self.board.layers.len(),
+            stale: self.dfm_is_stale(),
+            dfm_running: self.frame.job == Some(JobKind::Dfm),
+            nets_running: self.frame.job == Some(JobKind::Nets),
+        };
+        let actions = view::dfm_panel_view(ui, self.theme, &self.localizer, &view);
+        for action in actions {
+            self.apply_dfm_panel_action(action);
+        }
+    }
+
+    /// Applies what the dock asked for.
+    fn apply_dfm_panel_action(&mut self, action: PanelAction) {
+        match action {
+            PanelAction::Run => self.run_dfm(),
+            PanelAction::Checklist => open_checklist(&mut self.dfm_filter, &mut self.ui.dfm),
+            PanelAction::OpenProfile => {
+                if self.current_profile().is_some() {
+                    self.edit_profile();
+                } else {
+                    self.new_profile();
+                }
+            }
+            PanelAction::NewProfile => self.new_profile(),
+            PanelAction::AttachNetlist => self.start_dialog(FileDialog::Netlist),
+            PanelAction::RemoveNetlist => self.remove_netlist(),
+            PanelAction::ReviewWaivers => {
+                review_waivers(&mut self.dfm_filter, &mut self.ui.dfm, self.dfm.as_ref())
+            }
+            PanelAction::Severity(severity) => {
+                filter_by_severity(&mut self.dfm_filter, &mut self.ui.dfm, severity);
+            }
+            PanelAction::Rule(rule) => {
+                filter_by_rule(&mut self.dfm_filter, &mut self.ui.dfm, &rule);
+            }
+        }
+    }
+}
+
+/// Clears the checklist filter and puts the keyboard in its search field.
+fn open_checklist(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi) {
+    *filter = None;
+    dfm.search.clear();
+    dfm.open_rule = None;
+    dfm.search_focus = true;
+}
+
+/// Opens the checklist at its waiver rows, or its first waived rule.
+fn review_waivers(
+    filter: &mut Option<etcharion_dfm::Severity>,
+    dfm: &mut DfmUi,
+    report: Option<&etcharion_dfm::Report>,
+) {
+    *filter = None;
+    dfm.search.clear();
+    dfm.search_focus = true;
+    dfm.open_rule = report
+        .and_then(|report| report.waived.first())
+        .map(|waived| waived.rule.clone());
+}
+
+/// Shows one severity, dropping a search that could hide all of its rows.
+fn filter_by_severity(
+    filter: &mut Option<etcharion_dfm::Severity>,
+    dfm: &mut DfmUi,
+    severity: etcharion_dfm::Severity,
+) {
+    *filter = Some(severity);
+    dfm.search.clear();
+    dfm.open_rule = None;
+}
+
+/// Searches the checklist for one rule and unfolds it.
+fn filter_by_rule(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi, rule: &str) {
+    *filter = None;
+    dfm.search.clear();
+    dfm.search.push_str(rule);
+    dfm.open_rule = Some(rule.to_owned());
+}
+
+#[cfg(test)]
+mod tests;
+mod view;
