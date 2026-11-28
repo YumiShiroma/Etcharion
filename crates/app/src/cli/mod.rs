@@ -12,6 +12,7 @@ mod library;
 mod load;
 mod locale;
 mod net;
+mod netlist_file;
 mod panel;
 mod release;
 mod render;

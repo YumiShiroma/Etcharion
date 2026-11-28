@@ -173,6 +173,7 @@ fn usage() {
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
     println!("    --no-net-aware                 skip the connectivity pass");
+    println!("    --netlist <file>               name pads from an IPC-D-356A netlist");
     println!("    --waivers <file>               accept matching findings");
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  release <path> -o <dir|zip>      write a fabrication package");
@@ -188,7 +189,9 @@ fn usage() {
     println!(
         "  parts <path> [--json] [--frames]  list placed components, their nets or their frames"
     );
-    println!("  info <path> [--json] [--nets]    summarize layers, objects and bounds");
+    println!(
+        "  info <path> [--json] [--nets] [--netlist <file>]  summarize layers, objects and bounds"
+    );
     println!("  debris <path> [--json]           report zero-length, duplicate and stray objects");
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");
     println!("  batch <root> --recipe <file>     run one recipe on every board directory");
@@ -256,6 +259,7 @@ fn usage() {
     println!();
     println!("dfm options:");
     println!("  --profile <file>      JSON profile from the app store or a file (required)");
+    println!("  --netlist <file>      IPC-D-356A file; one beside the folder is used otherwise");
     println!("  --json / --markdown   report format (default markdown)");
     println!("  -o <file>             write the report to a file");
     println!();

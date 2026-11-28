@@ -54,6 +54,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `outline.missing` | no outline layer at all | warning |
 | `copper.short` | one connected piece of copper that carries more than one **imported** net | error |
 | `copper.junctions` | how many junctions the extractor numbered inconsistently, with a pointer to connect a netlist | info |
+| `netlist.conflict` | pads the IPC-D-356 netlist and the artwork name differently, once; the artwork keeps its name | warning |
 | `copper.pour_spacing` | positive clearance between a pour boundary and copper of another net; a touch is either a connection or the group short above | error |
 
 Panel handling rules run on the array rather than on the artwork, through
@@ -254,6 +255,18 @@ of the imported map, and a mixed file reports each unnamed conductor as
 `copper.unattributed` with its object count. The Gerber specification allows an
 object to name several nets; the model holds one name per object, so the reader
 keeps the first field and leaves the rest unread.
+
+A Gerber set has no names at all. `etcharion dfm <folder> --netlist <file>`
+reads an [IPC-D-356A test netlist](formats/ipc-d-356.md), matches each record's
+point to the pad that contains it within 5 µm, and gives that pad the net name.
+Without the flag, a folder that holds exactly one file whose head names
+IPC-D-356 is used automatically. The header then says `Nets: 634 imported
+(netlist)` and the report counts `netlist: N pads did not match the artwork`.
+A record whose pad the artwork already names differently keeps the artwork's
+name and is reported once as `netlist.conflict`; `N/C` records are not nets and
+leave their pads to `copper.unattributed`. The access code selects the layer:
+`A00` is a through hole, `A01` the first copper layer and `A10` the last, so a
+top-side point cannot name a bottom-side pad.
 
 Imported names also change clearance: a pad inside a pour's clearance hole is
 not the pour, so the gap is measured and reported between two names; with the

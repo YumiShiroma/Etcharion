@@ -120,6 +120,7 @@ struct DfmArgs {
     json: bool,
     net_aware: bool,
     waivers_path: Option<PathBuf>,
+    netlist_path: Option<PathBuf>,
 }
 
 fn parse_dfm_args(args: &[String]) -> Result<DfmArgs, i32> {
@@ -129,6 +130,7 @@ fn parse_dfm_args(args: &[String]) -> Result<DfmArgs, i32> {
     let mut json = false;
     let mut net_aware = true;
     let mut waivers_path: Option<PathBuf> = None;
+    let mut netlist_path: Option<PathBuf> = None;
     let mut index = 0;
 
     while index < args.len() {
@@ -148,6 +150,14 @@ fn parse_dfm_args(args: &[String]) -> Result<DfmArgs, i32> {
             "--no-net-aware" => {
                 net_aware = false;
                 index += 1;
+            }
+            "--netlist" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--netlist needs a path");
+                    return Err(2);
+                };
+                netlist_path = Some(PathBuf::from(value));
+                index += 2;
             }
             "--waivers" => {
                 let Some(value) = args.get(index + 1) else {
@@ -191,6 +201,7 @@ fn parse_dfm_args(args: &[String]) -> Result<DfmArgs, i32> {
         json,
         net_aware,
         waivers_path,
+        netlist_path,
     })
 }
 
@@ -214,18 +225,28 @@ pub(crate) fn run_dfm(
     board: &etcharion_model::Board,
     profile: &etcharion_dfm::Profile,
 ) -> etcharion_dfm::Report {
+    run_dfm_with_note(board, profile, None)
+}
+
+/// The same run, carrying what an IPC-D-356 import measured into the report.
+pub(crate) fn run_dfm_with_note(
+    board: &etcharion_model::Board,
+    profile: &etcharion_dfm::Profile,
+    note: Option<&etcharion_dfm::NetlistReport>,
+) -> etcharion_dfm::Report {
     if let Some(imported) = etcharion_dfm::imported_nets(board) {
-        return etcharion_dfm::run_with_nets(board, profile, Some(imported.nets()));
+        return etcharion_dfm::run_with_netlist(board, profile, Some(imported.nets()), note);
     }
     let netlist = etcharion_netlist::extract(board);
     let nets = netlist.net_map();
-    etcharion_dfm::run_with_nets(
+    etcharion_dfm::run_with_netlist(
         board,
         profile,
         Some(etcharion_dfm::Nets {
             map: &nets,
             source: netlist.source,
         }),
+        note,
     )
 }
 
@@ -284,11 +305,27 @@ pub(crate) fn dfm(args: &[String]) -> i32 {
         }
     };
 
+    let found = if args.net_aware {
+        match super::netlist_file::find(&args.path, args.netlist_path.as_deref()) {
+            Ok(found) => found,
+            Err(message) => {
+                eprintln!("dfm: {message}");
+                return 1;
+            }
+        }
+    } else {
+        None
+    };
+    let mut board = loaded.board;
+    let note = found
+        .as_ref()
+        .map(|found| super::netlist_file::import(&mut board, found));
+
     let started = std::time::Instant::now();
     let mut report = if args.net_aware {
-        run_dfm(&loaded.board, &profile)
+        run_dfm_with_note(&board, &profile, note.as_ref())
     } else {
-        etcharion_dfm::run_with_nets(&loaded.board, &profile, None)
+        etcharion_dfm::run_with_nets(&board, &profile, None)
     };
     if let Some(path) = &args.waivers_path {
         let waivers = match read_waivers(path) {

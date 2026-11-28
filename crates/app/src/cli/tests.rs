@@ -889,3 +889,5 @@ fn one_name_on_two_layers_is_one_imported_net() {
     assert!(report.to_markdown().contains("Nets: 1 imported"));
     let _ = std::fs::remove_dir_all(&root);
 }
+
+mod ipc356;

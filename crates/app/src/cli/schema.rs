@@ -99,6 +99,19 @@ fn dfm() -> Value {
             "foil_um": {"type": ["integer", "null"], "description": "Selected copper foil in micrometres"},
             "nets": {"type": "integer", "description": "Distinct nets the run was given; zero without connectivity"},
             "net_source": {"enum": ["extracted", "imported"], "description": "Where the nets came from; absent without connectivity"},
+            "netlist": {
+                "type": ["object", "null"],
+                "description": "What an IPC-D-356A import matched; absent when no netlist was read",
+                "properties": {
+                    "label": {"type": "string"},
+                    "nets": {"type": "integer"},
+                    "matched": {"type": "integer"},
+                    "unmatched": {"type": "integer"},
+                    "ambiguous": {"type": "integer"},
+                    "conflicts": {"type": "integer"},
+                    "skipped": {"type": "integer"}
+                }
+            },
             "findings": {"type": "array", "items": dfm_finding()},
             "waived": {"type": "array", "items": {"type": "object"}}
         }

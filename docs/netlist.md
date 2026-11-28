@@ -43,9 +43,10 @@ Release build, `etcharion netlist`:
 
 ## IPC-D-356
 
-`crates/netlist/src/ipc356.rs` reads `317` test-point records, taking the net
-name, reference designator, pin and coordinates from their fixed columns, and
-scales them by the units the caller passes (0.0001 inch by default).
+`crates/netlist/src/ipc356.rs` reads `317` test-point records for
+`netlist-compare`, taking the net name, reference designator, pin and
+coordinates from their fixed columns and scaling them by the units the caller
+passes.
 
 The comparison does not try to match names. Extracted nets are numbered, so the
 check is structural: every record that claims the same net must land on the same
@@ -53,8 +54,12 @@ extracted net, and records claiming different nets must not collapse into one.
 `etcharion netlist-compare <board> <file>` prints how many groups agreed and how
 many records landed on no copper at all.
 
-No real IPC-D-356 fixture was available, so the parser is covered by synthetic
-records whose columns match the format.
+The DFM's importer is a fuller reader in `crates/dfm/src/d356.rs`: `317` and
+`327` records, `N/C`, the access layer, µinch and micrometre units, Latin-1
+names and a record cap. It matches each point to a copper pad and writes the
+name into the object's `.N`, so the DFM can call the result `imported`; see
+[formats/ipc-d-356.md](formats/ipc-d-356.md). Both readers are covered by
+synthetic text written inside the tests.
 
 ## Limits
 
@@ -63,6 +68,5 @@ records whose columns match the format.
   is exact but does not scale to pours with thousands of vertices.
 - Curved copper is compared as its sampled polyline, which is what the model
   stores.
-- Nets are not compared against IPC-D-356 yet. DFM uses them for clearance and
-  groups, but an extracted net cannot prove a short: those junctions are one
-  info row, and only imported nets are checked as shorts.
+- `netlist-compare` is still structural. The DFM import is what turns the names
+  into clearance and short checks; an extracted net alone cannot prove a short.

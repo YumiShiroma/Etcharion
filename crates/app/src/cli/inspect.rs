@@ -7,135 +7,17 @@ use etcharion_model::{Board, Nm};
 use etcharion_ui::{PartFrame, part_frame};
 use std::path::PathBuf;
 
+mod info;
 mod report;
 mod testpoints;
 
+pub(crate) use info::info;
 pub(crate) use report::{bom_csv, positions_csv};
 use report::{border_note, drill_metrics, geometry_bounds, info_json};
 use testpoints::{
     parse_testpoint_args, print_testpoint_json, print_testpoint_table, write_testpoint_csv,
     write_testpoint_netlist,
 };
-
-pub(crate) fn info(args: &[String]) -> i32 {
-    let mut path: Option<&str> = None;
-    let mut json = false;
-    let mut nets = false;
-    for arg in args {
-        match arg.as_str() {
-            "--json" => json = true,
-            "--nets" => nets = true,
-            other if other.starts_with("--") => {
-                eprintln!("unknown option `{other}`");
-                return 2;
-            }
-            other => path = Some(other),
-        }
-    }
-    let Some(path) = path else {
-        eprintln!("info needs a file or directory");
-        return 2;
-    };
-    let loaded = match load(std::path::Path::new(path)) {
-        Ok(loaded) => loaded,
-        Err(message) => {
-            eprintln!("{message}");
-            return 1;
-        }
-    };
-
-    let drill_count: usize = loaded
-        .board
-        .layers
-        .iter()
-        .filter(|layer| layer.kind() == etcharion_model::LayerKind::Drill)
-        .map(|layer| layer.objects.len())
-        .sum();
-    // Drills are reported separately, as the reference implementation does:
-    // `layer_count` and `object_count` describe the artwork.
-    let artwork_layers = loaded
-        .board
-        .layers
-        .iter()
-        .filter(|layer| layer.kind() != etcharion_model::LayerKind::Drill)
-        .count();
-    let artwork_objects: usize = loaded
-        .board
-        .layers
-        .iter()
-        .filter(|layer| layer.kind() != etcharion_model::LayerKind::Drill)
-        .map(|layer| layer.objects.len())
-        .sum();
-    let bbox = geometry_bounds(&loaded.board);
-    let bbox_mm = bbox.map(|bbox| {
-        [
-            bbox.min().x.to_mm(),
-            bbox.min().y.to_mm(),
-            bbox.max().x.to_mm(),
-            bbox.max().y.to_mm(),
-        ]
-    });
-    let (drill_tools, slots) = drill_metrics(&loaded.board);
-
-    let net_count = if nets {
-        Some(etcharion_netlist::extract(&loaded.board).nets.len())
-    } else {
-        None
-    };
-
-    if json {
-        let value = info_json(
-            &loaded.board,
-            &loaded.board_name,
-            artwork_layers,
-            artwork_objects,
-            drill_count,
-            net_count,
-        );
-        let mut value = value;
-        value["unknown_macros"] = serde_json::json!(loaded.unknown_macros);
-        value["unsupported_commands"] = serde_json::json!(loaded.unsupported);
-        value["drill_tools"] = serde_json::json!(drill_tools);
-        value["drill_slots"] = serde_json::json!(slots);
-        match serde_json::to_string_pretty(&value) {
-            Ok(text) => println!("{text}"),
-            Err(error) => {
-                eprintln!("info: {error}");
-                return 1;
-            }
-        }
-        return 0;
-    }
-
-    println!("{}", loaded.board_name);
-    println!("  layers: {artwork_layers}");
-    println!("  objects: {artwork_objects}");
-    println!("  drills: {drill_count}");
-    println!("  components: {}", loaded.board.component_count());
-    if let Some(nets) = net_count {
-        println!("  nets: {nets}");
-    }
-    if let Some([min_x, min_y, max_x, max_y]) = bbox_mm {
-        println!("  bounds: {:.3} x {:.3} mm", max_x - min_x, max_y - min_y);
-    }
-    if let Some(note) = border_note(&loaded.board) {
-        println!("{note}");
-    }
-    println!(
-        "  stackup: {:.3} mm",
-        loaded.board.stackup.total_thickness().to_mm()
-    );
-    for layer in &loaded.board.layers {
-        println!(
-            "  {:<32} {:>8}  {:?} {:?}",
-            layer.name,
-            layer.objects.len(),
-            layer.kind(),
-            layer.side
-        );
-    }
-    0
-}
 
 pub(crate) fn debris(args: &[String]) -> i32 {
     let mut path: Option<&str> = None;

@@ -14859,3 +14859,35 @@ frame already keeps.
 Command: `cargo test -p etcharion-ui --lib recovery relaunch`.
 Fixture: none; the predicate is pure and the recovery-file fixture is the one
 from 0.0.898, written and read in a temporary folder.
+
+## 0.0.901 — An IPC-D-356A netlist names a Gerber set
+
+`etcharion_dfm::d356` reads the fabricator's test report: `317` and `327`
+records, the access code, `N/C`, both line endings and Latin-1 or UTF-8 names.
+`apply_netlist` gives each record's pad the net name when the flash contains the
+point within 5 µm; `A00` searches every copper layer, `A01` the first and `A10`
+the last, so a side-specific point cannot name the opposite side. A pad already
+named differently keeps the artwork's name and is one `netlist.conflict` row.
+
+On a customer Gerber set and the test report that came with it, read only for
+the measurement and not in the repository, the header moves from
+`Nets: 1 669 extracted` to `Nets: 634 imported (netlist)`. All 5 694 records
+name a pad: 381 are `N/C`, 5 313 carry a net, 0 are unmatched, 2 585 report
+more than one containing pad, 0 conflict and 0 are malformed.
+
+| Run | Header | Rows | Instances | `copper.spacing` sites | Unattributed objects | `copper.short` |
+|---|---|---:|---:|---:|---:|---:|
+| Gerber set before | 1 669 extracted | 8 784 | 14 737 | 2 564 | 40 | 0 |
+| Gerber set with the netlist | 634 imported (netlist) | 20 038 | 42 219 | 6 084 | 23 695 | 0 |
+| ODB++ job, same profile | 634 imported | 14 580 | 24 919 | 4 787 | 7 788 | 0 |
+
+The net count and the absence of shorts agree. The finding counts do not: the
+Gerber folder carries six copper layers and no NC drill, while the ODB++ job
+carries ten copper layers plus its drill and names every feature, not only the
+pads a test point lands on. The ODB++ job therefore attributes far more copper
+and measures fewer clearances between it.
+
+Command: `target/debug/etcharion-app dfm <folder> --profile
+conformance/profiles/rezonit.json --netlist <report> --json`.
+Fixture: a customer Gerber set and its IPC-D-356A test report, read only for the
+measurement, not in the repository.
