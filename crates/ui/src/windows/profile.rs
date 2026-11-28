@@ -10,6 +10,12 @@ mod limits;
 pub(crate) struct ProfileUi {
     /// Custom profiles, loaded once at start.
     pub(crate) book: crate::profile_book::ProfileBook,
+    /// Templates the user installed, loaded at start and after an import.
+    pub(crate) templates: crate::template_library::TemplateLibrary,
+    /// Path typed in the import row.
+    pub(crate) template_path: String,
+    /// Result of the last import or delete, shown under the list.
+    pub(crate) template_note: Option<String>,
     /// Whether the editor is open.
     pub(crate) open: bool,
     /// The profile being edited, if any.
@@ -28,6 +34,9 @@ impl Default for ProfileUi {
     fn default() -> Self {
         Self {
             book: crate::profile_book::ProfileBook::load(),
+            templates: crate::template_library::TemplateLibrary::load(),
+            template_path: String::new(),
+            template_note: None,
             open: false,
             draft: None,
             creating: false,
@@ -96,8 +105,11 @@ impl Shell {
         let mut template_id = self.ui.profiles.template.clone();
         let mut level = self.ui.profiles.level;
         let mut foil_um = self.ui.profiles.foil_um;
-        // Templates are user files; the import window fills this list.
-        let templates: Vec<Template> = Vec::new();
+        let templates = self.ui.profiles.templates.templates.clone();
+        let mut import_path = self.ui.profiles.template_path.clone();
+        let mut noted = self.ui.profiles.template_note.clone();
+        let mut import = false;
+        let mut delete: Option<String> = None;
         let title = self.localizer.tr("dfm-profile-editor");
         let shown = window_above_chrome(title)
             .open(&mut open)
@@ -119,6 +131,10 @@ impl Shell {
                             &mut template_id,
                             &mut level,
                             &mut foil_um,
+                            &mut import_path,
+                            &mut import,
+                            &mut delete,
+                            noted.as_deref(),
                         )
                     })
                     .inner
@@ -126,12 +142,43 @@ impl Shell {
         let (close, save) = shown
             .and_then(|response| response.inner)
             .unwrap_or((false, false));
+        self.ui.profiles.template_path = import_path.clone();
+        if import {
+            match self
+                .ui
+                .profiles
+                .templates
+                .import(std::path::Path::new(&import_path))
+            {
+                Ok(id) => {
+                    template_id = id;
+                    self.ui.profiles.template_path.clear();
+                    noted = Some(self.localizer.tr("dfm-template-imported"));
+                }
+                Err(error) => noted = Some(error),
+            }
+        }
+        if let Some(id) = delete {
+            self.ui.profiles.templates.remove(&id);
+            if template_id == id {
+                template_id.clear();
+            }
+            noted = Some(self.localizer.tr("dfm-template-deleted"));
+        }
+        self.ui.profiles.template_note = noted;
         self.ui.profiles.template = template_id.clone();
         self.ui.profiles.level = level;
         self.ui.profiles.foil_um = foil_um;
         if save {
             if creating {
-                draft = match templates.iter().find(|item| item.id == template_id) {
+                let found = self
+                    .ui
+                    .profiles
+                    .templates
+                    .templates
+                    .iter()
+                    .find(|item| item.id == template_id);
+                draft = match found {
                     Some(template) => template.create_profile(
                         draft.id.clone(),
                         draft.name.clone(),
@@ -172,6 +219,10 @@ fn profile_form(
     template_id: &mut String,
     level: &mut Level,
     foil_um: &mut u16,
+    import_path: &mut String,
+    import: &mut bool,
+    delete: &mut Option<String>,
+    note: Option<&str>,
 ) -> (bool, bool) {
     let mut close = false;
     let mut save = false;
@@ -193,6 +244,10 @@ fn profile_form(
             level,
             foil_um,
             &mut draft.ipc_class,
+            import_path,
+            import,
+            delete,
+            note,
         );
     } else if let Some(origin) = origin_text(localizer, templates, draft) {
         ui.label(
@@ -242,6 +297,7 @@ fn profile_form(
 }
 
 /// The template, level and foil choices of the creation wizard.
+#[allow(clippy::too_many_arguments)]
 fn creation_choices(
     ui: &mut egui::Ui,
     localizer: &etcharion_i18n::Localizer,
@@ -250,6 +306,10 @@ fn creation_choices(
     level: &mut Level,
     foil_um: &mut u16,
     ipc_class: &mut u8,
+    import_path: &mut String,
+    import: &mut bool,
+    delete: &mut Option<String>,
+    note: Option<&str>,
 ) {
     ui.separator();
     ui.label(
@@ -257,8 +317,24 @@ fn creation_choices(
             .size(10.0)
             .color(ui.visuals().weak_text_color()),
     );
-    ui.horizontal_wrapped(|ui| {
-        for template in templates {
+    if ui
+        .selectable_label(
+            template_id.is_empty(),
+            localizer.tr("dfm-profile-template-empty"),
+        )
+        .clicked()
+    {
+        template_id.clear();
+    }
+    if templates.is_empty() {
+        ui.label(
+            egui::RichText::new(localizer.tr("dfm-template-none"))
+                .size(9.5)
+                .color(ui.visuals().weak_text_color()),
+        );
+    }
+    for template in templates {
+        ui.horizontal(|ui| {
             if ui
                 .selectable_label(*template_id == template.id, template.name.as_str())
                 .clicked()
@@ -266,17 +342,28 @@ fn creation_choices(
                 *template_id = template.id.clone();
                 *ipc_class = level.default_ipc_class();
             }
-        }
-        if ui
-            .selectable_label(
-                template_id.is_empty(),
-                localizer.tr("dfm-profile-template-empty"),
-            )
-            .clicked()
-        {
-            template_id.clear();
+            if ui
+                .small_button(localizer.tr("dfm-template-delete"))
+                .clicked()
+            {
+                *delete = Some(template.id.clone());
+            }
+        });
+    }
+    ui.horizontal(|ui| {
+        ui.label(localizer.tr("dfm-template-path"));
+        ui.add(egui::TextEdit::singleline(import_path).desired_width(250.0));
+        if ui.button(localizer.tr("dfm-template-import")).clicked() {
+            *import = true;
         }
     });
+    if let Some(note) = note {
+        ui.label(
+            egui::RichText::new(note)
+                .size(9.0)
+                .color(ui.visuals().weak_text_color()),
+        );
+    }
     ui.horizontal(|ui| {
         ui.label(localizer.tr("dfm-profile-level"));
         for option in Level::ALL {
@@ -359,7 +446,10 @@ fn origin_text(
             let name = templates
                 .iter()
                 .find(|item| &item.id == template)
-                .map_or_else(|| template.clone(), |item| item.name.clone());
+                .map_or_else(
+                    || format!("{template} ({})", localizer.tr("dfm-template-missing")),
+                    |item| item.name.clone(),
+                );
             let level = level_label(localizer, level);
             let foil = foil_um.map_or_else(
                 || localizer.tr("dfm-profile-foil-any"),
@@ -384,5 +474,23 @@ pub(crate) fn level_label(localizer: &etcharion_i18n::Localizer, level: &str) ->
         "basic" => localizer.tr("dfm-level-basic"),
         "advanced" => localizer.tr("dfm-level-advanced"),
         _ => localizer.tr("dfm-level-extreme"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_profile_keeps_its_origin_after_the_template_is_deleted() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/templates/rezonit.json");
+        let template = Template::read(&path).expect("the example template is valid");
+        let profile = template.create_profile("mine", "Mine", Level::Basic, 35, 2);
+        let en = etcharion_i18n::Localizer::new("en").expect("the test locale loads");
+        let text = origin_text(&en, &[], &profile).expect("a template origin");
+        assert!(text.contains("rezonit"), "{text}");
+        assert!(text.contains("no longer installed"), "{text}");
+        assert_eq!(profile.trace_width_nm, 200_000, "the profile still works");
     }
 }

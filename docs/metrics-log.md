@@ -15093,3 +15093,23 @@ new tests pin: no template without a file; the example imports with its rows,
 source and date; a blank `source` is refused by name; a zero foil and a negative
 level name `rows[0].values[0].foil_um` / `levels[1]`. The DFM tests stay at 199
 passing.
+
+## 0.0.911 — the profile window owns the template store
+
+Command: `cargo test -p etcharion-ui --lib template`, debug test profile.
+Fixture: `docs/templates/rezonit.json` imported into a scratch directory; no
+customer data.
+
+`TemplateLibrary` reads `~/.config/etcharion/dfm-templates/*.json` beside
+`dfm-profiles.json`, lists the valid files by name, imports a typed path by
+validating it with `Template::from_json` and copying it to `<id>.json`, and
+deletes one by identifier. The creation wizard now offers `Empty profile` plus
+the installed templates, one delete button per template, and an import row; with
+no templates it says how to add one, naming `docs/templates/rezonit.json` and the
+fabricator form as text, not a fetching button. A profile whose template file is
+gone shows the recorded id with `template no longer installed`.
+
+Four library tests pin an empty store, importing the example with its rows, a
+blank `source` refused before anything is written, and deleting a template
+leaving its profile intact; a profile-window test pins the origin note and the
+untouched 0.200 mm trace width.

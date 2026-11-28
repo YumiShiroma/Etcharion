@@ -13,7 +13,9 @@ template and no ready profile: a fresh install checks nothing until you create
 a profile from this form or from a template you import. One example is in the
 repository — [Резонит's capability table](templates/rezonit.json), retrieved
 2026-11-26 — and it is a file to import, not something the program compiles in.
-The template format and the import rules are in
+Import it in the profile window with **Import template**, or delete it there
+later; Delete removes the file and never changes a profile already created from
+it. The template format and the import rules are in
 [the DFM guide](dfm.md#template-format).
 
 ## How to fill it

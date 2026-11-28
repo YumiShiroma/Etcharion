@@ -412,8 +412,10 @@ parameter, with a value for each service level and, where the sheet splits it,
 for each copper foil thickness. No template ships with the program and none is
 compiled in: an empty install offers only an empty profile. A template is a JSON
 file the user imports; the files live beside the profile store in
-`~/.config/etcharion/dfm-templates/<name>.json`, and the profile window lists,
-imports and deletes them. The repository carries one example,
+`~/.config/etcharion/dfm-templates/<name>.json`, and the profile window lists
+them by name with one Delete action each and an import row. Deleting a template
+removes the file only: a profile is separate data and is never edited by it.
+The repository carries one example,
 [`docs/templates/rezonit.json`](templates/rezonit.json), Rezonit's
 «технологические возможности производства» (retrieved 2026-11-26); importing it
 copies that file into the store. A template is not a profile: nothing is

@@ -88,6 +88,7 @@ mod shell_update;
 mod shortcuts;
 mod stack_order;
 pub mod startup;
+mod template_library;
 mod text_outline;
 mod theme;
 mod tool_strip;
