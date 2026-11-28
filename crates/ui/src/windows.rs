@@ -43,7 +43,9 @@ pub(crate) use help::{HelpTopic, HelpUi};
 pub(crate) use measure::{MeasureUi, available as measure_available};
 pub(crate) use net::NetUi;
 pub(crate) use print::PrintUi;
-pub(crate) use profile::{LimitCounts, LimitRow, LimitSource, ProfileUi, limit_counts, limit_rows};
+pub(crate) use profile::{
+    LimitCounts, LimitRow, LimitSource, ProfileUi, level_label, limit_counts, limit_rows,
+};
 pub(crate) use quick::{QuickUi, reference_available};
 pub(crate) use recognition::RecognitionUi;
 pub(crate) use reports::ReportsUi;

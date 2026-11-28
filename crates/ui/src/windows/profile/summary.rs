@@ -53,6 +53,8 @@ pub(crate) struct LimitRow {
     pub(crate) value: String,
     /// Where the value came from.
     pub(crate) source: LimitSource,
+    /// The standard's own name for an IPC row, such as `IPC-6012F`.
+    pub(crate) detail: Option<String>,
     /// Why an unchecked row is not checked, for its tooltip.
     pub(crate) note: Option<String>,
 }
@@ -97,10 +99,19 @@ pub(crate) fn rows(profile: &Profile, localizer: &etcharion_i18n::Localizer) -> 
                 Group::Manual => LimitSource::Manual,
                 Group::Unset => LimitSource::Unchecked,
             };
+            let detail = match profile
+                .sources
+                .get(field.key)
+                .or_else(|| profile.sources.get(format!("{}[0]", field.key).as_str()))
+            {
+                Some(ValueSource::Ipc { standard, .. }) => Some((*standard).to_owned()),
+                _ => None,
+            };
             LimitRow {
                 label: localizer.tr(field.label),
                 value: value_text(profile, field, localizer),
                 source,
+                detail,
                 note: profile
                     .not_checked_reason(field.key)
                     .map(|reason| note_text(localizer, reason)),

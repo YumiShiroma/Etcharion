@@ -272,21 +272,27 @@ opening rather than copper. Without the flag, a folder that holds exactly one
 file whose head names IPC-D-356 is used automatically.
 
 The DFM panel attaches the same file without the command line. The dock is a
-report, not a settings form: one line reads `DFM · Custom 1 · 0 errors · 236
-warnings · 9 info`, the three numbers take the theme's severity colours, and a
-zero error count is green. Before a run the line says `DFM · Custom 1 · not run`
-and only **Run DFM** is offered; after a run **Checklist** sits beside it. The
-sections below are separated by rules rather than cards, so the panel reads as
-one report. **Limits** is a table of the editor's 29 rows with a source column
-(`template`, `IPC`, `manual`, `not checked`) and a trailing count line
+report, not a settings form: a small kicker reads `Report · checked 2 min ago`,
+and one line reads `DFM · Custom 1 · 0 errors · 236 warnings · 9 info`; the
+three numbers take the theme's severity colours, and a zero error count is
+green. Before a run the kicker and the line say `Report · not run` and
+`DFM · Custom 1 · not run`, and only **Run DFM** is offered; after a run
+**Checklist** sits beside it. The sections are shown at all times, separated by
+rules rather than cards, so the panel is never an empty frame: **Profile** names
+the origin as chips (template, level, foil, IPC class) with the source summary
+under them, or says there is no profile and offers **New profile**; **Netlist**
+carries the source line and its one action; **Limits** is the table; and
+**Findings** says `Run DFM to see findings` until there is a report.
+**Limits** lists the editor's 29 rows with a source column (`template`, the
+standard such as `IPC-6012F`, `manual`, `not checked`) and a trailing count line
 (`17 template · 1 IPC · 0 manual · 11 not checked`) that opens the profile
 window; clicking any row does the same. At the dock's normal 430 points the
-source column is drawn; below 340 it moves into each row's tooltip and the
-header counts take a second line, so no row asks the dock to grow.
-**Netlist** is one line with the count and the source the report recorded —
-`634 imported (netlist, propagated)` or `368 extracted` — and one action:
-**Attach IPC-D-356…** when no file is attached, **Replace…** when one is, with
-**Remove** in a small menu. The picker lists `.ipc`, `.d356`, `.net` and `.txt`
+source is a third column; below 340 each row takes two lines, with the value on
+the first and `● template` or `● IPC-6012F` under it, and the header counts take
+a second line, so no row asks the dock to grow. **Netlist** is one line with the
+count and the source the report recorded — `634 imported (netlist, propagated)`
+or `368 extracted` — and one action: **Attach IPC-D-356…** when no file is
+attached, **Replace…** when one is, with **Remove** in a small menu. The picker lists `.ipc`, `.d356`, `.net` and `.txt`
 files, and a file whose head does not name the format is refused with the
 reader's message. Attaching while a report is open runs DFM again; with no
 report it arms **Run DFM**. Opening a Gerber folder with exactly one netlist

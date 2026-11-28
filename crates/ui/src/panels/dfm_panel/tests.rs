@@ -2,9 +2,9 @@
 
 use super::view::{dfm_panel_view, header, stale_note};
 use super::{
-    DfmUi, FindingCounts, LimitSource, NARROW, PanelAction, PanelView, filter_by_rule,
-    filter_by_severity, footer_line, header_rows, header_text, limit_tooltip, limits_total,
-    netlist_line, shows_source_column, source_text,
+    DfmUi, FindingCounts, LimitSource, NARROW, PanelAction, PanelView, age_text, filter_by_rule,
+    filter_by_severity, footer_line, header_rows, header_text, kicker_text, limits_total,
+    netlist_line, profile_chips, shows_source_column, source_text,
 };
 use crate::panels::TopRules;
 use crate::*;
@@ -18,12 +18,18 @@ fn localizer() -> Localizer {
     Localizer::new("en").expect("the test locale loads")
 }
 
-fn template_profile() -> etcharion_dfm::Profile {
+fn template() -> Template {
     let path =
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
-    Template::read(&path)
-        .expect("the example template is valid")
-        .create_profile("custom-1", "Custom 1", Level::Advanced, 35, 2)
+    Template::read(&path).expect("the example template is valid")
+}
+
+fn template_profile() -> etcharion_dfm::Profile {
+    template().create_profile("custom-1", "Custom 1", Level::Advanced, 35, 2)
+}
+
+fn chips() -> Vec<String> {
+    profile_chips(&template_profile(), &[template()], &localizer())
 }
 
 fn finding(rule: &str, severity: Severity, count: usize) -> Finding {
@@ -128,11 +134,17 @@ fn the_limits_table_counts_match_the_profile_window() {
     );
     assert_eq!(rows[0].label, "Trace width");
     assert_eq!(rows[0].value, "0.150 mm");
-    assert_eq!(source_text(LimitSource::Template, &localizer()), "template");
-    assert_eq!(
-        source_text(LimitSource::Unchecked, &localizer()),
-        "not checked"
-    );
+    assert_eq!(source_text(&rows[0], &localizer()), "template");
+    let ipc = rows
+        .iter()
+        .find(|row| row.source == LimitSource::Ipc)
+        .expect("the template leaves one IPC row");
+    assert_eq!(source_text(ipc, &localizer()), "IPC-6012F");
+    let unchecked = rows
+        .iter()
+        .find(|row| row.source == LimitSource::Unchecked)
+        .expect("the template leaves rows unchecked");
+    assert_eq!(source_text(unchecked, &localizer()), "not checked");
 }
 
 #[test]
@@ -245,18 +257,23 @@ fn an_edit_after_the_run_reaches_the_stale_note() {
 /// A dock drawn by the real widget, with everything the view borrows.
 struct Probe {
     profile: Option<etcharion_dfm::Profile>,
+    chips: Vec<String>,
     report: Option<Report>,
     counts: Option<[usize; 3]>,
+    age: Option<std::time::Duration>,
     top: Vec<(String, usize)>,
     actions: Vec<PanelAction>,
     used: f32,
 }
 
 fn probe(profile: bool, report: Option<Report>, top: Vec<(String, usize)>) -> Probe {
+    let counts = report.as_ref().map(|_| [0, 236, 9]);
     Probe {
         profile: profile.then(template_profile),
+        chips: if profile { chips() } else { Vec::new() },
         report,
-        counts: Some([0, 236, 9]),
+        counts,
+        age: None,
         top,
         actions: Vec::new(),
         used: 0.0,
@@ -271,6 +288,8 @@ impl Probe {
             report: self.report.as_ref(),
             counts: self.counts,
             top_rules: &self.top,
+            profile_chips: &self.chips,
+            report_age: self.age,
             attachment: None,
             nets: None,
             netlist_error: None,
@@ -300,21 +319,117 @@ fn harness(size: [f32; 2], probe: Probe) -> Harness<'static, Probe> {
 }
 
 #[test]
-fn the_narrow_row_puts_the_source_in_its_tooltip() {
+fn the_narrow_row_puts_the_source_under_the_value() {
     let profile = template_profile();
     let rows = crate::windows::limit_rows(&profile, &localizer());
+    assert_eq!(source_text(&rows[0], &localizer()), "template");
     assert_eq!(
-        limit_tooltip(&rows[0], &localizer()),
-        "template",
-        "a template row names its template source"
+        rows.iter()
+            .find(|row| row.source == LimitSource::Ipc)
+            .map(|row| source_text(row, &localizer()))
+            .as_deref(),
+        Some("IPC-6012F")
     );
-    let unchecked = rows
-        .iter()
-        .find(|row| row.source == LimitSource::Unchecked)
-        .expect("the template leaves rows unchecked");
-    let tooltip = limit_tooltip(unchecked, &localizer());
-    assert!(tooltip.starts_with("not checked"), "{tooltip}");
-    assert!(tooltip.len() > "not checked".len(), "the reason is kept");
+
+    let mut harness = harness([300.0, 760.0], probe(true, None, Vec::new()));
+    for _ in 0..3 {
+        harness.run();
+    }
+    assert_eq!(
+        harness.query_all_by_label("IPC-6012F").count(),
+        1,
+        "the IPC source is a real label under its value at 300"
+    );
+    assert!(
+        harness.query_all_by_label("template").count() > 1,
+        "the template rows keep their source label"
+    );
+}
+
+#[test]
+fn the_panel_before_a_run_names_the_setup() {
+    let mut harness = harness([430.0, 900.0], probe(true, None, Vec::new()));
+    harness.run();
+    for label in [
+        "Profile",
+        "Netlist",
+        "Limits",
+        "Findings",
+        "Run DFM",
+        "Резонит",
+        "17 template · 1 IPC · 0 manual · 11 not checked",
+        "Run DFM to see findings",
+    ] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "the no-report dock is missing {label}"
+        );
+    }
+    assert!(
+        harness.query_by_label("Checklist").is_none(),
+        "the checklist action belongs to a finished run"
+    );
+    harness.get_by_label("Run DFM").click();
+    for _ in 0..3 {
+        harness.run();
+    }
+    assert!(
+        harness.state().actions.contains(&PanelAction::Run),
+        "the run action stays reachable before a report"
+    );
+}
+
+#[test]
+fn a_profile_without_a_report_shows_its_source_summary() {
+    let harness = harness([430.0, 900.0], probe(true, None, Vec::new()));
+    let summary = harness.query_by_label("17 template · 1 IPC · 0 manual · 11 not checked");
+    assert!(
+        summary.is_some(),
+        "the source summary is shown before a run"
+    );
+}
+
+#[test]
+fn the_section_headings_are_sentence_case() {
+    let harness = harness([430.0, 900.0], probe(true, None, Vec::new()));
+    for label in ["Profile", "Netlist", "Limits", "Findings"] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "the heading {label} is missing"
+        );
+    }
+    for label in ["PROFILE", "NETLIST", "LIMITS", "FINDINGS"] {
+        assert!(
+            harness.query_by_label(label).is_none(),
+            "the heading {label} is still upper case"
+        );
+    }
+}
+
+#[test]
+fn the_kicker_names_the_report_and_its_age() {
+    let report = report(Vec::new());
+    let mut finished = probe(true, Some(report), Vec::new());
+    finished.age = Some(std::time::Duration::from_secs(2 * 60));
+    let view = finished.view();
+    assert_eq!(
+        kicker_text(&view, &localizer()),
+        "Report · checked 2 min ago"
+    );
+    assert_eq!(age_text(None, &localizer()), "just now");
+    let mut bare = probe(true, None, Vec::new());
+    bare.age = None;
+    assert_eq!(kicker_text(&bare.view(), &localizer()), "Report · not run");
+}
+
+#[test]
+fn the_profile_chips_name_the_origin_and_the_class() {
+    assert_eq!(chips()[1..], ["Advanced", "35 µm", "IPC class 2"]);
+    assert!(
+        chips()[0].starts_with("Резонит"),
+        "the template chip names the short template: {:?}",
+        chips()
+    );
 }
 
 #[test]
@@ -323,7 +438,7 @@ fn the_dock_fits_at_430_and_reflows_at_300_without_widening() {
     for (width, narrow) in [(430.0, false), (300.0, true)] {
         let mut harness = harness(
             [width, 760.0],
-            probe(false, Some(report(Vec::new())), rules.clone()),
+            probe(true, Some(report(Vec::new())), rules.clone()),
         );
         for _ in 0..3 {
             harness.run();
@@ -344,9 +459,12 @@ fn the_dock_fits_at_430_and_reflows_at_300_without_widening() {
             "the source column follows the dock's width"
         );
         assert!(
-            harness.query_by_label("Findings").is_some()
-                || harness.query_by_label("FINDINGS").is_some(),
+            harness.query_by_label("Findings").is_some(),
             "the sections are drawn at {width}"
+        );
+        assert!(
+            harness.query_by_label("IPC-6012F").is_some(),
+            "the IPC source is drawn at {width}"
         );
     }
 }
@@ -367,6 +485,8 @@ fn draw_header(ui: &mut egui::Ui, state: &mut HeaderProbe) {
         report: Some(&state.report),
         counts: Some([0, 236, 9]),
         top_rules: &[],
+        profile_chips: &[],
+        report_age: Some(std::time::Duration::from_secs(120)),
         attachment: None,
         nets: None,
         netlist_error: None,

@@ -23,8 +23,9 @@ pub(super) fn dfm_panel_view(
         .id_salt("dfm-left")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            limits_section(ui, theme, localizer, view, narrow, &mut actions);
+            profile_section(ui, theme, localizer, view, &mut actions);
             netlist_section(ui, theme, localizer, view, &mut actions);
+            limits_section(ui, theme, localizer, view, narrow, &mut actions);
             findings_section(ui, theme, localizer, view, &mut actions);
         });
     actions
@@ -39,6 +40,12 @@ pub(super) fn header(
     narrow: bool,
     actions: &mut Vec<PanelAction>,
 ) {
+    ui.label(
+        egui::RichText::new(kicker_text(view, localizer))
+            .size(8.5)
+            .color(theme.text_tertiary()),
+    );
+    ui.add_space(2.0);
     let rows = header_rows(
         view.profile_name.unwrap_or("—"),
         view.counts,
@@ -71,7 +78,7 @@ pub(super) fn header(
         }
         ui.add(egui::Label::new(job));
     }
-    ui.add_space(4.0);
+    ui.add_space(6.0);
     ui.horizontal_wrapped(|ui| {
         let run = crate::widgets::bordered_button(
             ui,
@@ -115,6 +122,7 @@ pub(super) fn header(
         let waived = report.waived_instances();
         if waived > 0 {
             let (rules, layers) = waiver_scope(report);
+            ui.add_space(3.0);
             ui.label(
                 egui::RichText::new(localizer.tr_args(
                     "dfm-panel-waived-scope",
@@ -143,15 +151,132 @@ fn severity_count_colour(
     crate::widgets::severity_colour(&theme, severity)
 }
 
-/// The section heading: an uppercase eyebrow on its own row.
+/// The section heading: the mockup's sentence-case label on its own row.
 fn section_head(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, key: &str) {
-    ui.add_space(6.0);
+    ui.add_space(10.0);
     ui.label(
-        egui::RichText::new(localizer.tr(key).to_uppercase())
-            .size(8.5)
-            .color(theme.text_tertiary()),
+        egui::RichText::new(localizer.tr(key))
+            .size(9.5)
+            .color(theme.text_secondary()),
     );
-    ui.add_space(2.0);
+    ui.add_space(6.0);
+}
+
+/// The rule between two sections, with the mockup's breathing room above it.
+fn section_end(ui: &mut egui::Ui) {
+    ui.add_space(9.0);
+    ui.separator();
+}
+
+/// The profile the run will use: its origin chips and the source summary.
+fn profile_section(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    view: &PanelView<'_>,
+    actions: &mut Vec<PanelAction>,
+) {
+    ui.add_space(10.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(localizer.tr("panel-profile"))
+                .size(9.5)
+                .color(theme.text_secondary()),
+        );
+        if view.profile.is_some() {
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if xs_button(ui, theme, &localizer.tr("dfm-profile-edit")) {
+                    actions.push(PanelAction::OpenProfile);
+                }
+                if xs_button(ui, theme, &localizer.tr("dfm-profile-new")) {
+                    actions.push(PanelAction::NewProfile);
+                }
+            });
+        }
+    });
+    ui.add_space(6.0);
+    let Some(profile) = view.profile else {
+        ui.label(
+            egui::RichText::new(localizer.tr("dfm-profile-none"))
+                .size(9.5)
+                .color(theme.warn()),
+        );
+        if crate::widgets::bordered_button(
+            ui,
+            egui::Button::new(egui::RichText::new(localizer.tr("dfm-profile-new")).size(10.0))
+                .fill(theme.field())
+                .min_size(egui::vec2(ui.available_width(), 24.0)),
+            egui::Stroke::new(1.0, theme.panel_stroke()),
+            4,
+        )
+        .clicked()
+        {
+            actions.push(PanelAction::NewProfile);
+        }
+        section_end(ui);
+        return;
+    };
+    ui.horizontal_wrapped(|ui| {
+        for (index, text) in view.profile_chips.iter().enumerate() {
+            chip(ui, theme, text, index == 0);
+        }
+    });
+    let summary = limits_total(crate::windows::limit_counts(profile), localizer);
+    let response = ui.add(
+        egui::Label::new(
+            egui::RichText::new(summary)
+                .size(9.0)
+                .color(theme.text_tertiary()),
+        )
+        .sense(egui::Sense::click()),
+    );
+    if response
+        .on_hover_text(localizer.tr("dfm-panel-limits-open"))
+        .clicked()
+    {
+        actions.push(PanelAction::OpenProfile);
+    }
+    section_end(ui);
+}
+
+/// One small bordered button of a section header.
+fn xs_button(ui: &mut egui::Ui, theme: Theme, text: &str) -> bool {
+    crate::widgets::bordered_button(
+        ui,
+        egui::Button::new(egui::RichText::new(text).size(8.5))
+            .fill(theme.field())
+            .min_size(egui::vec2(0.0, 20.0)),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        3,
+    )
+    .clicked()
+}
+
+/// One origin chip: the template in accent, the rest on the field surface.
+fn chip(ui: &mut egui::Ui, theme: Theme, text: &str, accent: bool) {
+    egui::Frame::NONE
+        .fill(if accent {
+            theme.accent_soft()
+        } else {
+            theme.field()
+        })
+        .stroke(egui::Stroke::new(
+            1.0,
+            if accent {
+                theme.accent_line()
+            } else {
+                theme.panel_stroke()
+            },
+        ))
+        .corner_radius(3)
+        .inner_margin(egui::Margin::symmetric(5, 2))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).size(8.5).color(if accent {
+                theme.accent_strong()
+            } else {
+                theme.text_secondary()
+            }));
+        });
 }
 
 /// The limits table, its source column and the count line that opens the
@@ -183,7 +308,7 @@ fn limits_section(
         {
             actions.push(PanelAction::NewProfile);
         }
-        ui.separator();
+        section_end(ui);
         return;
     };
     if !profile.checks_anything() {
@@ -244,10 +369,11 @@ fn limits_section(
     {
         actions.push(PanelAction::OpenProfile);
     }
-    ui.separator();
+    section_end(ui);
 }
 
-/// One limit row: name, value and source, or the source in the tooltip at 300.
+/// One limit row: three columns at 430, two lines with the source under the
+/// value at 300.
 fn limit_row(
     ui: &mut egui::Ui,
     theme: Theme,
@@ -255,19 +381,23 @@ fn limit_row(
     row: &LimitRow,
     narrow: bool,
 ) -> bool {
+    if narrow {
+        limit_row_narrow(ui, theme, localizer, row)
+    } else {
+        limit_row_wide(ui, theme, localizer, row)
+    }
+}
+
+/// The wide row: name, right-aligned value and the source with its dot.
+fn limit_row_wide(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &LimitRow) -> bool {
     let width = ui.available_width();
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 18.0), egui::Sense::hover());
     let source_w = 96.0;
     let value_w = 96.0;
-    let (label_right, value_left) = if narrow {
-        (rect.right() - value_w - 8.0, rect.right() - value_w)
-    } else {
-        (
-            rect.right() - value_w - source_w - 10.0,
-            rect.right() - value_w - source_w,
-        )
-    };
-    let label_rect = egui::Rect::from_min_max(rect.min, egui::pos2(label_right, rect.bottom()));
+    let label_rect = egui::Rect::from_min_max(
+        rect.min,
+        egui::pos2(rect.right() - value_w - source_w - 10.0, rect.bottom()),
+    );
     let mut label = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(label_rect)
@@ -282,11 +412,8 @@ fn limit_row(
         .truncate(),
     );
     let value_rect = egui::Rect::from_min_max(
-        egui::pos2(value_left, rect.top()),
-        egui::pos2(
-            rect.right() - if narrow { 0.0 } else { source_w + 4.0 },
-            rect.bottom(),
-        ),
+        egui::pos2(rect.right() - value_w - source_w, rect.top()),
+        egui::pos2(rect.right() - source_w - 4.0, rect.bottom()),
     );
     let mut value = ui.new_child(
         egui::UiBuilder::new()
@@ -307,36 +434,88 @@ fn limit_row(
         )
         .truncate(),
     );
+    let source_rect =
+        egui::Rect::from_min_max(egui::pos2(rect.right() - source_w, rect.top()), rect.max);
+    let mut cell = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(source_rect)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    source_cell(&mut cell, theme, localizer, row);
+    clickable_row(ui, rect, row)
+}
+
+/// The narrow row: the value on the first line and the source beneath it.
+fn limit_row_narrow(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    row: &LimitRow,
+) -> bool {
+    let left = ui.cursor().min.x;
+    let width = ui.available_width();
+    let top = ui.cursor().min.y;
+    let unchecked = row.source == LimitSource::Unchecked;
+    ui.horizontal(|ui| {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(&row.label)
+                    .size(9.5)
+                    .color(theme.text()),
+            )
+            .truncate(),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(if unchecked { "—" } else { row.value.as_str() })
+                        .size(9.5)
+                        .monospace()
+                        .color(if unchecked {
+                            theme.text_tertiary()
+                        } else {
+                            theme.text_secondary()
+                        }),
+                )
+                .truncate(),
+            );
+        });
+    });
+    ui.horizontal(|ui| {
+        ui.add_space(8.0);
+        source_cell(ui, theme, localizer, row);
+    });
+    ui.add_space(3.0);
+    let rect = egui::Rect::from_min_max(
+        egui::pos2(left, top),
+        egui::pos2(left + width, ui.cursor().min.y),
+    );
+    clickable_row(ui, rect, row)
+}
+
+/// The source's dot and its name, shared by the column and the second line.
+fn source_cell(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &LimitRow) {
+    let (dot, _) = ui.allocate_exact_size(egui::vec2(5.0, 5.0), egui::Sense::hover());
+    ui.painter()
+        .circle_filled(dot.center(), 2.5, source_colour(theme, row.source));
+    ui.label(
+        egui::RichText::new(source_text(row, localizer))
+            .size(8.5)
+            .color(if row.source == LimitSource::Unchecked {
+                theme.text_tertiary()
+            } else {
+                theme.text_secondary()
+            }),
+    );
+}
+
+/// The whole row is the way into the profile window; its note is the tooltip.
+fn clickable_row(ui: &mut egui::Ui, rect: egui::Rect, row: &LimitRow) -> bool {
     let response = ui.interact(
         rect,
         ui.id().with(("dfm-limit", row.label.as_str())),
         egui::Sense::click(),
     );
-    let source = source_text(row.source, localizer);
-    if narrow {
-        response
-            .clone()
-            .on_hover_text(limit_tooltip(row, localizer));
-    } else {
-        let source_rect =
-            egui::Rect::from_min_max(egui::pos2(rect.right() - source_w, rect.top()), rect.max);
-        let mut cell = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(source_rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        let (dot, _) = cell.allocate_exact_size(egui::vec2(5.0, 5.0), egui::Sense::hover());
-        cell.painter()
-            .circle_filled(dot.center(), 2.5, source_colour(theme, row.source));
-        cell.add(
-            egui::Label::new(egui::RichText::new(source).size(8.5).color(if unchecked {
-                theme.text_tertiary()
-            } else {
-                theme.text_secondary()
-            }))
-            .truncate(),
-        );
-    }
     if let Some(note) = &row.note {
         response.clone().on_hover_text(note);
     }
@@ -441,7 +620,7 @@ fn netlist_section(
     if let Some(error) = view.netlist_error {
         ui.label(egui::RichText::new(error).size(9.0).color(theme.danger()));
     }
-    ui.separator();
+    section_end(ui);
 }
 
 /// Splits "634 imported (…)" into the bold count and the quiet rest.
@@ -470,13 +649,13 @@ fn findings_section(
                 .size(9.5)
                 .color(theme.text_tertiary()),
         );
-        ui.separator();
+        section_end(ui);
         return;
     };
     severity_rows(ui, theme, localizer, [errors, warnings, info], actions);
     waived_row(ui, theme, localizer, view, actions);
     top_rules_list(ui, theme, localizer, view, actions);
-    ui.separator();
+    section_end(ui);
 }
 
 /// One clickable row per severity, with the count on the right.

@@ -581,6 +581,14 @@ tab-nets = Nets
 status-clean = No findings
 panel-run-dfm = Run DFM to see findings
 
+panel-profile = Profile
+dfm-profile-edit = Edit…
+dfm-panel-report-kicker = Report
+dfm-panel-checked-ago = checked { $age }
+dfm-panel-just-now = just now
+dfm-panel-minutes-ago = { $count } min ago
+dfm-panel-hours-ago = { $count } h ago
+dfm-panel-days-ago = { $count } d ago
 dfm-profile-new = New profile
 dfm-profile-editor = DFM profile
 dfm-profile-name = Name

@@ -58,6 +58,8 @@ pub(crate) struct DfmUi {
     pub(crate) report_epoch: u64,
     /// The rules that fire most often, folded once per report.
     pub(crate) top_rules: TopRules,
+    /// When the report on screen was installed, for the kicker's age.
+    pub(crate) report_at: Option<std::time::Instant>,
 }
 
 impl DfmUi {

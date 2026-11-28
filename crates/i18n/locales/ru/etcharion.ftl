@@ -581,6 +581,14 @@ tab-nets = Цепи
 status-clean = Находок нет
 panel-run-dfm = Запустите DFM, чтобы увидеть находки
 
+panel-profile = Профиль
+dfm-profile-edit = Изменить…
+dfm-panel-report-kicker = Отчёт
+dfm-panel-checked-ago = проверено { $age }
+dfm-panel-just-now = только что
+dfm-panel-minutes-ago = { $count } мин назад
+dfm-panel-hours-ago = { $count } ч назад
+dfm-panel-days-ago = { $count } дн. назад
 dfm-profile-new = Новый профиль
 dfm-profile-editor = Профиль DFM
 dfm-profile-name = Имя

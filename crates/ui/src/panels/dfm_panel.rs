@@ -8,12 +8,13 @@
 //! the drawing has no state of its own.
 
 use std::collections::BTreeSet;
+use std::time::Duration;
 
 use crate::windows::{DfmUi, LimitCounts, LimitRow, LimitSource};
 use crate::*;
 
-/// Width below which the dock reflows: the limits lose their source column and
-/// the header splits its counts onto a second line.
+/// Width below which the dock reflows: the limits rows take a second line for
+/// their source and the header splits its counts onto a second line.
 const NARROW: f32 = 340.0;
 
 /// One piece of the report header, drawn with its own colour.
@@ -122,9 +123,17 @@ fn header_text(rows: &[Vec<Segment>]) -> String {
 }
 
 /// Where a limit row's value came from, with the dock's own wording.
-fn source_text(source: LimitSource, localizer: &Localizer) -> String {
+///
+/// An IPC row names the standard it was read from (`IPC-6012F`), because the
+/// generic word "IPC" would not tell the reader which edition set the number.
+fn source_text(row: &LimitRow, localizer: &Localizer) -> String {
+    if row.source == LimitSource::Ipc
+        && let Some(detail) = &row.detail
+    {
+        return detail.clone();
+    }
     localizer
-        .tr(match source {
+        .tr(match row.source {
             LimitSource::Template => "dfm-panel-source-template",
             LimitSource::Ipc => "dfm-panel-source-ipc",
             LimitSource::Manual => "dfm-panel-source-manual",
@@ -133,19 +142,84 @@ fn source_text(source: LimitSource, localizer: &Localizer) -> String {
         .to_owned()
 }
 
+/// The age of the report in the kicker: just now, minutes, hours or days.
+fn age_text(age: Option<Duration>, localizer: &Localizer) -> String {
+    let Some(age) = age else {
+        return localizer.tr("dfm-panel-just-now").to_owned();
+    };
+    let seconds = age.as_secs();
+    if seconds < 60 {
+        localizer.tr("dfm-panel-just-now").to_owned()
+    } else if seconds < 3_600 {
+        localizer.tr_args(
+            "dfm-panel-minutes-ago",
+            &[("count", (seconds / 60).to_string())],
+        )
+    } else if seconds < 86_400 {
+        localizer.tr_args(
+            "dfm-panel-hours-ago",
+            &[("count", (seconds / 3_600).to_string())],
+        )
+    } else {
+        localizer.tr_args(
+            "dfm-panel-days-ago",
+            &[("count", (seconds / 86_400).to_string())],
+        )
+    }
+}
+
+/// The kicker above the title: `Report · checked 2 min ago`, or `Report · not run`.
+fn kicker_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
+    let status = if view.report.is_some() {
+        localizer.tr_args(
+            "dfm-panel-checked-ago",
+            &[("age", age_text(view.report_age, localizer))],
+        )
+    } else {
+        localizer.tr("dfm-panel-not-run").to_owned()
+    };
+    format!("{} · {status}", localizer.tr("dfm-panel-report-kicker"))
+}
+
+/// The chips of the Profile section: where the profile came from and its class.
+fn profile_chips(
+    profile: &etcharion_dfm::Profile,
+    templates: &[etcharion_dfm::Template],
+    localizer: &Localizer,
+) -> Vec<String> {
+    let mut chips = Vec::new();
+    match profile.template_origin() {
+        Some((id, level, foil)) => {
+            let name = templates
+                .iter()
+                .find(|template| template.id == id)
+                .map_or(id, |template| {
+                    template
+                        .name
+                        .split(" · ")
+                        .next()
+                        .unwrap_or(&template.name)
+                        .to_owned()
+                });
+            chips.push(name);
+            chips.push(crate::windows::level_label(localizer, &level));
+            if let Some(foil) = foil {
+                chips.push(format!("{foil} µm"));
+            }
+        }
+        None => chips.push(profile.name.clone()),
+    }
+    chips.push(format!(
+        "{} {}",
+        localizer.tr("dfm-profile-ipc-class"),
+        profile.ipc_class
+    ));
+    chips
+}
+
 /// Whether the dock is wide enough for the limits source column.
 fn shows_source_column(width: f32) -> bool {
     width >= NARROW
-}
-
-/// The source and its reason, as the narrow row's tooltip prints them.
-fn limit_tooltip(row: &LimitRow, localizer: &Localizer) -> String {
-    let mut text = source_text(row.source, localizer);
-    if let Some(note) = &row.note {
-        text += " · ";
-        text += note;
-    }
-    text
 }
 
 /// The dot that tells the four sources apart, in the dock's palette.
@@ -271,6 +345,10 @@ struct PanelView<'a> {
     counts: Option<[usize; 3]>,
     /// The three rules that fire most often.
     top_rules: &'a [(String, usize)],
+    /// Origin chips of the Profile section.
+    profile_chips: &'a [String],
+    /// Time since the report was installed, for the kicker.
+    report_age: Option<Duration>,
     /// The attached file's label, if any.
     attachment: Option<&'a str>,
     /// Nets the last extraction found, before a report exists.
@@ -298,6 +376,16 @@ impl Shell {
         let counts = report.map(|report| self.finding_counts.counts(epoch, report));
         let top = report.map(|report| self.ui.dfm.top_rules.top(epoch, report));
         let top_rules = top.as_deref().map_or(&[][..], Vec::as_slice);
+        let chips = profile
+            .as_ref()
+            .map(|profile| {
+                profile_chips(
+                    profile,
+                    &self.ui.profiles.templates.templates,
+                    &self.localizer,
+                )
+            })
+            .unwrap_or_default();
         let view = PanelView {
             profile: profile.as_ref(),
             profile_name: profile
@@ -307,6 +395,8 @@ impl Shell {
             report,
             counts,
             top_rules,
+            profile_chips: &chips,
+            report_age: self.ui.dfm.report_at.map(|at| at.elapsed()),
             attachment: self
                 .ui
                 .netlist
