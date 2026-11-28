@@ -51,6 +51,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `paste.stencil_wall` | paste opening area divided by its perimeter | warning |
 | `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
 | `via.microvia_aspect` | a microvia whose derived aspect exceeds the profile limit (error), or one with no span or no stackup (info) | error / info |
+| `via.microvia_land` | capture and target land and drill of a derived microvia against the optional fabricator guideline fields | error / info |
 | `stackup.dielectric` | the thinnest dielectric row between adjacent copper rows against the profile minimum; no dielectric thickness at all is one info row | error / info |
 | `outline.missing` | no outline layer at all | warning |
 | `copper.short` | one connected piece of copper that carries more than one **imported** net | error |
@@ -468,8 +469,20 @@ missing from the stored stackup, or whose rows have no thickness, reports
 `unknown depth (no stackup)`. A hole is recognised as a microvia only when the
 profile carries the laser range, and that range is **not** filled from IPC: the
 published summaries give land sizes (approximately 325 µm capture for class 2,
-350 µm for class 3), but this build has no microvia land concept and no copy of
-the diameter table, so those numbers are left out.
+350 µm for class 3), but those are one fabricator's guideline, not a standard
+table.
+
+`via.microvia_land` reads the same span: the capture land is the pad on the
+outermost copper layer and the target land the pad on the innermost one. Each
+of `microvia_capture_min_nm`, `microvia_target_min_nm`,
+`microvia_diameter_min_nm` and `microvia_diameter_max_nm` is optional, zero
+means "not checked", and only a set field fires. The values in the shipped
+example are NCAB's HDI guideline — capture 0.325 mm (class 2) / 0.350 mm
+(class 3), target 0.300 / 0.325 mm, drill 0.080–0.100 mm — and the profile
+records them as `NCAB, class N`, never as IPC. A template that carries the rows
+fills them; a hand edit records `manual`. A land drawn as a rectangle or an
+oblong has no single diameter and is skipped, and a span that is `no span` or
+`unknown` becomes one counted info row, not one row per hole.
 
 The press-out dielectric floor is IPC-6012F (September/October 2023), a
 **secondary** source here: 0.065 mm (2.56 mil) for class 2 and 3, replacing
@@ -613,10 +626,11 @@ their citations live beside each other in `crates/dfm/src/ipc.rs`.
 
 Waiting for the owner:
 
-- the IPC-6012 edition, so the citation is complete;
-- the IPC-2226A diameter and land table if the model ever gains a microvia
-  land concept (the published summaries give about 325 µm capture at class 2,
-  350 µm at class 3 and a 250 µm target, but this build has no field for them);
+- the IPC-6012F clause text, so the citation can name the clause and not only
+  the edition;
+- the IPC-2226A diameter and land table: the profile now carries NCAB's
+  guideline (about 325 µm capture at class 2, 350 µm at class 3, 300/325 µm
+  target), but it is one fabricator's number and not a standard table;
 - a drill span carried by the format itself, so the derived span is not needed:
   the current rule reads pad centres within 5 µm and the stackup, and a reader
   that can state the span would be more exact.

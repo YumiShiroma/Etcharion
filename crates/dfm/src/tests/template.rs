@@ -89,6 +89,7 @@ fn every_mapped_field_records_its_template_level_and_foil() {
         }
         crate::ValueSource::Manual => panic!("a created value is not manual"),
         crate::ValueSource::Ipc { .. } => panic!("a template row is not IPC-sourced"),
+        crate::ValueSource::Guideline { .. } => panic!("a template row is not a guideline"),
     }
     assert!(
         !profile.sources.contains_key("silk_text_height_nm"),
@@ -126,6 +127,69 @@ fn a_missing_foil_value_stays_unset_and_a_generic_row_is_the_fallback() {
         Some(0.9),
         "a row without a foil covers the foil the table omits"
     );
+}
+
+fn ncab_template() -> crate::Template {
+    let mut rows = Vec::new();
+    for (parameter, label, levels) in [
+        (
+            "microvia_capture_min",
+            "Capture land",
+            [0.325, 0.250, 0.250],
+        ),
+        ("microvia_target_min", "Target land", [0.300, 0.250, 0.250]),
+        (
+            "microvia_diameter_min",
+            "Min diameter",
+            [0.080, 0.080, 0.080],
+        ),
+        (
+            "microvia_diameter_max",
+            "Max diameter",
+            [0.100, 0.100, 0.100],
+        ),
+    ] {
+        rows.push(crate::TemplateRow {
+            parameter: parameter.to_owned(),
+            label: label.to_owned(),
+            unit: "mm".to_owned(),
+            note: String::new(),
+            values: vec![crate::FoilValues {
+                foil_um: None,
+                levels: levels.map(Some),
+            }],
+        });
+    }
+    crate::Template {
+        id: "ncab".to_owned(),
+        name: "NCAB".to_owned(),
+        source: "https://www.ncabgroup.com/microvias".to_owned(),
+        retrieved: "2026-11-28".to_owned(),
+        note: String::new(),
+        level_note: String::new(),
+        rows,
+    }
+}
+
+#[test]
+fn a_template_land_records_ncab_and_a_hand_edit_records_manual() {
+    let profile = ncab_template().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
+    assert_eq!(profile.microvia_capture_min_nm, 325_000);
+    assert_eq!(profile.microvia_target_min_nm, 300_000);
+    assert_eq!(profile.microvia_diameter_min_nm, 80_000);
+    assert_eq!(profile.microvia_diameter_max_nm, 100_000);
+    assert_eq!(
+        profile.source_text("microvia_capture_min_nm"),
+        "NCAB, class 2"
+    );
+
+    let mut edited = profile;
+    edited.microvia_capture_min_nm = 300_000;
+    edited.sources.insert(
+        "microvia_capture_min_nm".to_owned(),
+        crate::ValueSource::Manual,
+    );
+    assert_eq!(edited.source_text("microvia_capture_min_nm"), "manual");
 }
 
 #[test]

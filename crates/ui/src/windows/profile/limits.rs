@@ -84,6 +84,34 @@ const FIELDS: &[Field] = &[
         max: 1.0,
     },
     Field {
+        key: "microvia_capture_min_nm",
+        label: "dfm-microvia-capture",
+        kind: Kind::Length,
+        min: 0.0,
+        max: 1.0,
+    },
+    Field {
+        key: "microvia_target_min_nm",
+        label: "dfm-microvia-target",
+        kind: Kind::Length,
+        min: 0.0,
+        max: 1.0,
+    },
+    Field {
+        key: "microvia_diameter_min_nm",
+        label: "dfm-microvia-diameter-min",
+        kind: Kind::Length,
+        min: 0.0,
+        max: 1.0,
+    },
+    Field {
+        key: "microvia_diameter_max_nm",
+        label: "dfm-microvia-diameter-max",
+        kind: Kind::Length,
+        min: 0.0,
+        max: 1.0,
+    },
+    Field {
         key: "via_min_nm",
         label: "dfm-via-min",
         kind: Kind::Length,
@@ -218,6 +246,8 @@ enum Group {
     Template,
     /// Filled from an IPC standard.
     Ipc,
+    /// Copied from one fabricator's design guideline.
+    Guideline,
     /// Typed by the user.
     Manual,
     /// No rule can use it, for this reason.
@@ -242,6 +272,7 @@ pub(super) fn limits(
             voltage_section(ui, localizer, draft);
             section(ui, localizer, draft, Group::Template);
             section(ui, localizer, draft, Group::Ipc);
+            section(ui, localizer, draft, Group::Guideline);
             section(ui, localizer, draft, Group::Manual);
             section(ui, localizer, draft, Group::Unset(NotChecked::Unset));
             section(ui, localizer, draft, Group::Unset(NotChecked::RatioNotWall));
@@ -406,6 +437,24 @@ fn heading(localizer: &etcharion_i18n::Localizer, profile: &Profile, group: Grou
                 ],
             )
         }
+        Group::Guideline => {
+            let mut class = profile.ipc_class;
+            let mut source = String::new();
+            for value in profile.sources.values() {
+                if let ValueSource::Guideline {
+                    source: name,
+                    class: filled,
+                } = value
+                {
+                    source.clone_from(name);
+                    class = *filled;
+                }
+            }
+            localizer.tr_args(
+                "dfm-profile-group-guideline",
+                &[("source", source), ("class", class.to_string())],
+            )
+        }
         Group::Manual => localizer.tr("dfm-profile-group-manual"),
         Group::Unset(_) => localizer.tr("dfm-profile-group-unset"),
     }
@@ -423,6 +472,7 @@ fn group_of(profile: &Profile, key: &str) -> Group {
     match source {
         Some(ValueSource::Template { .. }) => Group::Template,
         Some(ValueSource::Ipc { .. }) => Group::Ipc,
+        Some(ValueSource::Guideline { .. }) => Group::Guideline,
         Some(ValueSource::Manual) | None => Group::Manual,
     }
 }
@@ -520,6 +570,10 @@ fn length_mut<'a>(profile: &'a mut Profile, key: &str) -> Option<&'a mut i64> {
         "drill_min_nm" => &mut profile.drill_min_nm,
         "drill_max_nm" => &mut profile.drill_max_nm,
         "dielectric_min_nm" => &mut profile.dielectric_min_nm,
+        "microvia_capture_min_nm" => &mut profile.microvia_capture_min_nm,
+        "microvia_target_min_nm" => &mut profile.microvia_target_min_nm,
+        "microvia_diameter_min_nm" => &mut profile.microvia_diameter_min_nm,
+        "microvia_diameter_max_nm" => &mut profile.microvia_diameter_max_nm,
         "via_min_nm" => &mut profile.via_min_nm,
         "via_max_nm" => &mut profile.via_max_nm,
         "annular_nm" => &mut profile.annular_nm,

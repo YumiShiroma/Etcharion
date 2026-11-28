@@ -15049,3 +15049,26 @@ class 2 and 3 and to zero for class 1; a template-created class-2 or class-3
 profile gets the same value from the IPC-6012F fallback with a `(secondary)`
 provenance string. A pre-2024 drawing keeps 0.090 mm only when the user raises
 the field.
+
+## 0.0.909 — a derived microvia span is checked against NCAB's land guideline
+
+Command: `cargo test -p etcharion-dfm --lib microvia`, debug test profile.
+Fixture: synthetic four-copper-layer boards with a circular capture pad on L1
+and a target pad on L3 at one point, a via-marked drill, and a 35 µm copper /
+100 µm dielectric stackup; no customer data.
+
+| Measured | Field | Guideline | Result |
+|---|---:|---:|---|
+| capture 0.300 mm | `microvia_capture_min_nm` | 0.325 mm | error, measured 0.300 mm |
+| capture 0.350 mm | `microvia_capture_min_nm` | 0.325 mm | silent |
+| target 0.300 mm | `microvia_target_min_nm` | 0.325 mm | error, measured 0.300 mm |
+| target 0.350 mm | `microvia_target_min_nm` | 0.325 mm | silent |
+| drill 0.120 mm | `microvia_diameter_max_nm` | 0.100 mm | error, measured 0.120 mm |
+| drill 0.120 mm | range unset | — | silent |
+| two holes, no span | `microvia_capture_min_nm` | 0.325 mm | one info row, count 2 |
+
+Six new rule tests and one provenance test pass. The values are NCAB's HDI
+guideline, one fabricator's class-dependent advice, not IPC; a template row
+records `NCAB, class N` and a hand edit records `manual`. The land rule reads
+the pad diameter of the outermost and innermost layer of the span derivation
+from 0.0.906, and a non-circular land is skipped rather than guessed.

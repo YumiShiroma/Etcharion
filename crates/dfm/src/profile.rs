@@ -40,6 +40,14 @@ pub enum ValueSource {
     },
     /// Changed by the user after the profile was created.
     Manual,
+    /// Copied from a fabricator's design guideline rather than a capability
+    /// table or an IPC standard.
+    Guideline {
+        /// Fabricator or document the number comes from, such as `NCAB`.
+        source: String,
+        /// IPC performance class the guideline's column is for.
+        class: u8,
+    },
 }
 
 /// Coating condition a conductor spacing limit is read for.
@@ -135,6 +143,21 @@ pub struct Profile {
     /// before 2024 keeps the older 0.090 mm unless the user raises this field.
     #[serde(default)]
     pub dielectric_min_nm: i64,
+    /// Minimum capture land of a microvia, the pad on the outermost layer.
+    ///
+    /// Zero is "not checked". The value is one fabricator's guideline (NCAB),
+    /// not an IPC number; a hand edit or a template row records that.
+    #[serde(default)]
+    pub microvia_capture_min_nm: i64,
+    /// Minimum target land of a microvia, the pad on the innermost layer.
+    #[serde(default)]
+    pub microvia_target_min_nm: i64,
+    /// Smallest finished microvia drill in the fabricator's guideline.
+    #[serde(default)]
+    pub microvia_diameter_min_nm: i64,
+    /// Largest finished microvia drill in the fabricator's guideline.
+    #[serde(default)]
+    pub microvia_diameter_max_nm: i64,
     /// Smallest board, as width and height.
     pub board_min_nm: [i64; 2],
     /// Largest board, as width and height.
@@ -248,6 +271,14 @@ struct ProfileWire {
     microvia_max_nm: Option<i64>,
     #[serde(default)]
     dielectric_min_nm: Option<i64>,
+    #[serde(default)]
+    microvia_capture_min_nm: i64,
+    #[serde(default)]
+    microvia_target_min_nm: i64,
+    #[serde(default)]
+    microvia_diameter_min_nm: i64,
+    #[serde(default)]
+    microvia_diameter_max_nm: i64,
     board_min_nm: [i64; 2],
     board_max_nm: [i64; 2],
     #[serde(default)]
@@ -322,6 +353,10 @@ impl From<ProfileWire> for Profile {
             microvia_min_nm: wire.microvia_min_nm,
             microvia_max_nm: wire.microvia_max_nm,
             dielectric_min_nm,
+            microvia_capture_min_nm: wire.microvia_capture_min_nm,
+            microvia_target_min_nm: wire.microvia_target_min_nm,
+            microvia_diameter_min_nm: wire.microvia_diameter_min_nm,
+            microvia_diameter_max_nm: wire.microvia_diameter_max_nm,
             board_min_nm: wire.board_min_nm,
             board_max_nm: wire.board_max_nm,
             annular_nm: wire.annular_nm,
@@ -390,6 +425,10 @@ impl Profile {
             microvia_min_nm: None,
             microvia_max_nm: None,
             dielectric_min_nm: 0,
+            microvia_capture_min_nm: 0,
+            microvia_target_min_nm: 0,
+            microvia_diameter_min_nm: 0,
+            microvia_diameter_max_nm: 0,
             board_min_nm: [0, 0],
             board_max_nm: [0, 0],
             annular_nm: 0,
@@ -450,6 +489,10 @@ impl Profile {
             self.microvia_min_nm.unwrap_or(0),
             self.microvia_max_nm.unwrap_or(0),
             self.dielectric_min_nm,
+            self.microvia_capture_min_nm,
+            self.microvia_target_min_nm,
+            self.microvia_diameter_min_nm,
+            self.microvia_diameter_max_nm,
             self.board_min_nm[0],
             self.board_min_nm[1],
             self.board_max_nm[0],
@@ -523,7 +566,7 @@ impl Profile {
                 level,
                 foil_um,
             } => Some((template.clone(), level.clone(), *foil_um)),
-            ValueSource::Ipc { .. } | ValueSource::Manual => None,
+            ValueSource::Ipc { .. } | ValueSource::Manual | ValueSource::Guideline { .. } => None,
         })
     }
 
@@ -546,6 +589,9 @@ impl Profile {
             }) => {
                 format!("{standard}, {note}, class {class} (secondary)")
             }
+            Some(ValueSource::Guideline { source, class }) => {
+                format!("{source}, class {class}")
+            }
             Some(ValueSource::Manual) => "manual".to_owned(),
             None => "unset".to_owned(),
         }
@@ -566,6 +612,10 @@ impl Profile {
             "microvia_min_nm" => self.microvia_min_nm.unwrap_or(0) != 0,
             "microvia_max_nm" => self.microvia_max_nm.unwrap_or(0) != 0,
             "dielectric_min_nm" => self.dielectric_min_nm != 0,
+            "microvia_capture_min_nm" => self.microvia_capture_min_nm != 0,
+            "microvia_target_min_nm" => self.microvia_target_min_nm != 0,
+            "microvia_diameter_min_nm" => self.microvia_diameter_min_nm != 0,
+            "microvia_diameter_max_nm" => self.microvia_diameter_max_nm != 0,
             "board_min_nm" => self.board_min_nm.iter().any(|value| *value != 0),
             "board_max_nm" => self.board_max_nm.iter().any(|value| *value != 0),
             "annular_nm" => self.annular_nm != 0,
@@ -621,7 +671,7 @@ impl Profile {
     /// Every parameter without a check, with the reason.
     #[must_use]
     pub fn not_checked(&self) -> Vec<(&'static str, NotChecked)> {
-        const FIELDS: [&str; 34] = [
+        const FIELDS: [&str; 38] = [
             "trace_width_nm",
             "trace_width_multilayer_nm",
             "spacing_nm",
@@ -633,6 +683,10 @@ impl Profile {
             "microvia_min_nm",
             "microvia_max_nm",
             "dielectric_min_nm",
+            "microvia_capture_min_nm",
+            "microvia_target_min_nm",
+            "microvia_diameter_min_nm",
+            "microvia_diameter_max_nm",
             "board_min_nm",
             "board_max_nm",
             "annular_nm",
@@ -777,6 +831,10 @@ impl Profile {
             ("scored_edge_clearance_nm", self.scored_edge_clearance_nm),
             ("stencil_thickness_nm", self.stencil_thickness_nm),
             ("dielectric_min_nm", self.dielectric_min_nm),
+            ("microvia_capture_min_nm", self.microvia_capture_min_nm),
+            ("microvia_target_min_nm", self.microvia_target_min_nm),
+            ("microvia_diameter_min_nm", self.microvia_diameter_min_nm),
+            ("microvia_diameter_max_nm", self.microvia_diameter_max_nm),
             ("board_min_nm[0]", self.board_min_nm[0]),
             ("board_min_nm[1]", self.board_min_nm[1]),
             ("board_max_nm[0]", self.board_max_nm[0]),

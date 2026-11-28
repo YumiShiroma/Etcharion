@@ -454,6 +454,7 @@ pub fn run_with_netlist(
     check_drills(board, profile, &mut findings);
     check_via_diameter(board, profile, &mut findings);
     check_microvia_aspect(board, profile, &mut findings);
+    check_microvia_land(board, profile, &mut findings);
     check_pth_clearance(board, profile, &mut findings);
     check_npth_clearance(board, profile, &mut findings);
     check_aspect(board, profile, &mut findings);

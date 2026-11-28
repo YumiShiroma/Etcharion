@@ -271,6 +271,31 @@ impl Template {
                 profile.sources.insert(mirror.to_owned(), source.clone());
             }
         }
+        // The microvia land and diameter rows are NCAB's design guideline, not
+        // a capability table and not IPC. When a template carries them the
+        // provenance says so; a hand edit later replaces it with `Manual`.
+        let guideline = ValueSource::Guideline {
+            source: "NCAB".to_owned(),
+            class: ipc_class,
+        };
+        for (field, parameter) in [
+            ("microvia_capture_min_nm", "microvia_capture_min"),
+            ("microvia_target_min_nm", "microvia_target_min"),
+            ("microvia_diameter_min_nm", "microvia_diameter_min"),
+            ("microvia_diameter_max_nm", "microvia_diameter_max"),
+        ] {
+            if let Some(value) = assign(
+                &mut profile,
+                self,
+                field,
+                parameter,
+                level,
+                foil_um,
+                &guideline,
+            ) {
+                set_field(&mut profile, field, value);
+            }
+        }
         if let Some(aspect) = self.value("aspect", level, foil_um) {
             profile.aspect_max = aspect as f32;
             profile.sources.insert("aspect_max".to_owned(), source);
@@ -308,6 +333,10 @@ fn set_field(profile: &mut Profile, field: &str, value: i64) {
         "npth_clearance_nm" => profile.npth_clearance_nm = value,
         "scored_edge_clearance_nm" => profile.scored_edge_clearance_nm = value,
         "dielectric_min_nm" => profile.dielectric_min_nm = value,
+        "microvia_capture_min_nm" => profile.microvia_capture_min_nm = value,
+        "microvia_target_min_nm" => profile.microvia_target_min_nm = value,
+        "microvia_diameter_min_nm" => profile.microvia_diameter_min_nm = value,
+        "microvia_diameter_max_nm" => profile.microvia_diameter_max_nm = value,
         _ => {}
     }
 }

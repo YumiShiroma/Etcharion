@@ -742,6 +742,186 @@ fn two_thousand_vias_are_derived_once_per_run() {
     assert_eq!(findings.len(), 2_001, "the helper's own via is one more");
 }
 
+/// A four-layer board with a capture and a target pad at one point.
+fn land_board(capture_nm: i64, target_nm: i64, drill_nm: i64) -> Board {
+    let mut board = Board::new();
+    for (index, side) in [
+        LayerSide::Top,
+        LayerSide::Inner,
+        LayerSide::Inner,
+        LayerSide::Bottom,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mut layer = Layer::new(format!("L{}", index + 1), LayerKind::Copper, side);
+        if index == 0 || index == 2 {
+            let diameter = if index == 0 { capture_nm } else { target_nm };
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(diameter),
+                    },
+                },
+            );
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+        }
+        board.push(layer);
+    }
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    drill.apertures.insert(
+        1,
+        Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(drill_nm),
+            },
+        },
+    );
+    drill.drill_tools.insert(
+        1,
+        etcharion_model::DrillTool {
+            plating: etcharion_model::Plating::Plated,
+            kind: etcharion_model::DrillKind::Drill,
+            hole: etcharion_model::HoleKind::Via,
+        },
+    );
+    drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    board.push(drill);
+    board.stackup = span_stackup();
+    board
+}
+
+fn land_profile() -> Profile {
+    profile()
+}
+
+#[test]
+fn a_capture_land_below_the_guideline_fires() {
+    let board = land_board(300_000, 400_000, 100_000);
+    let mut profile = land_profile();
+    profile.microvia_capture_min_nm = 325_000;
+    profile.sources.insert(
+        "microvia_capture_min_nm".to_owned(),
+        crate::ValueSource::Guideline {
+            source: "NCAB".to_owned(),
+            class: 2,
+        },
+    );
+    let finding = run(&board, &profile)
+        .findings
+        .into_iter()
+        .find(|finding| finding.rule == "via.microvia_land")
+        .expect("a capture land finding");
+    assert_eq!(finding.severity, Severity::Error);
+    assert_eq!(finding.measured_nm, 300_000);
+    assert_eq!(finding.limit_nm, 325_000);
+    assert!(finding.message.contains("capture"), "{}", finding.message);
+    assert!(
+        finding.message.contains("NCAB, class 2"),
+        "{}",
+        finding.message
+    );
+}
+
+#[test]
+fn a_capture_land_at_the_guideline_passes() {
+    let board = land_board(350_000, 400_000, 100_000);
+    let mut profile = land_profile();
+    profile.microvia_capture_min_nm = 325_000;
+    assert!(
+        !run(&board, &profile)
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "via.microvia_land")
+    );
+}
+
+#[test]
+fn a_target_land_below_the_guideline_fires() {
+    let board = land_board(400_000, 300_000, 100_000);
+    let mut profile = land_profile();
+    profile.microvia_target_min_nm = 325_000;
+    let finding = run(&board, &profile)
+        .findings
+        .into_iter()
+        .find(|finding| finding.rule == "via.microvia_land")
+        .expect("a target land finding");
+    assert_eq!(finding.measured_nm, 300_000);
+    assert_eq!(finding.limit_nm, 325_000);
+    assert!(finding.message.contains("target"), "{}", finding.message);
+}
+
+#[test]
+fn a_target_land_at_the_guideline_passes() {
+    let board = land_board(400_000, 350_000, 100_000);
+    let mut profile = land_profile();
+    profile.microvia_target_min_nm = 325_000;
+    assert!(
+        !run(&board, &profile)
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "via.microvia_land")
+    );
+}
+
+#[test]
+fn a_drill_outside_the_guideline_range_fires() {
+    let board = land_board(400_000, 400_000, 120_000);
+    let mut profile = land_profile();
+    profile.microvia_diameter_min_nm = 80_000;
+    profile.microvia_diameter_max_nm = 100_000;
+    let finding = run(&board, &profile)
+        .findings
+        .into_iter()
+        .find(|finding| finding.rule == "via.microvia_land")
+        .expect("a drill finding");
+    assert_eq!(finding.measured_nm, 120_000);
+    assert_eq!(finding.limit_nm, 100_000);
+    assert!(
+        finding.message.contains("larger than"),
+        "{}",
+        finding.message
+    );
+}
+
+#[test]
+fn a_drill_without_a_guideline_range_stays_quiet() {
+    let board = land_board(400_000, 400_000, 120_000);
+    let profile = land_profile();
+    assert!(
+        !run(&board, &profile)
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "via.microvia_land")
+    );
+}
+
+#[test]
+fn no_span_or_unknown_depth_is_counted_once() {
+    let mut board = span_layers(&[0]);
+    board.stackup = span_stackup();
+    // A second padless via at another point, so two holes have no span.
+    let drill = board.layers.last_mut().expect("the drill layer");
+    drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(3.0, 3.0)], &[]);
+    let mut profile = land_profile();
+    profile.microvia_capture_min_nm = 325_000;
+    let findings = run(&board, &profile).findings;
+    let counted: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.rule == "via.microvia_land")
+        .collect();
+    assert_eq!(counted.len(), 1, "{counted:?}");
+    assert_eq!(counted[0].count, 2);
+    assert!(
+        counted[0].message.contains("no span"),
+        "{}",
+        counted[0].message
+    );
+}
+
 #[test]
 fn a_microvia_aspect_without_a_range_stays_quiet() {
     let mut board = hole_of(

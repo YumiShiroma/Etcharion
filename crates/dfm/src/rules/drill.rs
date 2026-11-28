@@ -262,6 +262,189 @@ pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: 
     }
 }
 
+/// A microvia land below the fabricator's guideline.
+///
+/// The capture land is the pad on the outermost copper layer of the derived
+/// span and the target land is the pad on the innermost one. The numbers are
+/// NCAB's HDI guideline, one fabricator's class-dependent advice, not an IPC
+/// value; every check is separate and fires only when its profile field is set.
+/// A span that cannot be derived is reported once with a count, not once per
+/// hole.
+pub(crate) fn check_microvia_land(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+    let capture_limit = profile.microvia_capture_min_nm;
+    let target_limit = profile.microvia_target_min_nm;
+    let diameter_min = profile.microvia_diameter_min_nm;
+    let diameter_max = profile.microvia_diameter_max_nm;
+    if capture_limit <= 0 && target_limit <= 0 && diameter_min <= 0 && diameter_max <= 0 {
+        return;
+    }
+    if copper_layers(board) <= 2 {
+        return;
+    }
+    // The aspect range is the model's only marker of a laser-drilled hole; when
+    // it is set, a hole outside it is a through via or a mechanical drill and
+    // is not a microvia candidate.
+    let diameter_range = match (profile.microvia_min_nm, profile.microvia_max_nm) {
+        (Some(low), Some(high)) => Some(low..=high),
+        _ => None,
+    };
+    let spans = ViaSpanIndex::new(board);
+    let mut unmeasured = [0usize; 2];
+    let mut first_at = [[0, 0]; 2];
+    for hole in drill_holes(board) {
+        if hole.hole != etcharion_model::HoleKind::Via {
+            continue;
+        }
+        let diameter = hole.diameter.get();
+        if let Some(range) = &diameter_range
+            && !range.contains(&diameter)
+        {
+            continue;
+        }
+        match spans.span(hole.point) {
+            DerivedSpan::NoSpan => count_unmeasured(&mut unmeasured, &mut first_at, 0, &hole),
+            DerivedSpan::Unknown => count_unmeasured(&mut unmeasured, &mut first_at, 1, &hole),
+            DerivedSpan::Layers { first, last, .. } => {
+                if let Some(finding) = land_finding(
+                    board,
+                    profile,
+                    &spans,
+                    &hole,
+                    first,
+                    capture_limit,
+                    "capture",
+                ) {
+                    findings.push(finding);
+                }
+                if let Some(finding) =
+                    land_finding(board, profile, &spans, &hole, last, target_limit, "target")
+                {
+                    findings.push(finding);
+                }
+                check_guideline_drill(
+                    profile,
+                    &hole,
+                    diameter,
+                    diameter_min,
+                    diameter_max,
+                    findings,
+                );
+            }
+        }
+    }
+    for (index, what) in [(0, "no span"), (1, "unknown depth (no stackup)")] {
+        let count = unmeasured[index];
+        if count == 0 {
+            continue;
+        }
+        findings.push(Finding {
+            rule: "via.microvia_land".to_owned(),
+            severity: Severity::Info,
+            count,
+            layer: String::new(),
+            layer_index: None,
+            measured_nm: 0,
+            limit_nm: 0,
+            position_nm: first_at[index],
+            message: format!(
+                "{count} microvia land{} not measured: {what}",
+                if count == 1 { "" } else { "s" }
+            ),
+            sites: Vec::new(),
+        });
+    }
+}
+
+/// Counts a hole whose span the land rule cannot establish.
+fn count_unmeasured(
+    counts: &mut [usize; 2],
+    first_at: &mut [[i64; 2]; 2],
+    index: usize,
+    hole: &DrillHole<'_>,
+) {
+    if counts[index] == 0 {
+        first_at[index] = [hole.point.x.get(), hole.point.y.get()];
+    }
+    counts[index] += 1;
+}
+
+/// Compares one land (capture or target) with its guideline.
+fn land_finding(
+    board: &Board,
+    profile: &Profile,
+    spans: &ViaSpanIndex,
+    hole: &DrillHole<'_>,
+    layer: usize,
+    limit: i64,
+    which: &str,
+) -> Option<Finding> {
+    if limit <= 0 {
+        return None;
+    }
+    let land = spans.pad_diameter(layer, hole.point)?;
+    if !below_minimum(land, limit) {
+        return None;
+    }
+    let field = if which == "capture" {
+        "microvia_capture_min_nm"
+    } else {
+        "microvia_target_min_nm"
+    };
+    let name = board.layers.get(layer).map_or("?", |row| row.name.as_str());
+    Some(Finding {
+        rule: "via.microvia_land".to_owned(),
+        severity: Severity::Error,
+        count: 1,
+        layer: name.to_owned(),
+        layer_index: Some(layer),
+        measured_nm: land,
+        limit_nm: limit,
+        position_nm: [hole.point.x.get(), hole.point.y.get()],
+        message: format!(
+            "microvia {which} land on {name} is {} mm, below the {} mm minimum ({})",
+            mm(land),
+            mm(limit),
+            profile.source_text(field)
+        ),
+        sites: Vec::new(),
+    })
+}
+
+/// Compares a microvia drill with the guideline's finished diameter range.
+fn check_guideline_drill(
+    profile: &Profile,
+    hole: &DrillHole<'_>,
+    diameter: i64,
+    minimum: i64,
+    maximum: i64,
+    findings: &mut Vec<Finding>,
+) {
+    let (field, limit, comparison) = if minimum > 0 && below_minimum(diameter, minimum) {
+        ("microvia_diameter_min_nm", minimum, "smaller than")
+    } else if maximum > 0 && diameter > maximum {
+        ("microvia_diameter_max_nm", maximum, "larger than")
+    } else {
+        return;
+    };
+    findings.push(Finding {
+        rule: "via.microvia_land".to_owned(),
+        severity: Severity::Error,
+        count: 1,
+        layer: hole.name.to_owned(),
+        layer_index: Some(hole.layer),
+        measured_nm: diameter,
+        limit_nm: limit,
+        position_nm: [hole.point.x.get(), hole.point.y.get()],
+        message: format!(
+            "microvia drill {} mm is {comparison} the guideline's {} mm ({})",
+            mm(diameter),
+            mm(limit),
+            profile.source_text(field)
+        ),
+        sites: Vec::new(),
+    });
+}
+
 /// Copper too close to an inner-layer plated hole.
 pub(crate) fn check_pth_clearance(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
     check_hole_clearance(
