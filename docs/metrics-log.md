@@ -15134,3 +15134,35 @@ while the draft stays 0; 18 µm at Advanced reads 0.100 mm. An empty profile
 renders 28 «not checked» labels, a missing template renders «no longer
 installed» in the template group, a changed name turns the dirty note on, and
 `Esc`/`Enter` close and save while Enter in a focused text field does not.
+
+## 0.0.913 — the profile window picks a template and keeps its scroll bars clear
+
+Command: `cargo test -p etcharion-ui --lib windows::profile`, debug test
+profile.
+Fixture: `docs/templates/rezonit.json`, read from disk by the tests; an empty
+class-2 profile; a scratch template store; no customer data.
+
+The import row no longer starts with a text field. **Choose…** asks the shell
+for `FileDialog::Template`, the shared browser restricted to `.json`; the picked
+path fills the row, which prints only the file name (`a private file` under a
+private root), and **Import** stays disabled until something is chosen. The
+typed path survives behind an «or paste a path» checkbox, and a `.json` dropped
+while the window is open fills the row instead of opening as a board. An
+untouched row reads «No file chosen», prints no reader error and does not ask
+for an import.
+
+Every scroll area in the window sets its content width with
+`scroll_content_width`, so the floating bar's 10 pt width and 4 pt gap are
+outside the rows. At 780 the right column's bar occupies 851–861 pt and the
+`0.065 mm` value ends at 847; in the 560 stack the same value stays inside the
+bar. The empty state is one sentence — «No templates installed — import one, or
+start from an empty profile» — with `docs/templates/rezonit.json` as a plain
+example line. The three level chips are drawn by one `horizontal_wrapped` row
+and the chosen level's note sits below them; at 780 their centres are equal and
+at 560 all three are inside the window.
+
+Eight new tests pin: the stub picker path reaching the row and importing, the
+file name rather than the path, the private-file phrase, the quiet untouched
+row, the empty-state sentence with the example, the content width at 780 and
+560, a right-aligned value clear of the bar at both widths, and the chips'
+shared baseline and visibility at 560.

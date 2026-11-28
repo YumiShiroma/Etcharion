@@ -142,7 +142,14 @@ impl Shell {
                 .first()
                 .map(|file| file.path().to_path_buf())
         }) {
-            self.open_board(path);
+            // A template dropped while the profile window is open belongs to
+            // its import row; anything else opens as a board.
+            if self.ui.profiles.open && crate::files::is_template_file(&path) {
+                self.ui.profiles.template_path = path.display().to_string();
+                self.ui.profiles.template_note = None;
+            } else {
+                self.open_board(path);
+            }
         }
         let modifiers = ui.ctx().input(|input| input.modifiers);
         // A binding being recorded must not fire anything: the key pressed for

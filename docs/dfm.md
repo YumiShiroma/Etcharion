@@ -467,12 +467,22 @@ The profile window is two columns at 780 × 620, with a minimum of 560 × 620
 and a maximum of 1040 × 900; the target rectangle is remembered in
 `layout.json`, `max_size` is set every frame and the target is forced for the
 first two frames. The left column says what the profile is: its name and id,
-the installed templates plus «Empty profile», an import row and one delete per
+the installed templates plus «Empty profile», a template row and one delete per
 template, then the service level, copper foil and IPC class as one-line rows.
-The right column says what it will check, grouped by where each value comes
-from. Below 720 points of content the columns stack in one scroll area
-(identity above the effect) instead of making the frame wider. `Esc` cancels;
-`Enter` saves when no text field has focus.
+A template is chosen, not typed: **Choose…** opens the same file browser the
+board and netlist pickers use, kept to `.json`, the row then shows the file
+name (a file under a private root is named by no path), and **Import** validates
+and copies it. A path can still be pasted behind a small «or paste a path»
+toggle, and a `.json` dropped on the window fills the row. With no templates
+the window says so and keeps `docs/templates/rezonit.json` as plain text. The
+three service-level chips sit on one row, wrapping rather than widening, with
+the chosen level's template note as one line under them; the foil chips do the
+same. The right column says what it will check, grouped by where each value
+comes from. Every scroll area draws its content at
+`scroll_content_width`, so a right-aligned value or count never ends under the
+floating scroll bar. Below 720 points of content the columns stack in one scroll
+area (identity above the effect) instead of making the frame wider. `Esc`
+cancels; `Enter` saves when no text field has focus.
 
 The creation window asks for a name, a template or an empty profile, a service
 level (Базовый / Продвинутый / Предельный) and, when the template varies by

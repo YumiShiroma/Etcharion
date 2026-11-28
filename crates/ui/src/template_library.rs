@@ -65,7 +65,11 @@ impl TemplateLibrary {
 
     /// Imports into an explicit directory, so the store is tested without
     /// touching the user's configuration.
-    fn import_into(&mut self, path: &Path, dir: Option<&Path>) -> Result<String, String> {
+    pub(crate) fn import_into(
+        &mut self,
+        path: &Path,
+        dir: Option<&Path>,
+    ) -> Result<String, String> {
         let text = std::fs::read_to_string(path)
             .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
         let template = Template::from_json(&text).map_err(|error| error.to_string())?;

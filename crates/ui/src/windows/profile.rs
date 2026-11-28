@@ -18,8 +18,12 @@ pub(crate) struct ProfileUi {
     pub(crate) book: crate::profile_book::ProfileBook,
     /// Templates the user installed, loaded at start and after an import.
     pub(crate) templates: crate::template_library::TemplateLibrary,
-    /// Path typed in the import row.
+    /// Path chosen in the import row, or typed behind «or paste a path».
     pub(crate) template_path: String,
+    /// Whether the paste-a-path field is open instead of only the picker.
+    pub(crate) template_paste: bool,
+    /// The file browser the template picker opens.
+    pub(crate) picker: crate::browser::Browser,
     /// Result of the last import or delete, shown under the list.
     pub(crate) template_note: Option<String>,
     /// Whether the editor is open.
@@ -46,6 +50,8 @@ impl Default for ProfileUi {
             book: crate::profile_book::ProfileBook::load(),
             templates: crate::template_library::TemplateLibrary::load(),
             template_path: String::new(),
+            template_paste: false,
+            picker: crate::browser::Browser::default(),
             template_note: None,
             open: false,
             draft: None,
@@ -134,6 +140,7 @@ impl Shell {
         let mut foil_um = self.ui.profiles.foil_um;
         let templates = self.ui.profiles.templates.templates.clone();
         let mut import_path = self.ui.profiles.template_path.clone();
+        let mut paste = self.ui.profiles.template_paste;
         let mut noted = self.ui.profiles.template_note.clone();
         let baseline = self.ui.profiles.baseline.clone();
         let remembered = self.layout.windows.get("dfm-profile").copied();
@@ -146,6 +153,8 @@ impl Shell {
                 level: &mut level,
                 foil_um: &mut foil_um,
                 import_path: &mut import_path,
+                paste: &mut paste,
+                privacy: &self.privacy,
                 note: noted.as_deref(),
                 baseline: baseline.as_deref(),
             };
@@ -160,12 +169,16 @@ impl Shell {
             )
         };
         self.ui.profiles.template_path = import_path.clone();
-        if event.import {
+        self.ui.profiles.template_paste = paste;
+        if event.choose {
+            self.start_dialog(FileDialog::Template);
+        }
+        if event.import && !import_path.trim().is_empty() {
             match self
                 .ui
                 .profiles
                 .templates
-                .import(std::path::Path::new(&import_path))
+                .import(std::path::Path::new(import_path.trim()))
             {
                 Ok(id) => {
                     template_id = id;
@@ -209,6 +222,44 @@ impl Shell {
         }
         if self.layout.windows.get("dfm-profile") != Some(&rect) {
             self.layout.windows.insert("dfm-profile".to_owned(), rect);
+        }
+    }
+
+    /// The template picker: the open browser, filtered to `.json`.
+    ///
+    /// Choosing a file only records its path; the profile window shows the
+    /// file name and Import stays a second, deliberate click.
+    pub(crate) fn template_window(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut chosen = None;
+        window_above_chrome(self.localizer.tr("dfm-template-choose"))
+            .open(&mut open)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(520.0)
+            .show(ctx, |ui| {
+                ui.label(self.localizer.tr("dfm-template-choose-hint"));
+                ui.separator();
+                chosen = self.ui.profiles.picker.show(
+                    ui,
+                    self.theme,
+                    crate::browser::Look {
+                        localizer: &self.localizer,
+                        icons: &self.icons,
+                        privacy: &self.privacy,
+                    },
+                    false,
+                    &self.layout.recent,
+                    false,
+                );
+            });
+        match chosen {
+            Some(path) => {
+                self.ui.profiles.template_path = path.display().to_string();
+                self.ui.profiles.template_note = None;
+                self.files.dialog = FileDialog::None;
+            }
+            None if !open => self.files.dialog = FileDialog::None,
+            None => {}
         }
     }
 }

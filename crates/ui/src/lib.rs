@@ -592,6 +592,8 @@ pub(crate) enum FileDialog {
     SaveReport,
     /// Choose an IPC-D-356 netlist for the DFM report.
     Netlist,
+    /// Choose a DFM template JSON file to import.
+    Template,
 }
 
 /// The writers the interface calls, kept together so the constructor stays one

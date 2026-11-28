@@ -9,6 +9,14 @@ use super::*;
 /// The only extension a project is written to.
 pub(crate) const PROJECT_EXTENSION: &str = "etchio";
 
+/// True when a path names a DFM template, the one kind of JSON the profile
+/// window imports. Extension only: the file is validated by the reader.
+pub(crate) fn is_template_file(path: &std::path::Path) -> bool {
+    path.extension()
+        .and_then(|value| value.to_str())
+        .is_some_and(|extension| extension.eq_ignore_ascii_case("json"))
+}
+
 /// True when a path names a project file rather than a source.
 ///
 /// A Gerber directory, an ODB++ archive and an IPC-2581 file are inputs: they
@@ -285,6 +293,7 @@ impl Shell {
             FileDialog::Save | FileDialog::SaveReport | FileDialog::None => String::new(),
             FileDialog::Import => String::new(),
             FileDialog::Netlist => String::new(),
+            FileDialog::Template => String::new(),
             FileDialog::Open => self.layout.recent.first().cloned().unwrap_or_default(),
         };
         match dialog {
@@ -326,6 +335,24 @@ impl Shell {
                     .map(std::path::Path::to_path_buf)
                     .or_else(|| self.layout.recent.first().map(std::path::PathBuf::from));
                 self.ui.netlist.open_picker(folder);
+            }
+            FileDialog::Template => {
+                // The same browser as the netlist picker, kept to `.json`.
+                let folder = self
+                    .files
+                    .save_path
+                    .as_ref()
+                    .and_then(|path| path.parent())
+                    .map(std::path::Path::to_path_buf)
+                    .or_else(|| self.layout.recent.first().map(std::path::PathBuf::from));
+                let browser = &mut self.ui.profiles.picker;
+                browser.set_suffixes(Some(&["json"]));
+                if browser.dir.is_none() {
+                    match folder.filter(|path| path.is_dir()) {
+                        Some(folder) => browser.dir = Some(folder),
+                        None => browser.home(),
+                    }
+                }
             }
             FileDialog::None => {}
         }
@@ -858,6 +885,10 @@ impl Shell {
             }
             FileDialog::Netlist => {
                 self.netlist_window(ctx);
+                return;
+            }
+            FileDialog::Template => {
+                self.template_window(ctx);
                 return;
             }
             FileDialog::Open => {}

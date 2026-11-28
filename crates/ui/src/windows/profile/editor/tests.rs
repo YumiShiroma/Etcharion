@@ -2,8 +2,23 @@
 
 use super::*;
 use crate::profile_book::ProfileBook;
+use crate::template_library::TemplateLibrary;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
+
+fn example_path() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json")
+}
+
+fn example() -> Template {
+    Template::read(&example_path()).expect("the example template is valid")
+}
+
+fn scratch(name: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("etcharion-profile-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    dir
+}
 
 /// A window drawn by the real body, with the state a test wants to change.
 struct Probe {
@@ -14,19 +29,17 @@ struct Probe {
     level: Level,
     foil_um: u16,
     path: String,
+    paste: bool,
+    privacy: crate::privacy::Privacy,
     note: Option<String>,
     baseline: Option<String>,
+    /// What the Choose… button answers, standing in for the file dialog.
+    choose: Option<std::path::PathBuf>,
     remembered: Option<[f32; 4]>,
     force: RectForce,
     size: WindowSize,
     event: Event,
     seen: Option<[f32; 4]>,
-}
-
-fn example() -> Template {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
-    Template::read(&path).expect("the example template is valid")
 }
 
 fn probe() -> Probe {
@@ -38,8 +51,11 @@ fn probe() -> Probe {
         level: Level::Basic,
         foil_um: 35,
         path: String::new(),
+        paste: false,
+        privacy: crate::privacy::Privacy::default(),
         note: None,
         baseline: None,
+        choose: None,
         remembered: None,
         force: RectForce::default(),
         size: PROFILE_WINDOW,
@@ -59,6 +75,8 @@ fn draw(ui: &mut egui::Ui, state: &mut Probe) {
         level: &mut state.level,
         foil_um: &mut state.foil_um,
         import_path: &mut state.path,
+        paste: &mut state.paste,
+        privacy: &state.privacy,
         note: state.note.as_deref(),
         baseline: baseline.as_deref(),
     };
@@ -74,7 +92,14 @@ fn draw(ui: &mut egui::Ui, state: &mut Probe) {
     state.seen = Some(rect);
     state.event.close |= event.close;
     state.event.save |= event.save;
+    state.event.choose |= event.choose;
     state.event.import |= event.import;
+    if event.choose
+        && let Some(path) = state.choose.clone()
+    {
+        state.path = path.display().to_string();
+        state.note = None;
+    }
     if event.delete.is_some() {
         state.event.delete = event.delete;
     }
@@ -291,4 +316,185 @@ fn enter_does_not_save_while_a_text_field_has_focus() {
         !harness.state().event.save,
         "Enter saved while the name field was focused"
     );
+}
+
+#[test]
+fn choosing_a_template_shows_its_name_and_imports_it() {
+    let mut state = probe();
+    state.choose = Some(example_path());
+    let mut harness = harness([1000.0, 900.0], state);
+    harness.run();
+    harness.get_by_label("Choose…").click();
+    harness.run();
+    assert_eq!(
+        harness.state().path,
+        example_path().display().to_string(),
+        "the stub action did not reach the import row"
+    );
+    assert!(
+        harness.query_all_by_label("rezonit.json").count() == 1,
+        "the chosen file name is not shown once"
+    );
+    assert!(
+        harness.query_by_label_contains("/docs/").is_none(),
+        "the row printed the path instead of the file name"
+    );
+    harness.get_by_label("Import…").click();
+    harness.run();
+    assert!(harness.state().event.import, "Import was not asked for");
+    let mut library = TemplateLibrary::default();
+    let id = library
+        .import_into(
+            std::path::Path::new(&harness.state().path),
+            Some(&scratch("choose")),
+        )
+        .expect("the chosen template imports");
+    assert_eq!(id, "rezonit");
+    assert_eq!(library.templates.len(), 1);
+}
+
+#[test]
+fn a_private_template_is_named_by_no_path() {
+    let mut state = probe();
+    state.privacy = crate::privacy::Privacy::new(false, vec!["/private/job".into()]);
+    state.path = "/private/job/rezonit.json".to_owned();
+    let mut harness = harness([1000.0, 900.0], state);
+    harness.run();
+    assert!(
+        harness.query_by_label_contains("a private file").is_some(),
+        "the private folder was not replaced by the neutral phrase"
+    );
+    assert!(
+        harness.query_all_by_label("rezonit.json").count() == 0,
+        "a private file name was shown"
+    );
+}
+
+#[test]
+fn an_untouched_path_shows_no_error_and_does_not_import() {
+    let mut harness = harness([1000.0, 900.0], probe());
+    harness.run();
+    assert!(
+        harness.query_by_label_contains("cannot read").is_none(),
+        "an untouched import row printed a read error"
+    );
+    assert!(
+        harness.query_by_label_contains("No file chosen").is_some(),
+        "the row does not say that nothing is chosen yet"
+    );
+    harness.get_by_label("Import…").click();
+    harness.run();
+    assert!(
+        !harness.state().event.import,
+        "Import fired with an empty path"
+    );
+}
+
+#[test]
+fn the_empty_state_names_no_path_and_keeps_the_example_as_text() {
+    let mut harness = harness([1000.0, 900.0], probe());
+    harness.run();
+    assert!(
+        harness
+            .query_by_label_contains(
+                "No templates installed — import one, or start from an empty profile"
+            )
+            .is_some(),
+        "the empty state does not offer the picker"
+    );
+    assert!(
+        harness
+            .query_by_label_contains("docs/templates/rezonit.json")
+            .is_some(),
+        "the example link is gone"
+    );
+    assert!(
+        harness.query_by_label_contains("cannot read").is_none(),
+        "the empty state carries an error line"
+    );
+}
+
+#[test]
+fn a_column_keeps_at_least_the_scrollbar_width_clear() {
+    let scroll = egui::style::ScrollStyle::floating();
+    for viewport in [780.0, 560.0] {
+        let content = column_width(viewport, &scroll);
+        assert!(
+            viewport - content >= scroll.bar_width,
+            "at {viewport} the content is {content}, leaving less than the bar"
+        );
+    }
+}
+
+#[test]
+fn a_right_aligned_value_does_not_intersect_the_scrollbar() {
+    for (screen, remembered) in [
+        ([1000.0, 900.0], None),
+        ([560.0, 620.0], Some([0.0, 0.0, 560.0, 620.0])),
+    ] {
+        let mut state = probe();
+        state.remembered = remembered;
+        let mut harness = harness(screen, state);
+        for _ in 0..4 {
+            harness.run();
+        }
+        let pane = area(&harness);
+        let bar = harness
+            .query_all_by_role(egui::accesskit::Role::ScrollBar)
+            .map(|node| node.rect())
+            .find(|rect| rect.center().x > pane.center().x)
+            .expect("the right scroll bar is not in the accessibility tree");
+        let value = harness
+            .query_all_by_label("0.065 mm")
+            .next()
+            .expect("the dielectric value is not in the summary");
+        if value.rect().center().y > bar.bottom() {
+            value.scroll_to_me();
+            harness.run();
+        }
+        let value = harness
+            .query_all_by_label("0.065 mm")
+            .next()
+            .expect("the dielectric value left the summary")
+            .rect();
+        assert!(
+            value.right() <= bar.left(),
+            "the value ends at {} under a bar that starts at {}",
+            value.right(),
+            bar.left()
+        );
+    }
+}
+
+#[test]
+fn the_three_level_chips_share_one_row() {
+    let mut harness = harness([1000.0, 900.0], probe());
+    harness.run();
+    let centres: Vec<f32> = ["Basic", "Advanced", "Extreme"]
+        .into_iter()
+        .map(|label| harness.get_by_label(label).rect().center().y)
+        .collect();
+    let first = centres[0];
+    assert!(
+        centres.iter().all(|centre| (centre - first).abs() <= 1.0),
+        "the level chips do not share a baseline: {centres:?}"
+    );
+}
+
+#[test]
+fn all_three_level_chips_stay_visible_at_the_minimum_width() {
+    let mut state = probe();
+    state.remembered = Some([0.0, 0.0, 560.0, 620.0]);
+    let mut harness = harness([560.0, 620.0], state);
+    for _ in 0..4 {
+        harness.run();
+    }
+    let pane = area(&harness);
+    for label in ["Basic", "Advanced", "Extreme"] {
+        let rect = harness.get_by_label(label).rect();
+        assert!(
+            rect.width() > 0.0 && pane.contains_rect(rect),
+            "{label} is clipped at the minimum width: {rect:?} outside {pane:?}"
+        );
+    }
 }

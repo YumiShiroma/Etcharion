@@ -42,8 +42,12 @@ pub(super) struct Form<'a> {
     pub(super) level: &'a mut Level,
     /// Copper foil chosen in the creation window.
     pub(super) foil_um: &'a mut u16,
-    /// Path typed in the import row.
+    /// Path chosen in the import row, or typed behind «or paste a path».
     pub(super) import_path: &'a mut String,
+    /// Whether the paste-a-path field is open.
+    pub(super) paste: &'a mut bool,
+    /// What the window may show of a chosen path.
+    pub(super) privacy: &'a crate::privacy::Privacy,
     /// Result of the last import or delete.
     pub(super) note: Option<&'a str>,
     /// The state the window opened with, for the dirty note.
@@ -57,7 +61,9 @@ pub(super) struct Event {
     pub(super) close: bool,
     /// Save or create.
     pub(super) save: bool,
-    /// Import the typed template path.
+    /// Open the template picker.
+    pub(super) choose: bool,
+    /// Import the chosen template path.
     pub(super) import: bool,
     /// Delete the template with this identifier.
     pub(super) delete: Option<String>,
@@ -76,6 +82,9 @@ pub(super) fn show(
     let screen = ctx.content_rect();
     let typing = ctx.egui_wants_keyboard_input();
     let focused = ctx.memory(|memory| memory.focused());
+    if let Some(path) = dropped_template(ctx) {
+        *form.import_path = path.display().to_string();
+    }
     let target = size.open_rect(remembered, screen);
     let forcing = force.step(true, target);
     let mut open = true;
@@ -154,7 +163,10 @@ fn wide_body(
         .id_salt("dfm-profile-identity")
         .max_height(height - 20.0)
         .auto_shrink([false, false])
-        .show(&mut left, |ui| identity(ui, localizer, theme, form, event));
+        .show(&mut left, |ui| {
+            ui.set_width(column_width(ui.available_width(), &ui.spacing().scroll));
+            identity(ui, localizer, theme, form, event);
+        });
     let mut right = ui.new_child(
         egui::UiBuilder::new()
             .max_rect(right_rect.shrink2(egui::vec2(12.0, 8.0)))
@@ -164,7 +176,10 @@ fn wide_body(
         .id_salt("dfm-profile-checks")
         .max_height(height - 16.0)
         .auto_shrink([false, false])
-        .show(&mut right, |ui| effect_column(ui, localizer, theme, form));
+        .show(&mut right, |ui| {
+            ui.set_width(column_width(ui.available_width(), &ui.spacing().scroll));
+            effect_column(ui, localizer, theme, form);
+        });
 }
 
 /// One scroll area, identity above the effect.
@@ -176,19 +191,34 @@ fn narrow_body(
     height: f32,
     event: &mut Event,
 ) {
-    let width = ui.available_width();
     egui::ScrollArea::vertical()
         .id_salt("dfm-profile-stack")
         .max_height(height)
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            ui.set_max_width(width);
+            ui.set_width(column_width(ui.available_width(), &ui.spacing().scroll));
             identity(ui, localizer, theme, form, event);
             ui.add_space(6.0);
             ui.separator();
             ui.add_space(4.0);
             effect_column(ui, localizer, theme, form);
         });
+}
+
+/// The width a column may draw in: the floating bar's width and gap stay
+/// outside it, so a right-aligned value never ends under the handle.
+fn column_width(available: f32, scroll: &egui::style::ScrollStyle) -> f32 {
+    crate::widgets::scroll_content_width(available, scroll)
+}
+
+/// The first dropped path that names a template, when one was dropped.
+fn dropped_template(ctx: &egui::Context) -> Option<std::path::PathBuf> {
+    ctx.input(|input| {
+        input.raw.dropped_files.iter().find_map(|file| {
+            let path = file.path();
+            crate::files::is_template_file(path).then(|| path.to_path_buf())
+        })
+    })
 }
 
 /// The effect column: a derived profile while creating, the edited one after.
@@ -415,6 +445,15 @@ fn template_rows(
                     .color(theme.text_tertiary()),
             )
             .truncate(),
+        )
+        .on_hover_text(localizer.tr("dfm-template-none"));
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("dfm-template-example"))
+                    .size(9.0)
+                    .color(theme.text_tertiary()),
+            )
+            .truncate(),
         );
     }
     if let Some(note) = form.note {
@@ -502,7 +541,11 @@ fn option(
     choice
 }
 
-/// The template path field and its import button.
+/// The template picker row: Choose…, the chosen file's name and Import.
+///
+/// The path itself is never printed: the row shows the file name, or the
+/// neutral phrase when the folder is private. Pasting survives behind a small
+/// toggle for a session with no pointer.
 fn import_row(
     ui: &mut egui::Ui,
     localizer: &etcharion_i18n::Localizer,
@@ -512,31 +555,94 @@ fn import_row(
 ) {
     ui.add_space(4.0);
     ui.horizontal(|ui| {
-        let button_width = 78.0;
-        let width = (ui.available_width() - button_width - 6.0).max(60.0);
+        if picker_button(ui, localizer.tr("dfm-template-choose-button"), theme, true) {
+            event.choose = true;
+        }
+        let import_width = 64.0;
+        let label_width = (ui.available_width() - import_width - 6.0).max(40.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(label_width, 20.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(chosen_label(
+                            form.import_path,
+                            form.privacy,
+                            localizer,
+                        ))
+                        .size(10.0)
+                        .color(theme.text_secondary()),
+                    )
+                    .truncate(),
+                );
+            },
+        );
+        let chosen = !form.import_path.trim().is_empty();
+        if picker_button(ui, localizer.tr("dfm-profile-import"), theme, chosen) {
+            event.import = true;
+        }
+    });
+    let mut paste = *form.paste;
+    if ui
+        .checkbox(
+            &mut paste,
+            egui::RichText::new(localizer.tr("dfm-template-paste"))
+                .size(9.0)
+                .color(theme.text_tertiary()),
+        )
+        .changed()
+    {
+        *form.paste = paste;
+    }
+    if paste {
         ui.add(
             egui::TextEdit::singleline(form.import_path)
-                .desired_width(width)
+                .desired_width(ui.available_width())
                 .hint_text(localizer.tr("dfm-template-path")),
         );
-        if crate::widgets::bordered_button(
+    }
+}
+
+/// A small bordered button in the window's palette; `enabled` greys it out.
+fn picker_button(ui: &mut egui::Ui, label: String, theme: Theme, enabled: bool) -> bool {
+    ui.add_enabled_ui(enabled, |ui| {
+        crate::widgets::bordered_button(
             ui,
-            egui::Button::new(
-                egui::RichText::new(localizer.tr("dfm-profile-import"))
-                    .size(10.0)
-                    .color(theme.text()),
-            ),
+            egui::Button::new(egui::RichText::new(label).size(10.0).color(if enabled {
+                theme.text()
+            } else {
+                theme.text_tertiary()
+            })),
             egui::Stroke::new(1.0, theme.panel_stroke()),
             4,
         )
         .clicked()
-        {
-            event.import = true;
-        }
-    });
+    })
+    .inner
 }
 
-/// The three service levels, each with the template's one-line note.
+/// What the import row says about the chosen path.
+fn chosen_label(
+    path: &str,
+    privacy: &crate::privacy::Privacy,
+    localizer: &etcharion_i18n::Localizer,
+) -> String {
+    let path = path.trim();
+    if path.is_empty() {
+        return localizer.tr("dfm-template-nothing-chosen");
+    }
+    let path = std::path::Path::new(path);
+    if privacy.covers(path) {
+        return localizer.tr("dfm-template-private");
+    }
+    path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    )
+}
+
+/// The three service levels on one row, with the chosen level's note below.
 fn level_rows(
     ui: &mut egui::Ui,
     localizer: &etcharion_i18n::Localizer,
@@ -547,10 +653,9 @@ fn level_rows(
         .templates
         .iter()
         .find(|item| item.id == *form.template_id);
-    for option in Level::ALL {
-        let label = super::level_label(localizer, option.id());
-        let hint = level_hint(template, option);
-        ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
+        for option in Level::ALL {
+            let label = super::level_label(localizer, option.id());
             let clicked = ui
                 .add_enabled_ui(form.creating, |ui| {
                     chip(ui, theme, *form.level == option, &label)
@@ -560,19 +665,20 @@ fn level_rows(
                 *form.level = option;
                 form.draft.ipc_class = option.default_ipc_class();
             }
-            if let Some(hint) = hint {
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(hint)
-                            .size(9.0)
-                            .color(theme.text_tertiary()),
-                    )
-                    .truncate(),
-                );
-            }
-        });
-        ui.add_space(2.0);
+        }
+    });
+    if let Some(hint) = level_hint(template, *form.level) {
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(hint.clone())
+                    .size(9.0)
+                    .color(theme.text_tertiary()),
+            )
+            .truncate(),
+        )
+        .on_hover_text(hint);
     }
+    ui.add_space(2.0);
 }
 
 /// The one-line note a template prints for a level.
