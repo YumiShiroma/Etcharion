@@ -166,12 +166,14 @@ pub(crate) fn check_via_diameter(board: &Board, profile: &Profile, findings: &mu
     }
 }
 
-/// The microvia aspect ratio, when the stackup can give the depth.
+/// The microvia aspect ratio, when the pads and the stackup give the depth.
 ///
 /// IPC-2226A states the limit as dielectric depth over microvia diameter. The
-/// canonical model stores the board stackup but not which layers a hole spans,
-/// so the depth of one microvia is unknown: the rule reports that instead of
-/// assuming the whole board thickness. A hole is recognised as a microvia only
+/// drill file gives only the diameter, so the span is derived from the copper
+/// pads that share the hit's point and the depth is the stackup rows between
+/// the first and last of those layers. A hit with copper on one layer has no
+/// span; a span with no usable stackup has an unknown depth. The index is built
+/// once per run, not once per drill. A hole is recognised as a microvia only
 /// when the profile carries the laser range; without it the rule stays quiet
 /// rather than guessing from a diameter.
 pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
@@ -181,6 +183,7 @@ pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: 
     let (Some(low), Some(high)) = (profile.microvia_min_nm, profile.microvia_max_nm) else {
         return;
     };
+    let spans = ViaSpanIndex::new(board);
     for hole in drill_holes(board) {
         if hole.hole != etcharion_model::HoleKind::Via {
             continue;
@@ -189,20 +192,71 @@ pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: 
         if !(low..=high).contains(&diameter) {
             continue;
         }
+        let span = spans.span(hole.point);
+        let (message, measured_nm, limit_nm, severity) = match span {
+            DerivedSpan::NoSpan => (
+                format!(
+                    "microvia aspect not measured: no span (copper at this point is on one layer or none; the profile allows {:.2}:1; {})",
+                    profile.microvia_aspect_max,
+                    profile.source_text("microvia_aspect_max")
+                ),
+                diameter,
+                0,
+                Severity::Info,
+            ),
+            DerivedSpan::Unknown => (
+                format!(
+                    "microvia aspect not measured: unknown depth (no stackup) (the profile allows {:.2}:1; {})",
+                    profile.microvia_aspect_max,
+                    profile.source_text("microvia_aspect_max")
+                ),
+                diameter,
+                0,
+                Severity::Info,
+            ),
+            DerivedSpan::Layers {
+                first,
+                last,
+                depth_nm,
+            } => {
+                let aspect = depth_nm as f64 / diameter as f64;
+                if aspect <= f64::from(profile.microvia_aspect_max) {
+                    continue;
+                }
+                let first_name = board
+                    .layers
+                    .get(first)
+                    .map_or("?", |layer| layer.name.as_str());
+                let last_name = board
+                    .layers
+                    .get(last)
+                    .map_or("?", |layer| layer.name.as_str());
+                let allowed =
+                    (diameter as f64 * f64::from(profile.microvia_aspect_max)).round() as i64;
+                (
+                    format!(
+                        "microvia aspect {aspect:.2}:1 over span {first_name}–{last_name} ({:.3} mm deep, {:.3} mm diameter) exceeds the profile's {:.2}:1 ({})",
+                        mm(depth_nm),
+                        mm(diameter),
+                        profile.microvia_aspect_max,
+                        profile.source_text("microvia_aspect_max")
+                    ),
+                    depth_nm,
+                    allowed,
+                    Severity::Error,
+                )
+            }
+        };
         findings.push(Finding {
             rule: "via.microvia_aspect".to_owned(),
-            severity: Severity::Info,
+            severity,
             count: 1,
             layer: hole.name.to_owned(),
             layer_index: Some(hole.layer),
-            measured_nm: diameter,
-            limit_nm: 0,
+            measured_nm,
+            limit_nm,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
-            message: format!(
-                "microvia aspect not measured: the hole's layer span is unknown (the profile allows {:.2}:1; {})",
-                profile.microvia_aspect_max,
-                profile.source_text("microvia_aspect_max")
-            ),
+            message,
             sites: Vec::new(),
         });
     }
@@ -388,8 +442,15 @@ pub(crate) fn check_aspect(board: &Board, profile: &Profile, findings: &mut Vec<
 /// is a lookup by position rather than a containment test. A pad whose shape
 /// has no single radius — a polygon, an outline, a macro — is skipped instead of
 /// guessed at.
+///
+/// The limit is chosen per copper layer. External copper follows IPC-6012's
+/// external ring and an inner layer its smaller internal ring, so the rule
+/// compares each ring with the limit that applies to the layer carrying it and
+/// reports the worst violation, not the narrowest ring.
 pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
-    if profile.annular_nm <= 0 {
+    let external_limit = profile.annular_nm;
+    let inner_limit = profile.annular_multilayer_nm.unwrap_or(profile.annular_nm);
+    if external_limit <= 0 && inner_limit <= 0 {
         return;
     }
 

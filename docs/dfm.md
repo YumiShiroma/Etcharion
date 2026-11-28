@@ -50,7 +50,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 | `mask.copper` | copper in another group close to a mask opening it does not expose | warning |
 | `paste.stencil_wall` | paste opening area divided by its perimeter | warning |
 | `paste.area_ratio` | opening area against its wall area at the stencil thickness | warning / info |
-| `via.microvia_aspect` | a microvia whose dielectric depth the model cannot give | info |
+| `via.microvia_aspect` | a microvia whose derived aspect exceeds the profile limit (error), or one with no span or no stackup (info) | error / info |
 | `outline.missing` | no outline layer at all | warning |
 | `copper.short` | one connected piece of copper that carries more than one **imported** net | error |
 | `copper.junctions` | how many junctions the extractor numbered inconsistently, with a pointer to connect a netlist | info |
@@ -230,7 +230,12 @@ than at a ratio.
 `annular.ring` compares the pad radius with the drill radius. Pads and drills
 share a centre in every format this build reads, so the rule is a positional
 lookup. Polygons, outlines and macros have no single radius and are skipped
-rather than guessed at.
+rather than guessed at. The limit is chosen per copper layer: a top or bottom
+layer uses `annular_nm`, an inner layer uses `annular_multilayer_nm` when set
+and `annular_nm` otherwise. Each ring is compared with the limit for its own
+layer and the finding names the layer with the worst violation (`ring − limit`),
+not the narrowest ring. An outer 0.030 mm ring therefore fails a 0.050 mm
+external limit even while an inner 0.030 mm ring passes a 0.025 mm internal one.
 
 Connectivity is passed to `run_with_nets` as `Nets { map, source }`, where the
 map runs from `(layer, object)` to a net id. The DFM crate does not depend on
@@ -452,10 +457,15 @@ supply it (a CLI run with no stencil setting), the rule reports «stencil
 thickness is unknown — area ratio not measured» instead of assuming 0.12 mm.
 
 The microvia aspect ratio comes from IPC-2226A: dielectric depth over diameter
-0.75:1. The model stores the stackup but not which layers a microvia spans, so
-the depth of one hole is unknown; the rule reports that rather than using the
-whole board thickness. A hole is recognised as a microvia only when the profile
-carries the laser range, and that range is **not** filled from IPC: the
+0.75:1. The drill file states a point and a diameter, not a layer span, so the
+span is derived: every copper flash whose centre is within 5 µm of the hit is a
+pad on that layer, and the first and last such copper layer in stackup order are
+the span. A hit with copper on one layer has no span and the rule says so
+instead of inventing a depth. The depth is the sum of the stackup rows strictly
+between those two layers, dielectric and copper alike; a span whose layers are
+missing from the stored stackup, or whose rows have no thickness, reports
+`unknown depth (no stackup)`. A hole is recognised as a microvia only when the
+profile carries the laser range, and that range is **not** filled from IPC: the
 published summaries give land sizes (approximately 325 µm capture for class 2,
 350 µm for class 3), but this build has no microvia land concept and no copy of
 the diameter table, so those numbers are left out.
@@ -469,10 +479,12 @@ a filled region either, so the mesh line/gap rows have no fields at all.
 Board minimum and maximum are a fabricator's capability, not an IPC class
 value, and the window says «задаёт фабрика».
 
-The annular ring stays the template's value (0.200 / 0.150 for Rezonit), which
-is larger than the IPC-6012 floor and therefore wins. When the template is
-silent and the class is 3, `apply_ipc` adds the secondary floor: 0.050 mm
-external and 0.025 mm internal. Class 2 permits a 90-degree breakout and its
+The Rezonit template writes its PAD ring into both `annular_nm` and
+`annular_multilayer_nm`; with the per-layer rule the external and internal sides
+each read their own field, and the template's value is larger than the IPC-6012
+floor on both and therefore wins. When the template is silent and the class is
+3, `apply_ipc` adds the secondary floor: 0.050 mm external and 0.025 mm
+internal, in the two different fields. Class 2 permits a 90-degree breakout and its
 floor depends on the line width, a rule-time number, so the profile leaves it
 unset instead of guessing.
 
@@ -580,7 +592,7 @@ their citations live beside each other in `crates/dfm/src/ipc.rs`.
 | Standard and edition | What is used | Where |
 |---|---|---|
 | IPC-7525B | area ratio 0.66 and aspect ratio 1.5 for stencil apertures; the standard states ratios, not a wall width, and does not split the limit by class | `paste_area_ratio_min`, checked by `paste.area_ratio`. The aspect ratio is not a DFM rule yet; the Stencil mode computes it. |
-| IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the rule reports an unknown layer span instead of firing. |
+| IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the span is derived from pads within 5 µm and the depth from the stackup rows between them. |
 | IPC-6012 | class 3 annular floor 0.050 mm external and 0.025 mm internal | class 3 only, and only when the template is silent. The edition was not supplied, so the provenance prints `IPC-6012` without one. |
 | IPC-2221B, Table 6-1 | conductor spacing by peak voltage, with B1 inner, B2 external uncoated and B4 external coated columns | `voltage_v`, `Board::net_voltages` and `conductor_condition`, applied by `copper.spacing` and `copper.pour_spacing`; a pair uses the two nets' difference when both are known, one against ground when one is, and the profile value otherwise. |
 
@@ -590,14 +602,18 @@ Waiting for the owner:
 - the IPC-2226A diameter and land table if the model ever gains a microvia
   land concept (the published summaries give about 325 µm capture at class 2,
   350 µm at class 3 and a 250 µm target, but this build has no field for them);
-- a way for a hole to say which layers it spans, which the microvia aspect
-  rule needs before it can measure instead of reporting an unknown depth.
+- a drill span carried by the format itself, so the derived span is not needed:
+  the current rule reads pad centres within 5 µm and the stackup, and a reader
+  that can state the span would be more exact.
 
-Limits a fabricator quotes per layer count are stored twice — `trace_width_nm`
-and `trace_width_multilayer_nm`, and the same for spacing, annular ring and the
+Process limits a fabricator quotes per layer count are stored twice —
+`trace_width_nm` and `trace_width_multilayer_nm`, the same for spacing, and the
 smallest drill. `Profile::resolve` picks one from the board: more than two copper
 layers means multilayer. The choice is made from geometry, not from a flag, so a
-board cannot be checked against limits that do not apply to it.
+board cannot be checked against limits that do not apply to it. The annular ring
+is deliberately not resolved this way: it is a property of each copper layer, so
+`drill.annular_ring` reads `annular_nm` for external copper and
+`annular_multilayer_nm` for inner copper, and `resolve` leaves both untouched.
 
 ## Rules
 

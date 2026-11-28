@@ -347,7 +347,196 @@ fn a_microvia_reports_that_its_depth_is_unknown() {
         .find(|finding| finding.rule == "via.microvia_aspect")
         .expect("microvia aspect finding");
     assert_eq!(finding.severity, Severity::Info);
-    assert!(finding.message.contains("layer span is unknown"));
+    assert!(finding.message.contains("no span"), "{}", finding.message);
+}
+
+/// A copper layer carrying one 1 mm flash at `at`.
+fn pad_layer(name: &str, side: LayerSide, at: Point) -> Layer {
+    let mut layer = Layer::new(name, LayerKind::Copper, side);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[at], &[]);
+    layer
+}
+
+/// A copper layer with no pad, so the stack still has more than two layers.
+fn bare_layer(name: &str, side: LayerSide) -> Layer {
+    Layer::new(name, LayerKind::Copper, side)
+}
+
+/// The four copper layers a span test builds on.
+fn span_layers(pads: &[usize]) -> Board {
+    let mut board = Board::new();
+    for (index, side) in [
+        LayerSide::Top,
+        LayerSide::Inner,
+        LayerSide::Inner,
+        LayerSide::Bottom,
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let name = format!("L{}", index + 1);
+        if pads.contains(&index) {
+            board.push(pad_layer(&name, side, point(1.0, 1.0)));
+        } else {
+            board.push(bare_layer(&name, side));
+        }
+    }
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    drill.apertures.insert(
+        1,
+        Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(150_000),
+            },
+        },
+    );
+    drill.drill_tools.insert(
+        1,
+        etcharion_model::DrillTool {
+            plating: etcharion_model::Plating::Plated,
+            kind: etcharion_model::DrillKind::Drill,
+            hole: etcharion_model::HoleKind::Via,
+        },
+    );
+    drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    board.push(drill);
+    board
+}
+
+/// A stackup of 35 µm copper and 100 µm dielectric rows for four layers.
+fn span_stackup() -> etcharion_model::Stackup {
+    let mut stackup = etcharion_model::Stackup::default();
+    for index in 0..4 {
+        stackup.layers.push(etcharion_model::StackupLayer::copper(
+            format!("L{}", index + 1),
+            index,
+            35_000,
+        ));
+        if index < 3 {
+            stackup
+                .layers
+                .push(etcharion_model::StackupLayer::dielectric(
+                    format!("Prepreg {}", index + 1),
+                    100_000,
+                    "FR-4",
+                ));
+        }
+    }
+    stackup
+}
+
+fn microvia_finding(board: &Board, max: f32) -> Finding {
+    let mut profile = profile();
+    profile.microvia_aspect_max = max;
+    run(board, &profile)
+        .findings
+        .into_iter()
+        .find(|finding| finding.rule == "via.microvia_aspect")
+        .expect("a microvia aspect finding")
+}
+
+#[test]
+fn a_via_with_pads_on_l1_and_l3_spans_them_and_takes_its_depth_from_the_stackup() {
+    let mut board = span_layers(&[0, 2]);
+    board.stackup = span_stackup();
+    let finding = microvia_finding(&board, 0.75);
+    assert_eq!(finding.severity, Severity::Error);
+    assert_eq!(finding.measured_nm, 235_000, "100 + 35 + 100 µm");
+    assert_eq!(finding.limit_nm, 112_500, "0.75 × 150 µm");
+    assert!(finding.message.contains("L1–L3"), "{}", finding.message);
+    assert!(finding.message.contains("1.57:1"), "{}", finding.message);
+}
+
+#[test]
+fn a_via_with_one_pad_has_no_span() {
+    let mut board = span_layers(&[0]);
+    board.stackup = span_stackup();
+    let finding = microvia_finding(&board, 0.75);
+    assert_eq!(finding.severity, Severity::Info);
+    assert!(finding.message.contains("no span"), "{}", finding.message);
+}
+
+#[test]
+fn a_via_with_pads_on_every_layer_spans_the_whole_stack() {
+    let mut board = span_layers(&[0, 1, 2, 3]);
+    board.stackup = span_stackup();
+    let finding = microvia_finding(&board, 0.75);
+    assert_eq!(finding.measured_nm, 370_000, "100 + 35 + 100 + 35 + 100 µm");
+    assert!(finding.message.contains("L1–L4"), "{}", finding.message);
+}
+
+#[test]
+fn a_span_without_a_stackup_has_an_unknown_depth() {
+    let board = span_layers(&[0, 2]);
+    let finding = microvia_finding(&board, 0.75);
+    assert_eq!(finding.severity, Severity::Info);
+    assert!(
+        finding.message.contains("unknown depth (no stackup)"),
+        "{}",
+        finding.message
+    );
+}
+
+#[test]
+fn a_blind_via_over_a_point_one_millimetre_dielectric_has_the_right_ratio() {
+    let mut board = span_layers(&[0, 1]);
+    let mut stackup = etcharion_model::Stackup::default();
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::copper("L1", 0, 35_000));
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::dielectric(
+            "Prepreg 1",
+            100_000,
+            "FR-4",
+        ));
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::copper("L2", 1, 35_000));
+    board.stackup = stackup;
+    let finding = microvia_finding(&board, 0.6);
+    assert_eq!(finding.measured_nm, 100_000);
+    assert_eq!(finding.limit_nm, 90_000, "0.6 × 150 µm");
+    assert!(finding.message.contains("0.67:1"), "{}", finding.message);
+}
+
+#[test]
+fn two_thousand_vias_are_derived_once_per_run() {
+    let mut board = span_layers(&[0, 1, 2, 3]);
+    board.stackup = span_stackup();
+    let copper = board.layers.len() - 1;
+    // One pad per layer per via, and one drill hit per via.
+    for index in 0..copper {
+        for step in 0..2_000 {
+            let at = point(10.0 + step as f64 * 0.01, 5.0);
+            let layer = &mut board.layers[index];
+            layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[at], &[]);
+        }
+    }
+    let drill = &mut board.layers[copper];
+    for step in 0..2_000 {
+        let at = point(10.0 + step as f64 * 0.01, 5.0);
+        drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[at], &[]);
+    }
+    let mut profile = profile();
+    profile.microvia_aspect_max = 0.75;
+    let mut findings = Vec::new();
+    let started = std::time::Instant::now();
+    crate::rules::check_microvia_aspect(&board, &profile, &mut findings);
+    let elapsed = started.elapsed();
+    eprintln!("microvia span for 2 000 vias: {elapsed:?}");
+    assert_eq!(findings.len(), 2_001, "the helper's own via is one more");
 }
 
 #[test]

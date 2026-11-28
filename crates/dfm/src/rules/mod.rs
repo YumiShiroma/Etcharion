@@ -7,6 +7,7 @@ mod drill;
 mod mask;
 mod paste;
 mod silkscreen;
+mod via_span;
 mod voltage;
 
 pub(crate) use assembly::*;
@@ -16,4 +17,5 @@ pub(crate) use drill::*;
 pub(crate) use mask::*;
 pub(crate) use paste::*;
 pub(crate) use silkscreen::*;
+pub(crate) use via_span::{DerivedSpan, ViaSpanIndex};
 pub(crate) use voltage::{PairVolts, layer_net_voltage, pair_volts};

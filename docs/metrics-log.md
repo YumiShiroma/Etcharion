@@ -14994,3 +14994,36 @@ Fixture: the existing synthetic 0.05 mm two-trace board, now with `.N` names and
 Five new DFM tests pass, the model sets and refuses values, the project archive
 round-trips the map and refuses a zero on read, ops undo restores the previous
 map, and the UI test shows the DFM key moving after one `set_net_voltage`.
+
+## 0.0.906 — The derived microvia span costs 63 ms for 2 000 vias
+
+Command: `cargo test -p etcharion-dfm --lib two_thousand_vias -- --nocapture`,
+debug test profile. Fixture: a synthetic four-copper-layer board with a pad on
+every layer under each of 2 001 vias (2 000 added plus the helper's own), a
+35 µm copper / 100 µm dielectric stackup; no customer data.
+
+Result: `microvia span for 2 000 vias: 62.7 ms` from the index build and the
+exact-coordinate lookups. The 5 µm R-tree search runs only when a pad is not
+exactly on the hit. The index is built once per DFM run, which already works on
+a board snapshot; no second cache keyed by revision is kept.
+
+## 0.0.907 — an annular ring is judged against its own layer's limit
+
+Command: `cargo test -p etcharion-dfm --lib annular`, debug test profile.
+Fixture: synthetic four-copper-layer and two-layer boards with a 0.30 mm drill
+and circular pads at one point; IPC class-3 limits 0.050 mm external and
+0.025 mm internal; no customer data.
+
+| Board | Ring | Layer | Result |
+|---|---:|---|---|
+| four copper layers | 0.030 mm | outer | error, limit 0.050 mm |
+| four copper layers | 0.030 mm | inner | silent, limit 0.025 mm |
+| four copper layers | 0.020 mm | inner | error, limit 0.025 mm |
+| four copper layers | 0.060 outer, 0.020 inner | inner | one error, limit 0.025 mm |
+| two copper layers | 0.030 mm | top and bottom | errors at 0.050 mm |
+
+Six new tests pass, including one that `resolve` leaves both annular fields
+untouched. `Profile::resolve` no longer rewrites `annular_nm`, so an
+outer 0.030 mm ring can no longer pass on a board whose inner limit is
+0.025 mm. The IPC-6012 class-3 fallback already filled the two fields
+differently (0.050 / 0.025) and needed no change.
