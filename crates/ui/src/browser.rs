@@ -64,6 +64,8 @@ pub(crate) struct Browser {
     /// The places list on screen: the root and the mounted volumes, or `None`
     /// when a folder is.
     places: Option<Vec<Volume>>,
+    /// When set, only files with one of these lowercase extensions are shown.
+    suffixes: Option<Vec<String>>,
 }
 
 /// Where the up button goes from `dir`.
@@ -119,6 +121,39 @@ impl Browser {
     /// Empties the name filter.
     pub(crate) fn clear_search(&mut self) {
         self.query.clear();
+    }
+
+    /// Restricts the list to files with these extensions, or shows every file
+    /// when `None`. The picker for a netlist uses it; the open and import
+    /// dialogs leave it unset.
+    pub(crate) fn set_suffixes(&mut self, suffixes: Option<&[&str]>) {
+        self.suffixes = suffixes.map(|list| {
+            list.iter()
+                .map(|suffix| suffix.trim_start_matches('.').to_ascii_lowercase())
+                .collect()
+        });
+    }
+
+    /// Drops files whose extension is not one the caller asked for.
+    fn keep_suffixes(&self, entries: Vec<Entry>) -> Vec<Entry> {
+        let Some(suffixes) = &self.suffixes else {
+            return entries;
+        };
+        entries
+            .into_iter()
+            .filter(|entry| {
+                entry.folder
+                    || entry
+                        .path
+                        .extension()
+                        .and_then(|extension| extension.to_str())
+                        .is_some_and(|extension| {
+                            suffixes
+                                .iter()
+                                .any(|suffix| suffix.eq_ignore_ascii_case(extension))
+                        })
+            })
+            .collect()
     }
 
     /// Points at the home directory.
@@ -277,6 +312,7 @@ impl Browser {
         self.search_row(ui, look.localizer);
         self.recent_row(ui, theme, look.localizer, recent, look.privacy);
         let entries = self.entries(&dir);
+        let entries = self.keep_suffixes(entries);
         if self.is_loading() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
@@ -875,6 +911,30 @@ mod tests {
             .map(|entry| entry.name.as_str())
             .collect::<Vec<_>>();
         assert_eq!(names, ["archive"]);
+    }
+
+    #[test]
+    fn the_suffix_filter_keeps_folders_and_matching_files() {
+        let entry = |name: &str, folder: bool| Entry {
+            name: name.to_owned(),
+            path: std::path::PathBuf::from(name),
+            folder,
+            size: 0,
+            modified: None,
+        };
+        let mut browser = Browser::default();
+        browser.set_suffixes(Some(&["ipc", ".D356", "net", "txt"]));
+        let kept = browser.keep_suffixes(vec![
+            entry("board.ipc", false),
+            entry("board.gbr", false),
+            entry("board.D356", false),
+            entry("drafts", true),
+        ]);
+        let names = kept
+            .iter()
+            .map(|entry| entry.name.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(names, ["board.ipc", "board.D356", "drafts"]);
     }
 
     #[test]

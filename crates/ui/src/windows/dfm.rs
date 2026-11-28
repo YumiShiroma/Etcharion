@@ -127,6 +127,12 @@ impl Shell {
                     ],
                 ));
             }
+            ui.label(report.net_summary());
+            if let Some(note) = report.netlist.as_deref()
+                && let Some(counts) = crate::netlist_ui::counts_line(note, &self.localizer)
+            {
+                ui.label(counts);
+            }
             ui.separator();
             let mut jump: Option<[i64; 2]> = None;
             egui::ScrollArea::vertical().show(ui, |ui| {

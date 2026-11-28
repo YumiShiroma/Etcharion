@@ -93,20 +93,13 @@ impl Report {
         serde_json::to_string_pretty(self).map_err(|error| DfmError::Profile(error.to_string()))
     }
 
-    /// Renders the report as Markdown.
+    /// One line naming how many nets the run had and where they came from.
+    ///
+    /// The Markdown header and the interface's netlist row both print this, so
+    /// the two cannot disagree about whether a run used an imported file.
     #[must_use]
-    pub fn to_markdown(&self) -> String {
-        let mut text = format!("# DFM report\n\nProfile: **{}**\n\n", self.profile);
-        if let Some(template) = &self.template {
-            let level = self.level.as_deref().unwrap_or("unknown");
-            let foil = self
-                .foil_um
-                .map_or_else(String::new, |foil| format!(", foil {foil} µm"));
-            text.push_str(&format!(
-                "Template: **{template}** — level {level}{foil}\n\n"
-            ));
-        }
-        let nets = match self.net_source {
+    pub fn net_summary(&self) -> String {
+        match self.net_source {
             Some(NetSource::Imported)
                 if self
                     .netlist
@@ -125,7 +118,23 @@ impl Report {
             }
             Some(source) => format!("Nets: {} {}", self.nets, source.label()),
             None => "Nets: not checked".to_owned(),
-        };
+        }
+    }
+
+    /// Renders the report as Markdown.
+    #[must_use]
+    pub fn to_markdown(&self) -> String {
+        let mut text = format!("# DFM report\n\nProfile: **{}**\n\n", self.profile);
+        if let Some(template) = &self.template {
+            let level = self.level.as_deref().unwrap_or("unknown");
+            let foil = self
+                .foil_um
+                .map_or_else(String::new, |foil| format!(", foil {foil} µm"));
+            text.push_str(&format!(
+                "Template: **{template}** — level {level}{foil}\n\n"
+            ));
+        }
+        let nets = self.net_summary();
         text.push_str(&format!("{nets}\n\n"));
         if let Some(netlist) = &self.netlist {
             text.push_str(&format!(

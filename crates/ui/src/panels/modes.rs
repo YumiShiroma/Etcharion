@@ -337,45 +337,71 @@ impl Shell {
                 .size(9.0)
                 .color(self.theme.text_tertiary()),
         );
+        let attached = self.ui.netlist.attachment().is_some();
+        let name = self.ui.netlist.display_name(&self.localizer);
         ui.horizontal(|ui| {
-            match self.nets {
-                Some(count) => {
-                    ui.label(
-                        egui::RichText::new(format!("{count}"))
-                            .size(16.0)
-                            .monospace()
-                            .color(self.theme.text()),
-                    );
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("dfm-nets"))
-                            .size(10.0)
-                            .color(self.theme.text_secondary()),
-                    );
-                }
-                None => {
-                    ui.label(
-                        egui::RichText::new("—")
-                            .size(14.0)
-                            .color(self.theme.text_tertiary()),
-                    );
-                }
-            }
+            ui.label(egui::RichText::new(name).size(11.0).color(if attached {
+                self.theme.text()
+            } else {
+                self.theme.text_tertiary()
+            }));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if attached
+                    && ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(self.localizer.tr("dfm-netlist-remove"))
+                                    .size(11.0),
+                            )
+                            .frame(false),
+                        )
+                        .clicked()
+                {
+                    self.remove_netlist();
+                }
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-extract-netlist"))
-                                .size(11.0),
+                            egui::RichText::new(self.localizer.tr("dfm-netlist-choose")).size(11.0),
                         )
                         .frame(false),
                     )
                     .clicked()
                 {
-                    self.extract_nets();
+                    self.start_dialog(FileDialog::Netlist);
                 }
             });
         });
-        let hint = if self.nets.is_some() {
+        let source =
+            crate::netlist_ui::source_line(self.dfm.as_ref(), attached, self.nets, &self.localizer);
+        ui.label(
+            egui::RichText::new(source)
+                .size(10.5)
+                .color(self.theme.text_secondary()),
+        );
+        if attached
+            && let Some(note) = self
+                .dfm
+                .as_ref()
+                .and_then(|report| report.netlist.as_deref())
+            && let Some(counts) = crate::netlist_ui::counts_line(note, &self.localizer)
+        {
+            ui.label(
+                egui::RichText::new(counts)
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
+        }
+        if let Some(error) = &self.ui.netlist.error {
+            ui.label(
+                egui::RichText::new(error)
+                    .size(9.5)
+                    .color(self.theme.danger()),
+            );
+        }
+        let hint = if attached {
+            "dfm-netlist-run-hint"
+        } else if self.nets.is_some() {
             "dfm-nets-hint"
         } else {
             "dfm-nets-needed"
@@ -385,6 +411,22 @@ impl Shell {
                 .size(10.0)
                 .color(self.theme.text_tertiary()),
         );
+        if !attached {
+            ui.horizontal(|ui| {
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("action-extract-netlist"))
+                                .size(10.0),
+                        )
+                        .frame(false),
+                    )
+                    .clicked()
+                {
+                    self.extract_nets();
+                }
+            });
+        }
         if self.frame.job == Some(JobKind::Nets) {
             ui.horizontal(|ui| {
                 ui.spinner();

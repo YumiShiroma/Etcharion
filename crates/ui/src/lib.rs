@@ -39,6 +39,7 @@ mod input;
 mod jobs;
 mod kind_chips;
 mod net_cache;
+mod netlist_ui;
 mod object_marks;
 mod ribbon;
 
@@ -588,6 +589,8 @@ pub(crate) enum FileDialog {
     Save,
     /// Choose where to write a report.
     SaveReport,
+    /// Choose an IPC-D-356 netlist for the DFM report.
+    Netlist,
 }
 
 /// The writers the interface calls, kept together so the constructor stays one
@@ -637,6 +640,8 @@ struct ShellUi {
     profiles: windows::ProfileUi,
     /// The DFM checklist search and waivers.
     dfm: windows::DfmUi,
+    /// The netlist attached to the DFM report.
+    netlist: netlist_ui::NetlistUi,
     /// The drill dock and the tools it hides.
     drill: panels::DrillUi,
     /// Whether the parts window is open.

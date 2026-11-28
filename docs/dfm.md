@@ -264,6 +264,20 @@ one conductor; a negative plane is skipped, because its flash is a clearance
 opening rather than copper. Without the flag, a folder that holds exactly one
 file whose head names IPC-D-356 is used automatically.
 
+The DFM panel attaches the same file without the command line. Its netlist row
+names the attached file, or `нет` when there is none, and offers `Выбрать…` and
+`Убрать`; the picker lists `.ipc`, `.d356`, `.net` and `.txt` files, and a file
+whose head does not name the format is refused with the reader's message.
+Attaching while a report is open runs DFM again; with no report it only arms
+`Run DFM`. Opening a Gerber folder with exactly one netlist attaches it and says
+so in the status line, while more than one is left alone and listed in the
+picker. The attachment is parsed beside the board, not written into it: the next
+run applies the names to a copy for the report, so `Убрать` returns the next run
+to `Nets: N extracted`. No archive field is added; a saved project remembers only
+the board and the user re-attaches the file after reopening it. The report's
+header and the panel row both print `Report::net_summary`, and the row adds the
+matched, unmatched, unnamed and skipped counts the CLI prints.
+
 The names then travel through the connectivity groups the clearance and short
 rules already build: a group with exactly one name gives it to every pad, trace,
 arc and region in that conductor, so a trace touching a named pad is no longer

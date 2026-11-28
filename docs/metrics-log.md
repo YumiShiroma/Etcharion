@@ -14930,3 +14930,22 @@ Command: `target/debug/etcharion-app dfm <folder> --profile
 conformance/profiles/rezonit.json --netlist <report> --json`.
 Fixture: a customer Gerber set and its IPC-D-356A test report, read only for the
 measurement, not in the repository.
+
+## 0.0.903 — The DFM panel attaches the netlist the CLI already reads
+
+The window now reaches the same reader: the DFM panel's netlist row attaches an
+IPC-D-356A file, names it without its folder, and refuses a file whose head does
+not carry the format. Attaching re-runs an open report; removing it returns the
+next run to extracted connectivity. The file is parsed beside the board and
+applied to a copy, so no archive field changes and a saved project keeps only
+the board.
+
+Command: `cargo test -p etcharion-ui --lib netlist_ui`.
+Fixture: a synthetic three-pad board and a three-net IPC-D-356A text written to
+a temporary folder; no customer data.
+
+Result: the attached run prints `Nets: 3 imported (netlist, propagated)` with
+one propagated trace and three matched pads; after `Убрать` the same board prints
+`Nets: 3 extracted`. One candidate in a folder is attached, two are refused and
+left in the picker, and a text file without the header returns the reader's
+`not an IPC-D-356 file` message.

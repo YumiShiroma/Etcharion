@@ -700,6 +700,7 @@ impl Shell {
         } else {
             None
         };
+        let attachment = self.ui.netlist.attachment().cloned();
         let (tx, rx) = crossbeam_channel::bounded(1);
         let spawned = std::thread::Builder::new()
             .name(match kind {
@@ -710,38 +711,16 @@ impl Shell {
                 // A rule that panics must not look like a worker that walked
                 // off: the message reaches the status line, and the UI lives.
                 let work = std::panic::AssertUnwindSafe(|| match (kind, profile) {
-                    (JobKind::Dfm, Some(profile)) => {
-                        if let Some(imported) = etcharion_dfm::imported_nets(&board) {
-                            return JobResult::Dfm(etcharion_dfm::run_with_nets(
-                                &board,
-                                &profile,
-                                Some(imported.nets()),
-                            ));
-                        }
-                        let netlist = etcharion_netlist::extract(&board);
-                        let nets = netlist.net_map();
-                        JobResult::Dfm(etcharion_dfm::run_with_nets(
-                            &board,
-                            &profile,
-                            Some(etcharion_dfm::Nets {
-                                map: &nets,
-                                source: netlist.source,
-                            }),
-                        ))
-                    }
+                    (JobKind::Dfm, Some(profile)) => JobResult::Dfm(crate::netlist_ui::run_report(
+                        &board,
+                        &profile,
+                        attachment.as_ref(),
+                    )),
                     (JobKind::Dfm, None) => JobResult::Failed("DFM profile is missing".to_owned()),
                     (JobKind::Nets, _) => {
-                        if let Some(imported) = etcharion_dfm::imported_nets(&board) {
-                            return JobResult::Nets {
-                                count: imported.len(),
-                                objects: imported.objects(),
-                            };
-                        }
-                        let netlist = etcharion_netlist::extract(&board);
-                        JobResult::Nets {
-                            count: netlist.nets.len(),
-                            objects: netlist.connected_objects(),
-                        }
+                        let (count, objects) =
+                            crate::netlist_ui::net_counts(&board, attachment.as_ref());
+                        JobResult::Nets { count, objects }
                     }
                 });
                 let result = std::panic::catch_unwind(work).unwrap_or_else(|payload| {

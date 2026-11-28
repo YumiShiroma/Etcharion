@@ -284,6 +284,7 @@ impl Shell {
         self.files.path = match dialog {
             FileDialog::Save | FileDialog::SaveReport | FileDialog::None => String::new(),
             FileDialog::Import => String::new(),
+            FileDialog::Netlist => String::new(),
             FileDialog::Open => self.layout.recent.first().cloned().unwrap_or_default(),
         };
         match dialog {
@@ -315,6 +316,16 @@ impl Shell {
             FileDialog::Open => {
                 let path = self.files.path.clone();
                 self.files.browser.point_at(&path);
+            }
+            FileDialog::Netlist => {
+                let folder = self
+                    .files
+                    .save_path
+                    .as_ref()
+                    .and_then(|path| path.parent())
+                    .map(std::path::Path::to_path_buf)
+                    .or_else(|| self.layout.recent.first().map(std::path::PathBuf::from));
+                self.ui.netlist.open_picker(folder);
             }
             FileDialog::None => {}
         }
@@ -662,6 +673,7 @@ impl Shell {
         self.editors.component_selection = None;
         self.editors.library_selection = None;
         self.nets = None;
+        self.ui.netlist.clear();
         self.set_dfm(None);
         if let Some(panel) = rebuilt {
             self.ui.documents.panel = Some(shared::SharedBoard::new(panel.board));
@@ -788,6 +800,9 @@ impl Shell {
                     }
                     self.files.save_path = (is_project_file(&first)).then_some(first.clone());
                     self.saved = Some(format!("opened {shown}"));
+                    if first.is_dir() {
+                        self.attach_detected_netlist(&first);
+                    }
                 }
                 self.files.dialog = FileDialog::None;
                 self.files.loader.label = None;
@@ -839,6 +854,10 @@ impl Shell {
             }
             FileDialog::Save | FileDialog::SaveReport => {
                 self.save_window(ctx);
+                return;
+            }
+            FileDialog::Netlist => {
+                self.netlist_window(ctx);
                 return;
             }
             FileDialog::Open => {}
