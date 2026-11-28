@@ -11,6 +11,13 @@ use etcharion_model::{
     Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
 };
 
+/// The repository's example template, read as a user would import it.
+fn example_template() -> etcharion_dfm::Template {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
+    etcharion_dfm::Template::read(&path).expect("the example template is valid")
+}
+
 /// `pads` pads per copper layer, each with a mask opening and a drill hit.
 fn synthetic(pads: u32) -> Board {
     let mut board = Board::new();
@@ -104,13 +111,8 @@ fn synthetic(pads: u32) -> Board {
 
 fn dfm(c: &mut Criterion) {
     let board = synthetic(1_000);
-    let profile = etcharion_dfm::Template::rezonit().create_profile(
-        "bench",
-        "Bench",
-        etcharion_dfm::Level::Advanced,
-        35,
-        2,
-    );
+    let profile =
+        example_template().create_profile("bench", "Bench", etcharion_dfm::Level::Advanced, 35, 2);
     let mut group = c.benchmark_group("dfm");
     group.sample_size(20);
     group.bench_function("run/4k-pads", |b| b.iter(|| run(&board, &profile)));

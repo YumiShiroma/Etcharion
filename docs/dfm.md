@@ -409,10 +409,57 @@ named; there is no lookup table to fall back on.
 
 A **template** is data: a fabricator's published capability table, one row per
 parameter, with a value for each service level and, where the sheet splits it,
-for each copper foil thickness. One template ships, Rezonit's
-«технологические возможности производства» (retrieved 2026-11-26). A template is
-not a profile: nothing is selected or checked until a user creates a profile
-from it, and that profile is theirs to edit.
+for each copper foil thickness. No template ships with the program and none is
+compiled in: an empty install offers only an empty profile. A template is a JSON
+file the user imports; the files live beside the profile store in
+`~/.config/etcharion/dfm-templates/<name>.json`, and the profile window lists,
+imports and deletes them. The repository carries one example,
+[`docs/templates/rezonit.json`](templates/rezonit.json), Rezonit's
+«технологические возможности производства» (retrieved 2026-11-26); importing it
+copies that file into the store. A template is not a profile: nothing is
+selected or checked until a user creates a profile from it, and that profile is
+theirs to edit.
+
+### Template format
+
+A template document is the table, not a profile:
+
+```json
+{
+  "id": "rezonit",
+  "name": "Резонит · технологические возможности производства",
+  "source": "https://www.rezonit.ru/…",
+  "retrieved": "2026-11-26",
+  "note": "what the table is and is not",
+  "level_note": "what each service level means",
+  "rows": [
+    {
+      "parameter": "trace_width",
+      "label": "Проводник",
+      "unit": "mm",
+      "note": "optional qualification",
+      "values": [
+        { "foil_um": 35, "levels": [0.200, 0.150, 0.150] }
+      ]
+    }
+  ]
+}
+```
+
+`id`, `name` and `source` are required; a template without a `source` is
+refused, because where the numbers came from is the point. `rows` may be absent
+or empty. A row has a `parameter`, a `label`, a `unit` (`mm`, `µm` or `ratio`)
+and one or more `values`; `foil_um` is optional and, when present, must be a
+positive thickness that appears once per row. `levels` is exactly three entries
+in Basic / Advanced / Extreme order, each a number or `null`. Unknown keys are
+ignored, so a newer sheet can carry an extra column; a missing row simply
+leaves that parameter unset. An import error names the JSON line or the field
+(`rows[2].values[0].foil_um`).
+
+A profile created from a template records the template `id`, level and foil in
+its source map, and the template file is never read again. Deleting a template
+therefore leaves its profiles intact: the window shows the recorded id and says
+the template is **no longer installed** instead of losing the origin.
 
 The creation window asks for a name, a template or an empty profile, a service
 level (Базовый / Продвинутый / Предельный) and, when the template varies by
@@ -476,8 +523,8 @@ table.
 outermost copper layer and the target land the pad on the innermost one. Each
 of `microvia_capture_min_nm`, `microvia_target_min_nm`,
 `microvia_diameter_min_nm` and `microvia_diameter_max_nm` is optional, zero
-means "not checked", and only a set field fires. The values in the shipped
-example are NCAB's HDI guideline — capture 0.325 mm (class 2) / 0.350 mm
+means "not checked", and only a set field fires. The values in the example
+template are NCAB's HDI guideline — capture 0.325 mm (class 2) / 0.350 mm
 (class 3), target 0.300 / 0.325 mm, drill 0.080–0.100 mm — and the profile
 records them as `NCAB, class N`, never as IPC. A template that carries the rows
 fills them; a hand edit records `manual`. A land drawn as a rectangle or an

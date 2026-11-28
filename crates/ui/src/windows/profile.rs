@@ -31,7 +31,7 @@ impl Default for ProfileUi {
             open: false,
             draft: None,
             creating: false,
-            template: "rezonit".to_owned(),
+            template: String::new(),
             level: Level::Basic,
             foil_um: 35,
         }
@@ -54,7 +54,7 @@ impl Shell {
             id,
             format!("{} {number}", self.localizer.tr("dfm-profile-custom")),
         );
-        self.ui.profiles.template = "rezonit".to_owned();
+        self.ui.profiles.template.clear();
         self.ui.profiles.level = Level::Basic;
         self.ui.profiles.foil_um = 35;
         draft.ipc_class = self.ui.profiles.level.default_ipc_class();
@@ -96,7 +96,8 @@ impl Shell {
         let mut template_id = self.ui.profiles.template.clone();
         let mut level = self.ui.profiles.level;
         let mut foil_um = self.ui.profiles.foil_um;
-        let templates = Template::all();
+        // Templates are user files; the import window fills this list.
+        let templates: Vec<Template> = Vec::new();
         let title = self.localizer.tr("dfm-profile-editor");
         let shown = window_above_chrome(title)
             .open(&mut open)

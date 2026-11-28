@@ -302,7 +302,7 @@ mod tests {
         );
         let mut board = Board::new();
         board.push(layer);
-        let mut profile = crate::Template::rezonit().create_profile(
+        let mut profile = crate::tests::example_template().create_profile(
             "test",
             "Test",
             crate::Level::Advanced,

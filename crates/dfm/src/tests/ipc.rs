@@ -26,7 +26,7 @@ fn outline_board() -> Board {
 #[test]
 fn every_class_fills_the_cited_ratios_and_records_the_edition() {
     for class in 1..=3 {
-        let profile = crate::Template::rezonit().create_profile(
+        let profile = crate::tests::example_template().create_profile(
             "mine",
             "Mine",
             crate::Level::Basic,
@@ -59,7 +59,7 @@ fn every_class_fills_the_cited_ratios_and_records_the_edition() {
 fn class_three_adds_the_annular_floor_only_when_the_template_is_silent() {
     // A template profile keeps its larger annular ring.
     let template =
-        crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Basic, 35, 3);
+        crate::tests::example_template().create_profile("mine", "Mine", crate::Level::Basic, 35, 3);
     assert_eq!(template.annular_nm, 200_000);
     assert!(!matches!(
         template.sources.get("annular_nm"),
@@ -100,7 +100,7 @@ fn the_dielectric_floor_is_filled_from_the_class_and_stays_secondary() {
 #[test]
 fn changing_the_class_rewrites_the_ipc_value_and_leaves_manual_ones() {
     let mut profile =
-        crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
+        crate::tests::example_template().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
     profile.paste_area_ratio_min = 0.5;
     profile.ipc_class = 3;
     profile.refill_ipc();
@@ -148,8 +148,13 @@ fn an_unset_field_stays_unset_when_the_class_changes() {
 
 #[test]
 fn the_report_header_names_the_template_the_level_and_the_class() {
-    let profile =
-        crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Advanced, 35, 2);
+    let profile = crate::tests::example_template().create_profile(
+        "mine",
+        "Mine",
+        crate::Level::Advanced,
+        35,
+        2,
+    );
     let report = run(&outline_board(), &profile);
     assert_eq!(report.ipc_class, 2);
     assert_eq!(report.level.as_deref(), Some("advanced"));

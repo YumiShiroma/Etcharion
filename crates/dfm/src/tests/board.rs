@@ -4,7 +4,7 @@ use super::*;
 
 #[test]
 fn the_shipped_template_creates_a_profile_with_the_published_values() {
-    let template = crate::Template::rezonit();
+    let template = crate::tests::example_template();
     assert_eq!(template.id, "rezonit");
     assert!(template.varies_by_foil());
     let profile = template.create_profile("mine", "Mine", crate::Level::Advanced, 35, 2);

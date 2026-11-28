@@ -6,7 +6,7 @@
 //! «не проверяется» rather than looking like a passing check.
 
 use crate::*;
-use etcharion_dfm::{ConductorCondition, NotChecked, Profile, Template, ValueSource};
+use etcharion_dfm::{ConductorCondition, NotChecked, Profile, ValueSource};
 
 /// What kind of control a row needs.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -395,10 +395,7 @@ fn heading(localizer: &etcharion_i18n::Localizer, profile: &Profile, group: Grou
             let (template, level, foil) = profile
                 .template_origin()
                 .unwrap_or_else(|| (String::new(), String::new(), None));
-            let name = Template::all()
-                .into_iter()
-                .find(|item| item.id == template)
-                .map_or(template, |item| item.name);
+            let name = template;
             let foil = foil.map_or_else(
                 || localizer.tr("dfm-profile-foil-any"),
                 |foil| format!("{foil} µm"),
@@ -605,13 +602,11 @@ mod tests {
     use super::*;
 
     fn profile() -> Profile {
-        etcharion_dfm::Template::rezonit().create_profile(
-            "mine",
-            "Mine",
-            etcharion_dfm::Level::Basic,
-            35,
-            2,
-        )
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/templates/rezonit.json");
+        etcharion_dfm::Template::read(&path)
+            .expect("the example template is valid")
+            .create_profile("mine", "Mine", etcharion_dfm::Level::Basic, 35, 2)
     }
 
     #[test]
@@ -625,7 +620,7 @@ mod tests {
         let profile = profile();
         let en = etcharion_i18n::Localizer::new("en").expect("the test locale loads");
         let text = heading(&en, &profile, Group::Template);
-        assert!(text.contains("Резонит"), "{text}");
+        assert!(text.contains("rezonit"), "{text}");
         assert!(text.contains("Basic"), "{text}");
         assert!(text.contains("35 µm"), "{text}");
     }

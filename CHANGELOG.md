@@ -12,6 +12,10 @@ are in `docs/metrics-log.md`.
 
 ## Unreleased
 
+### Refactoring
+
+- **dfm:** a template is user data, not a compiled-in constant: `Template::rezonit`, `Template::all`, the `include_str!` and `crates/dfm/templates/rezonit.json` are gone. `Template::read`/`Template::from_json` parse and validate a JSON file, ignoring unknown keys, accepting a missing `rows` array, requiring `id`, `name` and a non-blank `source`, and naming the row and field for a zero or duplicate foil, a negative or non-finite level, an unknown unit or an empty `values` array. The example moves to `docs/templates/rezonit.json` with its source and 2026-11-26 date unchanged; the crate tests and benchmark read it from disk, and four new tests pin no template without a file, the example's rows and provenance, a blank source and a bad value
+
 ### Fixes
 
 - **dfm:** judge an annular ring against the limit for its own copper layer: `Profile::resolve` replaced `annular_nm` with `annular_multilayer_nm` on a multilayer board and the rule then compared the narrowest ring with that one number, so an outer 0.030 mm ring passed an IPC class-3 external limit of 0.050 mm because the board-wide limit had become 0.025 mm. The rule now uses `annular_nm` for top and bottom, `annular_multilayer_nm` for an inner layer (falling back to `annular_nm` when unset), reports the layer with the worst `ring − limit` and sets `limit_nm` to that layer's limit; `resolve` no longer touches the annular fields. An outer 0.030 mm ring fails at 0.050, an inner 0.030 mm ring stays silent at 0.025, and a hole with a good outer ring and a 0.020 mm inner one reports one finding on the inner layer. Seven DFM tests pin the four cases plus a two-layer board, the untouched resolve and the inner fallback to the external field; the IPC-6012 class-3 fallback already wrote 0.050 external and 0.025 internal and is unchanged

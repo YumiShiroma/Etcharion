@@ -8,10 +8,13 @@ Send the whole form to the fabricator's sales engineer or process engineer. If
 they answer with a public capability table instead, that works too: the numbers
 are what matter, and the last section says how to turn them into a profile.
 
-Everything below is the **fabricator's** claim, not ours. Etcharion ships one
-example template (Резонит, retrieved 2026-11-26) and no ready profiles: a fresh
-install checks nothing until you create a profile from a template or from this
-form.
+Everything below is the **fabricator's** claim, not ours. Etcharion ships no
+template and no ready profile: a fresh install checks nothing until you create
+a profile from this form or from a template you import. One example is in the
+repository — [Резонит's capability table](templates/rezonit.json), retrieved
+2026-11-26 — and it is a file to import, not something the program compiles in.
+The template format and the import rules are in
+[the DFM guide](dfm.md#template-format).
 
 ## How to fill it
 
@@ -143,6 +146,7 @@ from it in the DFM window. Include the fabricator's link and the date in `name`
 or a comment, so a year later you know which table it was.
 
 **Sharing it.** If your fabricator's table is public and you are willing to
-share the profile, open an issue with the JSON and the link; community templates
-live beside the bundled one and are credited to whoever contributed them. Do not
+share the template, open an issue with the JSON and the link; it is imported
+like the example and credited to whoever contributed it. Templates are user
+data in `~/.config/etcharion/dfm-templates/`, not files the build ships. Do not
 send us their PDF or a scan of it — a link and the numbers are enough.

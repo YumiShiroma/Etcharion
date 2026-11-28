@@ -275,6 +275,9 @@ pub enum DfmError {
     /// The profile could not be read or parsed.
     #[error("cannot read the profile: {0}")]
     Profile(String),
+    /// The template could not be read, parsed or validated.
+    #[error("cannot read the template: {0}")]
+    Template(String),
     /// A limit or waiver value is outside the range its rule can use.
     #[error("`{key}` is {value}: {reason}")]
     Invalid {
@@ -529,13 +532,9 @@ pub fn run_with_netlist(
             ))
     });
 
-    let origin = profile.template_origin().map(|(template, level, foil)| {
-        let name = Template::all()
-            .into_iter()
-            .find(|item| item.id == template)
-            .map_or(template, |item| item.name);
-        (name, level, foil)
-    });
+    // The template is a file the user installed, so the engine no longer has a
+    // name to resolve it to: the identifier the profile recorded is the origin.
+    let origin = profile.template_origin();
     let (net_count, net_source) = nets.map_or((0, None), |nets| {
         let distinct = nets.map.values().copied().collect::<BTreeSet<_>>().len();
         (distinct, Some(nets.source))

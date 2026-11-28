@@ -9,8 +9,11 @@
 //! from. A parameter the template does not publish stays empty: the engine has
 //! no number to use, and the window says so instead of filling a guess.
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
 
+use crate::DfmError;
 use crate::profile::{Profile, ValueSource};
 
 /// The three service levels every template row carries.
@@ -105,38 +108,124 @@ pub struct Template {
     pub note: String,
     /// Conditions that apply to a level, such as the thickness behind an aspect.
     pub level_note: String,
-    /// One row per parameter.
+    /// One row per parameter. A table may leave every row out.
+    #[serde(default)]
     pub rows: Vec<TemplateRow>,
 }
 
 impl Template {
-    /// The one shipped template: Rezonit's technology capability table.
-    #[must_use]
-    pub fn rezonit() -> Self {
-        // The text is compiled in, and the creation tests read its values, so a
-        // change that breaks it fails the build instead of shipping an empty
-        // table. A library still does not panic on parse.
-        let text = include_str!("../templates/rezonit.json");
-        etcharion_model::json::from_str(text).unwrap_or_else(|_| Self::empty())
+    /// Reads and validates a template from an explicit JSON file.
+    ///
+    /// A template is user data, not something the program ships: without a
+    /// file there is no template. The document is the same one the import
+    /// window copies beside the profile store.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DfmError::Template`] with the file, line or field when the
+    /// document cannot be read, decoded or used.
+    pub fn read(path: &Path) -> Result<Self, DfmError> {
+        let text = etcharion_model::json::read_text(path)
+            .map_err(|error| DfmError::Template(format!("{}: {error}", path.display())))?;
+        Self::from_json(&text)
+            .map_err(|error| DfmError::Template(format!("{}: {error}", path.display())))
     }
 
-    /// A template with no rows, used only when the compiled-in text is broken.
-    fn empty() -> Self {
-        Self {
-            id: String::new(),
-            name: String::new(),
-            source: String::new(),
-            retrieved: String::new(),
-            note: String::new(),
-            level_note: String::new(),
-            rows: Vec::new(),
+    /// Parses and validates a template from text.
+    ///
+    /// Unknown keys are ignored, as in a profile, so a newer table with an
+    /// extra column still imports. A missing `rows` array is an empty table.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DfmError::Template`] naming the JSON line when the document
+    /// is malformed, or the field when a value cannot be used.
+    pub fn from_json(text: &str) -> Result<Self, DfmError> {
+        let template: Self = etcharion_model::json::from_str(text)
+            .map_err(|error| DfmError::Template(format!("{error}")))?;
+        template.validate()?;
+        Ok(template)
+    }
+
+    /// Checks that a template can be used to create a profile.
+    ///
+    /// Provenance is the point of a template, so a blank `source` is refused
+    /// rather than imported without a traceable origin. A row may be absent
+    /// entirely; a row that is present must name its parameter and unit and
+    /// carry at least one usable level/foil value.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`DfmError::Template`] naming the offending field.
+    pub fn validate(&self) -> Result<(), DfmError> {
+        if self.id.trim().is_empty() {
+            return Err(field_error("`id`", "a template needs an identifier"));
         }
-    }
-
-    /// Every shipped template, which is exactly one.
-    #[must_use]
-    pub fn all() -> [Self; 1] {
-        [Self::rezonit()]
+        if self.id.chars().any(|c| matches!(c, '/' | '\\' | '\0')) {
+            return Err(field_error(
+                "`id`",
+                "an identifier is one file name, without a path separator",
+            ));
+        }
+        if self.name.trim().is_empty() {
+            return Err(field_error("`name`", "a template needs a name"));
+        }
+        if self.source.trim().is_empty() {
+            return Err(field_error(
+                "`source`",
+                "a template must name where its numbers were published",
+            ));
+        }
+        for (row_index, row) in self.rows.iter().enumerate() {
+            let at = format!("rows[{row_index}]");
+            if row.parameter.trim().is_empty() {
+                return Err(field_error(
+                    &format!("{at}.parameter"),
+                    "a row needs a parameter name",
+                ));
+            }
+            if !matches!(row.unit.as_str(), "mm" | "µm" | "um" | "ratio") {
+                return Err(field_error(
+                    &format!("{at}.unit"),
+                    "a unit is one of mm, µm or ratio",
+                ));
+            }
+            if row.values.is_empty() {
+                return Err(field_error(
+                    &format!("{at}.values"),
+                    "a row needs at least one value entry",
+                ));
+            }
+            let mut foils = std::collections::BTreeSet::new();
+            for (value_index, values) in row.values.iter().enumerate() {
+                let at = format!("{at}.values[{value_index}]");
+                if let Some(foil) = values.foil_um {
+                    if foil == 0 {
+                        return Err(field_error(
+                            &format!("{at}.foil_um"),
+                            "a foil thickness is positive micrometres",
+                        ));
+                    }
+                    if !foils.insert(foil) {
+                        return Err(field_error(
+                            &format!("{at}.foil_um"),
+                            "a row lists the same foil twice",
+                        ));
+                    }
+                }
+                for (level_index, value) in values.levels.iter().enumerate() {
+                    if let Some(value) = value
+                        && (!value.is_finite() || *value < 0.0)
+                    {
+                        return Err(field_error(
+                            &format!("{at}.levels[{level_index}]"),
+                            "a level value is finite and not negative",
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     /// Whether any row varies by copper foil.
@@ -303,6 +392,11 @@ impl Template {
         profile.apply_ipc();
         profile
     }
+}
+
+/// A template field that cannot be used, named as the document spells it.
+fn field_error(field: &str, reason: &str) -> DfmError {
+    DfmError::Template(format!("{field}: {reason}"))
 }
 
 /// Writes one flat field by name.

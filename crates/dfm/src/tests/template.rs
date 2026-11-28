@@ -4,9 +4,82 @@ use super::*;
 use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
 
 #[test]
+fn no_template_is_available_without_a_file() {
+    let missing = std::env::temp_dir().join(format!(
+        "etcharion-template-missing-{}.json",
+        std::process::id()
+    ));
+    let error = crate::Template::read(&missing).expect_err("a missing file is not a template");
+    assert!(
+        error.to_string().contains("cannot read the template"),
+        "{error}"
+    );
+}
+
+#[test]
+fn the_example_imports_as_user_data_with_its_rows() {
+    let template = crate::tests::example_template();
+    assert_eq!(template.id, "rezonit");
+    assert!(!template.rows.is_empty());
+    assert!(template.row("trace_width").is_some());
+    assert_eq!(
+        template.source,
+        "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/"
+    );
+    assert_eq!(template.retrieved, "2026-11-26");
+}
+
+#[test]
+fn a_template_without_a_source_is_refused_by_field() {
+    let text = r#"{
+        "id": "unattributed",
+        "name": "No provenance",
+        "source": "  ",
+        "retrieved": "2026-11-28",
+        "note": "",
+        "level_note": "",
+        "rows": []
+    }"#;
+    let error = crate::Template::from_json(text).expect_err("a source is the point");
+    assert!(error.to_string().contains("`source`"), "{error}");
+}
+
+#[test]
+fn a_bad_level_or_foil_value_names_the_row_and_field() {
+    let text = r#"{
+        "id": "bad",
+        "name": "Bad",
+        "source": "https://example.invalid/table",
+        "retrieved": "2026-11-28",
+        "note": "",
+        "level_note": "",
+        "rows": [
+            {
+                "parameter": "trace_width",
+                "label": "Trace",
+                "unit": "mm",
+                "values": [{ "foil_um": 0, "levels": [0.1, -0.1, 0.1] }]
+            }
+        ]
+    }"#;
+    let error = crate::Template::from_json(text).expect_err("zero foil is wrong");
+    assert!(
+        error.to_string().contains("rows[0].values[0].foil_um"),
+        "{error}"
+    );
+
+    let text = text.replace("0, \"levels\"", "35, \"levels\"");
+    let error = crate::Template::from_json(&text).expect_err("a negative level is wrong");
+    assert!(
+        error.to_string().contains("rows[0].values[0].levels[1]"),
+        "{error}"
+    );
+}
+
+#[test]
 fn the_35_um_basic_profile_has_the_published_values() {
     let profile =
-        crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
+        crate::tests::example_template().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
     assert_eq!(profile.trace_width_nm, 200_000);
     assert_eq!(profile.trace_width_multilayer_nm, Some(200_000));
     assert_eq!(profile.spacing_nm, 200_000);
@@ -48,8 +121,13 @@ fn the_35_um_basic_profile_has_the_published_values() {
 
 #[test]
 fn the_18_um_advanced_profile_has_the_other_column() {
-    let profile =
-        crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Advanced, 18, 2);
+    let profile = crate::tests::example_template().create_profile(
+        "mine",
+        "Mine",
+        crate::Level::Advanced,
+        18,
+        2,
+    );
     assert_eq!(profile.trace_width_nm, 100_000);
     assert_eq!(profile.spacing_nm, 100_000);
     assert_eq!(profile.drill_min_nm, 200_000);
@@ -68,14 +146,15 @@ fn the_template_level_sets_the_wizard_ipc_class() {
     assert_eq!(Level::Advanced.default_ipc_class(), 2);
     assert_eq!(Level::Extreme.default_ipc_class(), 3);
 
-    let profile = crate::Template::rezonit().create_profile("mine", "Mine", Level::Extreme, 35, 1);
+    let profile =
+        crate::tests::example_template().create_profile("mine", "Mine", Level::Extreme, 35, 1);
     assert_eq!(profile.ipc_class, 1, "the user's override is stored");
 }
 
 #[test]
 fn every_mapped_field_records_its_template_level_and_foil() {
     let profile =
-        crate::Template::rezonit().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
+        crate::tests::example_template().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
     let source = profile.sources.get("trace_width_nm").expect("a source");
     match source {
         crate::ValueSource::Template {
@@ -103,7 +182,7 @@ fn every_mapped_field_records_its_template_level_and_foil() {
 
 #[test]
 fn a_missing_foil_value_stays_unset_and_a_generic_row_is_the_fallback() {
-    let mut template = crate::Template::rezonit();
+    let mut template = crate::tests::example_template();
     {
         let row = template
             .rows

@@ -16,6 +16,16 @@ mod silkscreen;
 mod stackup;
 mod template;
 
+/// The example template from the repository, loaded as user data.
+///
+/// It is a file under `docs/templates/`, not a compiled-in constant: no test
+/// can create a profile without reading it.
+pub(crate) fn example_template() -> Template {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
+    Template::read(&path).expect("the example template is valid")
+}
+
 /// The limits the rule tests were written against, kept explicit now that no
 /// profile ships with the engine.
 fn profile() -> Profile {

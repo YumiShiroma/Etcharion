@@ -4,6 +4,13 @@ use etcharion_model::{
     Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
 };
 
+/// The repository's example template, read as the user would import it.
+fn example_template() -> etcharion_dfm::Template {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
+    etcharion_dfm::Template::read(&path).expect("the example template is valid")
+}
+
 /// One copper pad with a drill through it: a 1.0 mm pad, a 0.5 mm hole.
 fn pad_with_hole() -> Board {
     let at = Point::new(Nm::new(5_000_000), Nm::new(5_000_000));
@@ -58,13 +65,8 @@ fn pad_with_hole() -> Board {
 }
 
 fn annular(board: &Board) -> usize {
-    let profile = etcharion_dfm::Template::rezonit().create_profile(
-        "test",
-        "Test",
-        etcharion_dfm::Level::Advanced,
-        35,
-        2,
-    );
+    let profile =
+        example_template().create_profile("test", "Test", etcharion_dfm::Level::Advanced, 35, 2);
     etcharion_dfm::run(board, &profile)
         .findings
         .iter()
@@ -547,13 +549,8 @@ fn synthetic_via_job(tag: &str, pad_mm: Option<f64>) -> std::path::PathBuf {
 fn synthetic_report(pad_mm: Option<f64>, tag: &str) -> etcharion_dfm::Report {
     let root = synthetic_via_job(tag, pad_mm);
     let parsed = etcharion_odbpp::read(&root).unwrap();
-    let profile = etcharion_dfm::Template::rezonit().create_profile(
-        "test",
-        "Test",
-        etcharion_dfm::Level::Advanced,
-        35,
-        2,
-    );
+    let profile =
+        example_template().create_profile("test", "Test", etcharion_dfm::Level::Advanced, 35, 2);
     let report = etcharion_dfm::run(&parsed.board, &profile);
     let _ = std::fs::remove_dir_all(&root);
     report
@@ -632,13 +629,7 @@ fn named_odb_job(tag: &str, features: &str, eda: Option<&str>) -> std::path::Pat
 }
 
 fn test_profile() -> etcharion_dfm::Profile {
-    etcharion_dfm::Template::rezonit().create_profile(
-        "test",
-        "Test",
-        etcharion_dfm::Level::Advanced,
-        35,
-        2,
-    )
+    example_template().create_profile("test", "Test", etcharion_dfm::Level::Advanced, 35, 2)
 }
 
 const TWO_PADS_AND_A_BRIDGE: &str = "UNITS=MM\n\

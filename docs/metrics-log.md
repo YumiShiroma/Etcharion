@@ -15072,3 +15072,24 @@ guideline, one fabricator's class-dependent advice, not IPC; a template row
 records `NCAB, class N` and a hand edit records `manual`. The land rule reads
 the pad diameter of the outermost and innermost layer of the span derivation
 from 0.0.906, and a non-circular land is skipped rather than guessed.
+
+## 0.0.910 — no template is compiled into the DFM library
+
+Command: `cargo test -p etcharion-dfm --lib`, debug test profile.
+Fixture: `docs/templates/rezonit.json`, read from disk by the tests; no customer
+data.
+
+`Template::rezonit`, `Template::all` and the `include_str!` of
+`crates/dfm/templates/rezonit.json` are gone. A template is read with
+`Template::read(path)` and validated by `Template::from_json`, which ignores
+unknown keys, accepts absent rows, requires `id`, `name` and a non-blank
+`source`, and names the row and field for a zero or duplicate foil, a negative
+or non-finite level value, an unknown unit or an empty `values` array. The
+example now lives at `docs/templates/rezonit.json`, unchanged including its
+`source` and 2026-11-26 retrieval date.
+
+Eight test binaries in the crate now get the template by reading that file. Four
+new tests pin: no template without a file; the example imports with its rows,
+source and date; a blank `source` is refused by name; a zero foil and a negative
+level name `rows[0].values[0].foil_um` / `levels[1]`. The DFM tests stay at 199
+passing.
