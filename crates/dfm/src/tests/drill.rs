@@ -111,6 +111,209 @@ fn a_wide_annular_ring_is_not_reported() {
     );
 }
 
+/// A copper layer carrying one circular pad of `pad_nm` at the hole's centre.
+fn ring_layer(name: &str, side: LayerSide, pad_nm: i64) -> Layer {
+    let mut layer = Layer::new(name, LayerKind::Copper, side);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(pad_nm),
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    layer
+}
+
+/// A drill of `drill_nm` under one pad per `(side, pad diameter)`.
+fn ring_board(drill_nm: i64, pads: &[(LayerSide, i64)]) -> Board {
+    let mut board = Board::new();
+    for (index, (side, pad_nm)) in pads.iter().enumerate() {
+        board.push(ring_layer(&format!("L{}", index + 1), *side, *pad_nm));
+    }
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    drill.apertures.insert(
+        1,
+        Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(drill_nm),
+            },
+        },
+    );
+    drill.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    board.push(drill);
+    board
+}
+
+/// A profile with IPC class-3 external and internal ring limits.
+fn ring_profile() -> Profile {
+    let mut profile = profile();
+    profile.annular_nm = 50_000;
+    profile.annular_multilayer_nm = Some(25_000);
+    profile
+}
+
+#[test]
+fn an_outer_ring_is_judged_against_the_external_limit() {
+    // 0.30 mm drill in a 0.36 mm pad is a 0.030 mm ring: it passes the 0.025
+    // internal limit and breaks the 0.050 external one.
+    let board = ring_board(
+        300_000,
+        &[
+            (LayerSide::Top, 360_000),
+            (LayerSide::Inner, 1_000_000),
+            (LayerSide::Inner, 1_000_000),
+            (LayerSide::Bottom, 1_000_000),
+        ],
+    );
+    let report = run(&board, &ring_profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "drill.annular_ring")
+        .expect("outer ring finding");
+    assert_eq!(finding.layer, "L1");
+    assert_eq!(finding.layer_index, Some(0));
+    assert_eq!(finding.measured_nm, 30_000);
+    assert_eq!(finding.limit_nm, 50_000);
+}
+
+#[test]
+fn an_inner_ring_above_the_internal_limit_is_silent() {
+    // The same 0.030 mm ring on an inner layer passes the 0.025 limit even
+    // though it would fail the external one.
+    let board = ring_board(
+        300_000,
+        &[
+            (LayerSide::Top, 1_000_000),
+            (LayerSide::Inner, 360_000),
+            (LayerSide::Inner, 1_000_000),
+            (LayerSide::Bottom, 1_000_000),
+        ],
+    );
+    let report = run(&board, &ring_profile());
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "drill.annular_ring")
+    );
+}
+
+#[test]
+fn a_thin_inner_ring_reports_its_own_layer_and_limit() {
+    // 0.30 mm drill in a 0.34 mm pad is a 0.020 mm ring against 0.025.
+    let board = ring_board(
+        300_000,
+        &[
+            (LayerSide::Top, 1_000_000),
+            (LayerSide::Inner, 340_000),
+            (LayerSide::Inner, 1_000_000),
+            (LayerSide::Bottom, 1_000_000),
+        ],
+    );
+    let report = run(&board, &ring_profile());
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "drill.annular_ring")
+        .expect("inner ring finding");
+    assert_eq!(finding.layer, "L2");
+    assert_eq!(finding.layer_index, Some(1));
+    assert_eq!(finding.measured_nm, 20_000);
+    assert_eq!(finding.limit_nm, 25_000);
+}
+
+#[test]
+fn only_the_violating_layer_of_a_hole_is_reported() {
+    // Outer 0.060 is fine against 0.050; inner 0.020 is not against 0.025.
+    let board = ring_board(
+        300_000,
+        &[
+            (LayerSide::Top, 420_000),
+            (LayerSide::Inner, 340_000),
+            (LayerSide::Inner, 1_000_000),
+            (LayerSide::Bottom, 1_000_000),
+        ],
+    );
+    let report = run(&board, &ring_profile());
+    let rings: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "drill.annular_ring")
+        .collect();
+    assert_eq!(rings.len(), 1, "{rings:?}");
+    assert_eq!(rings[0].layer, "L2");
+    assert_eq!(rings[0].limit_nm, 25_000);
+}
+
+#[test]
+fn a_two_layer_board_keeps_the_external_limit_on_both_sides() {
+    // A two-layer board has no inner copper, so the multilayer field must not
+    // tighten the top and bottom rings.
+    let board = ring_board(
+        300_000,
+        &[(LayerSide::Top, 360_000), (LayerSide::Bottom, 360_000)],
+    );
+    let report = run(&board, &ring_profile());
+    let rings: Vec<_> = report
+        .findings
+        .iter()
+        .filter(|finding| finding.rule == "drill.annular_ring")
+        .collect();
+    // One hole gives one finding, on the worst layer; what matters here is the
+    // limit, which must stay external on both sides.
+    assert_eq!(rings.len(), 1, "{rings:?}");
+    assert_eq!(rings[0].limit_nm, 50_000);
+}
+
+#[test]
+fn resolve_leaves_the_annular_limits_for_the_rule() {
+    let board = ring_board(
+        300_000,
+        &[
+            (LayerSide::Top, 360_000),
+            (LayerSide::Inner, 360_000),
+            (LayerSide::Bottom, 360_000),
+        ],
+    );
+    let resolved = ring_profile().resolve(&board);
+    assert_eq!(resolved.annular_nm, 50_000);
+    assert_eq!(resolved.annular_multilayer_nm, Some(25_000));
+    // The process limits still resolve per board.
+    assert_eq!(resolved.trace_width_nm, 90_000);
+    assert_eq!(resolved.spacing_nm, 90_000);
+    assert_eq!(resolved.drill_min_nm, 150_000);
+}
+
+#[test]
+fn an_inner_ring_without_a_multilayer_limit_uses_the_external_one() {
+    let mut profile = ring_profile();
+    profile.annular_nm = 50_000;
+    profile.annular_multilayer_nm = None;
+    let board = ring_board(
+        300_000,
+        &[
+            (LayerSide::Top, 1_000_000),
+            (LayerSide::Inner, 360_000),
+            (LayerSide::Inner, 1_000_000),
+            (LayerSide::Bottom, 1_000_000),
+        ],
+    );
+    let report = run(&board, &profile);
+    let finding = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "drill.annular_ring")
+        .expect("inner ring finding");
+    assert_eq!(finding.layer, "L2");
+    assert_eq!(finding.measured_nm, 30_000);
+    assert_eq!(finding.limit_nm, 50_000);
+}
+
 #[test]
 fn a_drill_with_no_pad_is_its_own_rule() {
     // No copper at the hole's centre is a different defect from a ring that is

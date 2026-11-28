@@ -485,18 +485,24 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
                 layer: hole.name.to_owned(),
                 layer_index: Some(hole.layer),
                 measured_nm: 0,
-                limit_nm: profile.annular_nm,
+                limit_nm: if external_limit > 0 {
+                    external_limit
+                } else {
+                    inner_limit
+                },
                 position_nm: [hole.point.x.get(), hole.point.y.get()],
                 message: "drill has no pad on any copper layer".to_owned(),
                 sites: Vec::new(),
             });
             continue;
         };
-        // One hole, one finding: the ring is a property of the hole, and
-        // the pad under it is matched on whichever layer carries copper.
-        // Taking the narrowest ring across the layers reports the hole at
-        // its worst, which is what a fabricator has to drill.
-        let mut worst: Option<(i64, usize)> = None;
+        // One hole, one finding. Each ring is judged against the limit that
+        // applies to its own layer, and the most negative excess wins: a hole
+        // whose outer ring is fine but whose inner ring is too thin reports the
+        // inner layer, and the other way round. Taking the narrowest ring
+        // against one board-wide limit hid an outer ring that broke a larger
+        // external limit.
+        let mut worst: Option<(i64, usize, i64)> = None;
         for (layer_index, object_index) in candidates {
             let copper = &board.layers[*layer_index];
             let Some(pad) = copper.objects.get(*object_index) else {
@@ -508,28 +514,37 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
             let Some(pad_radius) = pad_radius(&aperture.shape) else {
                 continue;
             };
+            let limit = if copper.side == LayerSide::Inner {
+                inner_limit
+            } else {
+                external_limit
+            };
+            if limit <= 0 {
+                continue;
+            }
             let annular = (pad_radius - drill_radius).max(0);
-            if worst.is_none_or(|(current, _)| annular < current) {
-                worst = Some((annular, *layer_index));
+            let excess = annular - limit;
+            if worst.is_none_or(|(current, _, _)| excess < current) {
+                worst = Some((excess, *layer_index, limit));
             }
         }
-        let Some((annular, copper_index)) = worst else {
+        let Some((excess, copper_index, limit_nm)) = worst else {
             continue;
         };
+        if excess >= 0 {
+            continue;
+        }
         let Some(copper) = board.layers.get(copper_index) else {
             continue;
         };
-        if !below_minimum(annular, profile.annular_nm) {
-            continue;
-        }
         findings.push(Finding {
             rule: "drill.annular_ring".to_owned(),
             severity: Severity::Error,
             count: 1,
             layer: copper.name.clone(),
             layer_index: Some(copper_index),
-            measured_nm: annular,
-            limit_nm: profile.annular_nm,
+            measured_nm: excess + limit_nm,
+            limit_nm,
             position_nm: [hole.point.x.get(), hole.point.y.get()],
             message: "annular ring is narrower than the profile allows".to_owned(),
             sites: Vec::new(),

@@ -1,9 +1,10 @@
 //! Fabrication limits: one JSON document per user.
 //!
-//! A profile is data, not code. Limits that a fabricator quotes per layer count
-//! are stored twice and resolved once, in [`Profile::resolve`], from the board
-//! itself. No profile ships with the program: a fresh install has none, and the
-//! first one is created from a fabricator's published capability table.
+//! A profile is data, not code. Process limits that a fabricator quotes per
+//! layer count are stored twice and resolved once, in [`Profile::resolve`],
+//! from the board itself; the annular ring is picked per copper layer by its
+//! rule instead. No profile ships with the program: a fresh install has none,
+//! and the first one is created from a fabricator's published capability table.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -323,10 +324,12 @@ impl Profile {
 
     /// The same profile with the layer-count variants resolved for `board`.
     ///
-    /// A fabricator quotes tighter limits once a board has inner layers, so the
-    /// rule code reads one number per limit and this function picks it. The
-    /// choice is made from the board, not from a command-line flag: a flag can
-    /// disagree with the geometry it is describing.
+    /// A fabricator quotes tighter process limits once a board has inner
+    /// layers, so the rule code reads one number per limit and this function
+    /// picks it. The choice is made from the board, not from a command-line
+    /// flag: a flag can disagree with the geometry it is describing. The
+    /// annular ring is not resolved here: external and internal rings have
+    /// their own limits, and the rule picks one per copper layer.
     #[must_use]
     pub fn resolve(&self, board: &Board) -> Self {
         let multilayer = board
@@ -341,7 +344,6 @@ impl Profile {
                 .trace_width_multilayer_nm
                 .unwrap_or(self.trace_width_nm);
             profile.spacing_nm = self.spacing_multilayer_nm.unwrap_or(self.spacing_nm);
-            profile.annular_nm = self.annular_multilayer_nm.unwrap_or(self.annular_nm);
             if let Some(minimum) = self.drill_min_nm_multilayer {
                 profile.drill_min_nm = minimum;
             }

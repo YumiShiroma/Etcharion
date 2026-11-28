@@ -15022,7 +15022,7 @@ and circular pads at one point; IPC class-3 limits 0.050 mm external and
 | four copper layers | 0.060 outer, 0.020 inner | inner | one error, limit 0.025 mm |
 | two copper layers | 0.030 mm | top and bottom | errors at 0.050 mm |
 
-Six new tests pass, including one that `resolve` leaves both annular fields
+Seven new tests pass, including one that `resolve` leaves both annular fields
 untouched. `Profile::resolve` no longer rewrites `annular_nm`, so an
 outer 0.030 mm ring can no longer pass on a board whose inner limit is
 0.025 mm. The IPC-6012 class-3 fallback already filled the two fields
