@@ -113,7 +113,15 @@ impl Report {
                     .as_ref()
                     .is_some_and(|netlist| netlist.matched > 0) =>
             {
-                format!("Nets: {} imported (netlist)", self.nets)
+                if self
+                    .netlist
+                    .as_ref()
+                    .is_some_and(|netlist| netlist.propagated > 0)
+                {
+                    format!("Nets: {} imported (netlist, propagated)", self.nets)
+                } else {
+                    format!("Nets: {} imported (netlist)", self.nets)
+                }
             }
             Some(source) => format!("Nets: {} {}", self.nets, source.label()),
             None => "Nets: not checked".to_owned(),
@@ -121,9 +129,21 @@ impl Report {
         text.push_str(&format!("{nets}\n\n"));
         if let Some(netlist) = &self.netlist {
             text.push_str(&format!(
-                "Netlist: {} ({} nets, {} pads matched)\n",
-                netlist.label, netlist.nets, netlist.matched
+                "Netlist: {} ({} nets, {} pads matched, {} objects named through their group)\n",
+                netlist.label, netlist.nets, netlist.matched, netlist.propagated
             ));
+            if netlist.unnamed_groups > 0 {
+                let kinds = netlist
+                    .unnamed_kinds
+                    .iter()
+                    .map(|(kind, count)| format!("{count} {kind}"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                text.push_str(&format!(
+                    "netlist: {} conductors ({} objects) stayed unnamed: {} (mounting-hole rings, logos or test coupons)\n",
+                    netlist.unnamed_groups, netlist.unnamed_objects, kinds
+                ));
+            }
             if netlist.unmatched > 0 {
                 text.push_str(&format!(
                     "netlist: {} pads did not match the artwork\n",

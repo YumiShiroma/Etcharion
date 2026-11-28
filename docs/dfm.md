@@ -259,14 +259,26 @@ keeps the first field and leaves the rest unread.
 A Gerber set has no names at all. `etcharion dfm <folder> --netlist <file>`
 reads an [IPC-D-356A test netlist](formats/ipc-d-356.md), matches each record's
 point to the pad that contains it within 5 µm, and gives that pad the net name.
-Without the flag, a folder that holds exactly one file whose head names
-IPC-D-356 is used automatically. The header then says `Nets: 634 imported
-(netlist)` and the report counts `netlist: N pads did not match the artwork`.
-A record whose pad the artwork already names differently keeps the artwork's
-name and is reported once as `netlist.conflict`; `N/C` records are not nets and
-leave their pads to `copper.unattributed`. The access code selects the layer:
-`A00` is a through hole, `A01` the first copper layer and `A10` the last, so a
-top-side point cannot name a bottom-side pad.
+A through-hole record names the pad on every copper layer, because the barrel is
+one conductor; a negative plane is skipped, because its flash is a clearance
+opening rather than copper. Without the flag, a folder that holds exactly one
+file whose head names IPC-D-356 is used automatically.
+
+The names then travel through the connectivity groups the clearance and short
+rules already build: a group with exactly one name gives it to every pad, trace,
+arc and region in that conductor, so a trace touching a named pad is no longer
+anonymous. The header says `Nets: 634 imported (netlist, propagated)`, and the
+report counts `netlist: N pads did not match the artwork`. A group with several
+netlist names is still one `copper.short` naming all of them. A group whose one
+artwork name meets a netlist name is a data problem, not a short: the artwork's
+name reaches every member and one `netlist.conflict` says which names met. A
+group no name reaches stays `copper.unattributed`; the netlist block reports how
+many and of what kind, which is the genuinely isolated copper — a mounting-hole
+ring, a logo, a test coupon, or an unused pad the probe report never named. On a
+customer Gerber folder the propagated names bring the unattributed objects from
+23 695 to 7 788, the same count as the ODB++ job; the remaining spacing
+difference is the inner signal layers, whose copper connects to a test point
+through the drill stack the Gerber folder does not carry.
 
 Imported names also change clearance: a pad inside a pour's clearance hole is
 not the pour, so the gap is measured and reported between two names; with the

@@ -109,6 +109,11 @@ fn dfm() -> Value {
                     "unmatched": {"type": "integer"},
                     "ambiguous": {"type": "integer"},
                     "conflicts": {"type": "integer"},
+                    "propagated": {"type": "integer"},
+                    "unnamed_groups": {"type": "integer"},
+                    "unnamed_objects": {"type": "integer"},
+                    "unnamed_kinds": {"type": "object"},
+                    "conflict_samples": {"type": "array", "items": {"type": "string"}},
                     "skipped": {"type": "integer"}
                 }
             },

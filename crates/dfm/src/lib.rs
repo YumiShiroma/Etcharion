@@ -238,8 +238,10 @@ pub struct Report {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub net_source: Option<NetSource>,
     /// What an IPC-D-356 netlist import did, absent when no netlist was read.
+    ///
+    /// Boxed so the report stays small enough for the UI's job result enum.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub netlist: Option<NetlistReport>,
+    pub netlist: Option<Box<NetlistReport>>,
     /// Findings, sorted by rule, layer and position.
     pub findings: Vec<Finding>,
     /// Findings accepted by a waiver.
@@ -470,6 +472,14 @@ pub fn run_with_netlist(
     if let Some(netlist) = netlist
         && netlist.conflicts > 0
     {
+        let mut message = format!(
+            "{} pad{} named differently by the netlist and the artwork; the artwork keeps its name",
+            netlist.conflicts,
+            if netlist.conflicts == 1 { "" } else { "s" }
+        );
+        if !netlist.conflict_samples.is_empty() {
+            message.push_str(&format!(": {}", netlist.conflict_samples.join("; ")));
+        }
         findings.push(Finding {
             rule: "netlist.conflict".to_owned(),
             severity: Severity::Warning,
@@ -479,11 +489,7 @@ pub fn run_with_netlist(
             measured_nm: 0,
             limit_nm: 0,
             position_nm: [0, 0],
-            message: format!(
-                "{} pad{} named differently by the netlist and the artwork; the artwork keeps its name",
-                netlist.conflicts,
-                if netlist.conflicts == 1 { "" } else { "s" }
-            ),
+            message,
             sites: Vec::new(),
         });
     }
@@ -524,7 +530,7 @@ pub fn run_with_netlist(
         foil_um: origin.as_ref().and_then(|(_, _, foil)| *foil),
         nets: net_count,
         net_source,
-        netlist: netlist.cloned(),
+        netlist: netlist.map(|note| Box::new(note.clone())),
         findings,
         waived: Vec::new(),
     }

@@ -13,7 +13,7 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point, Polarity};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -334,24 +334,38 @@ pub struct NetlistReport {
     pub ambiguous: usize,
     /// Pads the artwork already named differently.
     pub conflicts: usize,
+    /// Objects that received their name through a connectivity group.
+    pub propagated: usize,
+    /// Groups of copper that no name reached.
+    pub unnamed_groups: usize,
+    /// Objects in those groups.
+    pub unnamed_objects: usize,
+    /// Objects that stayed unnamed, by object kind.
+    pub unnamed_kinds: BTreeMap<String, usize>,
+    /// Short examples of a name the artwork and the file disagree on.
+    pub conflict_samples: Vec<String>,
     /// Malformed records the reader dropped.
     pub skipped: usize,
 }
 
 /// One pad a record landed on, for ranking.
+#[derive(Clone, Copy)]
 struct Candidate {
     area: i128,
     layer: usize,
     object: usize,
 }
 
-/// Gives every pad a record lands on the net the file states.
+/// Gives every pad a record lands on the net the file states, then propagates.
 ///
 /// A pad is a flash whose outline contains the point or lies within
 /// [`MATCH_TOLERANCE_NM`] of it. When several pads contain one point the
-/// smallest is chosen and the ambiguity is counted once for that record. A pad
-/// the artwork already named keeps its `.N`; a different name from the file is
-/// counted as a conflict and the artwork wins.
+/// smallest is the representative and the ambiguity is counted once for that
+/// record; a through-hole record names every co-located pad on every copper
+/// layer. A pad the artwork already named keeps its `.N`; a different name from
+/// the file is counted as a conflict and the artwork wins. The names then travel
+/// through the connectivity groups, so a trace touching a named pad is named
+/// too; see [`propagate`].
 pub fn apply_netlist(board: &mut Board, netlist: &Netlist, label: &str) -> NetlistReport {
     let mut report = NetlistReport {
         label: label.to_owned(),
@@ -359,113 +373,337 @@ pub fn apply_netlist(board: &mut Board, netlist: &Netlist, label: &str) -> Netli
         skipped: netlist.stats.skipped,
         ..NetlistReport::default()
     };
-    let mut assignments: BTreeMap<(usize, usize), String> = BTreeMap::new();
+    let assignments = match_pads(board, netlist, &mut report);
+    let from_netlist: std::collections::BTreeSet<(usize, usize)> =
+        assignments.keys().copied().collect();
 
-    {
-        let mut indexes = Vec::new();
-        for (layer_index, layer) in board.layers.iter().enumerate() {
-            if layer.kind() != LayerKind::Copper {
+    for ((layer_index, object_index), net) in &assignments {
+        set_net(board, *layer_index, *object_index, net);
+    }
+
+    propagate(board, &mut report, &from_netlist);
+    report
+}
+
+/// Finds the pad each named record lands on and returns the names to write.
+///
+/// A through-hole point returns every pad at that point on every copper layer;
+/// a side-specific point returns only its smallest pad. The caller writes the
+/// names, so the probe pass never mutates the board while it measures it.
+fn match_pads(
+    board: &Board,
+    netlist: &Netlist,
+    report: &mut NetlistReport,
+) -> BTreeMap<(usize, usize), String> {
+    let mut assignments: BTreeMap<(usize, usize), String> = BTreeMap::new();
+    let mut indexes = Vec::new();
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind() != LayerKind::Copper {
+            continue;
+        }
+        let margin = Nm::new(MATCH_TOLERANCE_NM).to_mm();
+        let items = crate::shape::index_layer(layer, layer_index, margin, &[ObjectKind::Flash]);
+        indexes.push((layer_index, rstar::RTree::bulk_load(items)));
+    }
+    let copper = indexes.len();
+
+    for entry in &netlist.entries {
+        let Some(net) = entry.net.as_deref() else {
+            continue;
+        };
+        let allowed = access_layers(&entry.access, copper);
+        let mut best: Option<Candidate> = None;
+        let mut found = 0usize;
+        let mut candidates: Vec<Candidate> = Vec::new();
+        for (slot, (layer_index, tree)) in indexes.iter().enumerate() {
+            if allowed.is_some_and(|layer| layer != slot) {
                 continue;
             }
-            let margin = Nm::new(MATCH_TOLERANCE_NM).to_mm();
-            let items = crate::shape::index_layer(layer, layer_index, margin, &[ObjectKind::Flash]);
-            indexes.push((layer_index, rstar::RTree::bulk_load(items)));
-        }
-        let copper = indexes.len();
-
-        for entry in &netlist.entries {
-            let Some(net) = entry.net.as_deref() else {
+            // A negative plane draws what is taken away, not copper. Its
+            // flashes are clearance openings and cannot carry a net name;
+            // naming one would invent a conductor.
+            if board
+                .layers
+                .get(*layer_index)
+                .is_some_and(|layer| layer.polarity == Polarity::Negative)
+            {
                 continue;
-            };
-            let allowed = access_layers(&entry.access, copper);
-            let mut best: Option<Candidate> = None;
-            let mut found = 0usize;
-            for (slot, (layer_index, tree)) in indexes.iter().enumerate() {
-                if allowed.is_some_and(|layer| layer != slot) {
+            }
+            let envelope = rstar::AABB::from_corners(
+                [
+                    Nm::new(entry.x_nm - MATCH_TOLERANCE_NM).to_mm(),
+                    Nm::new(entry.y_nm - MATCH_TOLERANCE_NM).to_mm(),
+                ],
+                [
+                    Nm::new(entry.x_nm + MATCH_TOLERANCE_NM).to_mm(),
+                    Nm::new(entry.y_nm + MATCH_TOLERANCE_NM).to_mm(),
+                ],
+            );
+            for item in tree.locate_in_envelope_intersecting(envelope) {
+                if item.object.clear
+                    || !contains_point(item, Point::new(Nm::new(entry.x_nm), Nm::new(entry.y_nm)))
+                {
                     continue;
                 }
-                let envelope = rstar::AABB::from_corners(
-                    [
-                        Nm::new(entry.x_nm - MATCH_TOLERANCE_NM).to_mm(),
-                        Nm::new(entry.y_nm - MATCH_TOLERANCE_NM).to_mm(),
-                    ],
-                    [
-                        Nm::new(entry.x_nm + MATCH_TOLERANCE_NM).to_mm(),
-                        Nm::new(entry.y_nm + MATCH_TOLERANCE_NM).to_mm(),
-                    ],
-                );
-                for item in tree.locate_in_envelope_intersecting(envelope) {
-                    if item.object.clear
-                        || !contains_point(
-                            item,
-                            Point::new(Nm::new(entry.x_nm), Nm::new(entry.y_nm)),
-                        )
-                    {
-                        continue;
-                    }
-                    found += 1;
-                    let bounds = item.bounds;
-                    let area = i128::from(bounds.max().x.get() - bounds.min().x.get())
-                        * i128::from(bounds.max().y.get() - bounds.min().y.get());
-                    let candidate = Candidate {
-                        area,
-                        layer: *layer_index,
-                        object: item.index,
-                    };
-                    if best.as_ref().is_none_or(|current| {
-                        (area, candidate.layer, candidate.object)
-                            < (current.area, current.layer, current.object)
-                    }) {
-                        best = Some(candidate);
-                    }
+                found += 1;
+                let bounds = item.bounds;
+                let area = i128::from(bounds.max().x.get() - bounds.min().x.get())
+                    * i128::from(bounds.max().y.get() - bounds.min().y.get());
+                let candidate = Candidate {
+                    area,
+                    layer: *layer_index,
+                    object: item.index,
+                };
+                candidates.push(candidate);
+                if best.as_ref().is_none_or(|current| {
+                    (area, candidate.layer, candidate.object)
+                        < (current.area, current.layer, current.object)
+                }) {
+                    best = Some(candidate);
                 }
             }
-            let Some(best) = best else {
-                report.unmatched += 1;
-                continue;
-            };
-            report.matched += 1;
-            if found > 1 {
-                report.ambiguous += 1;
-            }
+        }
+        let Some(best) = best else {
+            report.unmatched += 1;
+            continue;
+        };
+        report.matched += 1;
+        if found > 1 {
+            report.ambiguous += 1;
+        }
 
-            let key = (best.layer, best.object);
-            if let Some(assigned) = assignments.get(&key) {
-                if assigned != net {
-                    report.conflicts += 1;
-                }
-                continue;
-            }
-            let layer = &board.layers[best.layer];
-            let object = &layer.objects[best.object];
-            if let Some(existing) = layer
+        // A through-hole point is one plated barrel: every layer's pad at
+        // that point belongs to the same conductor, so all of them take the
+        // name even though the smallest is the record's representative.
+        let targets: Vec<Candidate> = if through_hole(&entry.access) {
+            candidates
+        } else {
+            vec![best]
+        };
+        for target in targets {
+            offer(board, target, net, &mut assignments, report);
+        }
+    }
+
+    assignments
+}
+
+/// Records one pad's name, or a conflict with what is already there.
+fn offer(
+    board: &Board,
+    target: Candidate,
+    net: &str,
+    assignments: &mut BTreeMap<(usize, usize), String>,
+    report: &mut NetlistReport,
+) {
+    let key = (target.layer, target.object);
+    if let Some(assigned) = assignments.get(&key) {
+        if assigned != net {
+            report.conflicts += 1;
+            sample(
+                &mut report.conflict_samples,
+                &format!("{assigned} and {net} on one pad"),
+            );
+        }
+        return;
+    }
+    let layer = &board.layers[target.layer];
+    let object = &layer.objects[target.object];
+    if let Some(existing) = layer
+        .object_attributes(object)
+        .and_then(|attributes| attributes.get(".N"))
+        .filter(|name| !name.is_empty())
+    {
+        if existing != net {
+            report.conflicts += 1;
+            sample(
+                &mut report.conflict_samples,
+                &format!("artwork {existing}, netlist {net}"),
+            );
+        }
+        return;
+    }
+    assignments.insert(key, net.to_owned());
+}
+
+/// Keeps a few disagreements so the finding can say which names met.
+fn sample(samples: &mut Vec<String>, text: &str) {
+    if samples.len() < 4 && !samples.iter().any(|existing| existing == text) {
+        samples.push(text.to_owned());
+    }
+}
+
+/// Writes a copper object's `.N` name, keeping its other attributes.
+fn set_net(board: &mut Board, layer_index: usize, object_index: usize, net: &str) {
+    let Some(layer) = board.layers.get_mut(layer_index) else {
+        return;
+    };
+    let Some(object) = layer.objects.get(object_index) else {
+        return;
+    };
+    let mut attributes = layer.object_attributes(object).cloned().unwrap_or_default();
+    attributes.insert(".N".to_owned(), net.to_owned());
+    let id = layer.intern_attributes(&attributes);
+    layer.assign_attributes(object_index, id);
+}
+
+/// Gives a group's one name to every member that touches it.
+///
+/// The groups are the same ones the clearance and short rules use. A group with
+/// one name is one conductor, so a trace or pour touching a named pad carries
+/// that name too. A group with several names is a short and keeps them. When a
+/// single artwork name meets netlist names, the artwork wins and the clash is
+/// one conflict. A group with no name is left for `copper.unattributed`, and
+/// its objects are counted by kind so the report can say what stayed dark.
+fn propagate(
+    board: &mut Board,
+    report: &mut NetlistReport,
+    from_netlist: &std::collections::BTreeSet<(usize, usize)>,
+) {
+    let mut names: BTreeMap<(usize, usize), String> = BTreeMap::new();
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind() != LayerKind::Copper || layer.polarity == Polarity::Negative {
+            continue;
+        }
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if let Some(name) = layer
                 .object_attributes(object)
                 .and_then(|attributes| attributes.get(".N"))
                 .filter(|name| !name.is_empty())
             {
-                if existing != net {
-                    report.conflicts += 1;
-                }
+                names.insert((layer_index, object_index), name.clone());
+            }
+        }
+    }
+    if names.is_empty() {
+        return;
+    }
+    let ids: BTreeMap<&str, u32> = names
+        .values()
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .enumerate()
+        .map(|(index, name)| (name, index as u32))
+        .collect();
+    let mut id_names: BTreeMap<u32, &str> = BTreeMap::new();
+    let mut map = crate::NetMap::new();
+    for (key, name) in &names {
+        let id = ids[name.as_str()];
+        id_names.insert(id, name.as_str());
+        map.insert(*key, id);
+    }
+
+    let mut propagate_to: Vec<((usize, usize), String)> = Vec::new();
+    let mut unnamed: Vec<(usize, usize)> = Vec::new();
+    {
+        let connectivity = crate::connectivity::Connectivity::new(board, &map);
+        for (layer_index, layer_groups) in connectivity.layers() {
+            if board
+                .layers
+                .get(*layer_index)
+                .is_some_and(|layer| layer.polarity == Polarity::Negative)
+            {
                 continue;
             }
-            assignments.insert(key, net.to_owned());
+            for group in layer_groups.groups() {
+                if group.nets.is_empty() {
+                    report.unnamed_groups += 1;
+                    report.unnamed_objects += group.objects.len();
+                    for object in &group.objects {
+                        unnamed.push((*layer_index, *object));
+                    }
+                    continue;
+                }
+                if group.nets.len() == 1 {
+                    let name = id_names[&group.nets.iter().next().copied().unwrap_or(0)];
+                    for object in &group.objects {
+                        if names.get(&(*layer_index, *object)).map(String::as_str) != Some(name) {
+                            propagate_to.push(((*layer_index, *object), name.to_owned()));
+                        }
+                    }
+                    continue;
+                }
+                if let Some(kept) = artwork_name(group, *layer_index, &names, from_netlist) {
+                    let others = group
+                        .nets
+                        .iter()
+                        .filter_map(|id| id_names.get(id).copied())
+                        .filter(|name| *name != kept)
+                        .collect::<Vec<_>>();
+                    report.conflicts += 1;
+                    sample(
+                        &mut report.conflict_samples,
+                        &format!("artwork {kept}, netlist {}", others.join(", ")),
+                    );
+                    for object in &group.objects {
+                        if names.get(&(*layer_index, *object)).map(String::as_str) != Some(kept) {
+                            propagate_to.push(((*layer_index, *object), kept.to_owned()));
+                        }
+                    }
+                }
+            }
         }
     }
 
-    for ((layer_index, object_index), net) in assignments {
-        let Some(layer) = board.layers.get_mut(layer_index) else {
-            continue;
-        };
-        let Some(object) = layer.objects.get(object_index) else {
-            continue;
-        };
-        let mut attributes = layer.object_attributes(object).cloned().unwrap_or_default();
-        attributes.entry(".N".to_owned()).or_insert(net);
-        let id = layer.intern_attributes(&attributes);
-        layer.assign_attributes(object_index, id);
+    for (key, name) in propagate_to {
+        set_net(board, key.0, key.1, &name);
+        report.propagated += 1;
     }
+    for (layer_index, object) in unnamed {
+        let Some(kind) = board
+            .layers
+            .get(layer_index)
+            .and_then(|layer| layer.objects.get(object))
+            .map(|object| object.kind)
+        else {
+            continue;
+        };
+        let label = match kind {
+            ObjectKind::Flash => "flash",
+            ObjectKind::Trace => "trace",
+            ObjectKind::Arc => "arc",
+            ObjectKind::Region => "region",
+            _ => "other",
+        };
+        *report.unnamed_kinds.entry(label.to_owned()).or_default() += 1;
+    }
+}
 
-    report
+/// The one artwork name of a group whose other names came from the netlist.
+fn artwork_name<'a>(
+    group: &crate::connectivity::Group,
+    layer_index: usize,
+    names: &'a BTreeMap<(usize, usize), String>,
+    from_netlist: &std::collections::BTreeSet<(usize, usize)>,
+) -> Option<&'a str> {
+    let mut artwork: Option<&str> = None;
+    let mut has_netlist = false;
+    for object in &group.objects {
+        let key = (layer_index, *object);
+        let Some(name) = names.get(&key).map(String::as_str) else {
+            continue;
+        };
+        if from_netlist.contains(&key) {
+            has_netlist = true;
+        } else if let Some(previous) = artwork {
+            if previous != name {
+                return None;
+            }
+        } else {
+            artwork = Some(name);
+        }
+    }
+    if has_netlist { artwork } else { None }
+}
+
+/// Whether an access code names a through hole rather than one side.
+///
+/// `A00` is the convention the report uses for a `317` record; an absent code
+/// is treated the same way, because the record type already says the point is
+/// drilled.
+fn through_hole(access: &str) -> bool {
+    access.is_empty() || access == "A00"
 }
 
 /// Which copper layer an access code points at, by its 0-based position.
@@ -593,6 +831,72 @@ mod tests {
     #[test]
     fn an_empty_file_is_refused() {
         assert!(matches!(parse(b""), Err(Error::Empty)));
+    }
+
+    #[test]
+    fn a_negative_plane_cannot_take_a_net_name() {
+        use etcharion_model::{Aperture, ApertureShape, Layer, LayerSide};
+
+        let mut top = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        top.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        top.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
+            &[],
+        );
+        let mut plane = Layer::new("GND", LayerKind::Copper, LayerSide::Inner);
+        plane.polarity = Polarity::Negative;
+        plane.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        plane.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(plane);
+
+        let text = format!(
+            "{HEADER}317GND              VIA   -     D0200PA00X 005000Y 005000X0000 S3
+"
+        );
+        let netlist = parse(text.as_bytes()).expect("read");
+        let note = apply_netlist(&mut board, &netlist, "synthetic.ipc");
+        assert_eq!(note.matched, 1);
+        assert_eq!(note.conflicts, 0);
+        assert_eq!(
+            board.layers[0]
+                .object_attributes(&board.layers[0].objects[0])
+                .and_then(|attributes| attributes.get(".N"))
+                .map(String::as_str),
+            Some("GND")
+        );
+        assert!(
+            board.layers[1]
+                .object_attributes(&board.layers[1].objects[0])
+                .is_none(),
+            "a clear opening in a plane is not copper"
+        );
     }
 
     #[test]

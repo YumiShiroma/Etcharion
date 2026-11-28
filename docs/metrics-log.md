@@ -14891,3 +14891,42 @@ Command: `target/debug/etcharion-app dfm <folder> --profile
 conformance/profiles/rezonit.json --netlist <report> --json`.
 Fixture: a customer Gerber set and its IPC-D-356A test report, read only for the
 measurement, not in the repository.
+
+## 0.0.902 — A netlist name reaches the copper that touches its pad
+
+`apply_netlist` now propagates names through the connectivity groups the DFM
+already builds. A group with one name gives it to every pad, trace, arc and
+region in the conductor; a group with several netlist names remains one
+`copper.short`; a single artwork name meeting a netlist name becomes one
+`netlist.conflict` that keeps the artwork's name and names both. A through-hole
+record names its pad on every copper layer. A negative plane is skipped: its
+flash is a clearance opening, not copper, and naming it produced 303 phantom
+shorts on the plane layers before the polarity check.
+
+The header becomes `Nets: N imported (netlist, propagated)`. On a customer
+Gerber folder and its test report, read only and not in the repository:
+
+| Run | Header | Rows | Instances | `copper.spacing` | Unattributed objects | `copper.short` |
+|---|---|---:|---:|---:|---:|---:|
+| pads only | 634 imported (netlist) | 20 038 | 42 219 | 6 084 | 23 695 | 0 |
+| names propagated | 634 imported (netlist, propagated) | 14 659 | 26 223 | 5 996 | 7 788 | 0 |
+| ODB++ job | 634 imported | 14 580 | 24 919 | 4 787 | 7 788 | 0 |
+
+Propagation named 10 848 further objects. The 387 positive-layer conductors
+left unnamed are 381 flashes and 6 regions — unused pads, mounting rings, logos
+and test coupons the probe report never names. The remaining 7 401 unattributed
+objects are the four negative plane layers, whose drawn flashes are clearances
+rather than copper.
+
+Unattributed objects and `copper.pour_spacing` now agree with ODB++ exactly. The
+spacing difference is the four inner signal layers: 757/729/1124/913 sites on
+G1–G4 against 519/436/772/587 in ODB++, while both outer layers and all four
+planes match. Those inner traces reach their test point through the drill stack;
+the Gerber folder carries no NC drill and propagation is per layer, so they stay
+in separate same-net groups, whereas ODB++ gives every feature the netlist name
+directly.
+
+Command: `target/debug/etcharion-app dfm <folder> --profile
+conformance/profiles/rezonit.json --netlist <report> --json`.
+Fixture: a customer Gerber set and its IPC-D-356A test report, read only for the
+measurement, not in the repository.

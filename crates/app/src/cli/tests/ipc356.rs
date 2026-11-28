@@ -179,3 +179,112 @@ fn a_file_without_the_d356_header_is_refused_with_a_message() {
     );
     let _ = std::fs::remove_dir_all(&folder);
 }
+
+#[test]
+fn a_named_pad_propagates_to_its_trace_and_free_end() {
+    let mut board = gerber_board(
+        "%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\n%ADD11C,0.200000*%\nD10*\nX2000000Y2000000D03*\nD11*\nX2000000Y2000000D02*\nX8000000Y4000000D01*\nM02*\n",
+    );
+    let text = format!(
+        "{D356_HEAD}{}999\r\n",
+        d356_record("ALPHA", "R1", "-1", 2000, 2000)
+    );
+    let note = apply_d356(&mut board, &text);
+    assert!(note.propagated >= 1, "{note:?}");
+    let trace = board.layers[0]
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Trace)
+        .expect("the trace is kept");
+    assert_eq!(
+        board.layers[0]
+            .object_attributes(trace)
+            .and_then(|attributes| attributes.get(".N"))
+            .map(String::as_str),
+        Some("ALPHA"),
+        "the free end of the trace is the named conductor"
+    );
+    let report = crate::cli::net::run_dfm_with_note(&board, &test_profile(), Some(&note));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.unattributed"),
+        "{:?}",
+        report.findings
+    );
+    assert!(
+        report
+            .to_markdown()
+            .contains("Nets: 1 imported (netlist, propagated)")
+    );
+}
+
+#[test]
+fn an_isolated_ring_is_counted_as_unattributed() {
+    let mut board = gerber_board(
+        "%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\nX2000000Y2000000D03*\nG36*\nX10000000Y10000000D02*\nX12000000Y10000000D01*\nX12000000Y12000000D01*\nX10000000Y12000000D01*\nX10000000Y10000000D01*\nG37*\nM02*\n",
+    );
+    let text = format!(
+        "{D356_HEAD}{}999\r\n",
+        d356_record("ALPHA", "R1", "-1", 2000, 2000)
+    );
+    let note = apply_d356(&mut board, &text);
+    assert_eq!(note.unnamed_groups, 1, "{note:?}");
+    assert_eq!(note.unnamed_objects, 1, "{note:?}");
+    assert_eq!(note.unnamed_kinds.get("region"), Some(&1), "{note:?}");
+    let report = crate::cli::net::run_dfm_with_note(&board, &test_profile(), Some(&note));
+    let unattributed = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "copper.unattributed")
+        .expect("the ring is unnamed");
+    assert_eq!(unattributed.count, 1);
+    assert!(report.to_markdown().contains("stayed unnamed"));
+}
+
+#[test]
+fn an_artwork_name_wins_over_the_netlist_on_touching_copper() {
+    let mut board = gerber_board(
+        "%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\n%ADD11C,0.200000*%\nD10*\nX2000000Y2000000D03*\n%TO.N,ART*%\nD11*\nX2000000Y2000000D02*\nX6000000Y2000000D01*\n%TD*%\nM02*\n",
+    );
+    let text = format!(
+        "{D356_HEAD}{}999\r\n",
+        d356_record("ALPHA", "R1", "-1", 2000, 2000)
+    );
+    let note = apply_d356(&mut board, &text);
+    assert_eq!(note.conflicts, 1, "{note:?}");
+    assert!(
+        note.conflict_samples
+            .iter()
+            .any(|sample| sample.contains("ART") && sample.contains("ALPHA")),
+        "{note:?}"
+    );
+    for object in &board.layers[0].objects {
+        assert_eq!(
+            board.layers[0]
+                .object_attributes(object)
+                .and_then(|attributes| attributes.get(".N"))
+                .map(String::as_str),
+            Some("ART"),
+            "the artwork's name reaches every member"
+        );
+    }
+    let report = crate::cli::net::run_dfm_with_note(&board, &test_profile(), Some(&note));
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.short"),
+        "{:?}",
+        report.findings
+    );
+    let conflict = report
+        .findings
+        .iter()
+        .find(|finding| finding.rule == "netlist.conflict")
+        .expect("the clash is visible");
+    assert_eq!(conflict.count, 1);
+    assert!(conflict.message.contains("ART"), "{}", conflict.message);
+    assert!(conflict.message.contains("ALPHA"), "{}", conflict.message);
+}
