@@ -1,11 +1,14 @@
 //! New and edit DFM profiles: a name, a template and the limits a job uses.
 
+use crate::windows::stable_window::RectForce;
 use crate::*;
-use etcharion_dfm::{Level, Profile, Template, ValueSource};
+use etcharion_dfm::{Level, Profile};
 
-mod limits;
+mod editor;
+mod fields;
+mod summary;
 
-/// The profile editor, the creation wizard and the saved profile book.
+/// The profile window, the creation form and the saved profile book.
 #[derive(Debug)]
 pub(crate) struct ProfileUi {
     /// Custom profiles, loaded once at start.
@@ -22,12 +25,16 @@ pub(crate) struct ProfileUi {
     pub(crate) draft: Option<Profile>,
     /// Whether the window is creating a profile rather than editing one.
     pub(crate) creating: bool,
-    /// Template chosen in the wizard; empty means an empty profile.
+    /// Template chosen in the creation form; empty means an empty profile.
     pub(crate) template: String,
-    /// Service level chosen in the wizard.
+    /// Service level chosen in the creation form.
     pub(crate) level: Level,
-    /// Copper foil chosen in the wizard.
+    /// Copper foil chosen in the creation form.
     pub(crate) foil_um: u16,
+    /// The state the window opened with, for the footer's dirty note.
+    pub(crate) baseline: Option<String>,
+    /// Forces the target rect while egui's own memory differs.
+    pub(crate) rect_force: RectForce,
 }
 
 impl Default for ProfileUi {
@@ -43,6 +50,8 @@ impl Default for ProfileUi {
             template: String::new(),
             level: Level::Basic,
             foil_um: 35,
+            baseline: None,
+            rect_force: RectForce::default(),
         }
     }
 }
@@ -70,6 +79,10 @@ impl Shell {
         self.ui.profiles.draft = Some(draft);
         self.ui.profiles.creating = true;
         self.ui.profiles.open = true;
+        self.ui.profiles.baseline =
+            self.ui.profiles.draft.as_ref().map(|draft| {
+                editor::fingerprint(draft, "", Level::Basic, self.ui.profiles.foil_um)
+            });
     }
 
     /// Opens the selected profile for editing.
@@ -77,6 +90,18 @@ impl Shell {
         let Some(draft) = self.ui.profiles.book.get(&self.editors.profile) else {
             return;
         };
+        let origin = draft.template_origin();
+        let template = origin
+            .as_ref()
+            .map_or_else(String::new, |origin| origin.0.clone());
+        let level = origin
+            .as_ref()
+            .map_or(Level::Basic, |origin| level_from_id(&origin.1));
+        let foil = origin.as_ref().and_then(|origin| origin.2).unwrap_or(35);
+        self.ui.profiles.baseline = Some(editor::fingerprint(&draft, &template, level, foil));
+        self.ui.profiles.template = template;
+        self.ui.profiles.level = level;
+        self.ui.profiles.foil_um = foil;
         self.ui.profiles.draft = Some(draft);
         self.ui.profiles.creating = false;
         self.ui.profiles.open = true;
@@ -100,7 +125,6 @@ impl Shell {
             self.ui.profiles.open = false;
             return;
         };
-        let mut open = true;
         let creating = self.ui.profiles.creating;
         let mut template_id = self.ui.profiles.template.clone();
         let mut level = self.ui.profiles.level;
@@ -108,42 +132,32 @@ impl Shell {
         let templates = self.ui.profiles.templates.templates.clone();
         let mut import_path = self.ui.profiles.template_path.clone();
         let mut noted = self.ui.profiles.template_note.clone();
-        let mut import = false;
-        let mut delete: Option<String> = None;
-        let title = self.localizer.tr("dfm-profile-editor");
-        let shown = window_above_chrome(title)
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(520.0)
-            .resizable(false)
-            .collapsible(false)
-            .show(ctx, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(520.0)
-                    .show(ui, |ui| {
-                        profile_form(
-                            ui,
-                            &self.localizer,
-                            &self.theme,
-                            &mut draft,
-                            creating,
-                            &templates,
-                            &mut template_id,
-                            &mut level,
-                            &mut foil_um,
-                            &mut import_path,
-                            &mut import,
-                            &mut delete,
-                            noted.as_deref(),
-                        )
-                    })
-                    .inner
-            });
-        let (close, save) = shown
-            .and_then(|response| response.inner)
-            .unwrap_or((false, false));
+        let baseline = self.ui.profiles.baseline.clone();
+        let remembered = self.layout.windows.get("dfm-profile").copied();
+        let (rect, event) = {
+            let mut form = editor::Form {
+                draft: &mut draft,
+                creating,
+                templates: &templates,
+                template_id: &mut template_id,
+                level: &mut level,
+                foil_um: &mut foil_um,
+                import_path: &mut import_path,
+                note: noted.as_deref(),
+                baseline: baseline.as_deref(),
+            };
+            editor::show(
+                ctx,
+                &self.localizer,
+                self.theme,
+                &mut form,
+                editor::PROFILE_WINDOW,
+                &mut self.ui.profiles.rect_force,
+                remembered,
+            )
+        };
         self.ui.profiles.template_path = import_path.clone();
-        if import {
+        if event.import {
             match self
                 .ui
                 .profiles
@@ -158,7 +172,7 @@ impl Shell {
                 Err(error) => noted = Some(error),
             }
         }
-        if let Some(id) = delete {
+        if let Some(id) = event.delete {
             self.ui.profiles.templates.remove(&id);
             if template_id == id {
                 template_id.clear();
@@ -169,303 +183,40 @@ impl Shell {
         self.ui.profiles.template = template_id.clone();
         self.ui.profiles.level = level;
         self.ui.profiles.foil_um = foil_um;
-        if save {
-            if creating {
-                let found = self
-                    .ui
-                    .profiles
-                    .templates
-                    .templates
-                    .iter()
-                    .find(|item| item.id == template_id);
-                draft = match found {
-                    Some(template) => template.create_profile(
-                        draft.id.clone(),
-                        draft.name.clone(),
-                        level,
-                        foil_um,
-                        draft.ipc_class,
-                    ),
-                    None => {
-                        let mut empty = Profile::empty(draft.id.clone(), draft.name.clone());
-                        empty.ipc_class = draft.ipc_class;
-                        empty.apply_ipc();
-                        empty
-                    }
-                };
-            }
-            self.editors.profile = draft.id.clone();
-            self.ui.profiles.book.put(draft);
+        if event.save {
+            let saved = editor::commit(
+                &mut self.ui.profiles.book,
+                &draft,
+                creating,
+                &template_id,
+                level,
+                foil_um,
+                &templates,
+            );
+            self.editors.profile = saved.id;
             self.ui.profiles.open = false;
             self.ui.profiles.creating = false;
-        } else if close || !open {
+            self.ui.profiles.baseline = None;
+        } else if event.close {
             self.ui.profiles.open = false;
+            self.ui.profiles.baseline = None;
         } else {
             self.ui.profiles.draft = Some(draft);
             self.ui.profiles.creating = creating;
         }
+        if self.layout.windows.get("dfm-profile") != Some(&rect) {
+            self.layout.windows.insert("dfm-profile".to_owned(), rect);
+        }
     }
 }
 
-/// The form inside the profile window: name, origin and limits.
-#[allow(clippy::too_many_arguments)]
-fn profile_form(
-    ui: &mut egui::Ui,
-    localizer: &etcharion_i18n::Localizer,
-    theme: &Theme,
-    draft: &mut Profile,
-    creating: bool,
-    templates: &[Template],
-    template_id: &mut String,
-    level: &mut Level,
-    foil_um: &mut u16,
-    import_path: &mut String,
-    import: &mut bool,
-    delete: &mut Option<String>,
-    note: Option<&str>,
-) -> (bool, bool) {
-    let mut close = false;
-    let mut save = false;
-    ui.horizontal(|ui| {
-        ui.label(localizer.tr("dfm-profile-name"));
-        ui.add(egui::TextEdit::singleline(&mut draft.name).desired_width(260.0));
-    });
-    ui.label(
-        egui::RichText::new(format!("{}: {}", localizer.tr("dfm-profile-id"), draft.id))
-            .size(9.5)
-            .color(theme.text_tertiary()),
-    );
-    if creating {
-        creation_choices(
-            ui,
-            localizer,
-            templates,
-            template_id,
-            level,
-            foil_um,
-            &mut draft.ipc_class,
-            import_path,
-            import,
-            delete,
-            note,
-        );
-    } else if let Some(origin) = origin_text(localizer, templates, draft) {
-        ui.label(
-            egui::RichText::new(origin)
-                .size(9.5)
-                .color(theme.text_tertiary()),
-        );
+/// The level a stored source identifier names.
+fn level_from_id(id: &str) -> Level {
+    match id {
+        "advanced" => Level::Advanced,
+        "extreme" => Level::Extreme,
+        _ => Level::Basic,
     }
-    let changed_class = ipc_choices(ui, localizer, &mut draft.ipc_class);
-    if changed_class {
-        draft.refill_ipc();
-    }
-    ui.separator();
-    limits::limits(ui, localizer, draft);
-    if !draft.checks_anything() {
-        ui.label(
-            egui::RichText::new(localizer.tr("dfm-profile-unset-all"))
-                .size(10.0)
-                .color(theme.warn()),
-        );
-    }
-    ui.separator();
-    ui.horizontal(|ui| {
-        if ui.button(localizer.tr("cancel")).clicked() {
-            close = true;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let text = localizer.tr("reports-save");
-            if crate::widgets::bordered_button(
-                ui,
-                egui::Button::new(
-                    egui::RichText::new(text)
-                        .strong()
-                        .color(theme.accent_strong()),
-                )
-                .fill(theme.accent_soft()),
-                egui::Stroke::new(1.0, theme.accent_line()),
-                4,
-            )
-            .clicked()
-            {
-                save = true;
-            }
-        });
-    });
-    (close, save)
-}
-
-/// The template, level and foil choices of the creation wizard.
-#[allow(clippy::too_many_arguments)]
-fn creation_choices(
-    ui: &mut egui::Ui,
-    localizer: &etcharion_i18n::Localizer,
-    templates: &[Template],
-    template_id: &mut String,
-    level: &mut Level,
-    foil_um: &mut u16,
-    ipc_class: &mut u8,
-    import_path: &mut String,
-    import: &mut bool,
-    delete: &mut Option<String>,
-    note: Option<&str>,
-) {
-    ui.separator();
-    ui.label(
-        egui::RichText::new(localizer.tr("dfm-profile-template"))
-            .size(10.0)
-            .color(ui.visuals().weak_text_color()),
-    );
-    if ui
-        .selectable_label(
-            template_id.is_empty(),
-            localizer.tr("dfm-profile-template-empty"),
-        )
-        .clicked()
-    {
-        template_id.clear();
-    }
-    if templates.is_empty() {
-        ui.label(
-            egui::RichText::new(localizer.tr("dfm-template-none"))
-                .size(9.5)
-                .color(ui.visuals().weak_text_color()),
-        );
-    }
-    for template in templates {
-        ui.horizontal(|ui| {
-            if ui
-                .selectable_label(*template_id == template.id, template.name.as_str())
-                .clicked()
-            {
-                *template_id = template.id.clone();
-                *ipc_class = level.default_ipc_class();
-            }
-            if ui
-                .small_button(localizer.tr("dfm-template-delete"))
-                .clicked()
-            {
-                *delete = Some(template.id.clone());
-            }
-        });
-    }
-    ui.horizontal(|ui| {
-        ui.label(localizer.tr("dfm-template-path"));
-        ui.add(egui::TextEdit::singleline(import_path).desired_width(250.0));
-        if ui.button(localizer.tr("dfm-template-import")).clicked() {
-            *import = true;
-        }
-    });
-    if let Some(note) = note {
-        ui.label(
-            egui::RichText::new(note)
-                .size(9.0)
-                .color(ui.visuals().weak_text_color()),
-        );
-    }
-    ui.horizontal(|ui| {
-        ui.label(localizer.tr("dfm-profile-level"));
-        for option in Level::ALL {
-            let label = match option {
-                Level::Basic => localizer.tr("dfm-level-basic"),
-                Level::Advanced => localizer.tr("dfm-level-advanced"),
-                Level::Extreme => localizer.tr("dfm-level-extreme"),
-            };
-            if ui.selectable_label(*level == option, label).clicked() {
-                *level = option;
-                *ipc_class = option.default_ipc_class();
-            }
-        }
-    });
-    if let Some(template) = templates.iter().find(|item| item.id == *template_id)
-        && template.varies_by_foil()
-    {
-        ui.horizontal(|ui| {
-            ui.label(localizer.tr("dfm-profile-foil"));
-            for foil in template.foils() {
-                let label = format!("{foil} µm");
-                if ui.selectable_label(*foil_um == foil, label).clicked() {
-                    *foil_um = foil;
-                }
-            }
-        });
-    }
-    if let Some(template) = templates.iter().find(|item| item.id == *template_id) {
-        ui.label(
-            egui::RichText::new(&template.level_note)
-                .size(9.5)
-                .color(ui.visuals().weak_text_color()),
-        );
-    }
-}
-
-/// Three IPC classes, each with the product it is meant for.
-///
-/// Returns whether the class moved, so the caller re-fills only the values whose
-/// source says IPC.
-fn ipc_choices(ui: &mut egui::Ui, localizer: &etcharion_i18n::Localizer, class: &mut u8) -> bool {
-    let before = *class;
-    ui.horizontal_wrapped(|ui| {
-        ui.label(localizer.tr("dfm-profile-ipc-class"));
-        for option in 1..=3 {
-            let label = match option {
-                1 => localizer.tr("dfm-ipc-class-1"),
-                2 => localizer.tr("dfm-ipc-class-2"),
-                _ => localizer.tr("dfm-ipc-class-3"),
-            };
-            ui.selectable_value(class, option, label);
-        }
-    });
-    let hint = match *class {
-        1 => localizer.tr("dfm-ipc-class-1-hint"),
-        2 => localizer.tr("dfm-ipc-class-2-hint"),
-        _ => localizer.tr("dfm-ipc-class-3-hint"),
-    };
-    ui.label(
-        egui::RichText::new(hint)
-            .size(9.5)
-            .color(ui.visuals().weak_text_color()),
-    );
-    before != *class
-}
-
-/// The template, level and foil a profile was created from.
-fn origin_text(
-    localizer: &etcharion_i18n::Localizer,
-    templates: &[Template],
-    profile: &Profile,
-) -> Option<String> {
-    for source in profile.sources.values() {
-        if let ValueSource::Template {
-            template,
-            level,
-            foil_um,
-        } = source
-        {
-            let name = templates
-                .iter()
-                .find(|item| &item.id == template)
-                .map_or_else(
-                    || format!("{template} ({})", localizer.tr("dfm-template-missing")),
-                    |item| item.name.clone(),
-                );
-            let level = level_label(localizer, level);
-            let foil = foil_um.map_or_else(
-                || localizer.tr("dfm-profile-foil-any"),
-                |foil| format!("{foil} µm"),
-            );
-            return Some(format!(
-                "{}: {name} · {level} · {foil}",
-                localizer.tr("dfm-profile-source-template")
-            ));
-        }
-    }
-    profile
-        .sources
-        .values()
-        .any(|source| *source == ValueSource::Manual)
-        .then(|| localizer.tr("dfm-profile-source-manual"))
 }
 
 /// A level identifier as the window spells it.
@@ -474,23 +225,5 @@ pub(crate) fn level_label(localizer: &etcharion_i18n::Localizer, level: &str) ->
         "basic" => localizer.tr("dfm-level-basic"),
         "advanced" => localizer.tr("dfm-level-advanced"),
         _ => localizer.tr("dfm-level-extreme"),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_profile_keeps_its_origin_after_the_template_is_deleted() {
-        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/templates/rezonit.json");
-        let template = Template::read(&path).expect("the example template is valid");
-        let profile = template.create_profile("mine", "Mine", Level::Basic, 35, 2);
-        let en = etcharion_i18n::Localizer::new("en").expect("the test locale loads");
-        let text = origin_text(&en, &[], &profile).expect("a template origin");
-        assert!(text.contains("rezonit"), "{text}");
-        assert!(text.contains("no longer installed"), "{text}");
-        assert_eq!(profile.trace_width_nm, 200_000, "the profile still works");
     }
 }
