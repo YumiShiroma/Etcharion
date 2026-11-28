@@ -770,3 +770,6 @@ fn pair_mut<'a>(profile: &'a mut Profile, key: &str) -> Option<&'a mut [i64; 2]>
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests;

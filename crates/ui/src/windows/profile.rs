@@ -8,6 +8,9 @@ mod editor;
 mod fields;
 mod summary;
 
+#[cfg(test)]
+pub(crate) use editor::PROFILE_WINDOW;
+
 /// The profile window, the creation form and the saved profile book.
 #[derive(Debug)]
 pub(crate) struct ProfileUi {

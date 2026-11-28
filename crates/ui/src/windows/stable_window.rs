@@ -593,6 +593,13 @@ mod tests {
                 [360.0, 220.0],
                 [520.0, 420.0],
             ),
+            (
+                "profile",
+                crate::windows::profile::PROFILE_WINDOW,
+                [780.0, 620.0],
+                [560.0, 620.0],
+                [1040.0, 900.0],
+            ),
         ];
         for (name, size, default, min, max) in table {
             assert_eq!(size.default, default, "{name} default");

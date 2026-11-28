@@ -15113,3 +15113,24 @@ Four library tests pin an empty store, importing the example with its rows, a
 blank `source` refused before anything is written, and deleting a template
 leaving its profile intact; a profile-window test pins the origin note and the
 untouched 0.200 mm trace width.
+
+## 0.0.912 — the DFM profile window is two columns
+
+Command: `cargo test -p etcharion-ui --lib windows::profile`, debug test
+profile.
+Fixture: `docs/templates/rezonit.json`, read from disk by the tests; an empty
+class-2 profile; no customer data.
+
+The window opens at 780 × 620, keeps a minimum of 560 × 620 and a maximum of
+1040 × 900, and remembers its target in `layout.json`. Seventeen tests cover it.
+The default frame measures 780 wide and 620 tall on a 1000 × 900 screen; the
+same window on a 560 × 620 screen with a stored 560 × 620 rectangle stacks the
+identity above the checks and keeps 560 × 620 instead of widening. The summary
+counts 17 template, 1 IPC, 0 manual and 11 not-checked rows for the Rezonit
+Advanced 35 µm profile — 29 rows, the editor's table — and 0 template, 1 IPC and
+28 not checked for an empty class-2 profile; a class-1 profile has no IPC row.
+The Basic trace width is 0.200 mm and the Advanced one 0.150 mm in the preview,
+while the draft stays 0; 18 µm at Advanced reads 0.100 mm. An empty profile
+renders 28 «not checked» labels, a missing template renders «no longer
+installed» in the template group, a changed name turns the dirty note on, and
+`Esc`/`Enter` close and save while Enter in a focused text field does not.

@@ -463,6 +463,17 @@ its source map, and the template file is never read again. Deleting a template
 therefore leaves its profiles intact: the window shows the recorded id and says
 the template is **no longer installed** instead of losing the origin.
 
+The profile window is two columns at 780 × 620, with a minimum of 560 × 620
+and a maximum of 1040 × 900; the target rectangle is remembered in
+`layout.json`, `max_size` is set every frame and the target is forced for the
+first two frames. The left column says what the profile is: its name and id,
+the installed templates plus «Empty profile», an import row and one delete per
+template, then the service level, copper foil and IPC class as one-line rows.
+The right column says what it will check, grouped by where each value comes
+from. Below 720 points of content the columns stack in one scroll area
+(identity above the effect) instead of making the frame wider. `Esc` cancels;
+`Enter` saves when no text field has focus.
+
 The creation window asks for a name, a template or an empty profile, a service
 level (Базовый / Продвинутый / Предельный) and, when the template varies by
 foil, a copper thickness (18 / 35 / 70 / 105 µm, default 35). Creating resolves
@@ -620,18 +631,26 @@ The canonical board does not store a V-cut specification, so the engine uses the
 limit applies. The decision is named in the finding, which reports the measured
 inset, the limit and the source in one message.
 
-The profile page groups the limits by source: one section for the template
-(naming its level and foil), one for the IPC values (naming the editions and the
-class, marked secondary), one for manual edits, and one for everything no rule
-can read. Above them sit the two IPC-2221B rows: «Highest voltage on the board»
-(0 = ignore; used only for pairs where neither net states a voltage) and
-«Conductor condition», with the B1/B2/B4 meanings on one line.
-An unset row says «не задано — DFM не проверяет»; the board size says
-«задаёт фабрика» and the text parameters say «модель не несёт размер текста».
-Editing a field turns it manual and moves it to that section on the next frame.
-Changing the IPC class re-fills only the `IPC-…`-sourced rows and leaves template
-and manual values alone; the report header prints the template name, the level
-and the class beside the profile.
+The right column of the profile window is the summary of the limits that will
+apply, grouped by source: one group for the template (naming its template, level
+and foil, or saying the template is no longer installed), one for the IPC
+values (naming the edition and the class, marked secondary), one for manual
+edits, and one for everything no rule can read. Each group carries its count,
+and the footer repeats the checked, not-checked and total rows. Above the groups
+sit the two IPC-2221B fields: «Highest voltage on the board» (0 = ignore; used
+only for pairs where neither net states a voltage) and «Conductor condition»,
+with the B1/B2/B4 meanings on one line. The groups include the fields added for
+the voltage spacing, the dielectric minimum and the microvia capture land, target
+land and drill range.
+An unset row reads «не проверяется» and its hover text says
+«не задано — DFM не проверяет»; the board size says «задаёт фабрика» and the
+text parameters say «модель не несёт размер текста». The row is listed, never
+omitted. While creating, the summary is derived from the chosen template, level,
+foil and class without writing the draft; editing keeps the drag fields, and a
+changed value turns manual and moves to that group on the next frame. Changing
+the IPC class re-fills only the `IPC-…`-sourced rows and leaves template and
+manual values alone; the report header prints the template name, the level and
+the class beside the profile.
 
 Every value a created profile carries records where it came from: the template
 id, the service level and the foil, or «задано вручную» after the user edits it.

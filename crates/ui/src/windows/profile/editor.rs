@@ -834,3 +834,6 @@ pub(super) fn commit(
     book.put(saved.clone());
     saved
 }
+
+#[cfg(test)]
+mod tests;
