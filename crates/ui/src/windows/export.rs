@@ -635,6 +635,13 @@ impl Shell {
                 .tr_args("export-datum", &[("origin", self.localizer.tr(key))])
         });
         let target = path.clone();
+        // The frame is tooling, not board data: it is built here, on the
+        // stencil datum, and handed to the writer beside the selected paste.
+        let frame = if format == ExportFormat::StencilGerber && self.layout.show_stencil_frame {
+            self.stencil_frame_layer()
+        } else {
+            None
+        };
         let units = if matches!(
             format,
             ExportFormat::Gerber
@@ -642,7 +649,7 @@ impl Shell {
                 | ExportFormat::Dxf
                 | ExportFormat::NcDrill
         ) {
-            layers.len().max(1)
+            layers.len().max(1) + usize::from(frame.is_some())
         } else {
             1
         };
@@ -650,7 +657,7 @@ impl Shell {
         let label = path.display().to_string();
         let board = self.board.snapshot();
         if self.write_with_progress(board, progress, label, move |board, progress| {
-            let count = export(&board, &layers, format, &path, &progress)?;
+            let count = export(&board, &layers, frame, format, &path, &progress)?;
             let note = match &datum_note {
                 Some(extra) => {
                     format!("{note}: {count} · {} · {extra}", target.display())

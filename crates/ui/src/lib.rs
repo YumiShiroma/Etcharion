@@ -685,6 +685,10 @@ struct ShellUi {
     strip_measured_tool: Option<crate::tool_strip::StripTool>,
     /// Waivers saved beside the layout, grouped by board.
     waiver_book: waiver_book::WaiverBook,
+    /// The stencil frames installed on this machine.
+    pub(crate) frame_book: frame_book::FrameBook,
+    /// The stencil frame card, its library and the import.
+    pub(crate) frames: windows::FrameUi,
     /// The trace being drawn click by click.
     trace: draw_trace::TraceUi,
     /// The source and panel boards, and which one is in front.
@@ -700,6 +704,18 @@ struct ShellUi {
     /// A picker reports a change on every frame it is dragged; the frames of
     /// one press belong to one step, and releasing the pointer closes it.
     pub(crate) colour_step_open: bool,
+}
+
+impl ShellUi {
+    /// The window state with the books that live beside the layout.
+    ///
+    /// Kept out of `Shell::new` so that constructor stays a field per surface.
+    fn with_books() -> Self {
+        Self {
+            frame_book: frame_book::FrameBook::load(),
+            ..Self::default()
+        }
+    }
 }
 
 struct Shell {

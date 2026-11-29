@@ -719,6 +719,14 @@ impl Shell {
             self.reports_window(ctx);
         }
 
+        if self.ui.frames.open {
+            self.frame_library_window(ctx);
+        }
+
+        if self.ui.frames.import_open {
+            self.frame_import_window(ctx);
+        }
+
         if self.ui.export.open {
             self.export_window(ctx);
         }

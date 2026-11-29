@@ -97,10 +97,42 @@ pub(crate) fn write_selected_at(
     progress: Option<&etcharion_ui::Progress>,
     datum: Option<etcharion_model::Point>,
 ) -> Result<usize, String> {
-    let layers = selected
+    write_selected_extra(board, output, software, selected, progress, datum, None)
+}
+
+/// The stencil writer: the selected layers and the frame, from one datum.
+///
+/// The frame is tooling, not a board layer, so it arrives separately rather than
+/// being appended to the board the window opened. It is written like any other
+/// layer, named `Frame.gbr`, from the same datum as the paste.
+pub(crate) fn write_selected_with_frame(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+    software: &str,
+    selected: &[usize],
+    progress: Option<&etcharion_ui::Progress>,
+    datum: Option<etcharion_model::Point>,
+    frame: Option<&etcharion_model::Layer>,
+) -> Result<usize, String> {
+    write_selected_extra(board, output, software, selected, progress, datum, frame)
+}
+
+fn write_selected_extra(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+    software: &str,
+    selected: &[usize],
+    progress: Option<&etcharion_ui::Progress>,
+    datum: Option<etcharion_model::Point>,
+    frame: Option<&etcharion_model::Layer>,
+) -> Result<usize, String> {
+    let mut layers = selected
         .iter()
         .filter_map(|index| board.layers.get(*index))
         .collect::<Vec<_>>();
+    if let Some(frame) = frame {
+        layers.push(frame);
+    }
     let extensions = layers
         .iter()
         .map(|layer| {
@@ -204,6 +236,48 @@ mod tests {
             parsed.layer.object_points(&parsed.layer.objects[0])[0],
             Point::new(Nm::new(30_000_000), Nm::new(40_000_000)),
             "no datum keeps absolute coordinates"
+        );
+    }
+
+    #[test]
+    fn a_stencil_frame_is_written_from_the_paste_datum() {
+        let mut board = Board::new();
+        board.push(Layer::new("F_Paste", LayerKind::Paste, LayerSide::Top));
+        // The window places the frame's centre on the stencil datum; the writer
+        // subtracts the same datum, so the file carries the frame's own numbers
+        // around zero, exactly as the paste does.
+        let datum = Point::new(Nm::new(30_000_000), Nm::new(40_000_000));
+        let mut frame = Layer::new("Frame", LayerKind::Outline, LayerSide::None);
+        frame.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::new(datum.x.get() - 5_000_000), datum.y),
+                Point::new(Nm::new(datum.x.get() + 5_000_000), datum.y),
+            ],
+            &[],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let written = super::write_selected_with_frame(
+            &board,
+            dir.path(),
+            "etcharion",
+            &[0],
+            None,
+            Some(datum),
+            Some(&frame),
+        )
+        .expect("the paste and the frame are written");
+        assert_eq!(written, 2);
+        let bytes = std::fs::read(dir.path().join("Frame.gbr")).expect("the frame file exists");
+        let parsed = etcharion_gerber::parse("Frame.gbr", &bytes).expect("a valid Gerber");
+        assert_eq!(
+            parsed.layer.object_points(&parsed.layer.objects[0]),
+            &[
+                Point::new(Nm::new(-5_000_000), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(0)),
+            ]
         );
     }
 

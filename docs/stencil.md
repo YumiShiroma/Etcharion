@@ -1,0 +1,82 @@
+# Stencil frames
+
+A stencil frame is tooling, not decoration. Its outline, corners, cutouts and
+registration marks are what the stencil sheet is cut around, and they belong in
+the stencil export beside the paste. The frame is not board data: it is never
+part of a layer stack, a selection or an undo step.
+
+## Storage
+
+Frames live in `~/.config/etcharion/stencil-frames.json`, written atomically
+through the same temporary-and-rename path as every other book. One entry is:
+
+```json
+{
+  "id": "frame-1",
+  "name": "Frame",
+  "kind": {
+    "kind": "gerber",
+    "path": "/abs/path/to/frame.gbr",
+    "width_mm": 546.81,
+    "height_mm": 690.78,
+    "segments": 212,
+    "arcs": 11
+  }
+}
+```
+
+A Gerber frame is stored **by reference**: the absolute path of its own file and
+the extents measured when it was imported. The file is read where it lies and is
+never copied. The path is the only name the book keeps; the file's header, which
+may name a customer job, is never stored, printed or committed. `read_frame`
+renames the parsed layer to `Frame` and drops its X2 attributes before the
+geometry leaves the reader.
+
+A rectangle frame is created from four numbers and needs no file:
+
+```json
+{ "kind": "rectangle", "width_mm": 737.0, "height_mm": 737.0,
+  "corner_mm": 4.0, "line_mm": 4.0 }
+```
+
+A referenced file that has vanished stays listed. Its entry reads
+`cannot read: the file is missing` and offers `Remove`; it is not silently
+dropped, because a missing file must be visible before an order is cut.
+
+## Origin
+
+The frame's origin is always its centre. `read_frame` translates the drawing so
+the centre of its visible extents is `(0, 0)`, and every placement centres that
+point on the stencil datum — the stencil origin when the operator set one, Space
+otherwise. The paste aligns to the frame, not the frame to the paste. Nothing in
+the book stores a position or an angle, and no command translates or rotates a
+frame.
+
+## The panel
+
+The Stencil panel carries the frame card above `Layers`: a thumbnail of the
+contour with a centre cross, the frame's name, its size (`737.00 × 737.00 mm ·
+corner 4.00 mm`), and `origin centre · in the export on`, with `Library…` and
+`Import…`.
+
+The layer list gains one `Frame` row with the same dot, grip, name cell and two
+colour swatches as every other row. The dot takes the frame off the canvas and
+out of the stencil export together. The `Stencil frames` window lists every
+entry with `Use`, `Reveal` and `Remove`, the last import's result or refusal,
+and the reason a broken reference cannot be read.
+
+## The export
+
+When the frame's dot is on, the stencil export writes a `Frame.gbr` beside the
+paste layers. The frame is placed on the same datum the paste is written from,
+so the file's coordinates are the frame's own numbers around the datum, and the
+status line names that datum.
+
+## Tests
+
+`crates/project/src/frame.rs` reads a synthetic Gerber written to a `TempDir`,
+pins the centre, the measured extents, the segment and arc counts, and the three
+refusals (unreadable, empty, not Gerber). `crates/ui/src/frame_book.rs` pins the
+book round trip, an import that keeps only the path and numbers, a missing
+reference, a rectangle with no path and a refused write. The application's
+writer test pins `Frame.gbr` being written from the paste datum.

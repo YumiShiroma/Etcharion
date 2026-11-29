@@ -387,6 +387,7 @@ impl Shell {
                 ));
             }
         }
+        self.stencil_frame_card(ui);
         self.stencil_layers(ui);
     }
 }

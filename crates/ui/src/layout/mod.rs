@@ -247,6 +247,21 @@ pub struct Layout {
     /// Whether Stencil prefers the panel; honoured once a panel exists.
     #[serde(default)]
     pub(crate) stencil_target: crate::documents::StencilTarget,
+    /// The stencil frame chosen from the library, by its identifier.
+    ///
+    /// The frame's file is read in place, so the layout remembers the library
+    /// entry and never the file's contents or its header.
+    #[serde(default)]
+    pub(crate) stencil_frame: Option<String>,
+    /// Whether the stencil frame is drawn and written to the export.
+    ///
+    /// The frame is tooling, so its row behaves like a layer: the dot takes it
+    /// off the canvas and out of the stencil export at once.
+    #[serde(default = "yes")]
+    pub(crate) show_stencil_frame: bool,
+    /// The frame row's flash and draw colours.
+    #[serde(default = "frame_colours")]
+    pub(crate) stencil_frame_colours: etcharion_model::LayerColors,
     /// Interface language; empty follows the command line.
     #[serde(default)]
     pub(crate) language: String,
@@ -604,6 +619,15 @@ fn default_width_presets() -> [f32; 2] {
 
 fn yes() -> bool {
     true
+}
+
+/// The two colours a stencil frame draws with: the accent gold and its pale
+/// partner, so the frame reads as tooling rather than board copper.
+fn frame_colours() -> etcharion_model::LayerColors {
+    etcharion_model::LayerColors {
+        flash: [216, 165, 66, 255],
+        draw: [240, 211, 154, 255],
+    }
 }
 
 #[cfg(test)]

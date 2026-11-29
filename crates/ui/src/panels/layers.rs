@@ -304,6 +304,116 @@ impl Shell {
         }
     }
 
+    /// The stencil frame's row in the Stencil layer list.
+    ///
+    /// It is a row of this list, not a board layer: its type cell names the
+    /// tooling, its name is the frame's, and its dot takes the frame off the
+    /// canvas and out of the stencil export together. The row never enters the
+    /// stack plan, so no drag or edit command can reach it.
+    fn stencil_frame_row(&mut self, ui: &mut egui::Ui) -> egui::Rect {
+        let Some(entry) = self.current_frame() else {
+            return egui::Rect::NOTHING;
+        };
+        let name = entry.name.clone();
+        let objects = entry.counts().map_or(0, |(segments, arcs)| segments + arcs);
+        let mut visible = self.layout.show_stencil_frame;
+        let was = visible;
+        let dot = colour32(self.layout.stencil_frame_colours.flash);
+        let spec = layer_row::RowSpec {
+            id: egui::Id::new("stencil-frame-row"),
+            theme: self.theme,
+            dot,
+            visible,
+            name: &name,
+            trailing: layer_row::RowTrailing {
+                colours: self.layout.layer_colours,
+                objects: self.layout.layer_objects,
+            },
+        };
+        let scaffold = layer_row::row_scaffold(ui, spec, |ui, columns, trailing, clicked| {
+            if clicked {
+                visible = !visible;
+            }
+            let label = self.localizer.tr("panel-frame");
+            let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
+            egui::ComboBox::from_id_salt("stencil-frame-type")
+                .selected_text(egui::RichText::new(&label).size(9.5))
+                .width(columns.ty)
+                .wrap_mode(egui::TextWrapMode::Truncate)
+                .show_ui(&mut cell, |ui| {
+                    let _ = ui.selectable_label(true, &label);
+                })
+                .response
+                .on_hover_text(&label);
+            let text = egui::RichText::new(&name).size(11.5);
+            let text = if visible {
+                text
+            } else {
+                text.color(egui::Color32::from_gray(120))
+            };
+            let name_rect = layer_name_cell(ui, &name, text, columns.name).rect;
+            self.frame_row_trailing(ui, objects, trailing.colours, trailing.objects);
+            name_rect
+        });
+        if was != visible {
+            self.layout.show_stencil_frame = visible;
+        }
+        scaffold.rect
+    }
+
+    /// The count and the two swatches at the frame row's right edge.
+    fn frame_row_trailing(
+        &mut self,
+        ui: &mut egui::Ui,
+        count: usize,
+        show_colours: bool,
+        show_objects: bool,
+    ) {
+        if !show_colours && !show_objects {
+            return;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if show_colours {
+                self.frame_colour_buttons(ui);
+            }
+            if show_objects {
+                let text = format!("{count}");
+                let mut cell = super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
+                cell.add(
+                    egui::Label::new(
+                        egui::RichText::new(&text)
+                            .size(9.5)
+                            .monospace()
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(text);
+            }
+        });
+    }
+
+    /// The frame's two colours: a preference, not a board edit.
+    fn frame_colour_buttons(&mut self, ui: &mut egui::Ui) {
+        let stored = self.layout.stencil_frame_colours;
+        let mut draw = colour32(stored.draw);
+        let mut changed = ui
+            .color_edit_button_srgba(&mut draw)
+            .on_hover_text(self.localizer.tr("layer-draw-colour"))
+            .changed();
+        let mut flash = colour32(stored.flash);
+        changed |= ui
+            .color_edit_button_srgba(&mut flash)
+            .on_hover_text(self.localizer.tr("layer-flash-colour"))
+            .changed();
+        if changed {
+            self.layout.stencil_frame_colours = etcharion_model::LayerColors {
+                flash: rgba(flash),
+                draw: rgba(draw),
+            };
+        }
+    }
+
     /// The panel header: the name, the count and the row actions.
     fn layer_header(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
@@ -405,14 +515,30 @@ impl Shell {
         ui.separator();
         ui.strong(self.localizer.tr("panel-layers"));
         let indices = layer_row::stencil_indices(&self.layers);
+        // The frame sits where the mockup puts it: after the paste rows and
+        // before the board outline.
+        let outline = indices.iter().copied().find(|index| {
+            self.layers
+                .get(*index)
+                .is_some_and(layer_row::LayerRow::is_outline)
+        });
         egui::ScrollArea::vertical()
             .id_salt("stencil-layers")
             .max_height(ui.available_height())
             .auto_shrink([false, false])
             .show(ui, |ui| {
+                let mut drew_frame = false;
                 for index in indices {
+                    if outline == Some(index) {
+                        self.stencil_frame_row(ui);
+                        drew_frame = true;
+                        ui.add_space(2.0);
+                    }
                     self.layer_row_editor(ui, index);
                     ui.add_space(2.0);
+                }
+                if !drew_frame {
+                    self.stencil_frame_row(ui);
                 }
             });
         // Dragging is for the CAM stack; Stencil does not reorder.

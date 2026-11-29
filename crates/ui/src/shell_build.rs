@@ -156,7 +156,7 @@ impl Shell {
             recipes: RecipeBook::load(),
             recipe_name: String::new(),
             history: History::new(100),
-            ui: ShellUi::default(),
+            ui: ShellUi::with_books(),
             gpu_watch: Arc::clone(&hooks.watch),
             hooks,
             frame: FrameState::measured(

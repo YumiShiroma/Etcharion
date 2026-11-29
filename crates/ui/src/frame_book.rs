@@ -9,10 +9,6 @@
 //! Every frame's origin is its centre. Nothing here stores a position or an
 //! angle: placing a frame is the datum's job, not the frame's.
 
-// The library is wired to the Stencil panel by the next change; until then the
-// book's import, remove and rectangle helpers exist only for its own tests.
-#![allow(dead_code)]
-
 use std::path::{Path, PathBuf};
 
 use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
@@ -150,6 +146,10 @@ pub(crate) struct ImportedFrame {
 
 impl ImportedFrame {
     /// The sentence the import reports, in the engine's own words.
+    ///
+    /// The interface says it in the operator's language; this is the shape the
+    /// contract pins.
+    #[cfg(test)]
     #[must_use]
     pub(crate) fn sentence(&self) -> String {
         format!(

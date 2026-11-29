@@ -105,6 +105,7 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
     std::sync::Arc::new(
         |board: &etcharion_model::Board,
          layers: &[usize],
+         frame: Option<etcharion_model::Layer>,
          format: etcharion_ui::ExportFormat,
          path: &std::path::Path,
          progress: &etcharion_ui::Progress|
@@ -119,14 +120,17 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                 ),
                 etcharion_ui::ExportFormat::StencilGerber => {
                     // The stencil job reads from its own datum when the operator
-                    // set one, else from the project origin.
-                    crate::cli::export::write_selected_at(
+                    // set one, else from the project origin. The frame, when the
+                    // switch is on, is written beside the paste from that same
+                    // datum.
+                    crate::cli::export::write_selected_with_frame(
                         board,
                         path,
                         "etcharion",
                         layers,
                         Some(progress),
                         Some(board.origins.stencil_or_space()),
+                        frame.as_ref(),
                     )
                 }
                 etcharion_ui::ExportFormat::Odb => {
