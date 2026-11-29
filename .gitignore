@@ -1,6 +1,9 @@
 # Build output
 /target
 **/target
+# An out-of-tree CARGO_TARGET_DIR rooted in the repository, e.g. `target-footer`
+# for a parallel gate; never source, and 1.7 GB of objects editors would list.
+/target*/
 /dist/
 
 # Local tooling
