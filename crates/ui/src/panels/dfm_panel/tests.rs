@@ -390,6 +390,28 @@ fn opening_setup_shows_the_limits_the_profile_and_the_netlist_action() {
 }
 
 #[test]
+fn setup_remembers_its_open_state_across_repaints() {
+    let mut harness = harness([430.0, 900.0], probe(true, None, Vec::new()));
+    harness.run();
+    harness.get_by_label("Setup").click();
+    for _ in 0..5 {
+        harness.run();
+    }
+    assert!(
+        harness.query_by_label("Limits").is_some(),
+        "the open state survives a repaint"
+    );
+    harness.get_by_label("Setup").click();
+    for _ in 0..3 {
+        harness.run();
+    }
+    assert!(
+        harness.query_by_label("Limits").is_none(),
+        "Setup closes again on the next click"
+    );
+}
+
+#[test]
 fn the_result_state_shows_the_counts_the_top_rules_and_three_actions() {
     let mut harness = harness(
         [430.0, 900.0],
@@ -437,6 +459,145 @@ fn the_result_state_shows_the_counts_the_top_rules_and_three_actions() {
     assert!(
         first < second && second < third,
         "the rules are ordered by count: {first}, {second}, {third}"
+    );
+}
+
+#[test]
+fn last_run_is_named_before_a_new_run_and_after_one() {
+    let mut before = probe(true, None, Vec::new());
+    before.last_run_age = Some(std::time::Duration::from_secs(2 * 60));
+    let mut before_dock = harness([430.0, 900.0], before);
+    for _ in 0..3 {
+        before_dock.run();
+    }
+    assert!(
+        before_dock.query_by_label("Last run · 2 min ago").is_some(),
+        "an earlier run of this board is named"
+    );
+
+    let mut finished = probe(true, Some(report(Vec::new())), Vec::new());
+    finished.age = Some(std::time::Duration::from_secs(2 * 60));
+    let mut after_dock = harness([430.0, 900.0], finished);
+    for _ in 0..3 {
+        after_dock.run();
+    }
+    assert!(
+        after_dock.query_by_label("Last run · 2 min ago").is_some(),
+        "the result state names its age"
+    );
+}
+
+#[test]
+fn a_profile_without_a_report_shows_no_profile_and_the_setup_action() {
+    let mut harness = harness([430.0, 900.0], probe(false, None, Vec::new()));
+    for _ in 0..3 {
+        harness.run();
+    }
+    assert!(
+        harness
+            .query_by_label("DFM · no profile · not run")
+            .is_some(),
+        "the summary line says there is no profile"
+    );
+    assert!(
+        harness.query_by_label("New profile").is_some(),
+        "Setup offers the way to create one while it is closed"
+    );
+    harness.get_by_label("New profile").click();
+    for _ in 0..3 {
+        harness.run();
+    }
+    assert!(
+        harness.state().actions.contains(&PanelAction::NewProfile),
+        "the setup action opens the creation wizard"
+    );
+}
+
+#[test]
+fn the_dock_fits_at_430_and_stacks_its_actions_at_300() {
+    for width in [430.0, 300.0] {
+        let mut harness = harness(
+            [width, 900.0],
+            probe(
+                true,
+                Some(report(vec![finding(
+                    "copper.spacing",
+                    Severity::Warning,
+                    96,
+                )])),
+                three_rules(),
+            ),
+        );
+        for _ in 0..3 {
+            harness.run();
+        }
+        assert!(
+            harness.state().used <= width + 0.5,
+            "a row at {width} is {} points wide",
+            harness.state().used
+        );
+        assert_eq!(
+            harness.ctx.content_rect().width(),
+            width,
+            "the dock content resized the window"
+        );
+        assert!(
+            harness.query_by_label("Setup").is_some(),
+            "Setup is drawn at {width}"
+        );
+    }
+
+    let mut narrow = harness(
+        [300.0, 900.0],
+        probe(
+            true,
+            Some(report(vec![finding(
+                "copper.spacing",
+                Severity::Warning,
+                96,
+            )])),
+            three_rules(),
+        ),
+    );
+    for _ in 0..3 {
+        narrow.run();
+    }
+    let checklist = narrow.get_by_label("Open checklist").rect().center().y;
+    let run = narrow.get_by_label("Run DFM").rect().center().y;
+    let waive = narrow.get_by_label("Waive…").rect().center().y;
+    assert!(
+        checklist < run && run < waive,
+        "the three result actions stack at 300: {checklist}, {run}, {waive}"
+    );
+}
+
+#[test]
+fn the_footer_keeps_the_stale_note_inside_the_dock() {
+    let mut probe = probe(
+        true,
+        Some(report(vec![finding(
+            "copper.spacing",
+            Severity::Warning,
+            96,
+        )])),
+        three_rules(),
+    );
+    probe.stale = true;
+    let mut harness = harness([300.0, 900.0], probe);
+    for _ in 0..3 {
+        harness.run();
+    }
+    assert!(
+        harness
+            .query_by_label("The board changed after this run")
+            .is_some(),
+        "the stale note stays in the fixed footer"
+    );
+    assert!(
+        harness
+            .query_by_label("38063 objects · 11 layers")
+            .is_some(),
+        "the footer keeps the board line"
     );
 }
 
