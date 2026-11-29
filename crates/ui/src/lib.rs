@@ -30,6 +30,7 @@ mod edit_status;
 mod files;
 mod finding_rows;
 mod fonts;
+mod frame_book;
 mod gpu_watch;
 mod hatch;
 mod icons;
