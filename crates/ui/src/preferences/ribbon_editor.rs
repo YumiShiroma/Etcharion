@@ -12,6 +12,10 @@
 use super::*;
 use crate::ribbon::{self, RibbonAction, RibbonEntry};
 
+pub(super) mod drag;
+
+use drag::{DragEnd, RowDrag, RowKind, row_ink};
+
 /// Height of one row in either pane, the same 24 points every page uses.
 const ROW: f32 = 24.0;
 /// Gap between the two panes.
@@ -167,9 +171,9 @@ impl Shell {
         if let Some(mode) = picked
             && select_mode(&mut self.layout.preferences_ribbon_mode, mode)
         {
-            self.preferences.ribbon_drag = None;
-            self.preferences.ribbon_from = None;
-            self.preferences.ribbon_drop = None;
+            let mut drag = RowDrag::read(&self.preferences);
+            drag.settle(DragEnd::Cancelled);
+            drag.write(&mut self.preferences);
         }
     }
 
@@ -503,7 +507,12 @@ impl Shell {
                             };
                             rows.push((entry, rect));
                         }
-                        self.ribbon_drag_drop(ui, mode, &rows);
+                        let drag = self.ribbon_drag_drop(ui, mode, &rows);
+                        if drag.armed() {
+                            for (index, (_, rect)) in rows.iter().enumerate() {
+                                self.ribbon_row_indicator(ui, *rect, index, drag);
+                            }
+                        }
                     });
             });
     }
@@ -560,6 +569,9 @@ impl Shell {
     }
 
     /// One row of the active list, with its grip, marker and buttons.
+    ///
+    /// The row is never disabled: its ink comes from [`row_ink`], and the only
+    /// row that loses colour is the one the drag lifted.
     fn ribbon_order_row(
         &mut self,
         ui: &mut egui::Ui,
@@ -569,62 +581,51 @@ impl Shell {
         len: usize,
         action_inset: f32,
     ) -> egui::Rect {
-        let accent = self.theme.accent();
+        let entry = RibbonEntry::Action(action);
+        let changed = ribbon::changed(&self.layout, mode, action);
+        let kind = if action.applies(mode) {
+            RowKind::Applies
+        } else {
+            RowKind::Skipped
+        };
+        let lifted = RowDrag::read(&self.preferences).lifted(entry);
+        let ink = row_ink(self.theme, kind, changed, lifted);
         let width = ui.available_width();
         let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, ROW));
-        let applies = action.applies(mode);
-        let changed = ribbon::changed(&self.layout, mode, action);
-        if self.preferences.ribbon_drop == Some(index) {
-            ui.painter()
-                .hline(rect.x_range(), rect.top(), egui::Stroke::new(1.5, accent));
+        let mut name = egui::RichText::new(self.localizer.tr(action.label_key()))
+            .size(11.0)
+            .color(ink.label);
+        if ink.italic {
+            name = name.italics();
         }
         ui.allocate_ui_with_layout(
             egui::vec2(width, ROW),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let grip = ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(fonts::ICON_GRIP)
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    )
-                    .sense(egui::Sense::drag()),
-                );
-                if grip.drag_started() {
-                    self.preferences.ribbon_drag = Some(RibbonEntry::Action(action));
-                    self.preferences.ribbon_from = Some(index);
-                    self.preferences.ribbon_drop = Some(index);
+                if ribbon_grip(ui, ink.number) {
+                    RowDrag::read(&self.preferences)
+                        .lift(entry, index)
+                        .write(&mut self.preferences);
                 }
                 ui.label(
                     egui::RichText::new(format!("{:02}", index + 1))
                         .size(9.5)
                         .monospace()
-                        .color(self.theme.text_tertiary()),
+                        .color(ink.number),
                 );
                 ui.add(
                     self.icons
                         .image(ui.ctx(), action.icon())
                         .fit_to_exact_size(egui::vec2(12.0, 12.0))
-                        .tint(if changed {
-                            accent
-                        } else {
-                            self.theme.text_secondary()
-                        }),
+                        .tint(ink.icon),
                 );
-                let name = self.localizer.tr(action.label_key());
-                let mut text = egui::RichText::new(name).size(11.0);
-                if applies {
-                    text = text.color(self.theme.text());
-                } else {
-                    text = text.color(self.theme.text_tertiary()).italics();
-                }
-                ui.add(egui::Label::new(text).truncate().selectable(false));
-                if !applies {
+                ui.add(egui::Label::new(name).truncate().selectable(false));
+                if kind == RowKind::Skipped {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("prefs-ribbon-skip-note"))
                             .size(8.0)
-                            .color(self.theme.text_tertiary()),
+                            .color(ink.number),
                     )
                     .on_hover_text(applicability_hint(
                         &self.localizer,
@@ -632,36 +633,7 @@ impl Shell {
                         action,
                     ));
                 }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(action_inset);
-                    if changed {
-                        ui.label(egui::RichText::new("•").size(10.0).color(accent))
-                            .on_hover_text(self.localizer.tr("prefs-ribbon-changed"));
-                    }
-                    if ui
-                        .add(egui::Button::new(fonts::ICON_MINUS).frame(false))
-                        .on_hover_text(self.localizer.tr("prefs-ribbon-remove"))
-                        .clicked()
-                    {
-                        ribbon::remove(&mut self.layout, mode, action);
-                    }
-                    if index + 1 < len
-                        && ui
-                            .add(egui::Button::new(fonts::arrow_down()).frame(false))
-                            .on_hover_text(self.localizer.tr("prefs-ribbon-move-down"))
-                            .clicked()
-                    {
-                        ribbon::move_entry(&mut self.layout, mode, action, 1);
-                    }
-                    if index > 0
-                        && ui
-                            .add(egui::Button::new(fonts::arrow_up()).frame(false))
-                            .on_hover_text(self.localizer.tr("prefs-ribbon-move-up"))
-                            .clicked()
-                    {
-                        ribbon::move_entry(&mut self.layout, mode, action, -1);
-                    }
-                });
+                self.ribbon_row_actions(ui, mode, entry, index, len, action_inset, changed);
             },
         );
         rect
@@ -676,106 +648,176 @@ impl Shell {
         len: usize,
         action_inset: f32,
     ) -> egui::Rect {
+        let entry = RibbonEntry::Separator;
+        let lifted = RowDrag::read(&self.preferences).lifted(entry);
+        let ink = row_ink(self.theme, RowKind::Separator, false, lifted);
         let width = ui.available_width();
         let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, ROW));
-        if self.preferences.ribbon_drop == Some(index) {
-            ui.painter().hline(
-                rect.x_range(),
-                rect.top(),
-                egui::Stroke::new(1.5, self.theme.accent()),
-            );
-        }
         ui.allocate_ui_with_layout(
             egui::vec2(width, ROW),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                let grip = ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(fonts::ICON_GRIP)
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    )
-                    .sense(egui::Sense::drag()),
-                );
-                if grip.drag_started() {
-                    self.preferences.ribbon_drag = Some(RibbonEntry::Separator);
-                    self.preferences.ribbon_from = Some(index);
-                    self.preferences.ribbon_drop = Some(index);
+                if ribbon_grip(ui, ink.number) {
+                    RowDrag::read(&self.preferences)
+                        .lift(entry, index)
+                        .write(&mut self.preferences);
                 }
                 ui.label(
                     egui::RichText::new(format!("{:02}", index + 1))
                         .size(9.5)
                         .monospace()
-                        .color(self.theme.text_tertiary()),
+                        .color(ink.number),
                 );
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(self.localizer.tr("prefs-ribbon-separator"))
                             .size(11.0)
-                            .color(self.theme.text_tertiary()),
+                            .color(ink.label),
                     )
                     .truncate()
                     .selectable(false),
                 );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.add_space(action_inset);
-                    if ui
-                        .add(egui::Button::new(fonts::ICON_MINUS).frame(false))
-                        .on_hover_text(self.localizer.tr("prefs-ribbon-remove"))
-                        .clicked()
-                    {
-                        ribbon::remove_at(&mut self.layout, mode, index);
-                    }
-                    if index + 1 < len
-                        && ui
-                            .add(egui::Button::new(fonts::arrow_down()).frame(false))
-                            .on_hover_text(self.localizer.tr("prefs-ribbon-move-down"))
-                            .clicked()
-                    {
-                        ribbon::move_index(&mut self.layout, mode, index, 1);
-                    }
-                    if index > 0
-                        && ui
-                            .add(egui::Button::new(fonts::arrow_up()).frame(false))
-                            .on_hover_text(self.localizer.tr("prefs-ribbon-move-up"))
-                            .clicked()
-                    {
-                        ribbon::move_index(&mut self.layout, mode, index, -1);
-                    }
-                });
+                self.ribbon_row_actions(ui, mode, entry, index, len, action_inset, false);
             },
         );
         rect
     }
 
-    /// Tracks the pointer over the list and applies a released drag.
+    /// The right-hand buttons of a row: changed dot, remove, down and up.
+    fn ribbon_row_actions(
+        &mut self,
+        ui: &mut egui::Ui,
+        mode: Mode,
+        entry: RibbonEntry,
+        index: usize,
+        len: usize,
+        action_inset: f32,
+        changed: bool,
+    ) {
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.add_space(action_inset);
+            if changed {
+                ui.label(
+                    egui::RichText::new("•")
+                        .size(10.0)
+                        .color(self.theme.accent()),
+                )
+                .on_hover_text(self.localizer.tr("prefs-ribbon-changed"));
+            }
+            if ui
+                .add(egui::Button::new(fonts::ICON_MINUS).frame(false))
+                .on_hover_text(self.localizer.tr("prefs-ribbon-remove"))
+                .clicked()
+            {
+                ribbon_remove(&mut self.layout, mode, entry, index);
+            }
+            if index + 1 < len
+                && ui
+                    .add(egui::Button::new(fonts::arrow_down()).frame(false))
+                    .on_hover_text(self.localizer.tr("prefs-ribbon-move-down"))
+                    .clicked()
+            {
+                ribbon_nudge(&mut self.layout, mode, entry, index, 1);
+            }
+            if index > 0
+                && ui
+                    .add(egui::Button::new(fonts::arrow_up()).frame(false))
+                    .on_hover_text(self.localizer.tr("prefs-ribbon-move-up"))
+                    .clicked()
+            {
+                ribbon_nudge(&mut self.layout, mode, entry, index, -1);
+            }
+        });
+    }
+
+    /// The drag's hover fill and drop line, over the row they belong to.
+    ///
+    /// Painted from the row rectangle and [`RowDrag`] alone, after the row's own
+    /// widgets: no row is ever disabled, so neither mark can disappear with an
+    /// enabled state, and a row's content cannot cover them.
+    fn ribbon_row_indicator(&self, ui: &egui::Ui, rect: egui::Rect, index: usize, drag: RowDrag) {
+        let accent = self.theme.accent();
+        if ui
+            .ctx()
+            .pointer_latest_pos()
+            .is_some_and(|pointer| rect.contains(pointer))
+        {
+            ui.painter().rect_filled(
+                rect,
+                egui::CornerRadius::same(4),
+                accent.gamma_multiply(0.08),
+            );
+        }
+        if drag.drop_at() == Some(index) {
+            ui.painter()
+                .hline(rect.x_range(), rect.top(), egui::Stroke::new(1.5, accent));
+        }
+    }
+
+    /// Tracks the pointer over the list and ends the gesture on every exit.
+    ///
+    /// Returns what is still armed, so the caller paints the hover fill and the
+    /// drop line from it. A release applies the move; `Esc`, a lost focus and a
+    /// mode switch cancel it and put the stored order back, because the move is
+    /// only ever applied on the drop.
     fn ribbon_drag_drop(
         &mut self,
         ui: &mut egui::Ui,
         mode: Mode,
         rows: &[(RibbonEntry, egui::Rect)],
-    ) {
-        if self.preferences.ribbon_drag.is_none() {
-            return;
+    ) -> RowDrag {
+        let mut drag = RowDrag::read(&self.preferences);
+        if !drag.armed() {
+            return drag;
         }
-        if let Some(pointer) = ui.ctx().pointer_latest_pos() {
-            self.preferences.ribbon_drop = rows
-                .iter()
-                .position(|(_, rect)| pointer.y < rect.center().y)
-                .or(Some(rows.len()));
+        let cancelled = ui
+            .ctx()
+            .input(|input| input.key_pressed(egui::Key::Escape) || !input.focused);
+        let released = ui.ctx().input(|input| input.pointer.any_released());
+        let end = if cancelled {
+            DragEnd::Cancelled
+        } else if released {
+            DragEnd::Dropped
+        } else {
+            DragEnd::Held
+        };
+        drag.follow(rows, ui.ctx().pointer_latest_pos());
+        if let Some((from, to)) = drag.settle(end) {
+            ribbon::move_to(&mut self.layout, mode, from, to);
         }
-        if ui.ctx().input(|input| input.pointer.any_released()) {
-            if let (Some(from), Some(to)) =
-                (self.preferences.ribbon_from, self.preferences.ribbon_drop)
-            {
-                ribbon::move_to(&mut self.layout, mode, from, to);
-            }
-            self.preferences.ribbon_drag = None;
-            self.preferences.ribbon_from = None;
-            self.preferences.ribbon_drop = None;
-        }
+        drag.write(&mut self.preferences);
+        drag
     }
+}
+
+/// The grip a row is dragged by; true on the frame the drag starts.
+fn ribbon_grip(ui: &mut egui::Ui, colour: egui::Color32) -> bool {
+    ui.add(
+        egui::Label::new(
+            egui::RichText::new(fonts::ICON_GRIP)
+                .size(9.0)
+                .color(colour),
+        )
+        .sense(egui::Sense::drag()),
+    )
+    .drag_started()
+}
+
+/// Removes a row, whichever kind it is.
+fn ribbon_remove(layout: &mut Layout, mode: Mode, entry: RibbonEntry, index: usize) {
+    match entry {
+        RibbonEntry::Action(action) => ribbon::remove(layout, mode, action),
+        RibbonEntry::Separator => ribbon::remove_at(layout, mode, index),
+    };
+}
+
+/// Moves a row by `delta`, whichever kind it is.
+fn ribbon_nudge(layout: &mut Layout, mode: Mode, entry: RibbonEntry, index: usize, delta: isize) {
+    match entry {
+        RibbonEntry::Action(action) => ribbon::move_entry(layout, mode, action, delta),
+        RibbonEntry::Separator => ribbon::move_index(layout, mode, index, delta),
+    };
 }
 
 /// The hover text a row prints: its key when the mode can run it, the

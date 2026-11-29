@@ -197,3 +197,206 @@ fn a_620_point_window_does_not_widen_for_the_tools_page() {
         state.page
     );
 }
+
+/// Three rows as the right pane draws them, one 24-point row each.
+fn drag_rows(
+    entries: &[crate::ribbon::RibbonEntry],
+) -> Vec<(crate::ribbon::RibbonEntry, egui::Rect)> {
+    entries
+        .iter()
+        .copied()
+        .enumerate()
+        .map(|(index, entry)| {
+            let top = 100.0 + index as f32 * 24.0;
+            (
+                entry,
+                egui::Rect::from_min_size(egui::pos2(0.0, top), egui::vec2(200.0, 24.0)),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_drag_dims_only_the_row_it_lifted() {
+    use super::ribbon_editor::drag::{DragEnd, RowDrag, RowKind, row_ink};
+    use crate::ribbon::{RibbonAction, RibbonEntry};
+
+    let theme = Theme::Dark;
+    let entries = [
+        RibbonEntry::Action(RibbonAction::New),
+        RibbonEntry::Action(RibbonAction::Origins),
+        RibbonEntry::Action(RibbonAction::Save),
+    ];
+    let rows = drag_rows(&entries);
+    let before: Vec<_> = entries
+        .iter()
+        .map(|_| row_ink(theme, RowKind::Applies, false, false))
+        .collect();
+
+    let mut drag = RowDrag::default();
+    assert!(!drag.armed(), "no drag before the grip is pressed");
+    drag = drag.lift(entries[1], 1);
+    assert!(drag.armed());
+    // The pointer sits in the last row's upper half: the drop lands before it.
+    drag.follow(&rows, Some(egui::pos2(20.0, 150.0)));
+    assert_eq!(drag.drop_at(), Some(2));
+
+    // What each row paints while the gesture holds: only the source row dims.
+    for (index, entry) in entries.iter().enumerate() {
+        let ink = row_ink(theme, RowKind::Applies, false, drag.lifted(*entry));
+        assert_eq!(ink.lifted, index == 1, "{} paints lifted", entry.key());
+        if index == 1 {
+            assert_ne!(
+                ink.label, before[index].label,
+                "the lifted row keeps full ink"
+            );
+        } else {
+            assert_eq!(
+                ink,
+                before[index],
+                "{} changed while another row was dragged",
+                entry.key()
+            );
+        }
+    }
+
+    assert_eq!(drag.settle(DragEnd::Dropped), Some((1, 2)));
+    assert!(!drag.armed(), "the drop leaves nothing armed");
+    assert_eq!(drag.drop_at(), None);
+    for (index, entry) in entries.iter().enumerate() {
+        assert_eq!(
+            row_ink(theme, RowKind::Applies, false, drag.lifted(*entry)),
+            before[index],
+            "{} did not return to its own ink after the drop",
+            entry.key()
+        );
+    }
+}
+
+#[test]
+fn a_moved_row_keeps_the_colour_it_had_before_the_move() {
+    use super::ribbon_editor::drag::{DragEnd, RowDrag, RowKind, row_ink};
+    use crate::ribbon::{self, RibbonEntry};
+
+    let theme = Theme::Dark;
+    let mut layout = Layout::default();
+    let mode = Mode::Cam;
+    layout.ribbons.insert(
+        mode,
+        RibbonArrangement {
+            order: vec!["new".to_owned(), "save".to_owned(), "origins".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    let before: Vec<(RibbonEntry, _)> = ribbon::order(&layout, mode)
+        .into_iter()
+        .map(|entry| (entry, row_ink(theme, RowKind::Applies, false, false)))
+        .collect();
+    let rows = drag_rows(&ribbon::order(&layout, mode));
+
+    let mut drag = RowDrag::read(&PreferencesUi::default()).lift(rows[0].0, 0);
+    drag.follow(&rows, Some(egui::pos2(20.0, 900.0)));
+    let (from, to) = drag.settle(DragEnd::Dropped).expect("a drop applies");
+    assert!(ribbon::move_to(&mut layout, mode, from, to));
+
+    let after = ribbon::order(&layout, mode);
+    assert_eq!(after.len(), before.len(), "a move keeps every row");
+    for (entry, before) in before {
+        let lift = RowDrag::read(&PreferencesUi::default()).lifted(entry);
+        let ink = row_ink(theme, RowKind::Applies, false, lift);
+        assert_eq!(
+            ink.label,
+            before.label,
+            "{} changed colour after the move",
+            entry.key()
+        );
+        assert_eq!(ink.number, before.number);
+        assert_eq!(ink.italic, before.italic);
+        assert!(
+            !ink.lifted,
+            "{} is still dimmed after the move",
+            entry.key()
+        );
+        assert!(after.contains(&entry), "{} left the list", entry.key());
+    }
+}
+
+#[test]
+fn escape_during_a_drag_restores_the_order_and_clears_the_state() {
+    use super::ribbon_editor::drag::{DragEnd, RowDrag};
+    use crate::ribbon::{self, RibbonEntry};
+
+    let mut layout = Layout::default();
+    let mode = Mode::Cam;
+    layout.ribbons.insert(
+        mode,
+        RibbonArrangement {
+            order: vec!["new".to_owned(), "save".to_owned(), "origins".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    let order = ribbon::order(&layout, mode);
+    let rows = drag_rows(&order);
+
+    let mut prefs = PreferencesUi::default();
+    RowDrag::read(&prefs)
+        .lift(RibbonEntry::Action(crate::ribbon::RibbonAction::Save), 1)
+        .write(&mut prefs);
+    assert!(RowDrag::read(&prefs).armed());
+
+    let mut drag = RowDrag::read(&prefs);
+    drag.follow(&rows, Some(egui::pos2(20.0, 900.0)));
+    assert_eq!(drag.settle(DragEnd::Cancelled), None, "Esc moves nothing");
+    drag.write(&mut prefs);
+
+    assert_eq!(ribbon::order(&layout, mode), order, "Esc changed the order");
+    assert_eq!(prefs.ribbon_drag, None);
+    assert_eq!(prefs.ribbon_from, None);
+    assert_eq!(prefs.ribbon_drop, None);
+    assert!(!RowDrag::read(&prefs).armed());
+}
+
+#[test]
+fn a_skipped_row_stays_skipped_and_is_never_dimmed() {
+    use super::ribbon_editor::drag::{RowKind, row_ink};
+    use crate::ribbon::RibbonAction;
+
+    for theme in [Theme::Dark, Theme::Midnight, Theme::Light] {
+        let skipped = row_ink(theme, RowKind::Skipped, false, false);
+        assert_eq!(skipped.label, theme.text_tertiary());
+        assert!(skipped.italic, "a skipped row stays italic");
+        assert!(!skipped.lifted, "a skipped row is not the lifted row");
+        assert_eq!(
+            row_ink(theme, RowKind::Applies, false, false).label,
+            theme.text()
+        );
+
+        // A skipped command in this mode reads as skipped, not as disabled,
+        // even while another row is the one being dragged.
+        let kind = if RibbonAction::Report.applies(Mode::Dfm) {
+            RowKind::Applies
+        } else {
+            RowKind::Skipped
+        };
+        let ink = row_ink(theme, kind, false, false);
+        assert!(ink.italic && !ink.lifted);
+        assert_eq!(ink.label, theme.text_tertiary());
+    }
+}
+
+#[test]
+fn the_ribbon_editor_never_disables_a_row() {
+    let body = include_str!("ribbon_editor.rs");
+    for call in [
+        ".add_enabled(",
+        ".add_enabled_ui(",
+        ".set_enabled(",
+        ".disable(",
+        "is_enabled",
+    ] {
+        assert!(
+            !body.contains(call),
+            "the ribbon editor dims a row by disabling it: `{call}`"
+        );
+    }
+}
