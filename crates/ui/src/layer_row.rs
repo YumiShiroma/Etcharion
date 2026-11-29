@@ -173,6 +173,11 @@ impl LayerRow {
                 Some(etcharion_model::LayerSide::Top | etcharion_model::LayerSide::Bottom)
             )
     }
+
+    /// Whether this is the board outline, the cut edge of the job.
+    pub(crate) fn is_outline(&self) -> bool {
+        self.kind() == LayerKind::Outline
+    }
 }
 
 /// Registers one interactive area of a stack row.

@@ -50,6 +50,15 @@ impl Shell {
             bottom_parts,
             self.layout.parts_order,
         );
+        // The board outline is the cut edge, not a search hit: its row stays
+        // while the name filter narrows the stack, and Stencil still decides
+        // with `on_stencil`, so the border never appears there.
+        let outline = crate::stack_order::outline_rows(&plan, &self.layers)
+            .into_iter()
+            .find_map(|row| match row {
+                StackRow::Layer(index) => Some(index),
+                StackRow::TopParts | StackRow::BottomParts => None,
+            });
         let mut rows: Vec<(StackRow, egui::Rect)> = Vec::new();
         // The list scrolls inside the panel: the rows never grow over the
         // status panel under it.
@@ -65,7 +74,9 @@ impl Shell {
                 for entry in &plan {
                     match *entry {
                         StackRow::Layer(index) => {
-                            if !allowed.get(index).copied().unwrap_or(false) {
+                            let shown = allowed.get(index).copied().unwrap_or(false);
+                            let border = !stencil && outline == Some(index);
+                            if !shown && !border {
                                 continue;
                             }
                             let rect = self.layer_row_editor(ui, index);

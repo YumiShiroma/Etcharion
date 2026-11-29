@@ -145,6 +145,21 @@ pub(crate) fn move_row(
     Some(StackMove { layer, order })
 }
 
+/// The outline rows of a plan, in stack order.
+///
+/// The board outline is a board layer, but it is also the edge of the job: the
+/// panel pins its row while a search narrows the stack. A file with more than
+/// one outline layer keeps every one of them here; the panel pins the first.
+pub(crate) fn outline_rows(rows: &[StackRow], layers: &[LayerRow]) -> Vec<StackRow> {
+    rows.iter()
+        .copied()
+        .filter(|row| match row {
+            StackRow::Layer(index) => layers.get(*index).is_some_and(LayerRow::is_outline),
+            StackRow::TopParts | StackRow::BottomParts => false,
+        })
+        .collect()
+}
+
 /// The row under a pointer, for a drop.
 ///
 /// The rows are the full rectangles the panel drew, not the content inside
@@ -167,6 +182,7 @@ pub(crate) fn drag_move(from: StackRow, to: Option<StackRow>) -> Option<(StackRo
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::layer_row::stencil_indices;
     use etcharion_model::LayerKind;
 
     fn row(name: &str, ty: etcharion_model::LayerType) -> LayerRow {
@@ -353,6 +369,49 @@ mod tests {
                 .collect::<Vec<_>>(),
             before
         );
+    }
+
+    #[test]
+    fn a_board_with_one_outline_lists_one_outline_row_and_without_lists_none() {
+        let mut border = etcharion_model::Layer::new(
+            "border",
+            LayerKind::Outline,
+            etcharion_model::LayerSide::None,
+        );
+        border.add_object(
+            etcharion_model::ObjectKind::Trace,
+            0,
+            etcharion_model::Nm::ZERO,
+            &[
+                etcharion_model::Point::new(etcharion_model::Nm::ZERO, etcharion_model::Nm::ZERO),
+                etcharion_model::Point::new(
+                    etcharion_model::Nm::new(1_000_000),
+                    etcharion_model::Nm::ZERO,
+                ),
+            ],
+            &[],
+        );
+        let layers = vec![
+            row("top", etcharion_model::LayerType::Top),
+            LayerRow::for_layer(&border, true),
+            row("bot", etcharion_model::LayerType::Bottom),
+        ];
+        let plan = stack_rows(&layers, false, false, PartsOrder::default());
+        let outlines = outline_rows(&plan, &layers);
+        assert_eq!(outlines, [StackRow::Layer(1)], "one outline row");
+        assert_eq!(layers[1].objects, 1, "the row keeps its count");
+        assert_eq!(
+            stencil_indices(&layers),
+            vec![0, 2],
+            "Stencil has no border"
+        );
+
+        let plain = vec![
+            row("top", etcharion_model::LayerType::Top),
+            row("bot", etcharion_model::LayerType::Bottom),
+        ];
+        let plan = stack_rows(&plain, false, false, PartsOrder::default());
+        assert!(outline_rows(&plan, &plain).is_empty(), "no outline, no row");
     }
 
     #[test]

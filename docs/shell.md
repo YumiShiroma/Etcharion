@@ -111,7 +111,10 @@ same gesture. A press starts the lift, the row under the pointer takes the drop
 line, and a release over another row moves it — one `move_layer` undo step for a
 board layer, a layout write for a part row. A press-and-release on the same row
 is a click: it selects the layer (or leaves a part row alone) and moves nothing,
-and a double click still isolates the layer.
+and a double click still isolates the layer. The board outline — the `Border`
+layer, `LayerKind::Outline` — is a row like any other with its own visibility,
+type, colours and count, and it keeps that row while a name filter narrows the
+stack.
 
 Stencil draws no parts at all: no frame, no courtyard, no references, no parts
 row and no parts switch, and a part cannot be put into the selection there. The
