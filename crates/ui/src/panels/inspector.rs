@@ -344,7 +344,7 @@ impl Shell {
             && let Some(finding) = self
                 .dfm
                 .as_ref()
-                .and_then(|report| report.findings.get(self.selected_finding.unwrap_or(0)))
+                .and_then(|report| report.findings.get(self.ui.dfm.selected.unwrap_or(0)))
         {
             let colour = match finding.severity {
                 etcharion_dfm::Severity::Error => self.theme.danger(),

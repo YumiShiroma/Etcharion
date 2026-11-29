@@ -106,7 +106,19 @@ impl Shell {
         self.dfm_waiver_header(ui);
         self.dfm_bulk_waiver_controls(ui);
         ui.separator();
-        ui.label(self.localizer.tr("dfm-issues"));
+        // A row the filter removed cannot leave its old rule in the card.
+        self.drop_unfiltered_card();
+        let mut chip = None;
+        ui.horizontal_wrapped(|ui| {
+            ui.label(self.localizer.tr("dfm-issues"));
+            if let Some(rule) = self.ui.dfm.filter.rule.clone() {
+                chip = windows::rule_chip(ui, self.theme, &rule, &self.localizer);
+            }
+        });
+        if let Some(action) = chip {
+            self.ui.dfm.refilter(action);
+            self.clear_finding_selection();
+        }
         let search = ui.add(
             egui::TextEdit::singleline(&mut self.ui.dfm.search)
                 .hint_text(self.localizer.tr("dfm-search"))
@@ -115,27 +127,21 @@ impl Shell {
         if std::mem::take(&mut self.ui.dfm.search_focus) {
             search.request_focus();
         }
-        ui.horizontal_wrapped(|ui| {
-            for (severity, key, count) in [
-                (None, "dfm-all", errors + warnings + info),
-                (Some(etcharion_dfm::Severity::Error), "dfm-errors", errors),
-                (
-                    Some(etcharion_dfm::Severity::Warning),
-                    "dfm-warnings",
-                    warnings,
-                ),
-                (Some(etcharion_dfm::Severity::Info), "dfm-info", info),
-            ] {
-                let text = format!("{} {count}", self.localizer.tr(key));
-                if ui
-                    .selectable_label(self.dfm_filter == severity, text)
-                    .clicked()
-                {
-                    self.dfm_filter = severity;
-                }
-            }
-        });
-        if self.selected_finding.is_some() {
+        // The card names a row of the old list, so any query change empties it.
+        if search.changed() {
+            self.clear_finding_selection();
+        }
+        let chosen = windows::severity_buttons(
+            ui,
+            &self.localizer,
+            &self.ui.dfm.filter,
+            [errors, warnings, info],
+        );
+        if let Some(action) = chosen {
+            self.ui.dfm.refilter(action);
+            self.clear_finding_selection();
+        }
+        if self.ui.dfm.selected.is_some() {
             egui::Panel::bottom("dfm-finding-card")
                 .frame(egui::Frame::NONE)
                 .show(ui, |ui| {

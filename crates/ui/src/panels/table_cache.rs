@@ -158,8 +158,8 @@ pub(crate) struct FindingGroups {
     /// Number of waived findings the groups describe; a waiver applied or
     /// removed after the report arrived changes the dimming and the counts.
     waived: usize,
-    /// Severity filter in force when they were folded.
-    filter: Option<etcharion_dfm::Severity>,
+    /// Severity and rule in force when they were folded.
+    filter: crate::windows::DfmFilter,
     /// Search text in force when they were folded, as typed.
     search: String,
     /// Whether anything has been folded yet; the default has no report.
@@ -179,7 +179,7 @@ impl FindingGroups {
     pub(crate) fn groups(
         &mut self,
         epoch: u64,
-        filter: Option<etcharion_dfm::Severity>,
+        filter: &crate::windows::DfmFilter,
         search: &str,
         report: &etcharion_dfm::Report,
         included: &[usize],
@@ -187,7 +187,7 @@ impl FindingGroups {
         if self.valid
             && self.epoch == epoch
             && self.waived == report.waived_count()
-            && self.filter == filter
+            && self.filter == *filter
             && self.search == search
         {
             return Arc::clone(&self.groups);
@@ -196,7 +196,7 @@ impl FindingGroups {
         self.valid = true;
         self.epoch = epoch;
         self.waived = report.waived_count();
-        self.filter = filter;
+        self.filter = filter.clone();
         self.search.clear();
         self.search.push_str(search);
         self.groups = Arc::clone(&groups);
@@ -312,21 +312,40 @@ mod tests {
         let report = report("copper.spacing");
         let included = [0];
         let mut cache = FindingGroups::default();
-        let first = cache.groups(1, None, "", &report, &included);
+        let all = crate::windows::DfmFilter::default();
+        let first = cache.groups(1, &all, "", &report, &included);
         assert_eq!(first.len(), 1, "the one finding is folded into a rule");
-        let again = cache.groups(1, None, "", &report, &included);
+        let again = cache.groups(1, &all, "", &report, &included);
         assert!(
             Arc::ptr_eq(&first, &again),
             "the same inputs reuse the rows"
         );
         // A new report, a changed severity filter and a changed search each
         // stand for different rows, so each rebuilds.
-        let rebuilt = cache.groups(2, None, "", &report, &included);
+        let rebuilt = cache.groups(2, &all, "", &report, &included);
         assert!(!Arc::ptr_eq(&first, &rebuilt), "a new report rebuilds");
-        let filtered = cache.groups(2, Some(Severity::Error), "", &report, &included);
+        let severity = crate::windows::DfmFilter {
+            severity: Some(Severity::Error),
+            ..crate::windows::DfmFilter::default()
+        };
+        let filtered = cache.groups(2, &severity, "", &report, &included);
         assert!(!Arc::ptr_eq(&rebuilt, &filtered), "a filter rebuilds");
-        let searched = cache.groups(2, Some(Severity::Error), "hole", &report, &included);
+        let searched = cache.groups(2, &severity, "hole", &report, &included);
         assert!(!Arc::ptr_eq(&filtered, &searched), "a search rebuilds");
+        let ruled = cache.groups(2, &severity, "hole", &report, &included);
+        assert!(
+            Arc::ptr_eq(&searched, &ruled),
+            "the same rule key reuses the rows"
+        );
+        let by_rule = crate::windows::DfmFilter {
+            rule: Some("copper.spacing".to_owned()),
+            ..crate::windows::DfmFilter::default()
+        };
+        let narrowed = cache.groups(2, &by_rule, "hole", &report, &included);
+        assert!(
+            !Arc::ptr_eq(&searched, &narrowed),
+            "a rule rebuilds the rows too"
+        );
         // The rows themselves are the report's rules, not the search's matches.
         assert_eq!(searched[0].rule, "copper.spacing");
     }

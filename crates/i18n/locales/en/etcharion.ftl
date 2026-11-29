@@ -787,6 +787,7 @@ dfm-errors = Errors
 dfm-warnings = Warnings
 dfm-info = Info
 dfm-filter-empty = No findings in this filter
+dfm-filter-clear-rule = Clear the rule filter
 action-run-dfm = Run DFM
 panel-netlist = Netlist
 action-extract-netlist = Extract netlist

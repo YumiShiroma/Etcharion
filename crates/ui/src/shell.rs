@@ -352,21 +352,54 @@ impl Shell {
             return Vec::new();
         };
         let needle = self.ui.dfm.search.trim().to_lowercase();
-        let filter = self.dfm_filter;
-        let text = &self.ui.dfm.search_text;
         report
             .findings
             .iter()
             .enumerate()
-            .filter(|(_, finding)| filter.is_none_or(|severity| finding.severity == severity))
-            .filter(|(index, _)| {
-                needle.is_empty()
-                    || text
-                        .get(*index)
-                        .is_some_and(|haystack| haystack.contains(&needle))
+            .filter(|(index, finding)| {
+                finding_kept(
+                    *index,
+                    finding,
+                    &self.ui.dfm.filter,
+                    &needle,
+                    &self.ui.dfm.search_text,
+                )
             })
             .map(|(index, _)| index)
             .collect()
+    }
+
+    /// Empties the finding card and ends the focus it had on the board.
+    pub(crate) fn clear_finding_selection(&mut self) {
+        self.ui.dfm.selected = None;
+        if self.ui.dfm.locate.is_some() {
+            self.leave_locate();
+        }
+    }
+
+    /// Empties the card when the filter no longer lists its row.
+    ///
+    /// The card is drawn from `selected`, so a rule change that removes the row
+    /// would otherwise leave the previous rule under the new list.
+    pub(crate) fn drop_unfiltered_card(&mut self) {
+        let Some(index) = self.ui.dfm.selected else {
+            return;
+        };
+        let needle = self.ui.dfm.search.trim().to_lowercase();
+        let listed = self.dfm.as_ref().is_some_and(|report| {
+            report.findings.get(index).is_some_and(|finding| {
+                finding_kept(
+                    index,
+                    finding,
+                    &self.ui.dfm.filter,
+                    &needle,
+                    &self.ui.dfm.search_text,
+                )
+            })
+        });
+        if self.ui.dfm.drop_unlisted(listed) {
+            self.clear_finding_selection();
+        }
     }
 
     /// Installs a DFM report, with the search text its findings are looked up
@@ -424,7 +457,7 @@ impl Shell {
             // layer and marks the rule, the rest just look at the spot.
             self.camera.centre = position;
             self.camera.scale = (self.frame.fit_scale * 10.0).max(1.0);
-            self.selected_finding = Some(index);
+            self.ui.dfm.select(index);
             return;
         }
         if self.ui.dfm.hidden_before.is_none() {
@@ -446,7 +479,7 @@ impl Shell {
         self.camera.scale = (self.frame.fit_scale * 10.0).max(1.0);
         self.selection = None;
         self.multi_selection.clear();
-        self.selected_finding = Some(index);
+        self.ui.dfm.select(index);
         self.ui.dfm.open_rule = Some(rule);
         self.ui.dfm.locate = Some(index);
         self.ui.dfm.site = 0;
@@ -504,7 +537,7 @@ impl Shell {
             .ui
             .dfm
             .locate
-            .or(self.selected_finding)
+            .or(self.ui.dfm.selected)
             .and_then(|index| list.iter().position(|other| *other == index));
         let position = match (current, delta < 0) {
             (Some(at), false) => (at + 1) % list.len(),
@@ -764,7 +797,7 @@ impl Shell {
                 self.leave_locate();
                 self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
                 self.set_dfm(Some(report));
-                self.selected_finding = Some(0);
+                self.ui.dfm.selected = Some(0);
                 self.finish_job();
             }
             Some(Ok(JobResult::Nets { count, objects })) => {
@@ -897,6 +930,25 @@ impl Shell {
                     .position(|layer| layer.kind() == LayerKind::Copper)
             })
     }
+}
+
+/// Whether one finding passes the checklist's severity, rule and search.
+///
+/// The filter and the search narrow together: a rule chosen from the dock still
+/// lets a query typed afterwards cut it further, and the severity buttons keep
+/// describing the whole report.
+pub(crate) fn finding_kept(
+    index: usize,
+    finding: &etcharion_dfm::Finding,
+    filter: &crate::windows::DfmFilter,
+    needle: &str,
+    text: &[String],
+) -> bool {
+    filter.accepts(finding)
+        && (needle.is_empty()
+            || text
+                .get(index)
+                .is_some_and(|haystack| haystack.contains(needle)))
 }
 
 /// The text the checklist search matches a finding against, lowercased once.

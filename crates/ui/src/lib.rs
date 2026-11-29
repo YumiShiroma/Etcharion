@@ -739,9 +739,6 @@ struct Shell {
     privacy: privacy::Privacy,
     mode: Mode,
     view3d: bool,
-    selected_finding: Option<usize>,
-    /// Severity filter of the DFM issue list; `None` shows everything.
-    dfm_filter: Option<etcharion_dfm::Severity>,
     nets: Option<usize>,
     dfm: Option<etcharion_dfm::Report>,
     /// The folded findings of `dfm`, kept until the report, the filter or the

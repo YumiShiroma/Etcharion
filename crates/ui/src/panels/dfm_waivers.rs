@@ -189,7 +189,7 @@ impl Shell {
 
     /// The selected finding's waiver footer.
     pub(crate) fn dfm_waiver_controls(&mut self, ui: &mut egui::Ui) {
-        let Some(index) = self.selected_finding else {
+        let Some(index) = self.ui.dfm.selected else {
             return;
         };
         let Some(finding) = self

@@ -320,7 +320,10 @@ impl Shell {
     fn apply_dfm_panel_action(&mut self, action: PanelAction) {
         match action {
             PanelAction::Run => self.run_dfm(),
-            PanelAction::Checklist => open_checklist(&mut self.dfm_filter, &mut self.ui.dfm),
+            PanelAction::Checklist => {
+                open_checklist(&mut self.ui.dfm);
+                self.clear_finding_selection();
+            }
             PanelAction::OpenProfile => {
                 if self.current_profile().is_some() {
                     self.edit_profile();
@@ -332,34 +335,33 @@ impl Shell {
             PanelAction::AttachNetlist => self.start_dialog(FileDialog::Netlist),
             PanelAction::RemoveNetlist => self.remove_netlist(),
             PanelAction::ReviewWaivers => {
-                review_waivers(&mut self.dfm_filter, &mut self.ui.dfm, self.dfm.as_ref())
+                review_waivers(&mut self.ui.dfm, self.dfm.as_ref());
+                self.clear_finding_selection();
             }
             PanelAction::Severity(severity) => {
-                filter_by_severity(&mut self.dfm_filter, &mut self.ui.dfm, severity);
+                filter_by_severity(&mut self.ui.dfm, severity);
+                self.clear_finding_selection();
             }
             PanelAction::Rule(rule) => {
-                filter_by_rule(&mut self.dfm_filter, &mut self.ui.dfm, &rule);
+                filter_by_rule(&mut self.ui.dfm, &rule);
+                self.clear_finding_selection();
             }
             PanelAction::Help => self.open_help(windows::HelpTopic::Dfm),
         }
     }
 }
 
-/// Clears the checklist filter and puts the keyboard in its search field.
-fn open_checklist(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi) {
-    *filter = None;
+/// Clears the filter and the card and puts the keyboard in the search field.
+fn open_checklist(dfm: &mut DfmUi) {
+    dfm.show_all();
     dfm.search.clear();
     dfm.open_rule = None;
     dfm.search_focus = true;
 }
 
 /// Opens the checklist at its waiver rows, or its first waived rule.
-fn review_waivers(
-    filter: &mut Option<etcharion_dfm::Severity>,
-    dfm: &mut DfmUi,
-    report: Option<&etcharion_dfm::Report>,
-) {
-    *filter = None;
+fn review_waivers(dfm: &mut DfmUi, report: Option<&etcharion_dfm::Report>) {
+    dfm.show_all();
     dfm.search.clear();
     dfm.search_focus = true;
     dfm.open_rule = report
@@ -367,22 +369,23 @@ fn review_waivers(
         .map(|waived| waived.rule.clone());
 }
 
-/// Shows one severity, dropping a search that could hide all of its rows.
-fn filter_by_severity(
-    filter: &mut Option<etcharion_dfm::Severity>,
-    dfm: &mut DfmUi,
-    severity: etcharion_dfm::Severity,
-) {
-    *filter = Some(severity);
-    dfm.search.clear();
+/// Shows one severity across every rule, so the rule chip goes.
+///
+/// The search stays: it narrows whatever filter is on, and its field is right
+/// where the reader can see what is hiding a row.
+fn filter_by_severity(dfm: &mut DfmUi, severity: etcharion_dfm::Severity) {
+    dfm.filter.by_severity(Some(severity));
     dfm.open_rule = None;
 }
 
-/// Searches the checklist for one rule and unfolds it.
-fn filter_by_rule(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi, rule: &str) {
-    *filter = None;
+/// Narrows the checklist to one rule, puts the severity back to All and
+/// unfolds the rule.
+///
+/// The search is cleared, because a rule chosen in the dock opens the
+/// checklist on that rule rather than on an earlier query.
+fn filter_by_rule(dfm: &mut DfmUi, rule: &str) {
+    dfm.filter.by_rule(rule);
     dfm.search.clear();
-    dfm.search.push_str(rule);
     dfm.open_rule = Some(rule.to_owned());
 }
 

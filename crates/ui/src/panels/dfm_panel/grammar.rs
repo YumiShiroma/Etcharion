@@ -109,22 +109,97 @@ fn the_top_rules_are_ordered_by_count_and_capped_at_three() {
 
 #[test]
 fn clicking_a_rule_filters_the_checklist() {
-    let mut filter = Some(Severity::Info);
     let mut dfm = DfmUi {
+        filter: crate::windows::DfmFilter {
+            severity: Some(Severity::Info),
+            ..crate::windows::DfmFilter::default()
+        },
         search: "mask".to_owned(),
+        selected: Some(1),
         ..DfmUi::default()
     };
-    filter_by_rule(&mut filter, &mut dfm, "copper.spacing");
-    assert_eq!(filter, None, "a rule search is not a severity filter");
-    assert_eq!(dfm.search, "copper.spacing");
-    assert_eq!(dfm.open_rule.as_deref(), Some("copper.spacing"));
-
-    filter_by_severity(&mut filter, &mut dfm, Severity::Warning);
-    assert_eq!(filter, Some(Severity::Warning));
+    filter_by_rule(&mut dfm, "copper.spacing");
+    assert_eq!(
+        dfm.filter,
+        crate::windows::DfmFilter {
+            severity: None,
+            rule: Some("copper.spacing".to_owned()),
+        },
+        "a rule is its own filter, not a severity and not a search"
+    );
     assert!(
         dfm.search.is_empty(),
-        "the old rule no longer hides the rows"
+        "the dock opens the rule, not a query"
     );
+    assert_eq!(dfm.open_rule.as_deref(), Some("copper.spacing"));
+
+    filter_by_severity(&mut dfm, Severity::Warning);
+    assert_eq!(dfm.filter.severity, Some(Severity::Warning));
+    assert_eq!(
+        dfm.filter.rule, None,
+        "the severity button clears the rule instead of stacking on it"
+    );
+    assert_eq!(dfm.open_rule, None);
+}
+
+#[test]
+fn a_rule_then_a_severity_keeps_the_severity_and_drops_the_rule() {
+    let mut filter = crate::windows::DfmFilter::default();
+    filter.by_rule("assembly.missing");
+    filter.by_severity(Some(Severity::Info));
+    assert_eq!(filter.severity, Some(Severity::Info));
+    assert_eq!(
+        filter.rule, None,
+        "Info describes the whole board, not the rule's rows"
+    );
+
+    filter.by_rule("copper.junctions");
+    assert_eq!(
+        filter.severity, None,
+        "a rule puts the severity back to All"
+    );
+    assert_eq!(filter.rule.as_deref(), Some("copper.junctions"));
+
+    filter.clear_rule();
+    assert_eq!(filter.rule, None, "the chip's ✕ drops only the rule");
+    assert_eq!(filter.severity, None);
+
+    filter.by_severity(Some(Severity::Error));
+    filter.clear();
+    assert_eq!(
+        filter,
+        crate::windows::DfmFilter::default(),
+        "All clears both"
+    );
+}
+
+#[test]
+fn a_rule_and_a_search_narrow_together() {
+    let report = report(vec![
+        finding_at("assembly.missing", Severity::Warning, 2, "F.Cu"),
+        finding_at("assembly.missing", Severity::Warning, 1, "B.Cu"),
+        finding_at("copper.junctions", Severity::Info, 4, "F.Cu"),
+    ]);
+    let text = crate::shell::finding_search_text(&report);
+    let mut filter = crate::windows::DfmFilter::default();
+    filter.by_rule("assembly.missing");
+    let listed = |filter: &crate::windows::DfmFilter, needle: &str| {
+        report
+            .findings
+            .iter()
+            .enumerate()
+            .filter(|(index, finding)| {
+                crate::shell::finding_kept(*index, finding, filter, needle, &text)
+            })
+            .count()
+    };
+    assert_eq!(listed(&filter, ""), 2, "the rule alone keeps its two rows");
+    assert_eq!(
+        listed(&filter, "b.cu"),
+        usize::from(text[1].contains("b.cu")),
+        "the search narrows the rule's own rows"
+    );
+    assert_eq!(listed(&filter, "copper"), 0, "another rule's row stays out");
 }
 
 #[test]

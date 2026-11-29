@@ -787,6 +787,7 @@ dfm-errors = Ошибки
 dfm-warnings = Предупреждения
 dfm-info = Инфо
 dfm-filter-empty = В этом фильтре находок нет
+dfm-filter-clear-rule = Снять фильтр по правилу
 action-run-dfm = Запустить DFM
 panel-netlist = Список цепей
 action-extract-netlist = Извлечь цепи

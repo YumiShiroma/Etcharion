@@ -112,8 +112,6 @@ impl Shell {
             privacy,
             mode: layout.mode,
             view3d: false,
-            selected_finding: None,
-            dfm_filter: None,
             nets: None,
             dfm: None,
             finding_groups: FindingGroups::default(),

@@ -323,7 +323,7 @@ impl Shell {
         );
         let groups = self.finding_groups.groups(
             self.ui.dfm.report_epoch,
-            self.dfm_filter,
+            &self.ui.dfm.filter,
             &self.ui.dfm.search,
             report,
             &included,
@@ -382,7 +382,7 @@ impl Shell {
                         report,
                         index,
                         self.ui.dfm.locate == Some(index),
-                        self.selected_finding == Some(index),
+                        self.ui.dfm.selected == Some(index),
                         &self.theme,
                     ) {
                         clicked = Some(index);
@@ -392,12 +392,7 @@ impl Shell {
         }
         ui.add_space(trailing);
         if let Some(index) = toggle {
-            let unfolded = open.as_deref() == Some(groups[index].rule.as_str());
-            self.ui.dfm.open_rule = if unfolded {
-                None
-            } else {
-                Some(groups[index].rule.clone())
-            };
+            self.toggle_group(&groups, open.as_deref(), index);
         }
         if let Some((rule, layer, count)) = bulk {
             self.ui.dfm.bulk_target = Some((rule, layer));
@@ -409,6 +404,29 @@ impl Shell {
         }
         if let Some((rule, layer, profile)) = unwaive {
             self.unwaive_rule(&rule, layer.as_deref(), profile.as_deref());
+        }
+    }
+
+    /// Applies a click on a rule header: folds or unfolds the rule, and a rule
+    /// that just opened puts its first finding in the card.
+    fn toggle_group(
+        &mut self,
+        groups: &[crate::widgets::FindingGroup],
+        open: Option<&str>,
+        index: usize,
+    ) {
+        let group = &groups[index];
+        let unfolded = open == Some(group.rule.as_str());
+        self.ui.dfm.open_rule = if unfolded {
+            None
+        } else {
+            Some(group.rule.clone())
+        };
+        if !unfolded {
+            // The card follows the list: a rule the reader unfolds puts its
+            // worst finding in the card, without moving the camera.
+            self.leave_locate();
+            self.ui.dfm.select_group(&group.members);
         }
     }
 

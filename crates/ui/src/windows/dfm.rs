@@ -3,6 +3,155 @@
 use crate::panels::TopRules;
 use crate::*;
 
+/// The checklist's filter: one severity and at most one rule.
+///
+/// The two are independent facts, but the list can only be narrowed one way at
+/// a time: a severity choice clears the rule, a rule choice puts the severity
+/// back to All, and `All` clears both. The counts drawn beside the severity
+/// buttons are the whole report's, never the rule's own, so selecting a rule
+/// with no info rows cannot make `Info` read zero.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct DfmFilter {
+    /// The severity shown, or `None` for All.
+    pub(crate) severity: Option<etcharion_dfm::Severity>,
+    /// The rule the list is narrowed to, or `None` for every rule.
+    pub(crate) rule: Option<String>,
+}
+
+impl DfmFilter {
+    /// Shows one severity across every rule; `None` is All. Any rule goes,
+    /// because the buttons describe the whole board again.
+    pub(crate) fn by_severity(&mut self, severity: Option<etcharion_dfm::Severity>) {
+        self.severity = severity;
+        self.rule = None;
+    }
+
+    /// Narrows the list to one rule and puts the severity back to All.
+    pub(crate) fn by_rule(&mut self, rule: &str) {
+        self.severity = None;
+        self.rule = Some(rule.to_owned());
+    }
+
+    /// Drops the rule and keeps the severity.
+    pub(crate) fn clear_rule(&mut self) {
+        self.rule = None;
+    }
+
+    /// Clears both: every rule, every severity.
+    pub(crate) fn clear(&mut self) {
+        self.severity = None;
+        self.rule = None;
+    }
+
+    /// Whether a finding passes the severity and the rule.
+    pub(crate) fn accepts(&self, finding: &etcharion_dfm::Finding) -> bool {
+        self.severity
+            .is_none_or(|severity| finding.severity == severity)
+            && self.rule.as_deref().is_none_or(|rule| finding.rule == rule)
+    }
+
+    /// Applies what the filter row asked for.
+    pub(crate) fn apply(&mut self, action: FilterAction) {
+        match action {
+            FilterAction::Severity(severity) => self.by_severity(severity),
+            FilterAction::ClearRule => self.clear_rule(),
+        }
+    }
+}
+
+/// What a click on the checklist's filter row asked for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FilterAction {
+    /// Show one severity across every rule; `None` is All.
+    Severity(Option<etcharion_dfm::Severity>),
+    /// Drop the rule chip and keep the severity.
+    ClearRule,
+}
+
+/// The rule chip beside `Issues`, the current rule and its ✕.
+///
+/// A rule chosen in the dock used to be written into the search field, where it
+/// looked like typed text and could not be removed without selecting all of it.
+/// As a chip it names the filter and offers the one way out.
+pub(crate) fn rule_chip(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    rule: &str,
+    localizer: &Localizer,
+) -> Option<FilterAction> {
+    let mut cleared = None;
+    egui::Frame::NONE
+        .fill(theme.accent_soft())
+        .stroke(egui::Stroke::new(1.0, theme.accent_line()))
+        .corner_radius(9)
+        .inner_margin(egui::Margin::symmetric(6, 1))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                ui.label(
+                    egui::RichText::new(rule)
+                        .size(9.0)
+                        .monospace()
+                        .color(theme.accent_strong()),
+                );
+                if ui
+                    .add(
+                        egui::Button::new(
+                            egui::RichText::new("✕")
+                                .size(9.0)
+                                .color(theme.text_secondary()),
+                        )
+                        .frame(false),
+                    )
+                    .on_hover_text(localizer.tr("dfm-filter-clear-rule"))
+                    .clicked()
+                {
+                    cleared = Some(FilterAction::ClearRule);
+                }
+            });
+        });
+    cleared
+}
+
+/// The severity buttons above the list: `All 246`, `Errors 0`, `Warnings 236`,
+/// `Info 10`.
+///
+/// The counts are the report's totals, not the rule's: a rule narrows the rows
+/// and never turns the other buttons into zero. Returns the choice made.
+pub(crate) fn severity_buttons(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    filter: &DfmFilter,
+    counts: [usize; 3],
+) -> Option<FilterAction> {
+    let mut chosen = None;
+    ui.horizontal_wrapped(|ui| {
+        for (severity, key, count) in [
+            (None, "dfm-all", counts[0] + counts[1] + counts[2]),
+            (
+                Some(etcharion_dfm::Severity::Error),
+                "dfm-errors",
+                counts[0],
+            ),
+            (
+                Some(etcharion_dfm::Severity::Warning),
+                "dfm-warnings",
+                counts[1],
+            ),
+            (Some(etcharion_dfm::Severity::Info), "dfm-info", counts[2]),
+        ] {
+            let text = format!("{} {count}", localizer.tr(key));
+            if ui
+                .selectable_label(filter.severity == severity, text)
+                .clicked()
+            {
+                chosen = Some(FilterAction::Severity(severity));
+            }
+        }
+    });
+    chosen
+}
+
 /// Error Explorer state: the search field and the waivers of this session.
 #[derive(Default)]
 pub(crate) struct DfmUi {
@@ -10,6 +159,13 @@ pub(crate) struct DfmUi {
     pub(crate) search: String,
     /// Whether the next frame should focus the search field.
     pub(crate) search_focus: bool,
+    /// The severity and rule the checklist shows.
+    pub(crate) filter: DfmFilter,
+    /// The finding in the checklist's card, or `None`.
+    ///
+    /// It belongs to the list on screen: a filter change empties it, and a row
+    /// that the filter removes cannot leave its old rule in the card.
+    pub(crate) selected: Option<usize>,
     /// Accepted findings.
     pub(crate) waivers: Vec<etcharion_dfm::Waiver>,
     /// Whether the waiver reason field is open.
@@ -68,6 +224,41 @@ pub(crate) struct DfmUi {
 }
 
 impl DfmUi {
+    /// Applies a filter choice and empties the card: a finding from the old
+    /// list is not the one the new list shows.
+    pub(crate) fn refilter(&mut self, action: FilterAction) {
+        self.filter.apply(action);
+        self.selected = None;
+    }
+
+    /// Clears the severity, the rule and the card, for `All` and a fresh visit.
+    pub(crate) fn show_all(&mut self) {
+        self.filter.clear();
+        self.selected = None;
+    }
+
+    /// Puts one finding in the card.
+    pub(crate) fn select(&mut self, index: usize) {
+        self.selected = Some(index);
+    }
+
+    /// Puts a clicked rule's first finding in the card.
+    pub(crate) fn select_group(&mut self, members: &[usize]) {
+        if let Some(first) = members.first() {
+            self.select(*first);
+        }
+    }
+
+    /// Empties the card when its finding is no longer listed; true when the
+    /// card was showing a row the filter removed.
+    pub(crate) fn drop_unlisted(&mut self, listed: bool) -> bool {
+        if listed || self.selected.is_none() {
+            return false;
+        }
+        self.selected = None;
+        true
+    }
+
     /// Drops the located finding and returns the walk to its first spot.
     ///
     /// Escape and the card's own "Show all layers" both end the focus here, so
@@ -233,6 +424,7 @@ fn column(ui: &mut egui::Ui, width: f32, height: f32, text: &str, full: &str) {
 mod tests {
     use super::*;
     use crate::shared::SharedBoard;
+    use egui_kittest::kittest::Queryable;
     use etcharion_model::{Board, Component, Deg, Layer, LayerKind, LayerSide, Point};
 
     fn board() -> Board {
@@ -247,6 +439,113 @@ mod tests {
             Deg::ZERO,
         ));
         board
+    }
+
+    #[test]
+    fn a_filter_change_empties_the_card_and_a_row_click_fills_it() {
+        let mut dfm = DfmUi::default();
+        assert_eq!(dfm.selected, None, "no card before a click");
+
+        dfm.select(4);
+        assert_eq!(dfm.selected, Some(4), "a clicked row is the card");
+
+        dfm.refilter(FilterAction::Severity(Some(
+            etcharion_dfm::Severity::Warning,
+        )));
+        assert_eq!(
+            dfm.selected, None,
+            "a row from the old list is not the new list's card"
+        );
+
+        dfm.select(7);
+        dfm.show_all();
+        assert_eq!(dfm.selected, None, "All empties the card");
+        assert_eq!(dfm.filter, DfmFilter::default(), "All clears both filters");
+    }
+
+    #[test]
+    fn a_rule_header_puts_its_first_finding_in_the_card() {
+        let mut dfm = DfmUi::default();
+        dfm.select_group(&[6, 9]);
+        assert_eq!(dfm.selected, Some(6), "the unfolded rule's first row");
+        dfm.select_group(&[]);
+        assert_eq!(dfm.selected, Some(6), "an empty group keeps the card");
+    }
+
+    #[test]
+    fn a_card_whose_row_the_filter_removed_is_dropped() {
+        let mut dfm = DfmUi {
+            selected: Some(3),
+            ..DfmUi::default()
+        };
+        assert!(!dfm.drop_unlisted(true), "a listed row stays");
+        assert_eq!(dfm.selected, Some(3));
+        assert!(
+            dfm.drop_unlisted(false),
+            "a filtered-out row clears the card"
+        );
+        assert_eq!(dfm.selected, None);
+        assert!(!dfm.drop_unlisted(false), "an empty card stays empty");
+    }
+
+    #[test]
+    fn the_rule_chip_names_the_filter_and_its_cross_clears_it() {
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            |ui, cleared: &mut Option<FilterAction>| {
+                crate::Theme::Dark.apply(ui.ctx());
+                let localizer = Localizer::new("en").expect("the test locale loads");
+                if let Some(action) =
+                    rule_chip(ui, crate::Theme::Dark, "assembly.missing", &localizer)
+                {
+                    *cleared = Some(action);
+                }
+            },
+            None,
+        );
+        harness.run();
+        assert!(
+            harness.query_by_label("assembly.missing").is_some(),
+            "the chip names the rule it filters"
+        );
+        harness.get_by_label("✕").click();
+        harness.run();
+        assert_eq!(
+            *harness.state(),
+            Some(FilterAction::ClearRule),
+            "the ✕ asks to clear the rule filter"
+        );
+    }
+
+    #[test]
+    fn a_rule_does_not_zero_the_severity_counts_and_a_click_wins() {
+        let filter = DfmFilter {
+            rule: Some("assembly.missing".to_owned()),
+            ..DfmFilter::default()
+        };
+        let mut harness = egui_kittest::Harness::new_ui_state(
+            move |ui, chosen: &mut Option<FilterAction>| {
+                crate::Theme::Dark.apply(ui.ctx());
+                let localizer = Localizer::new("en").expect("the test locale loads");
+                if let Some(action) = severity_buttons(ui, &localizer, &filter, [0, 236, 10]) {
+                    *chosen = Some(action);
+                }
+            },
+            None,
+        );
+        harness.run();
+        assert!(
+            harness.query_by_label("Errors 0").is_some()
+                && harness.query_by_label("Warnings 236").is_some()
+                && harness.query_by_label("Info 10").is_some(),
+            "the buttons describe the whole board, not the rule"
+        );
+        harness.get_by_label("Info 10").click();
+        harness.run();
+        assert_eq!(
+            *harness.state(),
+            Some(FilterAction::Severity(Some(etcharion_dfm::Severity::Info))),
+            "the clicked severity is the whole choice"
+        );
     }
 
     #[test]
