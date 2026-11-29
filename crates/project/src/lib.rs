@@ -15,10 +15,12 @@
 
 pub mod apertures;
 pub mod export3d;
+pub mod frame;
 pub mod job;
 pub mod naming;
 
 pub use apertures::{FileAperture, read_gerber_apertures};
+pub use frame::{FrameArtwork, read_frame};
 pub use guard::Archive;
 pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};
 
