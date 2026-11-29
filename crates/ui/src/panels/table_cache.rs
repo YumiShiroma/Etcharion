@@ -204,6 +204,22 @@ impl FindingGroups {
     }
 }
 
+/// One row of the dock's top-rules list.
+///
+/// The dock names the rule, the layers it fires on and its severity, so a
+/// count alone would send the reader to the checklist to learn the rest.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct TopRule {
+    /// Rule identifier, as the report writes it.
+    pub(crate) rule: String,
+    /// Instances the rule reported.
+    pub(crate) count: usize,
+    /// The worst severity the rule reports.
+    pub(crate) severity: etcharion_dfm::Severity,
+    /// Board layers the rule names, in report order, without duplicates.
+    pub(crate) layers: Vec<String>,
+}
+
 /// The three rules that fire most often, kept until the report changes.
 ///
 /// The dock names the top rules above the checklist, and folding a report of
@@ -215,19 +231,15 @@ impl FindingGroups {
 pub(crate) struct TopRules {
     /// Report epoch the ranking belongs to.
     epoch: Option<u64>,
-    /// Rule and count, largest first, at most three.
-    rules: Arc<Vec<(String, usize)>>,
+    /// Rule, count, severity and layers, largest first, at most three.
+    rules: Arc<Vec<TopRule>>,
     /// Findings folded by the last call, for the cache test.
     pub(crate) folded: usize,
 }
 
 impl TopRules {
     /// The three largest rule counts, ties ordered by rule name.
-    pub(crate) fn top(
-        &mut self,
-        epoch: u64,
-        report: &etcharion_dfm::Report,
-    ) -> Arc<Vec<(String, usize)>> {
+    pub(crate) fn top(&mut self, epoch: u64, report: &etcharion_dfm::Report) -> Arc<Vec<TopRule>> {
         self.folded = 0;
         if self.epoch == Some(epoch) {
             return Arc::clone(&self.rules);
@@ -245,7 +257,12 @@ impl TopRules {
         let rules = Arc::new(
             groups
                 .into_iter()
-                .map(|group| (group.rule, group.count))
+                .map(|group| TopRule {
+                    rule: group.rule,
+                    count: group.count,
+                    severity: group.severity,
+                    layers: group.layers,
+                })
                 .collect(),
         );
         self.epoch = Some(epoch);

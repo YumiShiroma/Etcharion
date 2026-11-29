@@ -167,8 +167,8 @@ fn netlist_line(
     )
 }
 
-/// How many rules and layers the waived instances cover.
-fn waiver_scope(report: &etcharion_dfm::Report) -> (usize, usize) {
+/// How many rules the waived instances cover and which layers they name.
+fn waiver_scope(report: &etcharion_dfm::Report) -> (usize, String) {
     let rules: BTreeSet<&str> = report
         .waived
         .iter()
@@ -180,7 +180,10 @@ fn waiver_scope(report: &etcharion_dfm::Report) -> (usize, usize) {
         .map(|waived| waived.layer.as_str())
         .filter(|layer| !layer.is_empty())
         .collect();
-    (rules.len(), layers.len())
+    (
+        rules.len(),
+        layers.into_iter().collect::<Vec<_>>().join(", "),
+    )
 }
 
 /// The board line at the foot of the dock.
@@ -213,6 +216,8 @@ enum PanelAction {
     Severity(etcharion_dfm::Severity),
     /// Search the checklist for one rule.
     Rule(String),
+    /// Open Help on the DFM topic.
+    Help,
 }
 
 /// Everything the dock draws, borrowed from the shell for one frame.
@@ -225,8 +230,8 @@ struct PanelView<'a> {
     report: Option<&'a etcharion_dfm::Report>,
     /// Errors, warnings and infos, or `None` before a run.
     counts: Option<[usize; 3]>,
-    /// The three rules that fire most often.
-    top_rules: &'a [(String, usize)],
+    /// The three rules that fire most often, with their layers and severity.
+    top_rules: &'a [crate::panels::TopRule],
     /// Origin chips of the Profile section.
     profile_chips: &'a [String],
     /// Time since the report was installed, for the kicker.
@@ -331,6 +336,7 @@ impl Shell {
             PanelAction::Rule(rule) => {
                 filter_by_rule(&mut self.dfm_filter, &mut self.ui.dfm, &rule);
             }
+            PanelAction::Help => self.open_help(windows::HelpTopic::Dfm),
         }
     }
 }
@@ -376,6 +382,7 @@ fn filter_by_rule(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi,
     dfm.open_rule = Some(rule.to_owned());
 }
 
+mod before;
 mod limits;
 #[cfg(test)]
 mod tests;
