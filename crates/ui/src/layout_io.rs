@@ -93,6 +93,12 @@ impl Layout {
     /// The text is written beside the file and renamed over it, so a full disk
     /// or a refused permission leaves the previous settings intact instead of
     /// truncating them. Every private folder is removed first.
+    ///
+    /// One generation is kept beside the file as `layout.json.prev`: a save
+    /// that writes defaults by mistake — a failed read, a reset taken by a
+    /// stray click — can then be undone by hand instead of retyping every
+    /// panel. A save that cannot replace the file puts the kept copy back, so
+    /// a settings file never disappears because a write failed.
     pub(crate) fn save_to(&self, path: &Path) -> Result<(), String> {
         let Some(parent) = path.parent() else {
             return Err(format!("`{}` has no folder", path.display()));
@@ -105,12 +111,22 @@ impl Layout {
         let temporary = path.with_extension("json.tmp");
         std::fs::write(&temporary, text)
             .map_err(|error| format!("{}: {error}", temporary.display()))?;
+        let kept = previous_path(path);
+        let had_current = std::fs::rename(path, &kept).is_ok();
         if let Err(error) = std::fs::rename(&temporary, path) {
             let _ = std::fs::remove_file(&temporary);
+            if had_current {
+                let _ = std::fs::rename(&kept, path);
+            }
             return Err(format!("{}: {error}", path.display()));
         }
         Ok(())
     }
+}
+
+/// Where the one kept previous settings file lives, beside `path`.
+pub(crate) fn previous_path(path: &Path) -> PathBuf {
+    path.with_extension("json.prev")
 }
 
 /// Moves an unusable settings file aside, never overwriting it.

@@ -105,3 +105,31 @@ fn a_hand_arranged_ribbon_survives_a_restart_byte_for_byte() {
         "the stored ribbon map changed across a restart"
     );
 }
+
+#[test]
+fn a_save_keeps_the_generation_before_it_beside_the_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let mut first = Layout::default();
+    first.left.width = 512.0;
+    first.right.width = 288.0;
+    first.save_to(&path).unwrap();
+
+    let mut second = Layout::default();
+    second.left.width = 300.0;
+    second.save_to(&path).unwrap();
+
+    let kept = crate::layout_io::previous_path(&path);
+    assert!(kept.exists(), "the previous settings were not kept");
+    let back = Layout::load_from(Some(&kept), &Privacy::default());
+    assert_eq!(
+        back.left.width, 512.0,
+        "the kept file is not the generation before the save"
+    );
+    assert_eq!(back.right.width, 288.0, "the kept file lost the other side");
+    let current = Layout::load_from(Some(&path), &Privacy::default());
+    assert_eq!(
+        current.left.width, 300.0,
+        "the new settings were not written"
+    );
+}
