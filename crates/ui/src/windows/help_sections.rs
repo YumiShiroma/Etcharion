@@ -454,13 +454,25 @@ const STENCIL: &[Section] = &[
         &[],
         None,
     ),
+    s(
+        "help-stencil-job-title",
+        &["help-stencil-job-body"],
+        &[
+            "help-stencil-job-step-1",
+            "help-stencil-job-step-2",
+            "help-stencil-job-step-3",
+        ],
+        None,
+        &[],
+        None,
+    ),
 ];
 
 /// The chapter "DFM".
 const DFM: &[Section] = &[
     s(
         "help-dfm-profile-title",
-        &["help-dfm-profile-body"],
+        &["help-dfm-profile-body", "help-dfm-profile-body-2"],
         &["help-dfm-1", "help-dfm-profile-step-1"],
         None,
         &[("help-dfm-profile-term-1", "help-dfm-profile-term-1-def")],
@@ -592,7 +604,10 @@ const PREFERENCES: &[Section] = &[
     ),
     s(
         "help-preferences-saved-title",
-        &["help-preferences-saved-body"],
+        &[
+            "help-preferences-saved-body",
+            "help-preferences-saved-body-2",
+        ],
         &[
             "help-preferences-2",
             "help-preferences-saved-step-1",
