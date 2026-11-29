@@ -164,9 +164,7 @@ fn wall_nm(ring: &[Point]) -> Option<i64> {
 
 fn shoelace(ring: &[Point]) -> i128 {
     let mut sum = 0_i128;
-    for index in 0..ring.len() {
-        let a = ring[index];
-        let b = ring[(index + 1) % ring.len()];
+    for (a, b) in ring_edges(ring) {
         sum += i128::from(a.x.get()) * i128::from(b.y.get())
             - i128::from(b.x.get()) * i128::from(a.y.get());
     }
@@ -175,9 +173,7 @@ fn shoelace(ring: &[Point]) -> i128 {
 
 fn perimeter(ring: &[Point]) -> i128 {
     let mut sum = 0_i128;
-    for index in 0..ring.len() {
-        let a = ring[index];
-        let b = ring[(index + 1) % ring.len()];
+    for (a, b) in ring_edges(ring) {
         let dx = (b.x.get() - a.x.get()) as f64;
         let dy = (b.y.get() - a.y.get()) as f64;
         sum += (dx * dx + dy * dy).sqrt().round() as i128;

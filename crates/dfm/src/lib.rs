@@ -801,15 +801,18 @@ pub fn point(x_mm: f64, y_mm: f64) -> Point {
     )
 }
 
+/// The edges of a closed ring, including the one back to its first point.
+///
+/// A ring is closed by its definition: the edge from its last point to its
+/// first belongs to it as much as the others. This is the one place the
+/// closure is spelled, so every walk agrees on where the ring ends.
+fn ring_edges(ring: &[Point]) -> impl Iterator<Item = (Point, Point)> + '_ {
+    let len = if ring.len() < 2 { 0 } else { ring.len() };
+    (0..len).map(move |index| (ring[index], ring[(index + 1) % len]))
+}
+
 fn ring_segments(ring: &[Point]) -> Vec<(Point, Point)> {
-    if ring.len() < 2 {
-        return Vec::new();
-    }
-    let mut result = Vec::with_capacity(ring.len());
-    for index in 0..ring.len() {
-        result.push((ring[index], ring[(index + 1) % ring.len()]));
-    }
-    result
+    ring_edges(ring).collect()
 }
 
 fn box_distance(left: etcharion_model::BBox, right: etcharion_model::BBox) -> i64 {
