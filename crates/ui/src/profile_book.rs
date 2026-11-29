@@ -40,17 +40,20 @@ impl ProfileBook {
         book
     }
 
-    /// Writes the book, ignoring failures for the same reason as the layout.
-    pub(crate) fn save(&self) {
+    /// Writes the book and reports a failure to the caller.
+    ///
+    /// The text goes to a temporary beside the file and is renamed over it, so
+    /// a refused or short write leaves every profile on disk untouched.
+    pub(crate) fn save(&self) -> Result<(), String> {
         let Some(path) = path() else {
-            return;
+            return Ok(());
         };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, text);
-        }
+        self.save_to(&path)
+    }
+
+    /// The write of [`Self::save`], for a chosen destination.
+    fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
+        crate::layout_io::write_json(path, self)
     }
 
     /// One profile by identifier.
@@ -63,15 +66,15 @@ impl ProfileBook {
     }
 
     /// Saves a profile, replacing one with the same identifier.
-    pub(crate) fn put(&mut self, profile: Profile) {
+    pub(crate) fn put(&mut self, profile: Profile) -> Result<(), String> {
         self.record(profile);
-        self.save();
+        self.save()
     }
 
     /// Removes a profile by identifier.
-    pub(crate) fn remove(&mut self, id: &str) {
+    pub(crate) fn remove(&mut self, id: &str) -> Result<(), String> {
         self.profiles.retain(|profile| profile.id != id);
-        self.save();
+        self.save()
     }
 
     /// The next free `custom-N` identifier.
@@ -147,7 +150,7 @@ mod tests {
     fn deleting_leaves_no_profile() {
         let mut book = ProfileBook::default();
         book.record(profile("custom-1"));
-        book.remove("custom-1");
+        book.remove("custom-1").expect("the book writes");
         assert!(book.get("custom-1").is_none());
         assert!(book.profiles.is_empty());
     }
@@ -158,5 +161,28 @@ mod tests {
         let missing = dir.path().join("missing.json");
         let book = ProfileBook::load_from(Some(&missing));
         assert!(book.profiles.is_empty());
+    }
+
+    #[test]
+    fn a_refused_write_keeps_the_old_profiles() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-profiles.json");
+        let mut book = ProfileBook::default();
+        book.record(profile("custom-1"));
+        book.save_to(&path).expect("the folder is writable");
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        std::fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        book.record(profile("custom-2"));
+        book.save_to(&path)
+            .expect_err("the temporary cannot be written");
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        let back = ProfileBook::load_from(Some(&path));
+        assert!(back.get("custom-1").is_some());
+        assert!(
+            back.get("custom-2").is_none(),
+            "the new profile reached disk"
+        );
     }
 }

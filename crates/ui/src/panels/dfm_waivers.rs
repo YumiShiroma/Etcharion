@@ -252,13 +252,14 @@ impl Shell {
             };
             self.ui.dfm.waivers.push(waiver.clone());
             let signature = self.ui.dfm.signature.clone();
-            self.ui.waiver_book.record(&signature, waiver.clone());
+            let write = self.ui.waiver_book.record(&signature, waiver.clone());
             if let Some(report) = &mut self.dfm {
                 report.apply_waivers(&[waiver]);
             }
             self.ui.dfm.waiver_open = false;
             self.ui.dfm.waiver_reason.clear();
             self.saved = Some(self.localizer.tr("dfm-waived"));
+            self.report_write(write);
         }
     }
 }

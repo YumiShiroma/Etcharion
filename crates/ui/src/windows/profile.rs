@@ -127,8 +127,9 @@ impl Shell {
         if self.ui.profiles.book.get(&self.editors.profile).is_none() {
             return;
         }
-        self.ui.profiles.book.remove(&self.editors.profile);
+        let write = self.ui.profiles.book.remove(&self.editors.profile);
         self.editors.profile.clear();
+        self.report_write(write);
     }
 
     /// The last import or delete note, or the store's own read error.
@@ -223,7 +224,9 @@ impl Shell {
             ));
             baseline = Some(editor::fingerprint(&draft, &template_id, level, foil_um));
             self.ui.profiles.baseline = baseline.clone();
-            self.ui.profiles.book.put(draft.clone());
+            if let Err(error) = self.ui.profiles.book.put(draft.clone()) {
+                noted = Some(self.settings_write_failed(&error));
+            }
         }
         self.ui.profiles.template_note = noted.clone();
         self.saved = noted;
@@ -231,7 +234,7 @@ impl Shell {
         self.ui.profiles.level = level;
         self.ui.profiles.foil_um = foil_um;
         if event.save {
-            let saved = editor::commit(
+            let (saved, write) = editor::commit(
                 &mut self.ui.profiles.book,
                 &draft,
                 creating,
@@ -244,6 +247,7 @@ impl Shell {
             self.ui.profiles.open = false;
             self.ui.profiles.creating = false;
             self.ui.profiles.baseline = None;
+            self.report_write(write);
         } else if event.remove_profile {
             self.delete_profile();
             self.ui.profiles.open = false;

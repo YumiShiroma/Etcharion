@@ -807,6 +807,9 @@ fn is_dirty(form: &Form) -> bool {
 }
 
 /// The profile written when Save or Create is pressed, through one store write.
+///
+/// The profile is returned even when the write was refused: it is already in
+/// the book this session uses, and the caller names the failure.
 pub(super) fn commit(
     book: &mut crate::profile_book::ProfileBook,
     draft: &Profile,
@@ -815,7 +818,7 @@ pub(super) fn commit(
     level: Level,
     foil_um: u16,
     templates: &[Template],
-) -> Profile {
+) -> (Profile, Result<(), String>) {
     let saved = if creating {
         match templates.iter().find(|item| item.id == template_id) {
             Some(template) => template.create_profile(
@@ -835,8 +838,8 @@ pub(super) fn commit(
     } else {
         draft.clone()
     };
-    book.put(saved.clone());
-    saved
+    let write = book.put(saved.clone());
+    (saved, write)
 }
 
 #[cfg(test)]

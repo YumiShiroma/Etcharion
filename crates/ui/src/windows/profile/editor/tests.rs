@@ -305,7 +305,8 @@ fn create_saves_through_one_store_write_and_cancel_does_not() {
             .iter()
             .filter_map(|entry| entry.template.clone())
             .collect::<Vec<_>>(),
-    );
+    )
+    .0;
     assert_eq!(saved.trace_width_nm, 150_000);
     assert!(book.get("custom-1").is_some(), "the store has no profile");
 }

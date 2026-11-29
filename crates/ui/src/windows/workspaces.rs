@@ -30,13 +30,15 @@ impl Shell {
                             self.workspace_name.trim().to_owned()
                         };
                         self.layout.panel_spec = self.editors.panel_spec.clone();
-                        self.workspaces
-                            .put(&name, self.layout.clone(), self.mode, self.theme);
+                        let write =
+                            self.workspaces
+                                .put(&name, self.layout.clone(), self.mode, self.theme);
                         self.workspace_name = name.clone();
                         self.saved = Some(format!(
                             "{}: {name}",
                             self.localizer.tr("status-workspace-saved")
                         ));
+                        self.report_write(write);
                     }
                 });
                 ui.separator();
@@ -79,8 +81,9 @@ impl Shell {
                     }
                 });
 
+                let mut removed = None;
                 if let Some(name) = remove {
-                    self.workspaces.remove(&name);
+                    removed = Some(self.workspaces.remove(&name));
                 }
                 if let Some(workspace) = apply {
                     self.layout = workspace.layout;
@@ -92,6 +95,9 @@ impl Shell {
                         self.localizer.tr("action-apply-workspace"),
                         workspace.name
                     ));
+                }
+                if let Some(write) = removed {
+                    self.report_write(write);
                 }
             });
         self.menus.show_workspaces = open;

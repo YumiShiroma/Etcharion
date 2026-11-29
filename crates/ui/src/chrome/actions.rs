@@ -396,12 +396,13 @@ impl Shell {
                     })
             })
             .collect();
-        self.recipes.put(StencilRecipe {
+        let write = self.recipes.put(StencilRecipe {
             name: name.clone(),
             expansion_mm: self.editors.stencil_expansion_mm,
             thickness_mm: self.editors.stencil_thickness_mm,
             overrides,
         });
         self.recipe_name = name;
+        self.report_write(write);
     }
 }

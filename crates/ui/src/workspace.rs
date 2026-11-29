@@ -45,24 +45,33 @@ impl WorkspaceBook {
         etcharion_model::json::read(path).unwrap_or_default()
     }
 
-    /// Writes the book, ignoring failures for the same reason as the layout.
-    pub(crate) fn save(&self) {
+    /// Writes the book and reports a failure to the caller.
+    ///
+    /// The text goes to a temporary beside the file and is renamed over it, so
+    /// a refused or short write leaves every workspace on disk untouched.
+    pub(crate) fn save(&self) -> Result<(), String> {
         let Some(path) = path() else {
-            return;
+            return Ok(());
         };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, text);
-        }
+        self.save_to(&path)
+    }
+
+    /// The write of [`Self::save`], for a chosen destination.
+    fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
+        crate::layout_io::write_json(path, self)
     }
 
     /// Saves the current state under a name, replacing a workspace with that
     /// name and keeping the list order otherwise.
-    pub(crate) fn put(&mut self, name: &str, layout: Layout, mode: Mode, theme: Theme) {
+    pub(crate) fn put(
+        &mut self,
+        name: &str,
+        layout: Layout,
+        mode: Mode,
+        theme: Theme,
+    ) -> Result<(), String> {
         self.record(name, layout, mode, theme);
-        self.save();
+        self.save()
     }
 
     /// Updates the list without touching disk.
@@ -84,9 +93,9 @@ impl WorkspaceBook {
     }
 
     /// Removes a workspace by name.
-    pub(crate) fn remove(&mut self, name: &str) {
+    pub(crate) fn remove(&mut self, name: &str) -> Result<(), String> {
         self.workspaces.retain(|workspace| workspace.name != name);
-        self.save();
+        self.save()
     }
 }
 
@@ -126,5 +135,25 @@ mod tests {
         let missing = dir.path().join("missing.json");
         let book = WorkspaceBook::load_from(Some(&missing));
         assert!(book.workspaces.is_empty());
+    }
+
+    #[test]
+    fn a_refused_write_keeps_the_old_workspaces() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspaces.json");
+        let mut book = WorkspaceBook::default();
+        book.record("cam", Layout::default(), Mode::Cam, Theme::Dark);
+        book.save_to(&path).expect("the folder is writable");
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        std::fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        book.record("dfm", Layout::default(), Mode::Dfm, Theme::Light);
+        book.save_to(&path)
+            .expect_err("the temporary cannot be written");
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        let back = WorkspaceBook::load_from(Some(&path));
+        assert_eq!(back.workspaces.len(), 1);
+        assert_eq!(back.workspaces[0].name, "cam");
     }
 }

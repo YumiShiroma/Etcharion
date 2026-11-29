@@ -370,7 +370,8 @@ impl Shell {
             });
         }
         if let Some(name) = remove {
-            self.recipes.remove(&name);
+            let write = self.recipes.remove(&name);
+            self.report_write(write);
         }
 
         if let Some(summary) = &self.editors.stencil {

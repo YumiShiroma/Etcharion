@@ -24,6 +24,13 @@ pub(crate) struct WaiverBook {
     /// Waivers filed by board content signature.
     #[serde(default)]
     pub(crate) signatures: BTreeMap<String, Vec<Waiver>>,
+    /// The file this load had to set aside, reported once by the caller.
+    #[serde(skip)]
+    load_note: Option<crate::layout_io::LayoutLoadNote>,
+    /// A file that exists and could not be moved aside: saving must not write
+    /// over it, so every write is refused until the file is dealt with.
+    #[serde(skip)]
+    blocked: bool,
 }
 
 impl WaiverBook {
@@ -34,12 +41,16 @@ impl WaiverBook {
     }
 
     /// Reads the book at `path`, or empty when it is absent or refused.
+    ///
+    /// A file that is there but unusable is moved aside first, so the next save
+    /// writes a fresh book instead of overwriting decisions this session could
+    /// not read. One that cannot be moved blocks saving rather than losing it.
     fn load_from(path: Option<&std::path::Path>) -> Self {
         let Some(path) = path else {
             return Self::default();
         };
         let Ok(book) = etcharion_model::json::read::<Self>(path) else {
-            return Self::default();
+            return Self::keep(path);
         };
         let valid = book
             .boards
@@ -47,27 +58,59 @@ impl WaiverBook {
             .chain(book.signatures.values())
             .flatten()
             .all(|waiver| waiver.validate().is_ok());
-        if valid { book } else { Self::default() }
+        if valid { book } else { Self::keep(path) }
+    }
+
+    /// Starts empty and puts an unusable file aside, never overwriting it.
+    fn keep(path: &std::path::Path) -> Self {
+        match crate::layout_io::keep_unusable(path) {
+            Some(note) => Self {
+                blocked: !note.moved,
+                load_note: Some(note),
+                ..Self::default()
+            },
+            None => Self::default(),
+        }
+    }
+
+    /// The status-line sentence for a book this load could not read.
+    pub(crate) fn note_text(&self, localizer: &crate::Localizer) -> Option<String> {
+        let note = self.load_note.as_ref()?;
+        let path = note.kept.display().to_string();
+        let key = if note.moved {
+            "status-waivers-kept"
+        } else {
+            "status-waivers-keep-failed"
+        };
+        Some(localizer.tr_args(key, &[("path", path)]))
     }
 
     /// Waivers for one board, adopting an old name-keyed entry if that is all
     /// the file has.
-    pub(crate) fn resolve(&mut self, signature: &str, name: &str) -> Vec<Waiver> {
+    ///
+    /// The answer is returned even when persisting an adopted entry failed:
+    /// the session still knows what the old book said, and the caller names the
+    /// refused write.
+    pub(crate) fn resolve(
+        &mut self,
+        signature: &str,
+        name: &str,
+    ) -> (Vec<Waiver>, Result<(), String>) {
         if let Some(waivers) = self.signatures.get(signature) {
-            return waivers.clone();
+            return (waivers.clone(), Ok(()));
         }
         let Some(old) = self.boards.get(name).cloned() else {
-            return Vec::new();
+            return (Vec::new(), Ok(()));
         };
         self.signatures.insert(signature.to_owned(), old.clone());
-        self.save();
-        old
+        let write = self.save();
+        (old, write)
     }
 
     /// Adds a waiver and writes the book.
-    pub(crate) fn record(&mut self, signature: &str, waiver: Waiver) {
+    pub(crate) fn record(&mut self, signature: &str, waiver: Waiver) -> Result<(), String> {
         self.add(signature, waiver);
-        self.save();
+        self.save()
     }
 
     /// Adds a waiver to the in-memory book, ignoring one already there.
@@ -95,7 +138,7 @@ impl WaiverBook {
         rule: &str,
         layer: Option<&str>,
         profile: Option<&str>,
-    ) {
+    ) -> Result<(), String> {
         if let Some(entry) = self.signatures.get_mut(signature) {
             entry.retain(|waiver| {
                 !(waiver.position_mm.is_none()
@@ -104,13 +147,13 @@ impl WaiverBook {
                     && waiver.profile.as_deref() == profile)
             });
         }
-        self.save();
+        self.save()
     }
 
     /// Forgets every waiver of one board and writes the book.
-    pub(crate) fn clear_board(&mut self, signature: &str, name: &str) {
+    pub(crate) fn clear_board(&mut self, signature: &str, name: &str) -> Result<(), String> {
         self.forget(signature, name);
-        self.save();
+        self.save()
     }
 
     /// Forgets every waiver of one board, in memory only.
@@ -119,17 +162,28 @@ impl WaiverBook {
         self.boards.remove(name);
     }
 
-    /// Writes the book, ignoring failures for the same reason as the layout.
-    fn save(&self) {
+    /// Writes the book and reports a failure to the caller.
+    ///
+    /// The text goes to a temporary beside the file and is renamed over it, so
+    /// a refused or short write leaves every waiver on disk untouched. A book
+    /// that was read from a file which could not be set aside refuses to write
+    /// rather than replace it.
+    fn save(&self) -> Result<(), String> {
         let Some(path) = path() else {
-            return;
+            return Ok(());
         };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
+        if self.blocked {
+            return Err(format!(
+                "{}: the old book could not be read or set aside",
+                path.display()
+            ));
         }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, text);
-        }
+        self.save_to(&path)
+    }
+
+    /// The write of [`Self::save`], for a chosen destination.
+    fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
+        crate::layout_io::write_json(path, self)
     }
 }
 
@@ -200,8 +254,8 @@ mod tests {
         book.add(&signature, waiver("copper.spacing", Some([1.0, 2.0])));
         book.add(&signature, waiver("copper.spacing", Some([1.0, 2.0])));
         book.add(&signature, waiver("copper.spacing", Some([3.0, 4.0])));
-        assert_eq!(book.resolve(&signature, "video").len(), 2);
-        assert!(book.resolve("other", "video").is_empty());
+        assert_eq!(book.resolve(&signature, "video").0.len(), 2);
+        assert!(book.resolve("other", "video").0.is_empty());
     }
 
     #[test]
@@ -246,7 +300,7 @@ mod tests {
         book.boards
             .insert("video".to_owned(), vec![waiver("copper.spacing", None)]);
         let signature = board_signature(&board(&["F.Cu"]));
-        let waivers = book.resolve(&signature, "video");
+        let waivers = book.resolve(&signature, "video").0;
         assert_eq!(waivers.len(), 1, "the old entry is found by name");
         assert!(book.signatures.contains_key(&signature), "and adopted");
     }
@@ -259,7 +313,7 @@ mod tests {
         book.boards
             .insert("video".to_owned(), vec![waiver("copper.spacing", None)]);
         book.forget(&signature, "video");
-        assert!(book.resolve(&signature, "video").is_empty());
+        assert!(book.resolve(&signature, "video").0.is_empty());
     }
 
     #[test]
@@ -268,6 +322,55 @@ mod tests {
         let missing = dir.path().join("missing.json");
         let book = WaiverBook::load_from(Some(&missing));
         assert!(book.signatures.is_empty() && book.boards.is_empty());
+    }
+
+    #[test]
+    fn an_unreadable_book_is_set_aside_instead_of_read_as_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-waivers.json");
+        let broken = "{ waivers stopped halfway";
+        std::fs::write(&path, broken).unwrap();
+
+        let book = WaiverBook::load_from(Some(&path));
+
+        assert!(book.signatures.is_empty(), "the book starts empty");
+        assert!(
+            !path.exists(),
+            "the broken book is still where a save lands"
+        );
+        let note = book.load_note.as_ref().expect("the old file is named");
+        assert!(note.moved, "the old file was not moved");
+        assert!(note.kept.exists(), "the old waivers are gone");
+        assert_eq!(std::fs::read_to_string(&note.kept).unwrap(), broken);
+        let localizer = crate::Localizer::new("en").unwrap();
+        let text = book.note_text(&localizer).expect("the load is reported");
+        assert!(text.contains("waiver book"), "{text}");
+    }
+
+    #[test]
+    fn a_refused_write_keeps_the_old_waivers() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-waivers.json");
+        let signature = board_signature(&board(&["F.Cu"]));
+        let mut book = WaiverBook::default();
+        book.add(&signature, waiver("copper.spacing", None));
+        book.save_to(&path).expect("the folder is writable");
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        // A folder where the temporary file goes refuses the write while the
+        // book beside it stays exactly as it was.
+        std::fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        book.add(&signature, waiver("mask.expansion", None));
+        book.save_to(&path)
+            .expect_err("the temporary cannot be written");
+
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            before,
+            "a refused write changed the saved waivers"
+        );
+        let back = WaiverBook::load_from(Some(&path));
+        assert_eq!(back.signatures[&signature].len(), 1);
     }
 
     #[test]
@@ -280,7 +383,7 @@ mod tests {
         book.add(&signature, bulk("mask.expansion", Some("F.Mask"), "other"));
         let text = serde_json::to_string(&book).expect("the book serialises");
         let mut back: WaiverBook = serde_json::from_str(&text).expect("the book reads back");
-        let waivers = back.resolve(&signature, "video");
+        let waivers = back.resolve(&signature, "video").0;
         assert_eq!(waivers.len(), 3, "both layers and both profiles are kept");
         assert_eq!(
             waivers
@@ -299,8 +402,9 @@ mod tests {
         let signature = board_signature(&board(&["F.Cu"]));
         book.add(&signature, bulk("mask.expansion", Some("F.Mask"), "shop"));
         book.add(&signature, bulk("mask.expansion", Some("B.Mask"), "shop"));
-        book.forget_rule(&signature, "mask.expansion", Some("F.Mask"), Some("shop"));
-        let waivers = book.resolve(&signature, "video");
+        book.forget_rule(&signature, "mask.expansion", Some("F.Mask"), Some("shop"))
+            .expect("the book writes");
+        let waivers = book.resolve(&signature, "video").0;
         assert_eq!(waivers.len(), 1, "un-waiving one layer keeps the other");
         assert_eq!(waivers[0].layer.as_deref(), Some("B.Mask"));
     }
@@ -319,7 +423,7 @@ mod tests {
             }
         }"#;
         let mut book: WaiverBook = serde_json::from_str(old).expect("an old book reads");
-        let waivers = book.resolve("abc", "video");
+        let waivers = book.resolve("abc", "video").0;
         assert_eq!(waivers.len(), 1);
         assert_eq!(waivers[0].profile, None, "an old waiver has no profile");
         assert_eq!(waivers[0].position_mm, Some([1.0, 2.0]));

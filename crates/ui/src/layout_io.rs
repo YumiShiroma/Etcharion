@@ -149,6 +149,41 @@ pub(crate) fn save_automatically(
     Ok(())
 }
 
+/// Writes a JSON book through a temporary file and renames it into place.
+///
+/// A full disk or a refused permission therefore leaves the previous book
+/// intact instead of truncating every entry, and the caller learns that the
+/// write failed. The temporary is removed when the rename fails.
+pub(crate) fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<(), String> {
+    let Some(parent) = path.parent() else {
+        return Err(format!("`{}` has no folder", path.display()));
+    };
+    std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+    let text = serde_json::to_string_pretty(value)
+        .map_err(|error| format!("{}: {error}", path.display()))?;
+    let temporary = path.with_extension("json.tmp");
+    std::fs::write(&temporary, text)
+        .map_err(|error| format!("{}: {error}", temporary.display()))?;
+    if let Err(error) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(format!("{}: {error}", path.display()));
+    }
+    Ok(())
+}
+
+/// Moves a book this session cannot read aside instead of reading it as empty.
+///
+/// Returns nothing when the file was already absent. A file that exists but
+/// could not be moved is returned with `moved = false`: the caller must not
+/// write over it, or the book would be lost for good.
+pub(crate) fn keep_unusable(path: &Path) -> Option<LayoutLoadNote> {
+    if !path.exists() {
+        return None;
+    }
+    let (note, _moved) = set_aside(path, "broken", LayoutLoadReason::Broken);
+    Some(note)
+}
+
 /// Moves an unusable settings file aside, never overwriting it.
 ///
 /// The first name is `layout.json.<suffix>-<unix-seconds>`; a second file with

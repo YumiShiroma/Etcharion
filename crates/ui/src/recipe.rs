@@ -86,29 +86,32 @@ impl RecipeBook {
         book
     }
 
-    /// Writes the book, ignoring failures.
-    pub(crate) fn save(&self) {
+    /// Writes the book and reports a failure to the caller.
+    ///
+    /// The text goes to a temporary beside the file and is renamed over it, so
+    /// a refused or short write leaves every recipe on disk untouched.
+    pub(crate) fn save(&self) -> Result<(), String> {
         let Some(path) = path() else {
-            return;
+            return Ok(());
         };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(text) = serde_json::to_string_pretty(self) {
-            let _ = std::fs::write(path, text);
-        }
+        self.save_to(&path)
+    }
+
+    /// The write of [`Self::save`], for a chosen destination.
+    fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
+        crate::layout_io::write_json(path, self)
     }
 
     /// Saves a recipe, replacing one with the same name, and writes the book.
-    pub(crate) fn put(&mut self, recipe: StencilRecipe) {
+    pub(crate) fn put(&mut self, recipe: StencilRecipe) -> Result<(), String> {
         self.record(recipe);
-        self.save();
+        self.save()
     }
 
     /// Removes a recipe by name.
-    pub(crate) fn remove(&mut self, name: &str) {
+    pub(crate) fn remove(&mut self, name: &str) -> Result<(), String> {
         self.recipes.retain(|recipe| recipe.name != name);
-        self.save();
+        self.save()
     }
 
     fn record(&mut self, recipe: StencilRecipe) {
@@ -186,5 +189,35 @@ mod tests {
         };
         let error = recipe.validate().expect_err("infinite");
         assert!(error.contains("expansion_mm"), "{error}");
+    }
+
+    #[test]
+    fn a_refused_write_keeps_the_old_recipes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stencil-recipes.json");
+        let mut book = RecipeBook::default();
+        book.record(StencilRecipe {
+            name: "fine".to_owned(),
+            expansion_mm: -0.05,
+            thickness_mm: 0.1,
+            overrides: Vec::new(),
+        });
+        book.save_to(&path).expect("the folder is writable");
+        let before = std::fs::read_to_string(&path).unwrap();
+
+        std::fs::create_dir(path.with_extension("json.tmp")).unwrap();
+        book.record(StencilRecipe {
+            name: "coarse".to_owned(),
+            expansion_mm: 0.0,
+            thickness_mm: 0.12,
+            overrides: Vec::new(),
+        });
+        book.save_to(&path)
+            .expect_err("the temporary cannot be written");
+
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+        let back = RecipeBook::load_from(Some(&path));
+        assert_eq!(back.recipes.len(), 1);
+        assert_eq!(back.recipes[0].name, "fine");
     }
 }

@@ -49,30 +49,6 @@ impl Shell {
         self.layout.layer_visibility = layer_row::remember_visibility(&self.layers);
     }
 
-    /// The status-line sentence for a settings or book write that failed.
-    pub(crate) fn settings_write_failed(&self, error: &str) -> String {
-        self.localizer.tr_args(
-            "status-settings-write-failed",
-            &[("error", error.to_owned())],
-        )
-    }
-
-    /// Names a refused write; a successful one leaves the line as it was.
-    pub(crate) fn report_write(&mut self, write: Result<(), String>) {
-        if let Err(error) = write {
-            self.saved = Some(self.settings_write_failed(&error));
-        }
-    }
-
-    /// Writes the layout now, for a path that closes or restarts the window.
-    ///
-    /// Best effort: the caller goes on, but a refused write is named on the
-    /// status line instead of being dropped.
-    pub(crate) fn save_layout_now(&mut self) {
-        let write = self.layout.save();
-        self.report_write(write);
-    }
-
     /// Whether a colour change belongs to the step the current press opened.
     ///
     /// A picker reports a change on every frame of a drag, so the frames of one
@@ -594,6 +570,9 @@ impl Shell {
     pub(crate) fn sync_waivers(&mut self) {
         if !std::mem::take(&mut self.ui.dfm.book_loaded) {
             self.ui.waiver_book = waiver_book::WaiverBook::load();
+            if let Some(note) = self.ui.waiver_book.note_text(&self.localizer) {
+                self.saved = Some(note);
+            }
         }
         // The title and the layer-name hash are read by the book alone, and both
         // can only move when the board does: a load or a document switch gives a
@@ -609,10 +588,12 @@ impl Shell {
         self.ui.dfm.waiver_key = Some(key);
         self.ui.dfm.board = name.clone();
         self.ui.dfm.signature = signature.clone();
-        self.ui.dfm.waivers = self.ui.waiver_book.resolve(&signature, &name);
+        let (waivers, write) = self.ui.waiver_book.resolve(&signature, &name);
+        self.ui.dfm.waivers = waivers;
         if let Some(report) = &mut self.dfm {
             report.rebuild_waivers(&self.ui.dfm.waivers);
         }
+        self.report_write(write);
     }
 
     /// Accepts every finding of `rule` (on `layer` when named) with one waiver.
@@ -641,13 +622,14 @@ impl Shell {
         };
         self.ui.dfm.waivers.push(waiver.clone());
         let signature = self.ui.dfm.signature.clone();
-        self.ui.waiver_book.record(&signature, waiver.clone());
+        let write = self.ui.waiver_book.record(&signature, waiver.clone());
         if let Some(report) = &mut self.dfm {
             report.apply_waivers(&[waiver]);
         }
         self.ui.dfm.bulk_target = None;
         self.ui.dfm.waiver_reason.clear();
         self.saved = Some(self.localizer.tr("dfm-waived"));
+        self.report_write(write);
     }
 
     /// Removes one rule waiver and rebuilds the report from the rest.
@@ -659,13 +641,15 @@ impl Shell {
                 && waiver.profile.as_deref() == profile)
         });
         let signature = self.ui.dfm.signature.clone();
-        self.ui
+        let write = self
+            .ui
             .waiver_book
             .forget_rule(&signature, rule, layer, profile);
         if let Some(report) = &mut self.dfm {
             report.rebuild_waivers(&self.ui.dfm.waivers);
         }
         self.saved = Some(self.localizer.tr("dfm-unwaived"));
+        self.report_write(write);
     }
 
     /// Forgets the waivers accepted on this board.
@@ -673,7 +657,7 @@ impl Shell {
         let board = self.ui.dfm.board.clone();
         let signature = self.ui.dfm.signature.clone();
         self.ui.dfm.waivers.clear();
-        self.ui.waiver_book.clear_board(&signature, &board);
+        let write = self.ui.waiver_book.clear_board(&signature, &board);
         if let Some(report) = &mut self.dfm {
             report.waived.clear();
         }
@@ -681,6 +665,7 @@ impl Shell {
         self.ui.dfm.bulk_target = None;
         self.ui.dfm.clear_confirm = false;
         self.saved = Some(self.localizer.tr("dfm-waivers-cleared"));
+        self.report_write(write);
     }
 
     /// Selects the top layer of one kind and makes it visible and pickable.
