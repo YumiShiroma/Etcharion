@@ -2008,3 +2008,7 @@ frame-imported = Imported { $name } ({ $width } × { $height } mm)
 frame-rectangle-entry = rectangle · { $width } × { $height } mm · corner { $corner } mm
 frame-gerber-entry = referenced file · read in place · { $segments } segments · { $arcs } arcs
 frame-reveal-failed = Could not open the folder: { $error }
+frame-put-aside = Don't use a frame
+frame-put-aside-hint = Take the frame off the canvas and the export; it stays in the library.
+frame-put-aside-done = Frame set aside: { $name } stays in the library
+frame-eye-hint = The eye on the Frame row hides it from the canvas and the export; the choice stays.

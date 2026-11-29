@@ -56,19 +56,25 @@ frame.
 
 The Stencil panel carries the frame card above `Layers`: a thumbnail of the
 contour with a centre cross, the frame's name, its size (`737.00 × 737.00 mm ·
-corner 4.00 mm`), and `origin centre · in the export on`, with `Library…` and
-`Import…`.
+corner 1.00 mm`), and `origin centre · in the export on`, with `Library…` and
+`Import…`. The `×` on the card puts the frame aside: the canvas, the export and
+the `Frame` row stop using it, and the entry stays in the library. The card says
+that the eye on the `Frame` row hides the frame from the canvas and the export
+without forgetting the choice.
 
 The layer list gains one `Frame` row with the same dot, grip, name cell and two
 colour swatches as every other row. The dot takes the frame off the canvas and
-out of the stencil export together. The `Stencil frames` window lists every
-entry with a 40 × 40 thumbnail of its own contour, scaled from the same
+out of the stencil export together, and the row leaves the list while no frame
+is chosen. The `Stencil frames` window lists every entry with a 40 × 40
+thumbnail of its own contour, scaled from the same
 `FrameArtwork` the card draws and marked with the centre cross: a rectangle and
 a referenced Gerber look like the frame, and a broken reference keeps a dashed
 placeholder with its reason. The chosen entry carries an accent dot and an
 accent border. `New rectangle…` unfolds a card inside the window with labelled
 `Width`, `Height`, `Corner` and `Line` fields in millimetres, starting at
 737 × 737 × 1 × 1, and `Add` / `Cancel`; a broken reference cannot be chosen.
+The footer's `Don't use a frame` clears the choice and says in the status line
+that the entry stays in the library; `Remove` still deletes it.
 
 ## The export
 
@@ -85,3 +91,7 @@ refusals (unreadable, empty, not Gerber). `crates/ui/src/frame_book.rs` pins the
 book round trip, an import that keeps only the path and numbers, a missing
 reference, a rectangle with no path and a refused write. The application's
 writer test pins `Frame.gbr` being written from the paste datum.
+`crates/ui/src/windows/frames_art.rs` paints a rectangle and a referenced Gerber
+into the same 40-point square, and `frames_view.rs` pins the chosen dot, the
+idempotent `Use`, `Don't use` keeping the entry, `Remove` clearing the choice,
+the 737 × 737 × 1 × 1 form and the broken row that cannot be chosen.

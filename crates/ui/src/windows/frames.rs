@@ -12,7 +12,7 @@
 //! [`etcharion_project::read_frame`] without copying the file.
 
 use super::frames_art::{self, ThumbInk};
-use super::frames_view::{FrameRow, RECTANGLE_DEFAULTS};
+use super::frames_view::{self, FrameRow, RECTANGLE_DEFAULTS};
 use crate::frame_book::FrameEntry;
 use crate::panels::layers::colour32;
 use crate::view::View;
@@ -100,17 +100,21 @@ struct FrameWindow<'a> {
     add_rectangle: &'a mut bool,
     import: &'a mut bool,
     close: &'a mut bool,
+    put_aside: &'a mut bool,
 }
 
 impl Shell {
-    /// The frame the job uses: the saved choice, or the first entry.
+    /// The frame the job uses: the chosen entry, or none.
+    ///
+    /// A frame is used only while the layout names it. Putting it aside leaves
+    /// the entry in the library and clears the name, so the canvas and the
+    /// export stop drawing it without the book changing.
     pub(crate) fn current_frame(&self) -> Option<FrameEntry> {
         let book = &self.ui.frame_book;
         self.layout
             .stencil_frame
             .as_deref()
             .and_then(|id| book.get(id))
-            .or_else(|| book.frames.first())
             .cloned()
     }
 
@@ -209,6 +213,7 @@ impl Shell {
     fn stencil_frame_chosen(&mut self, ui: &mut egui::Ui, entry: &FrameEntry) {
         let mut library = false;
         let mut import = false;
+        let mut put_aside = false;
         let size = match entry.corner_mm() {
             Some(corner) => self.localizer.tr_args(
                 "frame-card-corner",
@@ -261,9 +266,24 @@ impl Shell {
                                 .size(10.0)
                                 .color(self.theme.text_tertiary()),
                         );
+                        ui.add(
+                            egui::Label::new(
+                                egui::RichText::new(self.localizer.tr("frame-eye-hint"))
+                                    .size(9.5)
+                                    .color(self.theme.text_tertiary()),
+                            )
+                            .wrap(),
+                        );
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.vertical(|ui| {
+                            if ui
+                                .small_button("×")
+                                .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
+                                .clicked()
+                            {
+                                put_aside = true;
+                            }
                             if ui
                                 .button(self.localizer.tr("frame-library-button"))
                                 .clicked()
@@ -282,6 +302,9 @@ impl Shell {
         }
         if import {
             self.open_frame_import();
+        }
+        if put_aside {
+            self.put_frame_aside(&entry.name);
         }
     }
 
@@ -421,14 +444,15 @@ impl Shell {
         if self.ui.frames.status_dirty {
             self.refresh_frame_statuses();
         }
-        // A row is marked from the frame the panel shows, not from the raw
-        // layout field, so the first entry is marked while it is in use.
+        // A row is marked from the layout's choice, so an entry whose file is
+        // broken is still the chosen one.
         let chosen = self.current_frame().map(|entry| entry.id);
         let mut open = true;
         let mut action = None;
         let mut add_rectangle = false;
         let mut import = false;
         let mut close = false;
+        let mut put_aside = false;
         window_above_chrome(self.localizer.tr("frame-library"))
             .open(&mut open)
             .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
@@ -445,6 +469,7 @@ impl Shell {
                         add_rectangle: &mut add_rectangle,
                         import: &mut import,
                         close: &mut close,
+                        put_aside: &mut put_aside,
                     },
                 )
             });
@@ -457,6 +482,9 @@ impl Shell {
         }
         if import {
             self.open_frame_import();
+        }
+        if put_aside && let Some(name) = self.current_frame().map(|entry| entry.name) {
+            self.put_frame_aside(&name);
         }
     }
 
@@ -611,6 +639,17 @@ impl Shell {
                     self.ui.frames.rectangle_form = true;
                     self.ui.frames.rectangular = RECTANGLE_DEFAULTS;
                 }
+                let chosen = self.current_frame().is_some();
+                if ui
+                    .add_enabled(
+                        chosen,
+                        egui::Button::new(self.localizer.tr("frame-put-aside")),
+                    )
+                    .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
+                    .clicked()
+                {
+                    *out.put_aside = true;
+                }
             });
         });
     }
@@ -700,16 +739,15 @@ impl Shell {
     fn apply_frame_action(&mut self, action: FrameAction) {
         match action {
             FrameAction::Use(id) => {
-                self.layout.stencil_frame = Some(id);
-                self.layout.show_stencil_frame = true;
-                self.ui.frames.loaded.clear();
-                self.save_layout_now();
+                if frames_view::choose(&mut self.layout.stencil_frame, &id) {
+                    self.layout.show_stencil_frame = true;
+                    self.ui.frames.loaded.clear();
+                    self.save_layout_now();
+                }
             }
             FrameAction::Remove(id) => match self.ui.frame_book.remove(&id) {
                 Ok(()) => {
-                    if self.layout.stencil_frame.as_deref() == Some(id.as_str()) {
-                        self.layout.stencil_frame = None;
-                    }
+                    frames_view::removed(&mut self.layout.stencil_frame, &id);
                     self.ui.frames.loaded.clear();
                     self.ui.frames.status_dirty = true;
                     self.save_layout_now();
@@ -725,6 +763,20 @@ impl Shell {
                 }
             }
         }
+    }
+
+    /// Puts the chosen frame aside: the canvas, the export and the layer row
+    /// stop using it, while the entry stays in the library.
+    fn put_frame_aside(&mut self, name: &str) {
+        if frames_view::put_aside(&mut self.layout.stencil_frame).is_none() {
+            return;
+        }
+        let note = self
+            .localizer
+            .tr_args("frame-put-aside-done", &[("name", name.to_owned())]);
+        self.ui.frames.note = Some(note.clone());
+        self.saved = Some(note);
+        self.save_layout_now();
     }
 
     /// Adds the rectangle the form describes; no file is involved.

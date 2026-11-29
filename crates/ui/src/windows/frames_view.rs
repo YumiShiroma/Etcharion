@@ -1,8 +1,9 @@
-//! What one library row is: the entry plus its state.
+//! What a library row is, and which frame the job uses.
 //!
-//! Keeping the row's rules here — and not inside the shell — is what lets a
-//! test pin that a chosen entry is marked and a broken one cannot be chosen
-//! without a window.
+//! Both are values: a row is the entry plus the choice and the reason its file
+//! cannot be read, and the choice is the layout's `Option<String>`. Keeping the
+//! rules here — and not inside the shell — is what lets the tests exercise
+//! choosing, putting aside and removing without a window.
 
 use crate::frame_book::FrameEntry;
 
@@ -40,10 +41,37 @@ impl FrameRow {
     }
 }
 
+/// Chooses `id`; a second choice of the same frame changes nothing.
+///
+/// Returns whether the choice changed, so `Use` on the chosen row writes no
+/// file and reports nothing.
+pub(crate) fn choose(choice: &mut Option<String>, id: &str) -> bool {
+    if choice.as_deref() == Some(id) {
+        return false;
+    }
+    *choice = Some(id.to_owned());
+    true
+}
+
+/// Puts the chosen frame aside and returns it; the library keeps the entry.
+pub(crate) fn put_aside(choice: &mut Option<String>) -> Option<String> {
+    choice.take()
+}
+
+/// Forgets `id` when it was the choice; returns whether it was.
+pub(crate) fn removed(choice: &mut Option<String>, id: &str) -> bool {
+    if choice.as_deref() == Some(id) {
+        *choice = None;
+        true
+    } else {
+        false
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::frame_book::FrameKind;
+    use crate::frame_book::{FrameBook, FrameKind};
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
@@ -60,12 +88,57 @@ mod tests {
         }
     }
 
+    fn book(entry: FrameEntry) -> FrameBook {
+        let mut book = FrameBook::default();
+        book.frames.push(entry);
+        book
+    }
+
     #[test]
     fn a_chosen_entry_is_marked_as_chosen() {
         let entry = rectangle();
         assert!(FrameRow::of(&entry, Some("frame-1"), &BTreeMap::new()).chosen);
         assert!(!FrameRow::of(&entry, None, &BTreeMap::new()).chosen);
         assert!(!FrameRow::of(&entry, Some("frame-2"), &BTreeMap::new()).chosen);
+    }
+
+    #[test]
+    fn a_chosen_entry_is_marked_and_put_aside_keeps_it() {
+        let entry = rectangle();
+        let book = book(entry.clone());
+        let mut choice = None;
+        assert!(choose(&mut choice, "frame-1"), "the first Use chooses");
+        assert!(FrameRow::of(&entry, choice.as_deref(), &BTreeMap::new()).chosen);
+        assert!(
+            !choose(&mut choice, "frame-1"),
+            "Use on the chosen row is idempotent"
+        );
+        assert_eq!(put_aside(&mut choice).as_deref(), Some("frame-1"));
+        assert_eq!(choice, None);
+        assert!(
+            book.get("frame-1").is_some(),
+            "the entry stays in the library"
+        );
+        assert!(!FrameRow::of(&entry, choice.as_deref(), &BTreeMap::new()).chosen);
+    }
+
+    #[test]
+    fn remove_deletes_the_entry_and_clears_the_choice() {
+        let entry = rectangle();
+        let mut book = book(entry);
+        let mut choice = Some("frame-1".to_owned());
+        book.remove_from("frame-1", None)
+            .expect("a book with no file has no write to refuse");
+        assert!(removed(&mut choice, "frame-1"));
+        assert_eq!(choice, None);
+        assert!(book.frames.is_empty());
+    }
+
+    #[test]
+    fn removing_another_entry_leaves_the_choice_alone() {
+        let mut choice = Some("frame-1".to_owned());
+        assert!(!removed(&mut choice, "frame-2"));
+        assert_eq!(choice.as_deref(), Some("frame-1"));
     }
 
     #[test]
