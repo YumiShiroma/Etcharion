@@ -790,6 +790,10 @@ struct Shell {
     origins_ui: origins_ui::OriginsUi,
     applied_theme: Option<Theme>,
     persisted: Layout,
+    /// The exact layout the last automatic save refused. The end of a frame
+    /// reports the failure once and retries only when the layout changes, so a
+    /// read-only settings folder does not become a write per frame.
+    unsaved: Option<Layout>,
     /// The layout the person last confirmed with **Apply**, or the startup one.
     /// Automatic saves move `persisted`; only this baseline decides whether
     /// Apply is still offered.

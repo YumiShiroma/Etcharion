@@ -190,6 +190,11 @@ impl Files {
         save_target(&dir, &self.save_name, extension)
     }
 
+    /// Whether a read or a write already owns the file worker.
+    pub(crate) fn busy(&self) -> bool {
+        self.writer.rx.is_some() || self.loader.rx.is_some()
+    }
+
     /// Dialog state for a board that came from `origin`, if the command line
     /// named one.
     pub(crate) fn new(origin: Option<&std::path::Path>) -> Self {
@@ -234,6 +239,21 @@ pub(crate) struct Writer {
     pub(crate) label: Option<String>,
     /// When the write started, for the elapsed line.
     pub(crate) started: Option<std::time::Instant>,
+}
+
+impl Writer {
+    /// Forgets the running write on every exit path.
+    ///
+    /// The card and its spinner read `progress`, and the card repaints every
+    /// 100 ms while it is there: a writer that stopped without a result must
+    /// clear all four fields or the window keeps a spinner with no cancel for
+    /// the rest of the session.
+    pub(crate) fn clear(&mut self) {
+        self.rx = None;
+        self.progress = None;
+        self.label = None;
+        self.started = None;
+    }
 }
 
 /// What a finished write wants the shell to do besides saying so.
@@ -440,7 +460,14 @@ impl Shell {
         let film = self.ui.documents.film.clone();
         let note = self.localizer.tr("status-saved");
         let shown = self.status_path(&path);
-        let _ = self.write_board_in_background(source, move |board| {
+        // A save that never starts must say so: the dialog closes on the way
+        // out and the old `status-busy` sentence does not say the file was
+        // left alone.
+        if self.files.busy() {
+            self.saved = Some(self.localizer.tr("status-save-refused").to_owned());
+            return;
+        }
+        let started = self.write_board_in_background(source, move |board| {
             etcharion_project::write_board_with(
                 &path,
                 &title,
@@ -458,6 +485,9 @@ impl Shell {
                 save_path: Some(path),
             })
         });
+        if !started {
+            self.saved = Some(self.localizer.tr("status-save-refused").to_owned());
+        }
     }
 
     /// Writes a file on its own thread; false when another job holds the slot.
@@ -537,9 +567,7 @@ impl Shell {
         };
         match receiver.try_recv() {
             Ok(Ok(done)) => {
-                self.files.writer.progress = None;
-                self.files.writer.label = None;
-                self.files.writer.started = None;
+                self.files.writer.clear();
                 self.saved = Some(done.note);
                 if let Some(path) = done.recent
                     && self.privacy.may_remember(&path)
@@ -562,14 +590,15 @@ impl Shell {
                 } else {
                     message
                 });
-                self.files.writer.progress = None;
-                self.files.writer.label = None;
-                self.files.writer.started = None;
+                self.files.writer.clear();
             }
             Err(crossbeam_channel::TryRecvError::Empty) => {
                 self.files.writer.rx = Some(receiver);
             }
             Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                // The worker is gone with no result: clear the card too, or its
+                // spinner and 100 ms repaint outlive the write for the session.
+                self.files.writer.clear();
                 self.saved = Some(self.localizer.tr("status-write-lost").to_owned());
             }
         }

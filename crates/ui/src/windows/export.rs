@@ -622,7 +622,7 @@ impl Shell {
         }
         // The next export starts here, whether this one writes or fails later.
         self.layout.export_folder = directory.display().to_string();
-        self.layout.save();
+        self.save_layout_now();
         // A plot of a million objects takes seconds to write; the window keeps
         // painting while the worker does it.
         let export = std::sync::Arc::clone(&self.hooks.export);

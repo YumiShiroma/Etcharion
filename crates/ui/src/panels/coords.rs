@@ -251,12 +251,12 @@ impl Shell {
                 if crate::widgets::toggle_chip(ui, theme, self.units_mil, "mil").clicked() {
                     self.units_mil = true;
                     self.layout.units_mil = true;
-                    self.layout.save();
+                    self.save_layout_now();
                 }
                 if crate::widgets::toggle_chip(ui, theme, !self.units_mil, "mm").clicked() {
                     self.units_mil = false;
                     self.layout.units_mil = false;
-                    self.layout.save();
+                    self.save_layout_now();
                 }
             });
         });

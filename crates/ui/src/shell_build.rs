@@ -88,8 +88,7 @@ impl Shell {
         crate::pointer_trace::announce();
         layout.show_labels |= options.labels;
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
-        let saved = saved_status(options, &localizer);
-        let buffers = Some(gpu.buffers());
+        let (saved, buffers) = (saved_status(options, &localizer), Some(gpu.buffers()));
         let render_state = Self::install_gpu(render_state, gpu);
         let mut shell = Self {
             localizer,
@@ -150,6 +149,7 @@ impl Shell {
             origins_ui: origins_ui::OriginsUi::default(),
             applied_theme: None,
             persisted: layout.clone(),
+            unsaved: None,
             applied: layout.clone(),
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),

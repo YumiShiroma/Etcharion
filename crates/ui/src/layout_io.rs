@@ -129,6 +129,26 @@ pub(crate) fn previous_path(path: &Path) -> PathBuf {
     path.with_extension("json.prev")
 }
 
+/// Writes an automatic change and moves `persisted` only when it worked.
+///
+/// A refused write leaves `persisted` at the copy the file still holds, so the
+/// caller can report the failure and try again on the next edit instead of
+/// pretending the change is on disk. A machine with no configuration folder
+/// has nothing to write and is treated as saved.
+pub(crate) fn save_automatically(
+    layout: &Layout,
+    persisted: &mut Layout,
+    path: Option<&Path>,
+) -> Result<(), String> {
+    let Some(path) = path else {
+        *persisted = layout.clone();
+        return Ok(());
+    };
+    layout.save_to(path)?;
+    *persisted = layout.clone();
+    Ok(())
+}
+
 /// Moves an unusable settings file aside, never overwriting it.
 ///
 /// The first name is `layout.json.<suffix>-<unix-seconds>`; a second file with

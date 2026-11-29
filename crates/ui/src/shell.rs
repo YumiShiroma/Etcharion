@@ -49,6 +49,30 @@ impl Shell {
         self.layout.layer_visibility = layer_row::remember_visibility(&self.layers);
     }
 
+    /// The status-line sentence for a settings or book write that failed.
+    pub(crate) fn settings_write_failed(&self, error: &str) -> String {
+        self.localizer.tr_args(
+            "status-settings-write-failed",
+            &[("error", error.to_owned())],
+        )
+    }
+
+    /// Names a refused write; a successful one leaves the line as it was.
+    pub(crate) fn report_write(&mut self, write: Result<(), String>) {
+        if let Err(error) = write {
+            self.saved = Some(self.settings_write_failed(&error));
+        }
+    }
+
+    /// Writes the layout now, for a path that closes or restarts the window.
+    ///
+    /// Best effort: the caller goes on, but a refused write is named on the
+    /// status line instead of being dropped.
+    pub(crate) fn save_layout_now(&mut self) {
+        let write = self.layout.save();
+        self.report_write(write);
+    }
+
     /// Whether a colour change belongs to the step the current press opened.
     ///
     /// A picker reports a change on every frame of a drag, so the frames of one

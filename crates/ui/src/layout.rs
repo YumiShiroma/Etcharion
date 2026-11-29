@@ -787,16 +787,16 @@ impl Layout {
         Ok(())
     }
 
-    /// Writes the layout, ignoring failures, as the end of a frame does.
+    /// Writes the layout and reports a failure to the caller.
     ///
-    /// Every private folder is removed first. A failure is not reported here:
-    /// the automatic save must not interrupt an edit. The explicit Apply in
-    /// Preferences uses [`Self::save_to`] and reports what happened.
-    pub fn save(&self) {
-        let Some(path) = config_path() else {
-            return;
-        };
-        let _ = self.save_to(&path);
+    /// No configuration folder is not an error. A refusal leaves the previous
+    /// file in place; the automatic save and the explicit Apply both report it.
+    ///
+    /// # Errors
+    ///
+    /// Returns the path and the reason when the file could not be written.
+    pub fn save(&self) -> Result<(), String> {
+        config_path().map_or(Ok(()), |path| self.save_to(&path))
     }
 
     /// The layout as it is written, with the private folders removed.

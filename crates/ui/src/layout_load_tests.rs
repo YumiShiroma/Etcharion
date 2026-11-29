@@ -107,6 +107,66 @@ fn a_hand_arranged_ribbon_survives_a_restart_byte_for_byte() {
 }
 
 #[test]
+fn a_refused_automatic_save_is_reported_and_keeps_the_persisted_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    // A path under a regular file: `create_dir_all` refuses it, so the write
+    // fails without relying on a read-only folder, which root would bypass.
+    let blocker = dir.path().join("blocked");
+    std::fs::write(&blocker, "not a folder").unwrap();
+    let path = blocker.join("layout.json");
+    let mut layout = Layout::default();
+    layout.left.width = 512.0;
+    let mut persisted = Layout::default();
+
+    let error = crate::layout_io::save_automatically(&layout, &mut persisted, Some(&path))
+        .expect_err("a path under a file cannot be written");
+
+    assert!(
+        error.contains("blocked"),
+        "the reason names the path: {error}"
+    );
+    assert_eq!(
+        persisted,
+        Layout::default(),
+        "a refused write must not claim the change is on disk"
+    );
+}
+
+#[test]
+fn a_written_automatic_save_moves_the_persisted_copy() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let mut layout = Layout::default();
+    layout.left.width = 300.0;
+    let mut persisted = Layout::default();
+
+    crate::layout_io::save_automatically(&layout, &mut persisted, Some(&path))
+        .expect("the folder is writable");
+
+    assert_eq!(
+        persisted, layout,
+        "a written save is the new persisted copy"
+    );
+    assert_eq!(
+        Layout::load_from(Some(&path), &Privacy::default())
+            .left
+            .width,
+        300.0,
+        "the written copy is on disk"
+    );
+}
+
+#[test]
+fn a_missing_configuration_folder_is_not_a_failed_save() {
+    let mut layout = Layout::default();
+    layout.left.width = 300.0;
+    let mut persisted = Layout::default();
+    crate::layout_io::save_automatically(&layout, &mut persisted, None)
+        .expect("nowhere to write is not a refusal");
+    assert_eq!(persisted, layout);
+}
+
+#[test]
 fn a_save_keeps_the_generation_before_it_beside_the_file() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("layout.json");

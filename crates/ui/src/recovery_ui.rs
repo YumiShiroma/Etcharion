@@ -347,7 +347,7 @@ impl Shell {
             || "the empty window".to_owned(),
             |path| relaunch::shown(path, &self.privacy),
         );
-        self.layout.save();
+        self.save_layout_now();
         match relaunch::command(pending.path.as_deref(), &self.launch.options, stamp).spawn() {
             Ok(_child) => {
                 if let Some(ledger) = relaunch::ledger_path() {
@@ -393,7 +393,7 @@ impl Shell {
             || "the empty window".to_owned(),
             |path| relaunch::shown(path, &self.privacy),
         );
-        self.layout.save();
+        self.save_layout_now();
         match relaunch::command(target.as_deref(), &self.launch.options, stamp).spawn() {
             Ok(_child) => {
                 self.gpu_watch.note("relaunch", &format!("manual: {shown}"));

@@ -3,6 +3,46 @@
 use super::*;
 
 #[test]
+fn a_disconnected_writer_clears_every_field() {
+    let (sender, receiver) = crossbeam_channel::bounded::<Result<WriteDone, String>>(1);
+    drop(sender);
+    let mut writer = Writer {
+        rx: Some(receiver),
+        progress: Some(std::sync::Arc::new(crate::jobs::Progress::new(1))),
+        label: Some("board.etchio".to_owned()),
+        started: Some(std::time::Instant::now()),
+    };
+    // `poll_write` takes the receiver before it reads the disconnect.
+    let receiver = writer.rx.take().expect("a write was running");
+    assert!(matches!(
+        receiver.try_recv(),
+        Err(crossbeam_channel::TryRecvError::Disconnected)
+    ));
+
+    writer.clear();
+
+    assert!(
+        writer.rx.is_none()
+            && writer.progress.is_none()
+            && writer.label.is_none()
+            && writer.started.is_none(),
+        "a lost writer must leave no spinner or 100 ms repaint behind"
+    );
+}
+
+#[test]
+fn a_busy_writer_refuses_a_save_instead_of_ignoring_it() {
+    let mut files = Files::default();
+    assert!(!files.busy(), "a fresh window has a free file worker");
+    let (_sender, receiver) = crossbeam_channel::bounded(1);
+    files.writer.rx = Some(receiver);
+    assert!(
+        files.busy(),
+        "a running write owns the slot, and `save_to` names `status-save-refused`"
+    );
+}
+
+#[test]
 fn the_recent_menu_lists_projects_only() {
     let recent = vec![
         "/work/board.gbl".to_owned(),

@@ -79,7 +79,11 @@ impl eframe::App for Shell {
         if self.ui.documents.active == crate::documents::DocumentId::Panel {
             self.layout.panel_camera = Some(crate::documents::camera_value(*self.camera));
         }
-        self.layout.save();
+        let write = self.layout.save();
+        if let Err(error) = write {
+            // The window is going: stderr is the only line left to report on.
+            eprintln!("{}", self.settings_write_failed(&error));
+        }
         let mut times: Vec<Duration> = self.frame.frame_times.iter().copied().collect();
         times.sort_unstable();
         let median = times
@@ -884,9 +888,21 @@ impl Shell {
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
         self.layout.panel_spec = self.editors.panel_spec.clone();
-        if self.layout != self.persisted {
-            self.layout.save();
-            self.persisted = self.layout.clone();
+        if self.layout != self.persisted && self.unsaved.as_ref() != Some(&self.layout) {
+            let path = crate::layout::config_path();
+            let write = crate::layout_io::save_automatically(
+                &self.layout,
+                &mut self.persisted,
+                path.as_deref(),
+            );
+            if let Err(error) = write {
+                // `persisted` still holds the copy on disk, so the guard above
+                // retries on the next edit rather than on every frame.
+                self.saved = Some(self.settings_write_failed(&error));
+                self.unsaved = Some(self.layout.clone());
+            } else {
+                self.unsaved = None;
+            }
         }
 
         if finish_frame(ui.ctx(), self.frame.exit_after, self.frame.frames) {

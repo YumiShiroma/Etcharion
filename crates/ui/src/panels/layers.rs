@@ -128,7 +128,8 @@ impl Shell {
     /// The plan is the full stack, not only the rows the filter left on
     /// screen, so a move through a filtered list still has one well-defined
     /// answer. A failed layer move leaves the layout untouched; a part row
-    /// writes the layout alone, because it is a view and never a file layer.
+    /// changes only the layout's part order, and the end of the frame writes
+    /// it once like every other setting.
     fn drop_stack_row(&mut self, plan: &[StackRow], from: StackRow, to: Option<StackRow>) {
         let Some((from, to)) = crate::stack_order::drag_move(from, to) else {
             return;
@@ -156,7 +157,6 @@ impl Shell {
             self.rebuild();
         }
         self.layout.parts_order = step.order;
-        self.layout.save();
     }
 
     /// How many placed parts are on each side.
@@ -504,7 +504,11 @@ impl Shell {
         let ty = row.ty;
         let visible = row.visible;
         let active = self.active_layer == Some(index);
-        let colours = self.board.layers[index].colors;
+        let Some(colours) = row_layer(&self.board, index).map(|layer| layer.colors) else {
+            // The row outlived its board layer (a stale plan); draw nothing
+            // rather than index past the stack.
+            return egui::Rect::NOTHING;
+        };
         let flash = colour32(colours.flash);
 
         // The row itself is the target: a click selects, a double click shows or
@@ -696,8 +700,13 @@ impl Shell {
         if response.lost_focus() {
             let name = row.name.clone();
             self.renaming = None;
-            let side = self.board.layers[index].side;
-            let kind = self.board.layers[index].kind();
+            let Some((side, kind)) =
+                row_layer(&self.board, index).map(|layer| (layer.side, layer.kind()))
+            else {
+                // The row outlived its board layer; keep the field open rather
+                // than renaming a layer that is no longer there.
+                return true;
+            };
             if !self.panel_read_only()
                 && etcharion_ops::set_layer_properties(
                     &mut self.board,
@@ -769,6 +778,16 @@ pub(crate) fn layer_name_cell(
     cell.response()
 }
 
+/// The board layer a row stands for, or nothing when the plan is stale.
+///
+/// A plan is built from the rows at the top of the frame, but the board can
+/// move underneath it — an undo, a load, a layer removed in another window —
+/// and leave an index past the stack. Every lookup by index refuses instead of
+/// indexing, so a stale row draws nothing rather than panicking.
+fn row_layer(board: &etcharion_model::Board, index: usize) -> Option<&etcharion_model::Layer> {
+    board.layers.get(index)
+}
+
 /// A stored layer colour as an egui colour.
 pub(crate) fn colour32(colour: [u8; 4]) -> egui::Color32 {
     egui::Color32::from_rgba_unmultiplied(colour[0], colour[1], colour[2], colour[3])
@@ -782,6 +801,21 @@ pub(crate) fn rgba(colour: egui::Color32) -> [u8; 4] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_stale_row_index_is_refused_instead_of_panicking() {
+        let mut board = etcharion_model::Board::new();
+        board.push(etcharion_model::Layer::new(
+            "F.Cu",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        ));
+        assert!(row_layer(&board, 0).is_some(), "the live row resolves");
+        assert!(
+            row_layer(&board, 1).is_none(),
+            "a plan older than the board is refused, not indexed"
+        );
+    }
 
     #[test]
     fn a_long_name_truncates_in_its_column_and_an_empty_one_keeps_the_box() {
