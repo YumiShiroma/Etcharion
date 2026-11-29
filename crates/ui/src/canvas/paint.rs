@@ -302,7 +302,10 @@ viewport {:.0} x {:.0}
             return;
         }
         let grid = self.board.origins.grid();
-        let space = self.board.origins.space();
+        // The marker follows the datum the mode measures from: Stencil has an
+        // origin of its own, and a datum that cannot be seen on the canvas is a
+        // datum the operator believes was never set.
+        let space = crate::origins_ui::datum(self.mode, self.board.origins);
         let [r, g, b, a] = self.theme.accent_line().to_array();
         let (labels_key, labels) = if self.layout.show_labels {
             self.label_anchors()

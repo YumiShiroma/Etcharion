@@ -134,6 +134,12 @@ impl Shell {
                 if ui.button(self.localizer.tr("frame-import")).clicked() {
                     self.open_frame_import();
                 }
+                if ui
+                    .button(self.localizer.tr("frame-library-button"))
+                    .clicked()
+                {
+                    self.open_frame_library();
+                }
             });
             return;
         };
