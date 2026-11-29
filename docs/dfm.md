@@ -271,41 +271,46 @@ one conductor; a negative plane is skipped, because its flash is a clearance
 opening rather than copper. Without the flag, a folder that holds exactly one
 file whose head names IPC-D-356 is used automatically.
 
-The DFM panel attaches the same file without the command line. The dock is a
-report, not a settings form: a small kicker reads `Report · checked 2 min ago`,
-and one line reads `DFM · Custom 1 · 0 errors · 236 warnings · 9 info`; the
-three numbers take the theme's severity colours, and a zero error count is
-green. Before a run the kicker and the line say `Report · not run` and
-`DFM · Custom 1 · not run`, and only **Run DFM** is offered; after a run
-**Checklist** sits beside it. The sections are shown at all times, separated by
-rules rather than cards, so the panel is never an empty frame: **Profile** names
-the origin as chips (template, level, foil, IPC class) with the source summary
-under them, or says there is no profile and offers **New profile**; **Netlist**
-carries the source line and its one action; **Limits** is the table; and
-**Findings** says `Run DFM to see findings` until there is a report.
+The DFM panel attaches the same file without the command line. The dock has
+two states. Before a run it is one summary line, `DFM · Custom 1 · not run`
+(or `DFM · no profile · not run`), one primary **Run DFM**, and a closed
+**Setup** row; when an earlier report exists for the same board, a quiet
+`Last run · 2 min ago` sits under the line. After a run the age is the kicker,
+the line becomes `Custom 1 · 18 limits · 634 imported (netlist, propagated) ·
+38063 objects`, the three headline counts take the theme's severity colours
+with a green zero error count, and the waived scope reads `12 waived · 3 rules
+· 2 layers`. The three rules with the most findings follow, ordered by count and
+each opening the checklist's search on that rule, then **Open checklist** as the
+primary action with **Run DFM** and **Waive…** beside it. The counts filter by
+severity. **Setup** stays collapsed in both states and remembers whether it was
+opened for the session: its summary names the limit sources and the netlist
+(`17 template · 1 IPC · 0 manual · 11 not checked · 634 imported (netlist,
+propagated)`), and opening it shows the profile with its origin chips (template,
+level, foil, IPC class), **Edit…** and **New profile**, the limits table, and the
+netlist file with its matched and propagated counts. With no profile the Setup
+row offers **New profile** without being opened.
 **Limits** lists the editor's 29 rows with a source column (`template`, the
 standard such as `IPC-6012F`, `manual`, `not checked`) and a trailing count line
-(`17 template · 1 IPC · 0 manual · 11 not checked`) that opens the profile
-window; clicking any row does the same. At the dock's normal 430 points the
-source is a third column; below 340 each row takes two lines, with the value on
-the first and `● template` or `● IPC-6012F` under it, and the header counts take
-a second line, so no row asks the dock to grow. **Netlist** is one line with the
-count and the source the report recorded — `634 imported (netlist, propagated)`
-or `368 extracted` — and one action: **Attach IPC-D-356…** when no file is
-attached, **Replace…** when one is, with **Remove** in a small menu. The picker lists `.ipc`, `.d356`, `.net` and `.txt`
-files, and a file whose head does not name the format is refused with the
-reader's message. Attaching while a report is open runs DFM again; with no
+that opens the profile window; clicking any row does the same. At the dock's
+normal 430 points the source is a third column; below 340 each row takes two
+lines, with the value on the first and `● template` or `● IPC-6012F` under it,
+the summary line wraps, and the result actions stack one per row, so no row
+asks the dock to grow. **Netlist** is one line with the count and the source the
+report recorded — `634 imported (netlist, propagated)` or `368 extracted` — and
+one action: **Attach IPC-D-356…** when no file is attached, **Replace…** when
+one is, with **Remove** in a small menu. The picker lists `.ipc`, `.d356`, `.net`
+and `.txt` files, and a file whose head does not name the format is refused with
+the reader's message. Attaching while a report is open runs DFM again; with no
 report it arms **Run DFM**. Opening a Gerber folder with exactly one netlist
 attaches it and says so in the status line, while more than one is left alone
 and listed in the picker. The attachment is parsed beside the board, not written
 into it: the next run applies the names to a copy for the report, so **Remove**
 returns the next run to extracted connectivity. No archive field is added; a
 saved project keeps only the board and the user re-attaches the file after
-reopening it. **Findings** lists the three severities and the waived instances,
-each severity row filtering the checklist, and the three rules with the most
-findings, each opening the checklist's search on that rule. The footer is
-outside the scroll body and reads `38063 objects · 11 layers`, with the stale
-note beside it once the board moves.
+reopening it. The footer is outside the scroll body and reads `38063 objects ·
+11 layers`, with the stale note beside it once the board moves. The old
+always-visible limits table, netlist block and findings placeholder are gone:
+the pre-run emptiness is answered by the Setup summary instead.
 
 The names then travel through the connectivity groups the clearance and short
 rules already build: a group with exactly one name gives it to every pad, trace,

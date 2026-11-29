@@ -377,7 +377,14 @@ impl Shell {
         self.ui.dfm.report_epoch = self.ui.dfm.report_epoch.wrapping_add(1);
         // A report that is gone has no key; an arriving one brought its own.
         self.ui.dfm.report_key = self.ui.dfm.report_key.filter(|_| report.is_some());
-        self.ui.dfm.report_at = report.is_some().then(std::time::Instant::now);
+        let now = std::time::Instant::now();
+        self.ui.dfm.report_at = report.is_some().then_some(now);
+        if report.is_some() {
+            // Keep the last run after the report is cleared, but only for the
+            // board the job saw: a later board must not inherit its age.
+            self.ui.dfm.last_run_at = Some(now);
+            self.ui.dfm.last_run_key = self.ui.dfm.report_key;
+        }
         self.dfm = report;
     }
 

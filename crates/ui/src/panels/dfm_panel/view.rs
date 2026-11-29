@@ -1,9 +1,43 @@
-//! The DFM dock's drawing: header, sections and footer.
+//! The DFM dock's drawing: one state before a run, one after it, and Setup.
 //!
-//! The functions here read [`super::PanelView`] and push the actions the user
-//! asked for; no state lives in this module.
+//! The panel is two states rather than one long form. Before a run it is a
+//! sentence and one primary action; after a run it is the result and the next
+//! two steps. Profile, limits and netlist live in a collapsed Setup section in
+//! both states, so the everyday loop never competes with the setup form. The
+//! functions here read [`super::PanelView`] and push the actions the user asked
+//! for; no state lives in this module.
 
+use super::limits::{limits_section, section_end, section_head};
 use super::*;
+
+/// One piece of the summary line, drawn with its own colour.
+struct Segment {
+    /// Text as the localiser printed it.
+    text: String,
+    /// Colour and font of the piece.
+    style: Style,
+}
+
+/// What a summary segment looks like.
+#[derive(Clone, Copy)]
+enum Style {
+    /// The "DFM" word mark.
+    Brand,
+    /// The profile name.
+    Name,
+    /// The separator dot and the quiet phrases.
+    Quiet,
+}
+
+impl Segment {
+    /// One segment with its style.
+    fn new(text: impl Into<String>, style: Style) -> Self {
+        Self {
+            text: text.into(),
+            style,
+        }
+    }
+}
 
 /// Draws the whole dock and returns the actions it was asked to take.
 pub(super) fn dfm_panel_view(
@@ -14,8 +48,6 @@ pub(super) fn dfm_panel_view(
 ) -> Vec<PanelAction> {
     let mut actions = Vec::new();
     let narrow = !shows_source_column(ui.available_width());
-    header(ui, theme, localizer, view, narrow, &mut actions);
-    ui.separator();
     egui::Panel::bottom("dfm-panel-footer")
         .frame(egui::Frame::NONE)
         .show(ui, |ui| footer(ui, theme, localizer, view));
@@ -23,16 +55,67 @@ pub(super) fn dfm_panel_view(
         .id_salt("dfm-left")
         .auto_shrink([false, false])
         .show(ui, |ui| {
-            profile_section(ui, theme, localizer, view, &mut actions);
-            netlist_section(ui, theme, localizer, view, &mut actions);
-            limits_section(ui, theme, localizer, view, narrow, &mut actions);
-            findings_section(ui, theme, localizer, view, &mut actions);
+            if view.report.is_some() {
+                result_state(ui, theme, localizer, view, narrow, &mut actions);
+            } else {
+                before_state(ui, theme, localizer, view, narrow, &mut actions);
+            }
+            setup_section(ui, theme, localizer, view, narrow, &mut actions);
         });
     actions
 }
 
-/// The report header, its actions and the waived scope.
-pub(super) fn header(
+/// The summary line before a run: `DFM · Custom 1 · not run`.
+#[cfg(test)]
+pub(super) fn before_summary_text(profile_name: Option<&str>, localizer: &Localizer) -> String {
+    before_summary_segments(profile_name, localizer)
+        .iter()
+        .map(|segment| segment.text.as_str())
+        .collect()
+}
+
+/// The segments of the before-run line, so the word mark stays coloured.
+fn before_summary_segments(profile_name: Option<&str>, localizer: &Localizer) -> Vec<Segment> {
+    let name = profile_name.map_or_else(|| localizer.tr("dfm-panel-no-profile"), ToOwned::to_owned);
+    vec![
+        Segment::new(localizer.tr("mode-dfm"), Style::Brand),
+        Segment::new(" · ", Style::Quiet),
+        Segment::new(name, Style::Name),
+        Segment::new(" · ", Style::Quiet),
+        Segment::new(localizer.tr("dfm-panel-not-run"), Style::Quiet),
+    ]
+}
+
+/// Draws one row of coloured pieces, wrapped at the dock's width.
+fn draw_segments(ui: &mut egui::Ui, theme: Theme, segments: &[Segment]) {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = ui.available_width();
+    for segment in segments {
+        let (font, colour) = match segment.style {
+            Style::Brand => (egui::FontId::proportional(11.5), theme.accent_strong()),
+            Style::Name => (egui::FontId::proportional(11.5), theme.text()),
+            Style::Quiet => (egui::FontId::proportional(10.5), theme.text_tertiary()),
+        };
+        job.append(
+            &segment.text,
+            0.0,
+            egui::TextFormat {
+                font_id: font,
+                color: colour,
+                ..Default::default()
+            },
+        );
+    }
+    ui.add(egui::Label::new(job));
+}
+
+/// `Last run · 2 min ago`, the kicker of both states once a run exists.
+fn last_run_text(age: Option<Duration>, localizer: &Localizer) -> String {
+    localizer.tr_args("dfm-panel-last-run", &[("age", age_text(age, localizer))])
+}
+
+/// Before a run: the summary, one primary action and the closed Setup row.
+fn before_state(
     ui: &mut egui::Ui,
     theme: Theme,
     localizer: &Localizer,
@@ -40,101 +123,150 @@ pub(super) fn header(
     narrow: bool,
     actions: &mut Vec<PanelAction>,
 ) {
+    ui.add_space(4.0);
+    draw_segments(
+        ui,
+        theme,
+        &before_summary_segments(view.profile_name, localizer),
+    );
+    if let Some(age) = view.last_run_age {
+        ui.add_space(3.0);
+        ui.label(
+            egui::RichText::new(last_run_text(Some(age), localizer))
+                .size(8.5)
+                .color(theme.text_tertiary()),
+        );
+    }
+    ui.add_space(12.0);
+    primary_action(
+        ui,
+        theme,
+        localizer,
+        "action-run-dfm",
+        !narrow,
+        PanelAction::Run,
+        actions,
+    );
+    if view.dfm_running {
+        ui.add_space(3.0);
+        ui.horizontal(|ui| {
+            ui.spinner();
+            ui.label(localizer.tr("job-running-dfm"));
+        });
+    }
+    if view.attachment.is_some() {
+        ui.add_space(4.0);
+        ui.label(
+            egui::RichText::new(localizer.tr("dfm-panel-run-imported"))
+                .size(9.0)
+                .color(theme.text_tertiary()),
+        );
+    }
+}
+
+/// After a run: the age, the counts, the waived scope, the top rules and the
+/// three next steps.
+fn result_state(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    view: &PanelView<'_>,
+    narrow: bool,
+    actions: &mut Vec<PanelAction>,
+) {
+    ui.add_space(4.0);
     ui.label(
-        egui::RichText::new(kicker_text(view, localizer))
+        egui::RichText::new(last_run_text(view.report_age, localizer))
             .size(8.5)
             .color(theme.text_tertiary()),
     );
-    ui.add_space(2.0);
-    let rows = header_rows(
-        view.profile_name.unwrap_or("—"),
-        view.counts,
-        narrow,
-        localizer,
+    ui.add_space(3.0);
+    ui.label(
+        egui::RichText::new(result_meta_text(view, localizer))
+            .size(9.5)
+            .color(theme.text_secondary()),
     );
-    for row in rows {
-        let mut job = egui::text::LayoutJob::default();
-        job.wrap.max_width = ui.available_width();
-        for segment in row {
-            let (font, colour) = match segment.style {
-                Style::Brand => (egui::FontId::proportional(11.5), theme.accent_strong()),
-                Style::Name => (egui::FontId::proportional(11.5), theme.text()),
-                Style::Count(severity) => (
-                    egui::FontId::monospace(11.0),
-                    severity_count_colour(theme, severity, &segment.text),
-                ),
-                Style::Word => (egui::FontId::proportional(10.5), theme.text_secondary()),
-                Style::Quiet => (egui::FontId::proportional(10.5), theme.text_tertiary()),
-            };
-            job.append(
-                &segment.text,
-                0.0,
-                egui::TextFormat {
-                    font_id: font,
-                    color: colour,
-                    ..Default::default()
-                },
-            );
-        }
-        ui.add(egui::Label::new(job));
+    ui.add_space(10.0);
+    if let Some(counts) = view.counts {
+        count_grid(ui, theme, localizer, counts, actions);
     }
-    ui.add_space(6.0);
-    ui.horizontal_wrapped(|ui| {
-        let run = crate::widgets::bordered_button(
-            ui,
-            egui::Button::new(
-                egui::RichText::new(localizer.tr("action-run-dfm"))
-                    .size(11.0)
-                    .color(if view.dfm_running {
-                        theme.text_tertiary()
-                    } else {
-                        theme.accent_strong()
-                    }),
-            )
-            .fill(theme.accent_soft())
-            .min_size(egui::vec2(112.0, 26.0)),
-            egui::Stroke::new(1.0, theme.accent_line()),
-            4,
+    if let Some(report) = view.report {
+        waived_scope(ui, theme, localizer, report);
+    }
+    top_rules_list(ui, theme, localizer, view, actions);
+    ui.add_space(12.0);
+    result_actions(ui, theme, localizer, view, narrow, actions);
+}
+
+/// The line under the age: the profile, the checked limits, the netlist and the
+/// board. It wraps at the dock's width instead of widening it.
+fn result_meta_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
+    let profile = view
+        .profile_name
+        .map_or_else(|| localizer.tr("dfm-panel-no-profile"), ToOwned::to_owned);
+    let limits = view
+        .profile
+        .map_or(0, |profile| crate::windows::limit_counts(profile).checked());
+    localizer.tr_args(
+        "dfm-panel-result-meta",
+        &[
+            ("profile", profile),
+            ("limits", limits.to_string()),
+            (
+                "netlist",
+                netlist_line(view.report, view.attachment, view.nets, localizer),
+            ),
+            ("objects", view.objects.to_string()),
+        ],
+    )
+}
+
+/// The three headline counts, each a click away from its checklist filter.
+fn count_grid(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    counts: [usize; 3],
+    actions: &mut Vec<PanelAction>,
+) {
+    let width = ui.available_width();
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 42.0), egui::Sense::hover());
+    let column = width / 3.0;
+    for (index, (severity, count, key)) in [
+        (etcharion_dfm::Severity::Error, counts[0], "dfm-errors"),
+        (etcharion_dfm::Severity::Warning, counts[1], "dfm-warnings"),
+        (etcharion_dfm::Severity::Info, counts[2], "dfm-info"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let colour = severity_count_colour(theme, severity, count);
+        let cell = egui::Rect::from_min_max(
+            egui::pos2(rect.left() + column * index as f32, rect.top()),
+            egui::pos2(rect.left() + column * (index + 1) as f32, rect.bottom()),
         );
-        if run.clicked() {
-            actions.push(PanelAction::Run);
-        }
-        if view.dfm_running {
-            ui.spinner();
-        }
-        if view.counts.is_some()
-            && crate::widgets::bordered_button(
-                ui,
-                egui::Button::new(
-                    egui::RichText::new(localizer.tr("dfm-panel-open-checklist")).size(10.5),
-                )
-                .fill(theme.field())
-                .min_size(egui::vec2(92.0, 26.0)),
-                egui::Stroke::new(1.0, theme.panel_stroke()),
-                4,
-            )
+        let mut child = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(cell)
+                .layout(egui::Layout::top_down(egui::Align::Center)),
+        );
+        child.label(
+            egui::RichText::new(count.to_string())
+                .size(17.0)
+                .monospace()
+                .color(colour),
+        );
+        child.label(
+            egui::RichText::new(localizer.tr(key))
+                .size(8.5)
+                .color(theme.text_secondary()),
+        );
+        let response = ui.interact(cell, ui.id().with(("dfm-count", key)), egui::Sense::click());
+        if response
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
             .clicked()
         {
-            actions.push(PanelAction::Checklist);
-        }
-    });
-    if let Some(report) = view.report {
-        let waived = report.waived_instances();
-        if waived > 0 {
-            let (rules, layers) = waiver_scope(report);
-            ui.add_space(3.0);
-            ui.label(
-                egui::RichText::new(localizer.tr_args(
-                    "dfm-panel-waived-scope",
-                    &[
-                        ("count", waived.to_string()),
-                        ("rules", rules.to_string()),
-                        ("layers", layers.to_string()),
-                    ],
-                ))
-                .size(9.5)
-                .color(theme.ok()),
-            );
+            actions.push(PanelAction::Severity(severity));
         }
     }
 }
@@ -143,29 +275,315 @@ pub(super) fn header(
 fn severity_count_colour(
     theme: Theme,
     severity: etcharion_dfm::Severity,
-    text: &str,
+    count: usize,
 ) -> egui::Color32 {
-    if severity == etcharion_dfm::Severity::Error && text.parse::<usize>() == Ok(0) {
+    if severity == etcharion_dfm::Severity::Error && count == 0 {
         return theme.ok();
     }
     crate::widgets::severity_colour(&theme, severity)
 }
 
-/// The section heading: the mockup's sentence-case label on its own row.
-fn section_head(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, key: &str) {
-    ui.add_space(10.0);
+/// The waived instances and the rules and layers they cover.
+fn waived_scope(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    report: &etcharion_dfm::Report,
+) {
+    let waived = report.waived_instances();
+    if waived == 0 {
+        return;
+    }
+    let (rules, layers) = waiver_scope(report);
+    ui.add_space(5.0);
     ui.label(
-        egui::RichText::new(localizer.tr(key))
-            .size(9.5)
-            .color(theme.text_secondary()),
+        egui::RichText::new(localizer.tr_args(
+            "dfm-panel-waived-scope",
+            &[
+                ("count", waived.to_string()),
+                ("rules", rules.to_string()),
+                ("layers", layers.to_string()),
+            ],
+        ))
+        .size(9.5)
+        .color(theme.ok()),
     );
-    ui.add_space(6.0);
 }
 
-/// The rule between two sections, with the mockup's breathing room above it.
-fn section_end(ui: &mut egui::Ui) {
-    ui.add_space(9.0);
+/// The three rules with the most findings; each opens its checklist filter.
+fn top_rules_list(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    view: &PanelView<'_>,
+    actions: &mut Vec<PanelAction>,
+) {
+    if view.top_rules.is_empty() {
+        return;
+    }
+    ui.add_space(12.0);
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(localizer.tr("dfm-panel-top-rules"))
+                .size(8.5)
+                .color(theme.text_tertiary()),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(localizer.tr("dfm-panel-by-count"))
+                    .size(8.5)
+                    .color(theme.text_tertiary()),
+            );
+        });
+    });
+    for (rule, count) in view.top_rules {
+        let width = ui.available_width();
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::hover());
+        let name_rect =
+            egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 44.0, rect.bottom()));
+        let count_rect =
+            egui::Rect::from_min_max(egui::pos2(rect.right() - 44.0, rect.top()), rect.max);
+        let mut name = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(name_rect)
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        name.add(
+            egui::Label::new(
+                egui::RichText::new(rule)
+                    .size(9.0)
+                    .monospace()
+                    .color(theme.text()),
+            )
+            .truncate(),
+        );
+        let mut tail = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(count_rect)
+                .layout(egui::Layout::right_to_left(egui::Align::Center)),
+        );
+        tail.label(
+            egui::RichText::new(count.to_string())
+                .size(9.5)
+                .monospace()
+                .color(theme.text_secondary()),
+        );
+        let response = ui.interact(
+            rect,
+            ui.id().with(("dfm-rule", rule.as_str())),
+            egui::Sense::click(),
+        );
+        if response
+            .on_hover_text(rule.clone())
+            .on_hover_cursor(egui::CursorIcon::PointingHand)
+            .clicked()
+        {
+            actions.push(PanelAction::Rule(rule.clone()));
+        }
+    }
+}
+
+/// `Open checklist` is the primary step; the run and the waiver are secondary.
+fn result_actions(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    view: &PanelView<'_>,
+    narrow: bool,
+    actions: &mut Vec<PanelAction>,
+) {
+    let row = |ui: &mut egui::Ui, actions: &mut Vec<PanelAction>| {
+        primary_action(
+            ui,
+            theme,
+            localizer,
+            "dfm-panel-open-checklist",
+            !narrow,
+            PanelAction::Checklist,
+            actions,
+        );
+        secondary_action(
+            ui,
+            theme,
+            localizer,
+            "action-run-dfm",
+            !narrow,
+            PanelAction::Run,
+            actions,
+        );
+        secondary_action(
+            ui,
+            theme,
+            localizer,
+            "dfm-panel-waive",
+            !narrow,
+            PanelAction::ReviewWaivers,
+            actions,
+        );
+        if view.dfm_running {
+            ui.spinner();
+        }
+    };
+    if narrow {
+        ui.vertical(|ui| row(ui, actions));
+    } else {
+        ui.horizontal_wrapped(|ui| row(ui, actions));
+    }
+}
+
+/// One primary action of the dock.
+fn primary_action(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    key: &str,
+    full_width: bool,
+    action: PanelAction,
+    actions: &mut Vec<PanelAction>,
+) {
+    let button = egui::Button::new(
+        egui::RichText::new(localizer.tr(key))
+            .size(11.0)
+            .color(theme.accent_strong()),
+    )
+    .fill(theme.accent_soft())
+    .min_size(egui::vec2(
+        if full_width {
+            ui.available_width()
+        } else {
+            0.0
+        },
+        38.0,
+    ));
+    if crate::widgets::bordered_button(ui, button, egui::Stroke::new(1.0, theme.accent_line()), 4)
+        .clicked()
+    {
+        actions.push(action);
+    }
+}
+
+/// One secondary action of the dock.
+fn secondary_action(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    key: &str,
+    full_width: bool,
+    action: PanelAction,
+    actions: &mut Vec<PanelAction>,
+) {
+    let button = egui::Button::new(
+        egui::RichText::new(localizer.tr(key))
+            .size(10.5)
+            .color(theme.text()),
+    )
+    .fill(theme.field())
+    .min_size(egui::vec2(
+        if full_width {
+            ui.available_width()
+        } else {
+            0.0
+        },
+        28.0,
+    ));
+    if crate::widgets::bordered_button(ui, button, egui::Stroke::new(1.0, theme.panel_stroke()), 4)
+        .clicked()
+    {
+        actions.push(action);
+    }
+}
+
+/// The collapsed Setup row and the detail it opens.
+fn setup_section(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    localizer: &Localizer,
+    view: &PanelView<'_>,
+    narrow: bool,
+    actions: &mut Vec<PanelAction>,
+) {
+    ui.add_space(12.0);
     ui.separator();
+    ui.add_space(2.0);
+    let id = ui.make_persistent_id("dfm-panel-setup");
+    let mut state =
+        egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
+    let open = state.is_open();
+    let height = if narrow { 32.0 } else { 20.0 };
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::hover(),
+    );
+    ui.painter().text(
+        egui::pos2(rect.left() + 7.0, rect.center().y),
+        egui::Align2::CENTER_CENTER,
+        if open { "⌄" } else { "›" },
+        egui::FontId::proportional(12.0),
+        theme.text_tertiary(),
+    );
+    let body = egui::Rect::from_min_max(egui::pos2(rect.left() + 18.0, rect.top()), rect.max);
+    let mut header = ui.new_child(
+        egui::UiBuilder::new()
+            .max_rect(body)
+            .layout(egui::Layout::left_to_right(egui::Align::Center)),
+    );
+    let title = egui::Button::new(
+        egui::RichText::new(localizer.tr("dfm-panel-setup"))
+            .size(10.0)
+            .color(theme.text()),
+    )
+    .frame(false);
+    let mut toggle = false;
+    if narrow {
+        header.vertical(|ui| {
+            toggle = ui.add(title).clicked();
+            ui.label(
+                egui::RichText::new(setup_meta_text(view, localizer))
+                    .size(8.5)
+                    .color(theme.text_tertiary()),
+            );
+        });
+    } else {
+        toggle = header.add(title).clicked();
+        header.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(setup_meta_text(view, localizer))
+                    .size(8.5)
+                    .color(theme.text_tertiary()),
+            );
+            if view.profile.is_none() && xs_button(ui, theme, &localizer.tr("dfm-profile-new")) {
+                actions.push(PanelAction::NewProfile);
+            }
+        });
+    }
+    if narrow
+        && view.profile.is_none()
+        && xs_button(&mut header, theme, &localizer.tr("dfm-profile-new"))
+    {
+        actions.push(PanelAction::NewProfile);
+    }
+    if toggle {
+        state.toggle(ui);
+    }
+    state.show_body_unindented(ui, |ui| {
+        profile_section(ui, theme, localizer, view, actions);
+        if view.profile.is_some() {
+            limits_section(ui, theme, localizer, view, narrow, actions);
+        }
+        netlist_section(ui, theme, localizer, view, actions);
+    });
+}
+
+/// The collapsed summary: the limit sources and the netlist state.
+fn setup_meta_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
+    let limits = view.profile.map_or_else(
+        || localizer.tr("dfm-panel-no-profile").to_owned(),
+        |profile| limits_total(crate::windows::limit_counts(profile), localizer),
+    );
+    format!(
+        "{limits} · {}",
+        netlist_line(view.report, view.attachment, view.nets, localizer)
+    )
 }
 
 /// The profile the run will use: its origin chips and the source summary.
@@ -176,25 +594,7 @@ fn profile_section(
     view: &PanelView<'_>,
     actions: &mut Vec<PanelAction>,
 ) {
-    ui.add_space(10.0);
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(localizer.tr("panel-profile"))
-                .size(9.5)
-                .color(theme.text_secondary()),
-        );
-        if view.profile.is_some() {
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if xs_button(ui, theme, &localizer.tr("dfm-profile-edit")) {
-                    actions.push(PanelAction::OpenProfile);
-                }
-                if xs_button(ui, theme, &localizer.tr("dfm-profile-new")) {
-                    actions.push(PanelAction::NewProfile);
-                }
-            });
-        }
-    });
-    ui.add_space(6.0);
+    section_head(ui, theme, localizer, "panel-profile");
     let Some(profile) = view.profile else {
         ui.label(
             egui::RichText::new(localizer.tr("dfm-profile-none"))
@@ -216,6 +616,22 @@ fn profile_section(
         section_end(ui);
         return;
     };
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(&profile.name)
+                .size(9.5)
+                .color(theme.text()),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if xs_button(ui, theme, &localizer.tr("dfm-profile-edit")) {
+                actions.push(PanelAction::OpenProfile);
+            }
+            if xs_button(ui, theme, &localizer.tr("dfm-profile-new")) {
+                actions.push(PanelAction::NewProfile);
+            }
+        });
+    });
+    ui.add_space(5.0);
     ui.horizontal_wrapped(|ui| {
         for (index, text) in view.profile_chips.iter().enumerate() {
             chip(ui, theme, text, index == 0);
@@ -277,251 +693,6 @@ fn chip(ui: &mut egui::Ui, theme: Theme, text: &str, accent: bool) {
                 theme.text_secondary()
             }));
         });
-}
-
-/// The limits table, its source column and the count line that opens the
-/// profile window.
-fn limits_section(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    view: &PanelView<'_>,
-    narrow: bool,
-    actions: &mut Vec<PanelAction>,
-) {
-    section_head(ui, theme, localizer, "dfm-profile-limits");
-    let Some(profile) = view.profile else {
-        ui.label(
-            egui::RichText::new(localizer.tr("dfm-profile-none"))
-                .size(9.5)
-                .color(theme.warn()),
-        );
-        if crate::widgets::bordered_button(
-            ui,
-            egui::Button::new(egui::RichText::new(localizer.tr("dfm-profile-new")).size(10.0))
-                .fill(theme.field())
-                .min_size(egui::vec2(ui.available_width(), 24.0)),
-            egui::Stroke::new(1.0, theme.panel_stroke()),
-            4,
-        )
-        .clicked()
-        {
-            actions.push(PanelAction::NewProfile);
-        }
-        section_end(ui);
-        return;
-    };
-    if !profile.checks_anything() {
-        ui.label(
-            egui::RichText::new(localizer.tr("dfm-profile-unset-all"))
-                .size(9.0)
-                .color(theme.warn()),
-        );
-    }
-    let rows = crate::windows::limit_rows(profile, localizer);
-    if !narrow {
-        let width = ui.available_width();
-        let gap = ui.spacing().item_spacing.x;
-        let value_w = 96.0;
-        let source_w = 96.0;
-        ui.horizontal(|ui| {
-            for (key, width) in [
-                (
-                    "dfm-panel-col-limit",
-                    (width - value_w - source_w - 2.0 * gap).max(80.0),
-                ),
-                ("dfm-panel-col-value", value_w),
-                ("dfm-panel-col-source", source_w),
-            ] {
-                let mut cell = crate::panels::cell(ui, width, 14.0);
-                cell.add(
-                    egui::Label::new(
-                        egui::RichText::new(localizer.tr(key).to_uppercase())
-                            .size(7.5)
-                            .color(theme.text_tertiary()),
-                    )
-                    .truncate(),
-                );
-            }
-        });
-    }
-    for row in &rows {
-        if limit_row(ui, theme, localizer, row, narrow) {
-            actions.push(PanelAction::OpenProfile);
-        }
-    }
-    let total = limits_total(crate::windows::limit_counts(profile), localizer);
-    let opens = crate::widgets::bordered_button_sized(
-        ui,
-        egui::vec2(ui.available_width(), 24.0),
-        egui::Button::new(
-            egui::RichText::new(format!("{total}  ›"))
-                .size(9.5)
-                .color(theme.accent_strong()),
-        )
-        .fill(theme.field()),
-        egui::Stroke::new(1.0, theme.panel_stroke()),
-        4,
-    );
-    if opens
-        .on_hover_text(localizer.tr("dfm-panel-limits-open"))
-        .clicked()
-    {
-        actions.push(PanelAction::OpenProfile);
-    }
-    section_end(ui);
-}
-
-/// One limit row: three columns at 430, two lines with the source under the
-/// value at 300.
-fn limit_row(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    row: &LimitRow,
-    narrow: bool,
-) -> bool {
-    if narrow {
-        limit_row_narrow(ui, theme, localizer, row)
-    } else {
-        limit_row_wide(ui, theme, localizer, row)
-    }
-}
-
-/// The wide row: name, right-aligned value and the source with its dot.
-fn limit_row_wide(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &LimitRow) -> bool {
-    let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 18.0), egui::Sense::hover());
-    let source_w = 96.0;
-    let value_w = 96.0;
-    let label_rect = egui::Rect::from_min_max(
-        rect.min,
-        egui::pos2(rect.right() - value_w - source_w - 10.0, rect.bottom()),
-    );
-    let mut label = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(label_rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    label.add(
-        egui::Label::new(
-            egui::RichText::new(&row.label)
-                .size(9.5)
-                .color(theme.text()),
-        )
-        .truncate(),
-    );
-    let value_rect = egui::Rect::from_min_max(
-        egui::pos2(rect.right() - value_w - source_w, rect.top()),
-        egui::pos2(rect.right() - source_w - 4.0, rect.bottom()),
-    );
-    let mut value = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(value_rect)
-            .layout(egui::Layout::right_to_left(egui::Align::Center)),
-    );
-    let unchecked = row.source == LimitSource::Unchecked;
-    value.add(
-        egui::Label::new(
-            egui::RichText::new(if unchecked { "—" } else { row.value.as_str() })
-                .size(9.5)
-                .monospace()
-                .color(if unchecked {
-                    theme.text_tertiary()
-                } else {
-                    theme.text_secondary()
-                }),
-        )
-        .truncate(),
-    );
-    let source_rect =
-        egui::Rect::from_min_max(egui::pos2(rect.right() - source_w, rect.top()), rect.max);
-    let mut cell = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(source_rect)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    source_cell(&mut cell, theme, localizer, row);
-    clickable_row(ui, rect, row)
-}
-
-/// The narrow row: the value on the first line and the source beneath it.
-fn limit_row_narrow(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    row: &LimitRow,
-) -> bool {
-    let left = ui.cursor().min.x;
-    let width = ui.available_width();
-    let top = ui.cursor().min.y;
-    let unchecked = row.source == LimitSource::Unchecked;
-    ui.horizontal(|ui| {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(&row.label)
-                    .size(9.5)
-                    .color(theme.text()),
-            )
-            .truncate(),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(if unchecked { "—" } else { row.value.as_str() })
-                        .size(9.5)
-                        .monospace()
-                        .color(if unchecked {
-                            theme.text_tertiary()
-                        } else {
-                            theme.text_secondary()
-                        }),
-                )
-                .truncate(),
-            );
-        });
-    });
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        source_cell(ui, theme, localizer, row);
-    });
-    ui.add_space(3.0);
-    let rect = egui::Rect::from_min_max(
-        egui::pos2(left, top),
-        egui::pos2(left + width, ui.cursor().min.y),
-    );
-    clickable_row(ui, rect, row)
-}
-
-/// The source's dot and its name, shared by the column and the second line.
-fn source_cell(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &LimitRow) {
-    let (dot, _) = ui.allocate_exact_size(egui::vec2(5.0, 5.0), egui::Sense::hover());
-    ui.painter()
-        .circle_filled(dot.center(), 2.5, source_colour(theme, row.source));
-    ui.label(
-        egui::RichText::new(source_text(row, localizer))
-            .size(8.5)
-            .color(if row.source == LimitSource::Unchecked {
-                theme.text_tertiary()
-            } else {
-                theme.text_secondary()
-            }),
-    );
-}
-
-/// The whole row is the way into the profile window; its note is the tooltip.
-fn clickable_row(ui: &mut egui::Ui, rect: egui::Rect, row: &LimitRow) -> bool {
-    let response = ui.interact(
-        rect,
-        ui.id().with(("dfm-limit", row.label.as_str())),
-        egui::Sense::click(),
-    );
-    if let Some(note) = &row.note {
-        response.clone().on_hover_text(note);
-    }
-    response
-        .on_hover_cursor(egui::CursorIcon::PointingHand)
-        .clicked()
 }
 
 /// The netlist state and its one action; remove lives in a small menu.
@@ -632,190 +803,6 @@ fn split_leading_count(line: &str) -> (&str, &str) {
         return ("", line);
     }
     (&line[..end], line[end..].trim_start())
-}
-
-/// Errors, warnings, info, the waived scope and the top rules.
-fn findings_section(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    view: &PanelView<'_>,
-    actions: &mut Vec<PanelAction>,
-) {
-    section_head(ui, theme, localizer, "dfm-findings");
-    let Some([errors, warnings, info]) = view.counts else {
-        ui.label(
-            egui::RichText::new(localizer.tr("panel-run-dfm"))
-                .size(9.5)
-                .color(theme.text_tertiary()),
-        );
-        section_end(ui);
-        return;
-    };
-    severity_rows(ui, theme, localizer, [errors, warnings, info], actions);
-    waived_row(ui, theme, localizer, view, actions);
-    top_rules_list(ui, theme, localizer, view, actions);
-    section_end(ui);
-}
-
-/// One clickable row per severity, with the count on the right.
-fn severity_rows(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    counts: [usize; 3],
-    actions: &mut Vec<PanelAction>,
-) {
-    for (severity, count, key) in [
-        (etcharion_dfm::Severity::Error, counts[0], "dfm-errors"),
-        (etcharion_dfm::Severity::Warning, counts[1], "dfm-warnings"),
-        (etcharion_dfm::Severity::Info, counts[2], "dfm-info"),
-    ] {
-        let colour = if count == 0 && severity == etcharion_dfm::Severity::Error {
-            theme.ok()
-        } else {
-            crate::widgets::severity_colour(&theme, severity)
-        };
-        let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 20.0), egui::Sense::hover());
-        let mut row = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        let (dot, _) = row.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
-        row.painter().circle_filled(dot.center(), 3.0, colour);
-        row.label(
-            egui::RichText::new(localizer.tr(key))
-                .size(10.5)
-                .color(theme.text_secondary()),
-        );
-        row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                egui::RichText::new(count.to_string())
-                    .size(10.5)
-                    .monospace()
-                    .color(colour),
-            );
-        });
-        let response = ui.interact(
-            rect,
-            ui.id().with(("dfm-severity", key)),
-            egui::Sense::click(),
-        );
-        if response
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-        {
-            actions.push(PanelAction::Severity(severity));
-        }
-    }
-}
-
-/// The waived scope and the way into the checklist's waiver rows.
-fn waived_row(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    view: &PanelView<'_>,
-    actions: &mut Vec<PanelAction>,
-) {
-    let Some(report) = view.report else {
-        return;
-    };
-    let waived = report.waived_instances();
-    if waived == 0 {
-        return;
-    }
-    let (rules, layers) = waiver_scope(report);
-    ui.label(
-        egui::RichText::new(localizer.tr_args(
-            "dfm-panel-waived-scope",
-            &[
-                ("count", waived.to_string()),
-                ("rules", rules.to_string()),
-                ("layers", layers.to_string()),
-            ],
-        ))
-        .size(9.5)
-        .color(theme.ok()),
-    );
-    if crate::widgets::bordered_button(
-        ui,
-        egui::Button::new(egui::RichText::new(localizer.tr("dfm-panel-review-waivers")).size(9.5))
-            .fill(theme.field())
-            .min_size(egui::vec2(0.0, 22.0)),
-        egui::Stroke::new(1.0, theme.panel_stroke()),
-        4,
-    )
-    .clicked()
-    {
-        actions.push(PanelAction::ReviewWaivers);
-    }
-}
-
-/// The three rules with the most findings; each opens its filter.
-fn top_rules_list(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    localizer: &Localizer,
-    view: &PanelView<'_>,
-    actions: &mut Vec<PanelAction>,
-) {
-    if view.top_rules.is_empty() {
-        return;
-    }
-    ui.add_space(4.0);
-    ui.label(
-        egui::RichText::new(localizer.tr("dfm-panel-top-rules").to_uppercase())
-            .size(8.0)
-            .color(theme.text_tertiary()),
-    );
-    for (rule, count) in view.top_rules {
-        let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 19.0), egui::Sense::hover());
-        let name_rect =
-            egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 44.0, rect.bottom()));
-        let count_rect =
-            egui::Rect::from_min_max(egui::pos2(rect.right() - 44.0, rect.top()), rect.max);
-        let mut name = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(name_rect)
-                .layout(egui::Layout::left_to_right(egui::Align::Center)),
-        );
-        name.add(
-            egui::Label::new(
-                egui::RichText::new(rule)
-                    .size(9.0)
-                    .monospace()
-                    .color(theme.text()),
-            )
-            .truncate(),
-        );
-        let mut tail = ui.new_child(
-            egui::UiBuilder::new()
-                .max_rect(count_rect)
-                .layout(egui::Layout::right_to_left(egui::Align::Center)),
-        );
-        tail.label(
-            egui::RichText::new(count.to_string())
-                .size(9.5)
-                .monospace()
-                .color(theme.text_secondary()),
-        );
-        let response = ui.interact(
-            rect,
-            ui.id().with(("dfm-rule", rule.as_str())),
-            egui::Sense::click(),
-        );
-        if response
-            .on_hover_text(rule.clone())
-            .on_hover_cursor(egui::CursorIcon::PointingHand)
-            .clicked()
-        {
-            actions.push(PanelAction::Rule(rule.clone()));
-        }
-    }
 }
 
 /// The fixed footer: the board line and, after an edit, the stale note.

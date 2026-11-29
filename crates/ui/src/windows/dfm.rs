@@ -60,6 +60,11 @@ pub(crate) struct DfmUi {
     pub(crate) top_rules: TopRules,
     /// When the report on screen was installed, for the kicker's age.
     pub(crate) report_at: Option<std::time::Instant>,
+    /// When this board was last checked, kept after the report is cleared so
+    /// the next visit can say `Last run · 2 min ago` before a new run.
+    pub(crate) last_run_at: Option<std::time::Instant>,
+    /// The board that last run belongs to; a different board hides its age.
+    pub(crate) last_run_key: Option<crate::shared::BoardKey>,
 }
 
 impl DfmUi {

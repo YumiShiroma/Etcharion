@@ -17,111 +17,6 @@ use crate::*;
 /// their source and the header splits its counts onto a second line.
 const NARROW: f32 = 340.0;
 
-/// One piece of the report header, drawn with its own colour.
-struct Segment {
-    /// Text as the localiser printed it.
-    text: String,
-    /// Colour and font of the piece.
-    style: Style,
-}
-
-/// What a header segment looks like.
-#[derive(Clone, Copy)]
-enum Style {
-    /// The "DFM" word mark.
-    Brand,
-    /// The profile name.
-    Name,
-    /// A number coloured by its severity.
-    Count(etcharion_dfm::Severity),
-    /// The word after a count.
-    Word,
-    /// The separator dot and the "not run" phrase.
-    Quiet,
-}
-
-impl Segment {
-    /// One segment with its style.
-    fn new(text: impl Into<String>, style: Style) -> Self {
-        Self {
-            text: text.into(),
-            style,
-        }
-    }
-}
-
-/// The header rows for a profile and a report state.
-///
-/// One row at the dock's normal width; at 300 points the counts move under the
-/// profile instead of asking the dock to grow. A separate function so the test
-/// can read the line the mockup specifies without drawing it.
-fn header_rows(
-    profile: &str,
-    counts: Option<[usize; 3]>,
-    narrow: bool,
-    localizer: &Localizer,
-) -> Vec<Vec<Segment>> {
-    let mut head = vec![
-        Segment::new(localizer.tr("mode-dfm"), Style::Brand),
-        Segment::new(" · ", Style::Quiet),
-        Segment::new(profile, Style::Name),
-    ];
-    let Some([errors, warnings, info]) = counts else {
-        if narrow {
-            return vec![
-                head,
-                vec![Segment::new(
-                    localizer.tr("dfm-panel-not-run"),
-                    Style::Quiet,
-                )],
-            ];
-        }
-        head.push(Segment::new(" · ", Style::Quiet));
-        head.push(Segment::new(
-            localizer.tr("dfm-panel-not-run"),
-            Style::Quiet,
-        ));
-        return vec![head];
-    };
-    let counts_row = |localizer: &Localizer| {
-        let mut row = Vec::new();
-        for (index, (count, key, severity)) in [
-            (errors, "dfm-errors", etcharion_dfm::Severity::Error),
-            (warnings, "dfm-warnings", etcharion_dfm::Severity::Warning),
-            (info, "dfm-info", etcharion_dfm::Severity::Info),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if index > 0 {
-                row.push(Segment::new(" · ", Style::Quiet));
-            }
-            row.push(Segment::new(format!("{count} "), Style::Count(severity)));
-            row.push(Segment::new(localizer.tr(key).to_lowercase(), Style::Word));
-        }
-        row
-    };
-    if narrow {
-        return vec![head, counts_row(localizer)];
-    }
-    head.push(Segment::new(" · ", Style::Quiet));
-    head.extend(counts_row(localizer));
-    vec![head]
-}
-
-/// The header row as one string, for the tests.
-#[cfg(test)]
-fn header_text(rows: &[Vec<Segment>]) -> String {
-    rows.iter()
-        .map(|row| {
-            row.iter()
-                .map(|segment| segment.text.as_str())
-                .collect::<String>()
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
-}
-
 /// Where a limit row's value came from, with the dock's own wording.
 ///
 /// An IPC row names the standard it was read from (`IPC-6012F`), because the
@@ -166,19 +61,6 @@ fn age_text(age: Option<Duration>, localizer: &Localizer) -> String {
             &[("count", (seconds / 86_400).to_string())],
         )
     }
-}
-
-/// The kicker above the title: `Report · checked 2 min ago`, or `Report · not run`.
-fn kicker_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
-    let status = if view.report.is_some() {
-        localizer.tr_args(
-            "dfm-panel-checked-ago",
-            &[("age", age_text(view.report_age, localizer))],
-        )
-    } else {
-        localizer.tr("dfm-panel-not-run").to_owned()
-    };
-    format!("{} · {status}", localizer.tr("dfm-panel-report-kicker"))
 }
 
 /// The chips of the Profile section: where the profile came from and its class.
@@ -349,6 +231,8 @@ struct PanelView<'a> {
     profile_chips: &'a [String],
     /// Time since the report was installed, for the kicker.
     report_age: Option<Duration>,
+    /// Time since the last run of this board, shown before a new run.
+    last_run_age: Option<Duration>,
     /// The attached file's label, if any.
     attachment: Option<&'a str>,
     /// Nets the last extraction found, before a report exists.
@@ -397,6 +281,13 @@ impl Shell {
             top_rules,
             profile_chips: &chips,
             report_age: self.ui.dfm.report_at.map(|at| at.elapsed()),
+            last_run_age: self
+                .ui
+                .dfm
+                .last_run_key
+                .filter(|key| *key == self.board.key())
+                .and(self.ui.dfm.last_run_at)
+                .map(|at| at.elapsed()),
             attachment: self
                 .ui
                 .netlist
@@ -485,6 +376,7 @@ fn filter_by_rule(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi,
     dfm.open_rule = Some(rule.to_owned());
 }
 
+mod limits;
 #[cfg(test)]
 mod tests;
 mod view;
