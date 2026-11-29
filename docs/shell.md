@@ -100,10 +100,10 @@ question for all four modes. No reset runs on one click.
 CAM, DFM and Panel list the whole stack in board order, with the two part rows
 placed by the stack order: the parts are a view of the components, not file
 layers, so they carry their own visibility dot, colours and count and never
-reach an export. Stencil lists copper and paste only — the two outer copper
-sides and every paste mask that sits beside them — with the same dot, type,
-name, colour swatches and count a CAM row has; a board without paste layers
-shows just its copper rows. Paste rows draw at the position the board order
+reach an export. Stencil lists the two outer copper sides, every paste mask
+that sits beside them and the board outline — the cut edge is what the stencil
+is aligned to — with the same dot, type, name, colour swatches and count a CAM
+row has; a board without paste layers shows its copper rows and the cut edge. Paste rows draw at the position the board order
 gives them, and the mode does not reorder the stack.
 
 A stack row is dragged by its grip, its name or its body: all three answer the

@@ -203,17 +203,22 @@ impl LayerRow {
     }
 
     /// Whether Stencil shows this layer: copper and paste on the two outer
-    /// sides, and nothing else.
+    /// sides, plus the board outline, and nothing else.
     ///
     /// The coarse bucket and the side decide, not the spelling of the type: a
     /// paste layer a fabricator named `PASTE_TOP` or `Stencil_1` is still the
-    /// content the stencil is cut from, and it belongs beside its copper.
+    /// content the stencil is cut from, and it belongs beside its copper. The
+    /// outline is not paste, but the stencil is aligned to the board it is cut
+    /// for, so its cut edge stays visible.
     pub(crate) fn on_stencil(&self) -> bool {
-        matches!(self.kind(), LayerKind::Copper | LayerKind::Paste)
-            && matches!(
+        match self.kind() {
+            LayerKind::Outline => true,
+            LayerKind::Copper | LayerKind::Paste => matches!(
                 self.ty.side(),
                 Some(etcharion_model::LayerSide::Top | etcharion_model::LayerSide::Bottom)
-            )
+            ),
+            _ => false,
+        }
     }
 
     /// Whether this is the board outline, the cut edge of the job.
@@ -805,7 +810,7 @@ mod tests {
     }
 
     #[test]
-    fn a_board_with_paste_lists_four_stencil_rows_and_one_without_lists_two() {
+    fn a_board_with_paste_lists_five_stencil_rows_and_one_without_lists_three() {
         let with_paste = board_rows(&[
             ("top", LayerKind::Copper, etcharion_model::LayerSide::Top),
             ("bot", LayerKind::Copper, etcharion_model::LayerSide::Bottom),
@@ -816,26 +821,38 @@ mod tests {
                 etcharion_model::LayerSide::Bottom,
             ),
             (
-                "F.SilkS",
-                LayerKind::Silkscreen,
+                "border",
+                LayerKind::Outline,
                 etcharion_model::LayerSide::Top,
             ),
-        ]);
-        assert_eq!(stencil_indices(&with_paste), vec![0, 1, 2, 3]);
-
-        let without_paste = board_rows(&[
-            ("top", LayerKind::Copper, etcharion_model::LayerSide::Top),
-            ("bot", LayerKind::Copper, etcharion_model::LayerSide::Bottom),
             (
                 "F.SilkS",
                 LayerKind::Silkscreen,
                 etcharion_model::LayerSide::Top,
             ),
         ]);
-        assert_eq!(stencil_indices(&without_paste), vec![0, 1]);
+        // The copper, both paste sides and the cut edge; the silkscreen stays
+        // out of the stencil.
+        assert_eq!(stencil_indices(&with_paste), vec![0, 1, 2, 3, 4]);
+
+        let without_paste = board_rows(&[
+            ("top", LayerKind::Copper, etcharion_model::LayerSide::Top),
+            ("bot", LayerKind::Copper, etcharion_model::LayerSide::Bottom),
+            (
+                "border",
+                LayerKind::Outline,
+                etcharion_model::LayerSide::Top,
+            ),
+            (
+                "F.SilkS",
+                LayerKind::Silkscreen,
+                etcharion_model::LayerSide::Top,
+            ),
+        ]);
+        assert_eq!(stencil_indices(&without_paste), vec![0, 1, 2]);
 
         let flags = visible_flags(&with_paste, Mode::Stencil);
-        assert_eq!(flags, vec![true, true, true, true, false]);
+        assert_eq!(flags, vec![true, true, true, true, true, false]);
 
         // Hiding the top paste row takes its objects off the canvas and leaves
         // the copper and the other side alone.
@@ -843,11 +860,12 @@ mod tests {
         hidden[2].visible = false;
         assert_eq!(
             visible_flags(&hidden, Mode::Stencil),
-            vec![true, true, false, true, false]
+            vec![true, true, false, true, true, false],
+            "the copper, the other paste side and the cut edge stay"
         );
         assert_eq!(
             visible_flags(&hidden, Mode::Cam),
-            vec![true, true, false, true, true],
+            vec![true, true, false, true, true, true],
             "CAM keeps every layer but the hidden one"
         );
     }

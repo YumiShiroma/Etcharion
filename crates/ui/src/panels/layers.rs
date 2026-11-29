@@ -51,8 +51,9 @@ impl Shell {
             self.layout.parts_order,
         );
         // The board outline is the cut edge, not a search hit: its row stays
-        // while the name filter narrows the stack, and Stencil still decides
-        // with `on_stencil`, so the border never appears there.
+        // while the name filter narrows the stack. Every mode that lists it —
+        // CAM, DFM and Panel as part of the stack, Stencil because the paste is
+        // aligned to the board it is cut for — keeps it that way.
         let outline = crate::stack_order::outline_rows(&plan, &self.layers)
             .into_iter()
             .find_map(|row| match row {
@@ -75,7 +76,7 @@ impl Shell {
                     match *entry {
                         StackRow::Layer(index) => {
                             let shown = allowed.get(index).copied().unwrap_or(false);
-                            let border = !stencil && outline == Some(index);
+                            let border = outline == Some(index);
                             if !shown && !border {
                                 continue;
                             }

@@ -402,8 +402,8 @@ mod tests {
         assert_eq!(layers[1].objects, 1, "the row keeps its count");
         assert_eq!(
             stencil_indices(&layers),
-            vec![0, 2],
-            "Stencil has no border"
+            vec![0, 1, 2],
+            "Stencil keeps the cut edge beside the copper"
         );
 
         let plain = vec![
