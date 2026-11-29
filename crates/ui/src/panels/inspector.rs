@@ -82,9 +82,8 @@ impl Shell {
         };
         let pairs = summary
             .iter()
-            .map(|row| (row.label(&self.localizer), row.value.clone()))
-            .collect::<Vec<_>>();
-        self.field_grid(ui, &pairs);
+            .map(|row| (row.label(&self.localizer), row.value.as_str()));
+        self.field_grid(ui, pairs);
 
         let open = self.editors.pins_open == Some(index);
         let marker = if open { "▾" } else { "▸" };
@@ -442,7 +441,11 @@ impl Shell {
             &self.localizer.tr("panel-board"),
             &self.localizer.tr("panel-drawing"),
         ));
-        self.field_grid(ui, &rows);
+        self.field_grid(
+            ui,
+            rows.iter()
+                .map(|(label, value)| (label.as_str(), value.as_str())),
+        );
     }
 
     /// CAM selection, the empty summary and film compensation.

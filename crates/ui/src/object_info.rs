@@ -67,9 +67,8 @@ impl Shell {
             );
             let pairs = rows
                 .iter()
-                .map(|row| (row.label(&self.localizer), row.value.clone()))
-                .collect::<Vec<_>>();
-            self.field_grid(ui, &pairs);
+                .map(|row| (row.label(&self.localizer), row.value.as_str()));
+            self.field_grid(ui, pairs);
             self.net_voltage_field(ui, &net);
             return;
         }
@@ -126,7 +125,11 @@ impl Shell {
 
         // Details below the reference block.
         rows.extend(self.object_detail_rows(layer, object, hit.object));
-        self.field_grid(ui, &rows);
+        self.field_grid(
+            ui,
+            rows.iter()
+                .map(|(label, value)| (label.as_str(), value.as_str())),
+        );
         self.net_voltage_field(ui, &voltage_net);
     }
 
@@ -204,16 +207,23 @@ impl Shell {
     /// The field table: a quiet label column, right-aligned monospaced values.
     ///
     /// The eye runs down the numbers, which is what the panel is read for, and
-    /// two pads' widths compare without counting digits.
-    pub(crate) fn field_grid(&self, ui: &mut egui::Ui, rows: &[(String, String)]) {
+    /// two pads' widths compare without counting digits. The rows arrive as an
+    /// iterator of borrowed pairs, so a caller's own row list is drawn where it
+    /// stands instead of being copied into a second vector.
+    pub(crate) fn field_grid<L, V>(&self, ui: &mut egui::Ui, rows: impl IntoIterator<Item = (L, V)>)
+    where
+        L: AsRef<str>,
+        V: AsRef<str>,
+    {
         // One hint for the whole grid: the tooltip is the same on every row, so
         // formatting it inside the loop rebuilt the identical sentence per
         // field per frame.
         let hint = self.localizer.tr("panel-copy-hint");
-        for (index, (label, value)) in rows.iter().enumerate() {
+        for (index, (label, value)) in rows.into_iter().enumerate() {
+            let (label, value) = (label.as_ref(), value.as_ref());
             let response = self.field_row(ui, index, label, value, false);
             if response.clicked() {
-                ui.ctx().copy_text(value.clone());
+                ui.ctx().copy_text(value.to_owned());
             }
             response.on_hover_text(hint.as_str());
         }

@@ -220,6 +220,71 @@ mod tests {
         );
     }
 
+    /// The measurement behind `docs/metrics-log.md` 0.0.948.
+    ///
+    /// The nine summary rows of a part were copied into a `Vec<(String,
+    /// String)>` before the grid could draw them: one cloned value per row and
+    /// one growing vector per frame. The old copy is reproduced beside the
+    /// borrowed iteration so the saving can be re-timed.
+    #[test]
+    #[ignore]
+    fn nine_info_rows_measure_their_borrowed_pairs() {
+        let localizer = localizer();
+        let rows = part_rows(
+            &localizer,
+            &PartFacts {
+                reference: "R24",
+                value: "10k",
+                footprint: "0603",
+                side: LayerSide::Top,
+                at: Some((1.0, 2.0)),
+                rotation: 90.0,
+                pins: 2,
+            },
+        );
+        let summary = &rows[..9];
+        const FRAMES: usize = 10_000;
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        // Interleaved, so a slow patch of the machine hits both halves alike.
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut seen = 0;
+            for _ in 0..FRAMES {
+                let pairs = summary
+                    .iter()
+                    .map(|row| (row.label(&localizer), row.value.clone()))
+                    .collect::<Vec<_>>();
+                seen += pairs.len();
+                std::hint::black_box(pairs);
+            }
+            before.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(seen);
+
+            let start = std::time::Instant::now();
+            let mut seen = 0;
+            for _ in 0..FRAMES {
+                for (label, value) in summary
+                    .iter()
+                    .map(|row| (row.label(&localizer), row.value.as_str()))
+                {
+                    seen += usize::from(!label.is_empty() && !value.is_empty());
+                    std::hint::black_box((label, value));
+                }
+            }
+            after.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(seen);
+        }
+        before.sort_by(f64::total_cmp);
+        after.sort_by(f64::total_cmp);
+        let frame = |samples: &[f64]| samples[5] / FRAMES as f64 * 1e3;
+        println!(
+            "info grid, 9 rows: {:.3} µs per frame before, {:.3} µs after",
+            frame(&before),
+            frame(&after)
+        );
+    }
+
     #[test]
     fn a_part_and_a_region_share_the_row_kinds() {
         let localizer = localizer();
