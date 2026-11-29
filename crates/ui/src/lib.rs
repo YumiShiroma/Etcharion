@@ -14,7 +14,7 @@ use std::sync::{Arc, Mutex};
 use eframe::egui;
 use eframe::egui_wgpu::{self, wgpu};
 use etcharion_i18n::Localizer;
-use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Point, StackupLayer};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Origins, Point, StackupLayer};
 mod brand;
 mod browser;
 mod camera;

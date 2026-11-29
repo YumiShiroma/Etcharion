@@ -62,6 +62,27 @@ impl Shell {
                 },
             );
             ui.label(self.localizer.tr("datum-hint"));
+            let kind = crate::origins_ui::datum_kind(self.mode);
+            ui.label(self.localizer.tr_args(
+                "datum-target",
+                &[(
+                    "origin",
+                    self.localizer.tr(crate::origins_ui::origin_key(kind)),
+                )],
+            ));
+            if kind == OriginKind::Stencil {
+                if self.board.origins.stencil().is_some() {
+                    ui.label(self.localizer.tr("datum-clear-hint"));
+                    if ui.button(self.localizer.tr("datum-clear")).clicked() {
+                        self.board.origins.set(OriginKind::Stencil, None);
+                        self.refresh_overlay();
+                    }
+                } else {
+                    // The stencil job has no datum of its own yet; the readout
+                    // and the export follow the project origin until one is set.
+                    ui.label(self.localizer.tr("datum-stencil-follows"));
+                }
+            }
             egui::Grid::new("datum-grid")
                 .num_columns(2)
                 .spacing([8.0, 3.0])
@@ -77,7 +98,7 @@ impl Shell {
                 && let Some(pick) = self.origins_ui.pick
             {
                 self.board.origins.set(
-                    OriginKind::Space,
+                    kind,
                     Some(Point::new(
                         Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
                         Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),

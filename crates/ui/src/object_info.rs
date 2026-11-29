@@ -44,7 +44,7 @@ impl Shell {
                 .map(|bounds| bounds.centre())
                 .or_else(|| layer.object_points(object).first().copied());
             let at = centre.map(|centre| {
-                let origin = self.board.origins.space();
+                let origin = crate::origins_ui::datum(self.mode, self.board.origins);
                 let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
                 let [x, y] = crate::oriented::relative(
                     [centre.x.to_mm() as f32, centre.y.to_mm() as f32],
@@ -83,7 +83,7 @@ impl Shell {
         // Everything else follows below the block the eye reads first.
         let mut rows = vec![(self.localizer.tr("panel-kind"), kind)];
         if let Some(centre) = centre {
-            let origin = self.board.origins.space();
+            let origin = crate::origins_ui::datum(self.mode, self.board.origins);
             let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
             let [x, y] = crate::oriented::relative(
                 [centre.x.to_mm() as f32, centre.y.to_mm() as f32],

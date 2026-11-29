@@ -42,6 +42,30 @@ pub(crate) fn origin_key(kind: OriginKind) -> &'static str {
         OriginKind::Grid => "origin-grid",
         OriginKind::FilmBox => "origin-film-box",
         OriginKind::PanelArray => "origin-panel-array",
+        OriginKind::Stencil => "origin-stencil",
+    }
+}
+
+/// The origin the datum command moves in a mode.
+///
+/// Stencil has a datum of its own; every other mode keeps the project origin.
+pub(crate) fn datum_kind(mode: Mode) -> OriginKind {
+    if mode == Mode::Stencil {
+        OriginKind::Stencil
+    } else {
+        OriginKind::Space
+    }
+}
+
+/// The origin coordinates and the stencil export read from in a mode.
+///
+/// In Stencil that is the stencil datum when it is set, else the project one;
+/// the stencil datum never follows `space`, so this is a fallback for display,
+/// not a second copy of it.
+pub(crate) fn datum(mode: Mode, origins: Origins) -> Point {
+    match datum_kind(mode) {
+        OriginKind::Stencil => origins.stencil_or_space(),
+        _ => origins.space(),
     }
 }
 
@@ -78,6 +102,10 @@ impl OriginsUi {
 mod tests {
     use super::*;
 
+    fn point(x: i64, y: i64) -> Point {
+        Point::new(Nm::new(x), Nm::new(y))
+    }
+
     #[test]
     fn an_armed_origin_is_named_and_its_gesture_given() {
         let en = Localizer::new("en").expect("the test locale loads");
@@ -85,5 +113,51 @@ mod tests {
             origin_armed_text(&en, OriginKind::Grid),
             "Grid origin: click a point on the board · Esc cancels"
         );
+    }
+
+    #[test]
+    fn the_datum_command_targets_stencil_only_in_stencil_mode() {
+        assert_eq!(datum_kind(Mode::Stencil), OriginKind::Stencil);
+        for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
+            assert_eq!(datum_kind(mode), OriginKind::Space, "{mode:?}");
+        }
+    }
+
+    #[test]
+    fn stencil_coords_follow_the_stencil_datum_and_cam_coords_do_not() {
+        let mut origins = Origins::default();
+        origins.set(OriginKind::Space, Some(point(10, 20)));
+        origins.set(OriginKind::Stencil, Some(point(1, 2)));
+        assert_eq!(datum(Mode::Stencil, origins), point(1, 2));
+        assert_eq!(datum(Mode::Cam, origins), point(10, 20));
+        assert_eq!(datum(Mode::Dfm, origins), point(10, 20));
+        assert_eq!(datum(Mode::Panelize, origins), point(10, 20));
+    }
+
+    #[test]
+    fn clearing_the_stencil_datum_returns_the_readout_to_space() {
+        let mut origins = Origins::default();
+        origins.set(OriginKind::Space, Some(point(10, 20)));
+        origins.set(OriginKind::Stencil, Some(point(1, 2)));
+        origins.set(OriginKind::Stencil, None);
+        assert_eq!(datum(Mode::Stencil, origins), point(10, 20));
+        assert_eq!(origins.space(), point(10, 20), "space is not erased");
+    }
+
+    #[test]
+    fn the_new_origin_keys_exist_in_both_locales() {
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            for key in [
+                "origin-stencil",
+                "datum-target",
+                "datum-stencil-follows",
+                "datum-clear",
+                "datum-clear-hint",
+                "export-datum",
+            ] {
+                assert!(localizer.has(key), "{locale} is missing {key}");
+            }
+        }
     }
 }

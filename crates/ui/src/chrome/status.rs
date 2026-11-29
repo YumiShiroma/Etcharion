@@ -69,12 +69,14 @@ impl Shell {
     /// header, and the grid step is the field beside this one.
     pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
         let scale = crate::unit_scale(self.units_mil) as f32;
-        let space = self.board.origins.space();
-        let space = [space.x.to_mm() as f32, space.y.to_mm() as f32];
+        // Stencil reads from its own datum when one is set; every other mode
+        // keeps the project origin.
+        let datum = crate::origins_ui::datum(self.mode, self.board.origins);
+        let datum = [datum.x.to_mm() as f32, datum.y.to_mm() as f32];
         let cursor_relative = self
             .cursor
             .world
-            .map(|world| crate::oriented::relative(world, space));
+            .map(|world| crate::oriented::relative(world, datum));
 
         let shown = cursor_relative.map(|[x, y]| [x * scale, y * scale]);
         // A field nobody is editing follows the pointer; the entry is a way to go
@@ -146,8 +148,8 @@ impl Shell {
         }
         if action.follow {
             let world = [
-                self.cursor.goto_x / scale + space[0],
-                self.cursor.goto_y / scale + space[1],
+                self.cursor.goto_x / scale + datum[0],
+                self.cursor.goto_y / scale + datum[1],
             ];
             self.goto(world, ui.ctx());
         }

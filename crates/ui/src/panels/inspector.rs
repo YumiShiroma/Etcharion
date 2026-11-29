@@ -55,7 +55,7 @@ impl Shell {
         let Some(component) = self.board.components.get(index) else {
             return;
         };
-        let origin = self.board.origins.space();
+        let origin = crate::origins_ui::datum(self.mode, self.board.origins);
         let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
         // The same centroid the table and the report read.
         let centroid = component.centroid();

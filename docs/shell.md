@@ -330,6 +330,16 @@ The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
 pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.
 
+The Origins menu sets Space, grid, film box, panel array and, in Stencil, the
+stencil origin. Grid, film box and panel array follow Space until they are set
+and follow it again when cleared. The stencil origin is independent: it is
+absent until set, changing Space never moves it, and changing it never moves
+Space, grid, film box or panel array. In Stencil mode the datum command
+(`Правка → Начало координат → Опорная точка…`), the Coords readout, the Info card
+and the stencil export read from the stencil origin when one is set and from
+Space otherwise; every other mode keeps reading Space. Clearing the stencil
+origin returns the readout to Space without erasing Space.
+
 ## Coordinate entry and the pointer
 
 The X/Y figures in the status card are an entry as well as a readout. A typed

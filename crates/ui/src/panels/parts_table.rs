@@ -147,7 +147,7 @@ impl Shell {
         let reference = component.reference.clone();
         let value = component.value.clone();
         let scale = crate::unit_scale(self.units_mil);
-        let origin = self.board.origins.space();
+        let origin = crate::origins_ui::datum(self.mode, self.board.origins);
         let origin = [origin.x.to_mm() as f32, origin.y.to_mm() as f32];
         // The table, the centroid report and the CSV save one coordinate: the
         // middle of the pads, measured from the space origin.
