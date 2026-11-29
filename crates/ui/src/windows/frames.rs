@@ -253,47 +253,67 @@ impl Shell {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
                     self.paint_frame_thumbnail(ui.painter(), rect, entry);
+                    // The text column takes what the thumbnail and the actions
+                    // leave: a label that grows with its sentence pushed the
+                    // buttons out of the card and the panel clipped them.
+                    let text_width = (ui.available_width() - 104.0).max(80.0);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(text_width, 64.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(egui::RichText::new(&entry.name).size(11.5))
+                                    .truncate(),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(size)
+                                        .size(10.0)
+                                        .monospace()
+                                        .color(self.theme.text_secondary()),
+                                )
+                                .truncate(),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(origin)
+                                        .size(10.0)
+                                        .color(self.theme.text_tertiary()),
+                                )
+                                .truncate(),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(self.localizer.tr("frame-eye-hint"))
+                                        .size(9.5)
+                                        .color(self.theme.text_tertiary()),
+                                )
+                                .truncate(),
+                            );
+                        },
+                    );
                     ui.vertical(|ui| {
-                        ui.label(egui::RichText::new(&entry.name).size(11.5));
-                        ui.label(
-                            egui::RichText::new(size)
-                                .size(10.0)
-                                .monospace()
-                                .color(self.theme.text_secondary()),
-                        );
-                        ui.label(
-                            egui::RichText::new(origin)
-                                .size(10.0)
-                                .color(self.theme.text_tertiary()),
-                        );
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(self.localizer.tr("frame-eye-hint"))
-                                    .size(9.5)
-                                    .color(self.theme.text_tertiary()),
-                            )
-                            .wrap(),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.vertical(|ui| {
-                            if ui
-                                .small_button("×")
-                                .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
-                                .clicked()
-                            {
-                                put_aside = true;
-                            }
-                            if ui
-                                .button(self.localizer.tr("frame-library-button"))
-                                .clicked()
-                            {
-                                library = true;
-                            }
-                            if ui.button(self.localizer.tr("frame-import")).clicked() {
-                                import = true;
-                            }
-                        });
+                        if ui
+                            .add_sized(egui::vec2(20.0, 20.0), egui::Button::new("×"))
+                            .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
+                            .clicked()
+                        {
+                            put_aside = true;
+                        }
+                        let library_label = self.localizer.tr("frame-library-button");
+                        if ui
+                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(library_label))
+                            .clicked()
+                        {
+                            library = true;
+                        }
+                        let import_label = self.localizer.tr("frame-import");
+                        if ui
+                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(import_label))
+                            .clicked()
+                        {
+                            import = true;
+                        }
                     });
                 });
             });
