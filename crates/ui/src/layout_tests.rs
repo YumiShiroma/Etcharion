@@ -746,3 +746,63 @@ fn another_tool_resets_the_strip_to_its_estimate() {
         613.0,
     );
 }
+
+/// A layout with all four factory ribbons stored and every command seen, the
+/// state a current build writes, so a reload adopts nothing.
+pub(super) fn current_ribbons(layout: &mut Layout) {
+    for mode in Mode::ALL {
+        layout.ribbons.insert(
+            mode,
+            RibbonArrangement {
+                order: crate::ribbon::default_order(mode)
+                    .iter()
+                    .map(|entry| entry.key().to_owned())
+                    .collect(),
+                hidden: Vec::new(),
+            },
+        );
+    }
+    layout.ribbon_seen = crate::ribbon::catalogue()
+        .iter()
+        .map(|action| action.key().to_owned())
+        .collect();
+}
+
+#[test]
+fn apply_writes_every_field_and_a_fresh_layout_reads_it_back() {
+    use crate::preferences::{ApplyOutcome, apply_layout};
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let mut layout = Layout::default();
+    current_ribbons(&mut layout);
+    assert!(crate::ribbon::move_to(&mut layout, Mode::Cam, 0, 3));
+    assert!(crate::ribbon::insert_separator(
+        &mut layout,
+        Mode::Cam,
+        Some(2)
+    ));
+    let mut applied = layout.clone();
+
+    // The settings the owner set before pressing Apply.
+    layout.theme = "midnight".to_owned();
+    layout.units_mil = true;
+    layout.left.width = 511.0;
+    layout.right.width = 377.0;
+    layout.right.split = 0.42;
+    let outcome = apply_layout(&layout, &mut applied, &path, 1_700_000_000);
+    assert!(
+        matches!(outcome, ApplyOutcome::Saved { .. }),
+        "Apply failed: {outcome:?}"
+    );
+    assert_eq!(applied, layout, "Apply did not update the applied copy");
+
+    let back = Layout::load_from(Some(&path), &Privacy::default());
+    assert_eq!(back, layout, "a fresh load lost or changed a setting");
+    assert_eq!(back.ribbons, layout.ribbons, "a ribbon order changed");
+    assert_eq!(back.theme, "midnight");
+    assert!(back.units_mil);
+    assert_eq!(back.left.width, 511.0);
+    assert_eq!(back.right.width, 377.0);
+    assert_eq!(back.right.split, 0.42);
+}

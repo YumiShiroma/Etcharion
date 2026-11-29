@@ -10,9 +10,12 @@
 //! and the ownership record, and a test holds it against the keys the old
 //! one-column window drew, so a rework cannot quietly drop one.
 //!
-//! Everything here writes straight into `Layout` or the shell fields; the
-//! layout is saved at the end of the frame when it differs from the last saved
-//! copy, so a preference needs no Apply button.
+//! Everything here writes straight into `Layout` or the shell fields, and the
+//! shell still saves at the end of a frame when the layout differs from its
+//! last saved copy. The footer's **Apply** is the explicit "done, keep this":
+//! it writes the file at that moment, reports a failure instead of pretending
+//! success, and stays enabled until the person presses it. Nothing that
+//! discards settings fires on one click.
 
 mod appearance;
 mod cards;
@@ -27,6 +30,8 @@ mod tools;
 #[cfg(test)]
 #[path = "tests.rs"]
 mod tests;
+
+use std::path::Path;
 
 use super::*;
 use crate::windows::topic_window::{
@@ -279,6 +284,134 @@ pub(crate) fn preferences_open_rect(
     topic_window_rect(remembered, screen)
 }
 
+/// A one-bit question: armed, answered or dropped.
+///
+/// The reset actions own one each, so asking never performs the action; only
+/// [`Self::take`] at the confirming click may. A test can therefore prove the
+/// first click is harmless.
+#[derive(Debug, Default)]
+pub(crate) struct Confirm {
+    armed: bool,
+}
+
+impl Confirm {
+    /// Arms the question without performing anything.
+    pub(crate) fn ask(&mut self) {
+        self.armed = true;
+    }
+
+    /// Whether the confirmation row is on screen.
+    pub(crate) fn armed(&self) -> bool {
+        self.armed
+    }
+
+    /// Drops the question.
+    pub(crate) fn cancel(&mut self) {
+        self.armed = false;
+    }
+
+    /// Consumes the answer: true only once, on the confirming click.
+    pub(crate) fn take(&mut self) -> bool {
+        std::mem::take(&mut self.armed)
+    }
+}
+
+/// What the explicit Apply did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum ApplyOutcome {
+    /// Nothing differed from the applied copy, so nothing was written.
+    Clean,
+    /// The file was written at the given local `HH:MM`.
+    Saved {
+        /// The clock reading shown in the confirmation.
+        at: String,
+    },
+    /// The write failed; the error is what the window reports.
+    Failed(String),
+}
+
+impl ApplyOutcome {
+    /// Whether the window should colour the note as success.
+    pub(crate) fn ok(&self) -> bool {
+        matches!(self, Self::Saved { .. })
+    }
+
+    /// The sentence the window and the status line show, if any.
+    pub(crate) fn text(&self, localizer: &Localizer) -> Option<String> {
+        match self {
+            Self::Clean => None,
+            Self::Saved { at } => {
+                Some(localizer.tr_args("prefs-apply-saved", &[("time", at.clone())]))
+            }
+            Self::Failed(error) => {
+                Some(localizer.tr_args("prefs-apply-failed", &[("error", error.clone())]))
+            }
+        }
+    }
+}
+
+/// Whether the footer's Apply is offered: a difference from the applied copy.
+///
+/// The applied copy is the layout at startup or at the last explicit Apply,
+/// not the copy the frame's automatic save last wrote, so the button does not
+/// disappear the moment an edit is auto-saved.
+pub(crate) fn apply_enabled(layout: &Layout, applied: &Layout) -> bool {
+    layout != applied
+}
+
+/// Writes `layout` now and moves the applied copy only when the write worked.
+///
+/// `now` is the Unix second the confirmation shows; it is an argument so the
+/// clock text is testable. A failure leaves `applied` untouched, which keeps
+/// Apply enabled and the change in memory.
+pub(crate) fn apply_layout(
+    layout: &Layout,
+    applied: &mut Layout,
+    path: &Path,
+    now: u64,
+) -> ApplyOutcome {
+    if !apply_enabled(layout, applied) {
+        return ApplyOutcome::Clean;
+    }
+    match layout.save_to(path) {
+        Ok(()) => {
+            *applied = layout.clone();
+            ApplyOutcome::Saved {
+                at: clock_hh_mm(now),
+            }
+        }
+        Err(error) => ApplyOutcome::Failed(error),
+    }
+}
+
+/// The UTC `HH:MM` of a Unix second, for the save confirmation.
+///
+/// The layout file holds no clock of its own, and the confirmation is a short
+/// "this moment" note; the status line's existing `Saved` wording carries the
+/// meaning. Midnight wraps instead of showing a day.
+pub(crate) fn clock_hh_mm(now: u64) -> String {
+    let minutes = (now / 60) % (24 * 60);
+    format!("{:02}:{:02}", minutes / 60, minutes % 60)
+}
+
+/// Replaces every setting with the defaults, in one place.
+///
+/// The caller is the confirmed "Reset all settings…" action; nothing else may
+/// call it. The shell's mode is a workspace, not a preference, and the frame
+/// writes it back on its own, so it is not part of this reset.
+pub(crate) fn reset_settings(layout: &mut Layout) {
+    *layout = Layout::default();
+}
+
+/// One line of feedback under the footer.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ApplyNote {
+    /// The localised sentence.
+    pub(crate) text: String,
+    /// Whether it reports a success.
+    pub(crate) ok: bool,
+}
+
 /// The Preferences window: whether it is open, and which binding is recording.
 #[derive(Debug, Default)]
 pub(crate) struct PreferencesUi {
@@ -306,6 +439,10 @@ pub(crate) struct PreferencesUi {
     pub(crate) cards_closed: bool,
     /// Forces the computed rect on the frame the window opens.
     pub(crate) rect_force: RectForce,
+    /// The last explicit Apply's sentence, success or failure.
+    pub(crate) apply_note: Option<ApplyNote>,
+    /// The question before "Reset all settings…".
+    pub(crate) reset_all: Confirm,
 }
 
 /// The window frame Preferences draws itself in.
@@ -403,14 +540,120 @@ impl Shell {
     fn preferences_footer(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.separator();
-        if ui
-            .button(self.localizer.tr("action-reset-layout"))
-            .clicked()
-        {
-            let theme = self.theme;
-            self.layout = Layout::default();
-            self.theme = theme;
+        let dirty = apply_enabled(&self.layout, &self.applied);
+        let mut apply = false;
+        let mut close_after = false;
+        let mut reset = false;
+        ui.horizontal(|ui| {
+            if self.preferences.reset_all.armed() {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("prefs-reset-all-confirm"))
+                        .size(10.0)
+                        .color(self.theme.warn()),
+                );
+                if ui.small_button(self.localizer.tr("action-reset")).clicked()
+                    && self.preferences.reset_all.take()
+                {
+                    reset = true;
+                }
+                if ui.small_button(self.localizer.tr("cancel")).clicked() {
+                    self.preferences.reset_all.cancel();
+                }
+            } else if ui.button(self.localizer.tr("prefs-reset-all")).clicked() {
+                self.preferences.reset_all.ask();
+            }
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let primary = egui::Button::new(
+                    egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
+                )
+                .min_size(egui::vec2(92.0, 26.0))
+                .fill(self.theme.accent_soft());
+                if ui
+                    .add_enabled(dirty, primary)
+                    .on_hover_text(self.localizer.tr("prefs-apply-hint"))
+                    .clicked()
+                {
+                    apply = true;
+                }
+                if ui
+                    .add_enabled(
+                        dirty,
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("prefs-apply-close")).size(11.0),
+                        )
+                        .min_size(egui::vec2(104.0, 26.0)),
+                    )
+                    .on_hover_text(self.localizer.tr("prefs-apply-close-hint"))
+                    .clicked()
+                {
+                    apply = true;
+                    close_after = true;
+                }
+            });
+        });
+        if self.preferences.reset_all.armed() {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("prefs-reset-all-lost"))
+                    .size(9.5)
+                    .color(self.theme.text_tertiary()),
+            );
         }
+        if let Some(note) = &self.preferences.apply_note {
+            ui.label(
+                egui::RichText::new(&note.text)
+                    .size(10.0)
+                    .color(if note.ok {
+                        self.theme.ok()
+                    } else {
+                        self.theme.danger()
+                    }),
+            );
+        }
+        if reset {
+            self.reset_all_settings();
+        }
+        if apply {
+            let clean = self.apply_preferences();
+            if clean && close_after {
+                self.preferences.open = false;
+            }
+        }
+    }
+
+    /// Writes the layout now; returns whether the file was written.
+    fn apply_preferences(&mut self) -> bool {
+        let Some(path) = crate::layout::config_path() else {
+            let error = self.localizer.tr("prefs-apply-no-folder");
+            self.report_apply(ApplyOutcome::Failed(error));
+            return false;
+        };
+        let outcome = apply_layout(&self.layout, &mut self.applied, &path, now_secs());
+        let saved = outcome.ok();
+        if saved {
+            self.persisted = self.layout.clone();
+        }
+        self.report_apply(outcome);
+        saved
+    }
+
+    /// Puts one Apply sentence in the window and on the status line.
+    fn report_apply(&mut self, outcome: ApplyOutcome) {
+        let Some(text) = outcome.text(&self.localizer) else {
+            return;
+        };
+        self.saved = Some(text.clone());
+        self.preferences.apply_note = Some(ApplyNote {
+            text,
+            ok: outcome.ok(),
+        });
+    }
+
+    /// Resets every setting after the confirmation, theme included.
+    fn reset_all_settings(&mut self) {
+        reset_settings(&mut self.layout);
+        self.theme = Theme::from_name(&self.layout.theme);
+        self.preferences.apply_note = None;
+        self.saved = Some(self.localizer.tr("prefs-reset-done").to_owned());
     }
 
     fn prefs_hint(&self, ui: &mut egui::Ui, key: &str) {

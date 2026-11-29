@@ -787,20 +787,16 @@ impl Layout {
         Ok(())
     }
 
-    /// Writes the layout, ignoring failures.
+    /// Writes the layout, ignoring failures, as the end of a frame does.
     ///
-    /// A layout that cannot be saved is not worth interrupting the user for; the
-    /// defaults are always usable. Every private folder is removed first.
+    /// Every private folder is removed first. A failure is not reported here:
+    /// the automatic save must not interrupt an edit. The explicit Apply in
+    /// Preferences uses [`Self::save_to`] and reports what happened.
     pub fn save(&self) {
         let Some(path) = config_path() else {
             return;
         };
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Some(text) = self.to_json(&Privacy::from_env(false)) {
-            let _ = std::fs::write(path, text);
-        }
+        let _ = self.save_to(&path);
     }
 
     /// The layout as it is written, with the private folders removed.

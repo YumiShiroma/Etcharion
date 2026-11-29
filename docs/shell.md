@@ -89,6 +89,31 @@ command takes along a separator that would be left dangling. A removed command i
 remembered in the mode's hidden set, so it can be added back; a removed separator
 is simply gone. Both live in `layout.json`, per mode, and survive a restart.
 
+A mode's `Reset <mode>` button asks first: the row names the mode, says that the
+default order and hidden set return, and offers `Reset` and `Cancel`. After a
+reset the editor offers `Undo` for that mode, and Undo restores the exact stored
+entry, including a mode that had none. The ribbon's own menu offers the same
+question for all four modes. No reset runs on one click.
+
+### The Preferences footer
+
+Every edit still writes through `Layout` and is saved at the end of the frame,
+but the footer carries the explicit **Apply** the owner asked for. It writes
+`layout.json` at that moment, updates the applied copy, and shows `Saved ·
+14:32` in the window and on the status line; **Apply & close** does the same and
+closes the window. Apply is enabled only while the layout differs from the copy
+confirmed by the last Apply (or by startup), so an automatic save does not take
+the button away. A failed write leaves the old file intact and the error in the
+window; the change stays in memory and Apply stays enabled.
+
+`Reset all settings…` replaces the old one-click `Reset layout`. It asks first,
+names what returns to its default (theme, units, panel widths, ribbon
+arrangements, shortcuts, recent files and window positions), and offers `Reset`
+and `Cancel`; `View → Reset all settings…` opens the same question. A settings
+file that cannot be parsed is renamed to `layout.json.broken-<unix-seconds>`
+before the defaults are written, and the footer and status line say where it
+went; a file from an older layout version is kept the same way. If it cannot be
+moved aside it is left untouched and the defaults are not written over it.
 
 ### The tool-options strip
 

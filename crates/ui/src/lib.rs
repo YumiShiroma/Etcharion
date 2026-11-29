@@ -52,6 +52,7 @@ mod label_cache;
 mod language;
 mod layer_row;
 mod layout;
+mod layout_io;
 mod object_info;
 mod options;
 mod oriented;
@@ -787,6 +788,10 @@ struct Shell {
     origins_ui: origins_ui::OriginsUi,
     applied_theme: Option<Theme>,
     persisted: Layout,
+    /// The layout the person last confirmed with **Apply**, or the startup one.
+    /// Automatic saves move `persisted`; only this baseline decides whether
+    /// Apply is still offered.
+    applied: Layout,
     workspace_name: String,
     workspaces: WorkspaceBook,
     recipes: RecipeBook,

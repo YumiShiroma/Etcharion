@@ -827,3 +827,93 @@ fn a_wide_window_keeps_the_two_column_grid() {
     );
     assert_eq!(state.columns, 2, "the grid did not use two columns");
 }
+
+#[test]
+fn apply_is_enabled_only_while_the_applied_copy_differs() {
+    let mut layout = Layout::default();
+    let mut applied = layout.clone();
+    assert!(!apply_enabled(&layout, &applied), "a fresh copy is clean");
+
+    layout.theme = "light".to_owned();
+    assert!(apply_enabled(&layout, &applied), "a changed theme is dirty");
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let outcome = apply_layout(&layout, &mut applied, &path, 1_700_000_000);
+    assert!(matches!(outcome, ApplyOutcome::Saved { .. }), "{outcome:?}");
+    assert_eq!(applied, layout, "Apply moved the applied copy");
+    assert!(
+        !apply_enabled(&layout, &applied),
+        "the dirty marker survived Apply"
+    );
+}
+
+#[test]
+fn apply_reads_back_the_confirmation_and_reports_a_failure() {
+    let localizer = en();
+    let saved = ApplyOutcome::Saved {
+        at: "14:32".to_owned(),
+    };
+    assert_eq!(
+        saved.text(&localizer).as_deref(),
+        Some("Saved · 14:32"),
+        "the window shows the same short confirmation"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    let blocker = dir.path().join("not-a-folder");
+    std::fs::write(&blocker, "this path is a file, not a folder").unwrap();
+    let path = blocker.join("layout.json");
+    let mut applied = Layout::default();
+    let layout = Layout {
+        units_mil: true,
+        ..Layout::default()
+    };
+
+    let outcome = apply_layout(&layout, &mut applied, &path, 0);
+    assert!(
+        matches!(outcome, ApplyOutcome::Failed(_)),
+        "a write under a file must fail"
+    );
+    assert_eq!(
+        applied,
+        Layout::default(),
+        "a failed Apply must not claim the change was kept"
+    );
+    let text = outcome.text(&localizer).unwrap();
+    assert!(text.starts_with("Could not save settings:"), "{text}");
+    assert!(!text.contains('⟦'), "a key was missing: {text}");
+}
+
+#[test]
+fn reset_all_settings_waits_for_the_confirmation_and_reverts() {
+    let mut layout = Layout {
+        theme: "light".to_owned(),
+        units_mil: true,
+        left: crate::layout::Side {
+            width: 501.0,
+            ..Default::default()
+        },
+        ..Layout::default()
+    };
+    let changed = layout.clone();
+    let mut ask = Confirm::default();
+
+    assert!(!ask.take(), "an unasked reset must never fire");
+    assert_eq!(layout, changed, "the first click changed a setting");
+    ask.ask();
+    assert!(ask.armed(), "the first click only asks");
+    assert_eq!(layout, changed, "asking changed a setting");
+    if ask.take() {
+        reset_settings(&mut layout);
+    }
+    assert_eq!(layout, Layout::default(), "Reset did not revert");
+    assert!(!ask.armed(), "the question survived its answer");
+}
+
+#[test]
+fn the_clock_confirmation_is_a_short_hh_mm() {
+    assert_eq!(clock_hh_mm(0), "00:00");
+    assert_eq!(clock_hh_mm(14 * 3600 + 32 * 60), "14:32");
+    assert_eq!(clock_hh_mm(60), "00:01");
+}

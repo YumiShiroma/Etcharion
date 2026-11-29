@@ -143,6 +143,7 @@ impl Shell {
             origins_ui: origins_ui::OriginsUi::default(),
             applied_theme: None,
             persisted: layout.clone(),
+            applied: layout.clone(),
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),
             recipes: RecipeBook::load(),

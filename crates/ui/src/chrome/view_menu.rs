@@ -45,6 +45,21 @@ pub(super) enum ViewAction {
     InputTouchpad,
 }
 
+/// Whether a row has a place in `mode`'s menu.
+///
+/// Stencil draws no parts and lists none, so the three switches that name them
+/// are not offered there; every other row is mode-independent.
+pub(super) fn row_in_mode(mode: Mode, action: ViewAction) -> bool {
+    crate::parts_view::parts_drawn(mode)
+        || !matches!(
+            action,
+            ViewAction::PartReferences
+                | ViewAction::Centroids
+                | ViewAction::TopParts
+                | ViewAction::BottomParts
+        )
+}
+
 /// A row: a caption above a run of choices, or an action.
 #[derive(Clone, Copy)]
 pub(super) enum ViewRow {
@@ -231,6 +246,9 @@ impl Shell {
     /// place to be applied, and the test beside it catches a row left out of
     /// `VIEW_MENU`.
     fn view_action(&mut self, ui: &mut egui::Ui, action: ViewAction) {
+        if !row_in_mode(self.mode, action) {
+            return;
+        }
         match action {
             ViewAction::ToolbarFull => self.view_toolbar(ui, ToolbarWidth::Full),
             ViewAction::ToolbarLeft => self.view_toolbar(ui, ToolbarWidth::Left),
@@ -437,9 +455,12 @@ impl Shell {
                 Command::Stackup => self.menus.show_stackup = true,
                 Command::Workspaces => self.menus.show_workspaces = true,
                 Command::ResetLayout => {
-                    let theme = self.theme;
-                    self.layout = Layout::default();
-                    self.theme = theme;
+                    // The menu opens the same guarded question the Preferences
+                    // footer draws; a single click never discards a setting.
+                    self.preferences.open = true;
+                    self.preferences.query.clear();
+                    self.preferences.cards_closed = false;
+                    self.preferences.reset_all.ask();
                 }
             }
         }
@@ -470,6 +491,23 @@ mod tests {
                 ViewRow::Caption(_) => None,
             })
             .collect()
+    }
+
+    #[test]
+    fn stencil_offers_no_part_row_and_the_other_modes_offer_all_of_them() {
+        for action in [
+            ViewAction::PartReferences,
+            ViewAction::Centroids,
+            ViewAction::TopParts,
+            ViewAction::BottomParts,
+        ] {
+            assert!(!row_in_mode(Mode::Stencil, action), "{action:?} in Stencil");
+            for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
+                assert!(row_in_mode(mode, action), "{action:?} in {mode:?}");
+            }
+        }
+        assert!(row_in_mode(Mode::Stencil, ViewAction::Labels));
+        assert!(row_in_mode(Mode::Stencil, ViewAction::Padstack));
     }
 
     #[test]
