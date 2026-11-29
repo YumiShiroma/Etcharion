@@ -456,7 +456,7 @@ const STENCIL: &[Section] = &[
     ),
     s(
         "help-stencil-job-title",
-        &["help-stencil-job-body"],
+        &["help-stencil-job-body", "help-stencil-job-body-2"],
         &[
             "help-stencil-job-step-1",
             "help-stencil-job-step-2",
