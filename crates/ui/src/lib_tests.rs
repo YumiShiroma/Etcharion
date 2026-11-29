@@ -178,3 +178,17 @@ mod layer_row_tests {
         assert!(row.ty_lower.contains(&"TOP".trim().to_lowercase()));
     }
 }
+
+#[test]
+fn a_hud_switch_is_only_honoured_in_a_developer_build() {
+    assert!(
+        crate::allowed_in_build(true, true),
+        "a developer may turn it on"
+    );
+    assert!(!crate::allowed_in_build(true, false), "off stays off");
+    assert!(
+        !crate::allowed_in_build(false, true),
+        "a release build does not honour a saved switch"
+    );
+    assert!(!crate::allowed_in_build(false, false));
+}

@@ -846,6 +846,25 @@ pub(crate) fn now_secs() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
+/// Whether this build is a developer build.
+///
+/// The HUD, the frame timings and the other diagnostics belong to the person
+/// building the program, not to the operator at the machine: a release build
+/// hides them and the layout cannot turn them back on. A debug build shows
+/// them, and `ETCHARION_DEV` shows them in a release build for a developer
+/// chasing a number.
+pub(crate) fn dev_mode() -> bool {
+    cfg!(debug_assertions) || std::env::var_os("ETCHARION_DEV").is_some()
+}
+
+/// Whether a saved switch may draw, given the build it is read in.
+///
+/// The layout remembers the switch so a developer does not set it every time,
+/// but a release build must not honour it.
+pub(crate) fn allowed_in_build(dev: bool, saved: bool) -> bool {
+    dev && saved
+}
+
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
