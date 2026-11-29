@@ -11,11 +11,16 @@
 //! [`Event`] to the profile book and the template library.
 
 use super::summary;
+use crate::template_library::TemplateEntry;
 use crate::windows::stable_window::{
     RectForce, WindowSize, bound_content, keep_window_rect, sized_window,
 };
 use crate::*;
 use etcharion_dfm::{Level, Profile, Template};
+
+mod templates;
+
+pub(crate) use templates::editable_rows;
 
 /// The stable size of the profile window: two columns open at 780 by 620, a
 /// drag may reach 1040 by 900, and below 560 columns 620 is too narrow to read.
@@ -36,6 +41,8 @@ pub(super) struct Form<'a> {
     pub(super) creating: bool,
     /// Templates the user installed.
     pub(super) templates: &'a [Template],
+    /// Every file in the store, including the ones that did not validate.
+    pub(super) entries: &'a [TemplateEntry],
     /// Template chosen in the creation window; empty means an empty profile.
     pub(super) template_id: &'a mut String,
     /// Service level chosen in the creation window.
@@ -67,8 +74,8 @@ pub(super) struct Event {
     pub(super) choose: bool,
     /// Import the chosen template path.
     pub(super) import: bool,
-    /// Delete the template with this identifier.
-    pub(super) delete: Option<String>,
+    /// Delete the template file at this path.
+    pub(super) delete: Option<std::path::PathBuf>,
     /// Delete the profile being edited.
     pub(super) remove_profile: bool,
 }
@@ -258,7 +265,7 @@ fn identity(
     name_row(ui, localizer, theme, form);
     ui.add_space(6.0);
     sub_heading(ui, localizer, theme, "dfm-profile-template");
-    template_rows(ui, localizer, theme, form, event);
+    templates::template_rows(ui, localizer, theme, form, event);
     import_row(ui, localizer, theme, form, event);
     sub_heading(ui, localizer, theme, "dfm-profile-level");
     level_rows(ui, localizer, theme, form);
@@ -350,199 +357,6 @@ fn name_row(
         )
         .truncate(),
     );
-}
-
-/// What a template row asked for.
-enum Choice {
-    /// This row was picked.
-    Pick,
-    /// This template's file should be deleted.
-    Delete(String),
-}
-
-/// One template row's text and state.
-struct OptionRow<'a> {
-    /// Whether the row can be picked.
-    enabled: bool,
-    /// Whether this row is the current choice.
-    selected: bool,
-    /// Template or «Empty profile» name.
-    name: &'a str,
-    /// One-line origin hint.
-    hint: &'a str,
-    /// Identifier to delete, for an installed template.
-    delete: Option<String>,
-}
-
-/// Empty profile plus every installed template, each with its delete action.
-fn template_rows(
-    ui: &mut egui::Ui,
-    localizer: &etcharion_i18n::Localizer,
-    theme: Theme,
-    form: &mut Form,
-    event: &mut Event,
-) {
-    let recorded = form
-        .draft
-        .template_origin()
-        .map_or_else(String::new, |origin| origin.0);
-    let selected = if form.creating {
-        form.template_id.clone()
-    } else {
-        recorded
-    };
-    let enabled = form.creating;
-    match option(
-        ui,
-        localizer,
-        theme,
-        OptionRow {
-            enabled,
-            selected: selected.is_empty(),
-            name: &localizer.tr("dfm-profile-template-empty"),
-            hint: &localizer.tr("dfm-profile-template-empty-hint"),
-            delete: None,
-        },
-    ) {
-        Some(Choice::Pick) => {
-            form.template_id.clear();
-            form.draft.ipc_class = form.level.default_ipc_class();
-        }
-        Some(Choice::Delete(_)) | None => {}
-    }
-    for template in form.templates {
-        let hint = localizer.tr_args(
-            "dfm-profile-template-hint",
-            &[
-                ("date", template.retrieved.clone()),
-                (
-                    "count",
-                    editable_rows(template, *form.level, *form.foil_um).to_string(),
-                ),
-            ],
-        );
-        match option(
-            ui,
-            localizer,
-            theme,
-            OptionRow {
-                enabled,
-                selected: selected == template.id,
-                name: &template.name,
-                hint: &hint,
-                delete: Some(template.id.clone()),
-            },
-        ) {
-            Some(Choice::Pick) => {
-                *form.template_id = template.id.clone();
-                form.draft.ipc_class = form.level.default_ipc_class();
-            }
-            Some(Choice::Delete(id)) => event.delete = Some(id),
-            None => {}
-        }
-    }
-    if form.templates.is_empty() {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(localizer.tr("dfm-template-none"))
-                    .size(9.0)
-                    .color(theme.text_tertiary()),
-            )
-            .truncate(),
-        )
-        .on_hover_text(localizer.tr("dfm-template-none"));
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(localizer.tr("dfm-template-example"))
-                    .size(9.0)
-                    .color(theme.text_tertiary()),
-            )
-            .truncate(),
-        );
-    }
-    if let Some(note) = form.note {
-        ui.add(
-            egui::Label::new(
-                egui::RichText::new(note)
-                    .size(9.0)
-                    .color(theme.text_tertiary()),
-            )
-            .truncate(),
-        );
-    }
-}
-
-/// How many of a template's rows this editor exposes.
-fn editable_rows(template: &Template, level: Level, foil_um: u16) -> usize {
-    let profile = template.create_profile("preview", "", level, foil_um, 2);
-    profile
-        .sources
-        .keys()
-        .filter(|key| {
-            super::fields::FIELDS
-                .iter()
-                .any(|field| field.key == key.as_str())
-        })
-        .count()
-}
-
-/// One template choice with its name, its hint and, for a template, a delete.
-fn option(
-    ui: &mut egui::Ui,
-    localizer: &etcharion_i18n::Localizer,
-    theme: Theme,
-    row: OptionRow,
-) -> Option<Choice> {
-    let OptionRow {
-        enabled,
-        selected,
-        name,
-        hint,
-        delete,
-    } = row;
-    let mut choice = None;
-    ui.horizontal(|ui| {
-        if ui
-            .add_enabled(enabled, egui::RadioButton::new(selected, ""))
-            .clicked()
-        {
-            choice = Some(Choice::Pick);
-        }
-        let delete_width = if delete.is_some() { 56.0 } else { 0.0 };
-        let name_width = (ui.available_width() - delete_width - 6.0).max(40.0);
-        ui.allocate_ui(egui::vec2(name_width, 26.0), |ui| {
-            ui.vertical(|ui| {
-                let picked = ui.add(
-                    egui::Label::new(egui::RichText::new(name).size(10.5).color(if selected {
-                        theme.accent_strong()
-                    } else {
-                        theme.text()
-                    }))
-                    .truncate()
-                    .sense(egui::Sense::click()),
-                );
-                if enabled && picked.clicked() {
-                    choice = Some(Choice::Pick);
-                }
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(hint)
-                            .size(9.0)
-                            .color(theme.text_tertiary()),
-                    )
-                    .truncate(),
-                );
-            });
-        });
-        if let Some(id) = delete
-            && ui
-                .small_button(localizer.tr("dfm-template-delete"))
-                .clicked()
-        {
-            choice = Some(Choice::Delete(id));
-        }
-    });
-    choice
 }
 
 /// The template picker row: Choose…, the chosen file's name and Import.

@@ -440,8 +440,15 @@ for each copper foil thickness. No template ships with the program and none is
 compiled in: an empty install offers only an empty profile. A template is a JSON
 file the user imports; the files live beside the profile store in
 `~/.config/etcharion/dfm-templates/<name>.json`, and the profile window lists
-them by name with one Delete action each and an import row. Deleting a template
-removes the file only: a profile is separate data and is never edited by it.
+them by name with one Delete action each and an import row. A file that does not
+validate is not hidden: it stays in the list as
+`rezonit-flex.json — cannot read: <reason>` with its own Delete action, and the
+row cannot be chosen until the file is fixed. A folder that cannot be read is
+reported once instead of appearing as an empty store. Import reports what it
+did — `Imported rezonit-rigid (18 rows)` — or the reader's exact refusal with
+the field or row that failed, in the window and on the status line, and the
+message stays until the next action. Deleting a template removes the file only:
+a profile is separate data and is never edited by it.
 The repository carries five examples, one per fabricator and board type:
 [`rezonit-rigid.json`](templates/rezonit-rigid.json) and
 [`rezonit-flex.json`](templates/rezonit-flex.json), and

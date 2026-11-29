@@ -145,9 +145,18 @@ impl Shell {
         let mut level = self.ui.profiles.level;
         let mut foil_um = self.ui.profiles.foil_um;
         let templates = self.ui.profiles.templates.templates.clone();
+        let entries = self.ui.profiles.templates.entries.clone();
         let mut import_path = self.ui.profiles.template_path.clone();
         let mut paste = self.ui.profiles.template_paste;
         let mut noted = self.ui.profiles.template_note.clone();
+        if noted.is_none()
+            && let Some(error) = &self.ui.profiles.templates.error
+        {
+            noted = Some(
+                self.localizer
+                    .tr_args("dfm-template-store-error", &[("reason", error.clone())]),
+            );
+        }
         let baseline = self.ui.profiles.baseline.clone();
         let remembered = self.layout.windows.get("dfm-profile").copied();
         let (rect, event) = {
@@ -155,6 +164,7 @@ impl Shell {
                 draft: &mut draft,
                 creating,
                 templates: &templates,
+                entries: &entries,
                 template_id: &mut template_id,
                 level: &mut level,
                 foil_um: &mut foil_um,
@@ -181,28 +191,18 @@ impl Shell {
             self.start_dialog(FileDialog::Template);
         }
         if event.import && !import_path.trim().is_empty() {
-            match self
-                .ui
-                .profiles
-                .templates
-                .import(std::path::Path::new(import_path.trim()))
-            {
-                Ok(id) => {
-                    template_id = id;
-                    self.ui.profiles.template_path.clear();
-                    noted = Some(self.localizer.tr("dfm-template-imported"));
-                }
-                Err(error) => noted = Some(error),
-            }
+            noted = Some(self.import_chosen_template(
+                &mut import_path,
+                &mut template_id,
+                level,
+                foil_um,
+            ));
         }
-        if let Some(id) = event.delete {
-            self.ui.profiles.templates.remove(&id);
-            if template_id == id {
-                template_id.clear();
-            }
-            noted = Some(self.localizer.tr("dfm-template-deleted"));
+        if let Some(path) = event.delete {
+            noted = Some(self.delete_template_file(&path, &mut template_id));
         }
-        self.ui.profiles.template_note = noted;
+        self.ui.profiles.template_note = noted.clone();
+        self.saved = noted;
         self.ui.profiles.template = template_id.clone();
         self.ui.profiles.level = level;
         self.ui.profiles.foil_um = foil_um;
@@ -235,6 +235,61 @@ impl Shell {
         if self.layout.windows.get("dfm-profile") != Some(&rect) {
             self.layout.windows.insert("dfm-profile".to_owned(), rect);
         }
+    }
+
+    /// Imports the chosen file and reports what it did, in the window's words.
+    fn import_chosen_template(
+        &mut self,
+        import_path: &mut String,
+        template_id: &mut String,
+        level: Level,
+        foil_um: u16,
+    ) -> String {
+        let source = std::path::Path::new(import_path.trim()).to_path_buf();
+        match self.ui.profiles.templates.import(&source) {
+            Ok(id) => {
+                let name = source
+                    .file_stem()
+                    .map_or_else(|| id.clone(), |stem| stem.to_string_lossy().into_owned());
+                let rows = self
+                    .ui
+                    .profiles
+                    .templates
+                    .templates
+                    .iter()
+                    .find(|template| template.id == id)
+                    .map_or(0, |template| {
+                        editor::editable_rows(template, level, foil_um)
+                    });
+                *template_id = id;
+                import_path.clear();
+                self.localizer.tr_args(
+                    "dfm-template-imported",
+                    &[("name", name), ("count", rows.to_string())],
+                )
+            }
+            Err(error) => self
+                .localizer
+                .tr_args("dfm-template-import-refused", &[("reason", error)]),
+        }
+    }
+
+    /// Deletes one file, valid or broken, and clears it if it was chosen.
+    fn delete_template_file(&mut self, path: &std::path::Path, template_id: &mut String) -> String {
+        let deleted = self
+            .ui
+            .profiles
+            .templates
+            .entries
+            .iter()
+            .find(|entry| entry.path == path)
+            .map(|entry| entry.id.clone())
+            .unwrap_or_default();
+        self.ui.profiles.templates.remove_path(path);
+        if !deleted.is_empty() && *template_id == deleted {
+            template_id.clear();
+        }
+        self.localizer.tr("dfm-template-deleted")
     }
 
     /// The template picker: the open browser, filtered to `.json`.

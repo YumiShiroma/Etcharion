@@ -5,20 +5,53 @@
 //! `dfm-templates/`, imports one by validating and copying it, and deletes one
 //! by name. Profiles are separate data: deleting a template never touches a
 //! profile that was created from it.
+//!
+//! A file that does not validate stays in the list with its reason instead of
+//! disappearing: a user who copied a table into the folder has to be able to
+//! see why it is unusable and remove it. A directory that cannot be read is
+//! reported once, not shown as an empty store.
 
 use std::path::{Path, PathBuf};
 
 use etcharion_dfm::Template;
+
+/// One file in the template store, usable or not.
+#[derive(Clone, Debug)]
+pub(crate) struct TemplateEntry {
+    /// The file on disk, which is also what Delete removes.
+    pub(crate) path: PathBuf,
+    /// The template's identifier; empty when the file did not validate.
+    pub(crate) id: String,
+    /// The template's name, or the file name when it did not validate.
+    pub(crate) name: String,
+    /// The parsed table, absent when the file did not validate.
+    pub(crate) template: Option<Template>,
+    /// Why the file cannot be used, in the reader's own words.
+    pub(crate) error: Option<String>,
+}
+
+impl TemplateEntry {
+    /// Whether the file validated and can be chosen for a profile.
+    pub(crate) fn is_valid(&self) -> bool {
+        self.template.is_some()
+    }
+}
 
 /// The templates installed under the user's configuration directory.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TemplateLibrary {
     /// Valid templates in the store, sorted by name.
     pub(crate) templates: Vec<Template>,
+    /// Every JSON file in the store, valid or broken, sorted for the list.
+    pub(crate) entries: Vec<TemplateEntry>,
+    /// Why the store could not be read, reported once instead of an empty list.
+    pub(crate) error: Option<String>,
+    /// The store this library was read from, so a delete re-reads the same one.
+    dir: Option<PathBuf>,
 }
 
 impl TemplateLibrary {
-    /// Reads the store once, skipping files that do not validate.
+    /// Reads the store once, keeping every file that does not validate.
     #[must_use]
     pub(crate) fn load() -> Self {
         Self::load_from(dir().as_deref())
@@ -29,31 +62,50 @@ impl TemplateLibrary {
         let Some(dir) = dir else {
             return Self::default();
         };
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return Self::default();
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) => {
+                return Self {
+                    error: Some(format!("{}: {error}", dir.display())),
+                    dir: Some(dir.to_path_buf()),
+                    ..Self::default()
+                };
+            }
         };
-        let mut templates: Vec<Template> = entries
+        let mut files: Vec<TemplateEntry> = entries
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| {
                 path.extension()
                     .is_some_and(|extension| extension == "json")
             })
-            .filter_map(|path| Template::read(&path).ok())
+            .map(|path| read_entry(&path))
             .collect();
-        templates.sort_by(|left, right| {
-            left.name
-                .to_lowercase()
-                .cmp(&right.name.to_lowercase())
+        files.sort_by(|left, right| {
+            right
+                .is_valid()
+                .cmp(&left.is_valid())
+                .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
                 .then_with(|| left.id.cmp(&right.id))
+                .then_with(|| left.path.cmp(&right.path))
         });
-        Self { templates }
+        let templates = files
+            .iter()
+            .filter_map(|entry| entry.template.clone())
+            .collect();
+        Self {
+            templates,
+            entries: files,
+            error: None,
+            dir: Some(dir.to_path_buf()),
+        }
     }
 
     /// Validates a JSON file and copies it into the store under its identifier.
     ///
     /// An existing file with the same identifier is replaced, so importing a
-    /// newer edition updates the table without leaving two copies.
+    /// newer edition updates the table without leaving two copies. The file is
+    /// read back immediately, so the list is what the store now holds.
     ///
     /// # Errors
     ///
@@ -79,16 +131,53 @@ impl TemplateLibrary {
         std::fs::write(dir.join(file_name(&template.id)), text)
             .map_err(|error| format!("cannot write `{}`: {error}", dir.display()))?;
         let id = template.id.clone();
-        self.templates = Self::load_from(Some(dir)).templates;
+        *self = Self::load_from(Some(dir));
         Ok(id)
     }
 
-    /// Deletes the template file for `id`; its profiles stay as they are.
-    pub(crate) fn remove(&mut self, id: &str) {
-        if let Some(dir) = dir() {
-            let _ = std::fs::remove_file(dir.join(file_name(id)));
+    /// Deletes one file by its path, valid or broken, then re-reads the store.
+    ///
+    /// Profiles are separate data: deleting a template never edits one.
+    pub(crate) fn remove_path(&mut self, path: &Path) {
+        let _ = std::fs::remove_file(path);
+        match self.dir.clone() {
+            Some(dir) => *self = Self::load_from(Some(&dir)),
+            None => {
+                self.entries.retain(|entry| entry.path != path);
+                self.templates = self
+                    .entries
+                    .iter()
+                    .filter_map(|entry| entry.template.clone())
+                    .collect();
+            }
         }
-        self.templates.retain(|template| template.id != id);
+    }
+}
+
+/// One file as an entry: parsed and validated, or kept with its reason.
+fn read_entry(path: &Path) -> TemplateEntry {
+    let name = path.file_name().map_or_else(
+        || path.display().to_string(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let parsed = std::fs::read_to_string(path)
+        .map_err(|error| error.to_string())
+        .and_then(|text| Template::from_json(&text).map_err(|error| error.to_string()));
+    match parsed {
+        Ok(template) => TemplateEntry {
+            path: path.to_path_buf(),
+            id: template.id.clone(),
+            name: template.name.clone(),
+            template: Some(template),
+            error: None,
+        },
+        Err(error) => TemplateEntry {
+            path: path.to_path_buf(),
+            id: String::new(),
+            name,
+            template: None,
+            error: Some(error),
+        },
     }
 }
 
@@ -135,6 +224,8 @@ mod tests {
         let (_dir, dir) = scratch("empty");
         let library = TemplateLibrary::load_from(Some(&dir));
         assert!(library.templates.is_empty());
+        assert!(library.entries.is_empty());
+        assert!(library.error.is_none());
     }
 
     #[test]
@@ -150,6 +241,20 @@ mod tests {
         assert!(!library.templates[0].rows.is_empty());
         assert!(library.templates[0].row("trace_width").is_some());
         assert!(dir.join("rezonit.json").exists());
+    }
+
+    #[test]
+    fn an_imported_file_is_read_back_immediately() {
+        let (_dir, dir) = scratch("read-back");
+        let mut library = TemplateLibrary::default();
+        library
+            .import_into(&example(), Some(&dir))
+            .expect("the example imports");
+        let loaded = TemplateLibrary::load_from(Some(&dir));
+        assert_eq!(loaded.templates.len(), 1);
+        assert_eq!(loaded.entries.len(), 1);
+        assert_eq!(loaded.templates[0].id, "rezonit");
+        assert!(loaded.entries[0].is_valid());
     }
 
     #[test]
@@ -220,16 +325,78 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_file_is_listed_with_its_reason_and_cannot_be_chosen() {
+        let (_dir, dir) = scratch("broken");
+        std::fs::write(dir.join("broken.json"), "{ not json").expect("write");
+        let library = TemplateLibrary::load_from(Some(&dir));
+        assert!(library.templates.is_empty());
+        assert_eq!(library.entries.len(), 1);
+        let entry = &library.entries[0];
+        assert_eq!(entry.name, "broken.json");
+        assert!(!entry.is_valid());
+        assert_eq!(entry.id, "");
+        let error = entry.error.as_deref().expect("a reason");
+        assert!(
+            error.contains("line") || error.contains("column"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn deleting_a_broken_file_removes_it_and_keeps_valid_ones() {
+        let (_dir, dir) = scratch("delete-broken");
+        let mut library = TemplateLibrary::default();
+        library
+            .import_into(&example(), Some(&dir))
+            .expect("the example imports");
+        std::fs::write(dir.join("broken.json"), "{ not json").expect("write");
+        let mut library = TemplateLibrary::load_from(Some(&dir));
+        assert_eq!(library.entries.len(), 2);
+        let broken = library
+            .entries
+            .iter()
+            .find(|entry| !entry.is_valid())
+            .expect("the broken file is listed")
+            .path
+            .clone();
+        library.remove_path(&broken);
+        assert_eq!(library.entries.len(), 1);
+        assert_eq!(library.templates.len(), 1);
+        assert!(!broken.exists());
+    }
+
+    #[test]
+    fn an_unreadable_folder_is_reported_once() {
+        let (_dir, dir) = scratch("unreadable");
+        let missing = dir.join("absent");
+        let library = TemplateLibrary::load_from(Some(&missing));
+        assert!(library.templates.is_empty());
+        assert!(library.entries.is_empty());
+        let error = library.error.as_deref().expect("the folder error");
+        assert!(error.contains("absent"), "{error}");
+    }
+
+    #[test]
     fn deleting_a_template_leaves_the_profile_created_from_it() {
         let template = Template::read(&example()).expect("example");
         let profile = template.create_profile("mine", "Mine", etcharion_dfm::Level::Basic, 35, 2);
         let mut book = crate::profile_book::ProfileBook::default();
         book.profiles.push(profile);
         let mut library = TemplateLibrary {
-            templates: vec![template],
+            templates: vec![template.clone()],
+            entries: vec![TemplateEntry {
+                path: PathBuf::from("/nonexistent/rezonit.json"),
+                id: template.id.clone(),
+                name: template.name.clone(),
+                template: Some(template),
+                error: None,
+            }],
+            error: None,
+            dir: None,
         };
-        library.remove("rezonit");
+        library.remove_path(Path::new("/nonexistent/rezonit.json"));
         assert!(library.templates.is_empty());
+        assert!(library.entries.is_empty());
         let kept = book.get("mine").expect("the profile is separate data");
         assert_eq!(
             kept.template_origin().map(|origin| origin.0),

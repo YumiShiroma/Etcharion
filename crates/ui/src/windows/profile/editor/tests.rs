@@ -14,6 +14,16 @@ fn example() -> Template {
     Template::read(&example_path()).expect("the example template is valid")
 }
 
+fn installed(template: Template) -> TemplateEntry {
+    TemplateEntry {
+        path: std::path::PathBuf::from(format!("{}.json", template.id)),
+        id: template.id.clone(),
+        name: template.name.clone(),
+        template: Some(template),
+        error: None,
+    }
+}
+
 fn scratch(_name: &str) -> tempfile::TempDir {
     tempfile::tempdir().expect("a scratch folder")
 }
@@ -22,7 +32,7 @@ fn scratch(_name: &str) -> tempfile::TempDir {
 struct Probe {
     draft: Profile,
     creating: bool,
-    templates: Vec<Template>,
+    entries: Vec<TemplateEntry>,
     template: String,
     level: Level,
     foil_um: u16,
@@ -45,7 +55,7 @@ fn probe() -> Probe {
     Probe {
         draft: Profile::empty("custom-1", "Custom 1"),
         creating: true,
-        templates: Vec::new(),
+        entries: Vec::new(),
         template: String::new(),
         level: Level::Basic,
         foil_um: 35,
@@ -67,10 +77,16 @@ fn probe() -> Probe {
 fn draw(ui: &mut egui::Ui, state: &mut Probe) {
     let localizer = etcharion_i18n::Localizer::new("en").expect("the test locale loads");
     let baseline = state.baseline.clone();
+    let templates: Vec<Template> = state
+        .entries
+        .iter()
+        .filter_map(|entry| entry.template.clone())
+        .collect();
     let mut form = Form {
         draft: &mut state.draft,
         creating: state.creating,
-        templates: &state.templates,
+        templates: &templates,
+        entries: &state.entries,
         template_id: &mut state.template,
         level: &mut state.level,
         foil_um: &mut state.foil_um,
@@ -185,7 +201,7 @@ fn the_narrow_window_stacks_and_does_not_widen() {
 #[test]
 fn changing_the_level_and_foil_changes_the_preview_not_the_draft() {
     let mut state = probe();
-    state.templates = vec![example()];
+    state.entries = vec![installed(example())];
     state.template = "rezonit".to_owned();
     let mut harness = harness([1000.0, 900.0], state);
     harness.run();
@@ -261,7 +277,7 @@ fn a_changed_name_turns_the_dirty_note_on() {
 #[test]
 fn create_saves_through_one_store_write_and_cancel_does_not() {
     let mut state = probe();
-    state.templates = vec![example()];
+    state.entries = vec![installed(example())];
     state.template = "rezonit".to_owned();
     state.level = Level::Advanced;
     let mut harness = harness([1000.0, 900.0], state);
@@ -283,7 +299,11 @@ fn create_saves_through_one_store_write_and_cancel_does_not() {
         &state.template,
         state.level,
         state.foil_um,
-        &state.templates,
+        &state
+            .entries
+            .iter()
+            .filter_map(|entry| entry.template.clone())
+            .collect::<Vec<_>>(),
     );
     assert_eq!(saved.trace_width_nm, 150_000);
     assert!(book.get("custom-1").is_some(), "the store has no profile");
@@ -418,6 +438,38 @@ fn the_empty_state_names_no_path_and_keeps_the_example_as_text() {
 }
 
 #[test]
+fn a_broken_template_file_is_listed_with_its_reason_and_cannot_be_chosen() {
+    let path = std::path::PathBuf::from("/templates/rezonit-flex.json");
+    let mut state = probe();
+    state.entries = vec![TemplateEntry {
+        path: path.clone(),
+        id: String::new(),
+        name: "rezonit-flex.json".to_owned(),
+        template: None,
+        error: Some("expected value at line 1 column 2".to_owned()),
+    }];
+    let mut harness = harness([1000.0, 900.0], state);
+    harness.run();
+    assert!(
+        harness
+            .query_by_label_contains("rezonit-flex.json — cannot read: expected value")
+            .is_some(),
+        "the broken file is hidden instead of listed with its reason"
+    );
+    assert!(
+        harness.state().template.is_empty(),
+        "a broken file became the chosen template"
+    );
+    harness.get_by_label("Delete").click();
+    harness.run();
+    assert_eq!(
+        harness.state().event.delete,
+        Some(path),
+        "a broken file has no Delete action"
+    );
+}
+
+#[test]
 fn a_column_keeps_at_least_the_scrollbar_width_clear() {
     let scroll = egui::style::ScrollStyle::floating();
     for viewport in [780.0, 560.0] {
@@ -536,7 +588,7 @@ fn a_single_level_template_has_no_empty_level_row() {
     )
     .expect("the rigid example");
     let mut state = probe();
-    state.templates = vec![rigid];
+    state.entries = vec![installed(rigid)];
     state.template = "jlcpcb".to_owned();
     let mut harness = harness([1000.0, 900.0], state);
     harness.run();
@@ -557,7 +609,7 @@ fn the_board_type_is_a_chip_beside_the_level_and_the_values_show() {
     )
     .expect("the flex example");
     let mut state = probe();
-    state.templates = vec![flex];
+    state.entries = vec![installed(flex)];
     state.template = "jlcpcb-flex".to_owned();
     state.foil_um = 35;
     let mut harness = harness([1000.0, 900.0], state);
