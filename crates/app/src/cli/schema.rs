@@ -466,7 +466,8 @@ fn stencil() -> Value {
             "layers": {"type": "integer"},
             "min_area_ratio": {"type": "number"},
             "below_area": {"type": "integer"},
-            "below_aspect": {"type": "integer"}
+            "below_aspect": {"type": "integer"},
+            "datum": {"type": "string", "enum": ["space origin", "stencil origin"]}
         }
     })
 }

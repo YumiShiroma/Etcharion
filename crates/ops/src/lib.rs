@@ -8,6 +8,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod aperture_json;
+pub mod datum;
 pub mod edit;
 pub mod film;
 mod growth;
@@ -19,6 +20,7 @@ pub mod reports;
 pub mod shapes;
 pub mod stencil;
 
+pub use datum::read_from;
 pub use edit::{
     Added, AlignShift, Change, Commit, EditError, History, LayerColourEdit, LayerEdit, LayerMeta,
     LayerMetaState, NetVoltagesEdit, Snapshot, TrimReport, add_aperture_definition, add_arc,

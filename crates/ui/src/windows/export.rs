@@ -566,7 +566,9 @@ impl Shell {
 
     /// Writes the board and reports what happened.
     fn export_now(&mut self) {
+        let stencil = self.export_scope() == "stencil";
         let format = match self.ui.export.format {
+            0 if stencil => ExportFormat::StencilGerber,
             0 => ExportFormat::Gerber,
             1 => ExportFormat::Odb,
             2 => ExportFormat::Ipc,
@@ -589,7 +591,11 @@ impl Shell {
         } else {
             layers
         };
-        if matches!(format, ExportFormat::Gerber | ExportFormat::Dxf) && layers.is_empty() {
+        if matches!(
+            format,
+            ExportFormat::Gerber | ExportFormat::StencilGerber | ExportFormat::Dxf
+        ) && layers.is_empty()
+        {
             self.saved = Some(self.localizer.tr("export-nothing"));
             return;
         }
@@ -621,10 +627,20 @@ impl Shell {
         // painting while the worker does it.
         let export = std::sync::Arc::clone(&self.hooks.export);
         let note = self.localizer.tr("status-exported");
+        // The stencil report names the datum its coordinates came from; a board
+        // export keeps the old note.
+        let datum_note = (format == ExportFormat::StencilGerber).then(|| {
+            let key = crate::origins_ui::datum_key(self.mode, self.board.origins);
+            self.localizer
+                .tr_args("export-datum", &[("origin", self.localizer.tr(key))])
+        });
         let target = path.clone();
         let units = if matches!(
             format,
-            ExportFormat::Gerber | ExportFormat::Dxf | ExportFormat::NcDrill
+            ExportFormat::Gerber
+                | ExportFormat::StencilGerber
+                | ExportFormat::Dxf
+                | ExportFormat::NcDrill
         ) {
             layers.len().max(1)
         } else {
@@ -635,8 +651,14 @@ impl Shell {
         let board = self.board.snapshot();
         if self.write_with_progress(board, progress, label, move |board, progress| {
             let count = export(&board, &layers, format, &path, &progress)?;
+            let note = match &datum_note {
+                Some(extra) => {
+                    format!("{note}: {count} · {} · {extra}", target.display())
+                }
+                None => format!("{note}: {count} · {}", target.display()),
+            };
             Ok(crate::files::WriteDone {
-                note: format!("{note}: {count} · {}", target.display()),
+                note,
                 ..crate::files::WriteDone::default()
             })
         }) {

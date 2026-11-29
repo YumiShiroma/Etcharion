@@ -69,6 +69,17 @@ pub(crate) fn datum(mode: Mode, origins: Origins) -> Point {
     }
 }
 
+/// The key naming the datum the coordinates are read from.
+///
+/// In Stencil that is the stencil origin only when one is set; otherwise the
+/// project origin is the datum, and the report says so.
+pub(crate) fn datum_key(mode: Mode, origins: Origins) -> &'static str {
+    match (mode, origins.stencil()) {
+        (Mode::Stencil, Some(_)) => "origin-stencil",
+        _ => "origin-space",
+    }
+}
+
 /// What an armed origin asks for: its name, the click and the way out.
 pub(crate) fn origin_armed_text(localizer: &Localizer, kind: OriginKind) -> String {
     localizer.tr_args(
@@ -132,6 +143,8 @@ mod tests {
         assert_eq!(datum(Mode::Cam, origins), point(10, 20));
         assert_eq!(datum(Mode::Dfm, origins), point(10, 20));
         assert_eq!(datum(Mode::Panelize, origins), point(10, 20));
+        assert_eq!(datum_key(Mode::Stencil, origins), "origin-stencil");
+        assert_eq!(datum_key(Mode::Cam, origins), "origin-space");
     }
 
     #[test]
@@ -141,6 +154,7 @@ mod tests {
         origins.set(OriginKind::Stencil, Some(point(1, 2)));
         origins.set(OriginKind::Stencil, None);
         assert_eq!(datum(Mode::Stencil, origins), point(10, 20));
+        assert_eq!(datum_key(Mode::Stencil, origins), "origin-space");
         assert_eq!(origins.space(), point(10, 20), "space is not erased");
     }
 

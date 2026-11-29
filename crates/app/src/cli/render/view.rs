@@ -117,6 +117,18 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                     layers,
                     Some(progress),
                 ),
+                etcharion_ui::ExportFormat::StencilGerber => {
+                    // The stencil job reads from its own datum when the operator
+                    // set one, else from the project origin.
+                    crate::cli::export::write_selected_at(
+                        board,
+                        path,
+                        "etcharion",
+                        layers,
+                        Some(progress),
+                        Some(board.origins.stencil_or_space()),
+                    )
+                }
                 etcharion_ui::ExportFormat::Odb => {
                     if progress.cancelled() {
                         return Err("cancelled".to_owned());

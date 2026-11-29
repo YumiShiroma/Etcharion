@@ -10,6 +10,12 @@ use etcharion_render::{BoardGpu, Scene};
 pub enum ExportFormat {
     /// One Gerber or Excellon file per selected layer.
     Gerber,
+    /// The paste layers as Gerber, read from the stencil datum.
+    ///
+    /// The Stencil mode exports the same Gerber files as [`ExportFormat::Gerber`]
+    /// but writes their coordinates from the stencil origin, or from the space
+    /// origin when the stencil job has none.
+    StencilGerber,
     /// The whole board as an ODB++ job.
     Odb,
     /// The whole board as IPC-2581.

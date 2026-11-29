@@ -1,7 +1,7 @@
 //! Regression tests for geometry that crosses command boundaries.
 
 use etcharion_model::{
-    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
+    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point,
 };
 
 /// The repository's example template, read as the user would import it.
@@ -853,6 +853,48 @@ fn one_name_on_two_layers_is_one_imported_net() {
     assert_eq!(imported.len(), 1, "one name is one net on both layers");
     let report = super::net::run_dfm(&parsed.board, &test_profile());
     assert!(report.to_markdown().contains("Nets: 1 imported"));
+}
+
+#[test]
+fn a_stencil_export_reads_from_the_stencil_datum_when_it_is_set() {
+    let point = |x, y| Point::new(Nm::new(x), Nm::new(y));
+    let mut board = Board::new();
+    let mut paste = Layer::new("F_Paste", LayerKind::Paste, LayerSide::Top);
+    paste.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[point(35_000_000, 45_000_000), point(40_000_000, 50_000_000)],
+        &[],
+    );
+    board.push(paste);
+    board
+        .origins
+        .set(OriginKind::Space, Some(point(10_000_000, 20_000_000)));
+    board
+        .origins
+        .set(OriginKind::Stencil, Some(point(30_000_000, 40_000_000)));
+
+    let dir = tempfile::tempdir().unwrap();
+    crate::cli::convert::write_paste(&board, dir.path()).expect("the stencil is written");
+    let bytes = std::fs::read(dir.path().join("F_Paste.gbr")).expect("the file exists");
+    let parsed = etcharion_gerber::parse("F_Paste.gbr", &bytes).expect("a valid Gerber");
+    let points = parsed.layer.object_points(&parsed.layer.objects[0]);
+    assert_eq!(points[0], point(5_000_000, 5_000_000));
+    assert_eq!(points[1], point(10_000_000, 10_000_000));
+
+    // With no stencil datum the export follows the project origin, and space
+    // itself is still where it was.
+    board.origins.set(OriginKind::Stencil, None);
+    assert_eq!(board.origins.space(), point(10_000_000, 20_000_000));
+    let dir = tempfile::tempdir().unwrap();
+    crate::cli::convert::write_paste(&board, dir.path()).expect("the stencil is written");
+    let bytes = std::fs::read(dir.path().join("F_Paste.gbr")).expect("the file exists");
+    let parsed = etcharion_gerber::parse("F_Paste.gbr", &bytes).expect("a valid Gerber");
+    assert_eq!(
+        parsed.layer.object_points(&parsed.layer.objects[0])[0],
+        point(25_000_000, 25_000_000)
+    );
 }
 
 mod ipc356;

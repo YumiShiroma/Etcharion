@@ -80,6 +80,23 @@ pub(crate) fn write_selected_with(
     selected: &[usize],
     progress: Option<&etcharion_ui::Progress>,
 ) -> Result<usize, String> {
+    write_selected_at(board, output, software, selected, progress, None)
+}
+
+/// Writes Gerber coordinates read from `datum`, when one is given.
+///
+/// The datum is the operator's zero: every object is copied and moved by
+/// `-datum` before it is written, so the file's origin is the chosen point.
+/// `None` keeps the historical absolute output. Excellon has its own datum
+/// convention and is left alone; the stencil export is Gerber only.
+pub(crate) fn write_selected_at(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+    software: &str,
+    selected: &[usize],
+    progress: Option<&etcharion_ui::Progress>,
+    datum: Option<etcharion_model::Point>,
+) -> Result<usize, String> {
     let layers = selected
         .iter()
         .filter_map(|index| board.layers.get(*index))
@@ -123,6 +140,8 @@ pub(crate) fn write_selected_with(
         }
         let text = if *extension == "drl" {
             etcharion_excellon::excellon_text(layer)
+        } else if let Some(datum) = datum {
+            etcharion_gerber::gerber_text(&etcharion_ops::read_from(layer, datum), software)
         } else {
             etcharion_gerber::gerber_text(layer, software)
         };
@@ -140,6 +159,53 @@ pub(crate) fn write_selected_with(
 #[cfg(test)]
 mod tests {
     use super::{output_name, unique};
+
+    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+
+    #[test]
+    fn a_written_layer_reads_from_the_datum_it_was_given() {
+        let mut layer = Layer::new("F_Paste", LayerKind::Paste, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::new(30_000_000), Nm::new(40_000_000)),
+                Point::new(Nm::new(35_000_000), Nm::new(45_000_000)),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let datum = Point::new(Nm::new(30_000_000), Nm::new(40_000_000));
+        let dir = tempfile::tempdir().unwrap();
+
+        super::write_selected_at(&board, dir.path(), "etcharion", &[0], None, Some(datum))
+            .expect("the layer is written");
+        let bytes = std::fs::read(dir.path().join("F_Paste.gbr")).expect("the file exists");
+        let parsed = etcharion_gerber::parse("F_Paste.gbr", &bytes).expect("a valid Gerber");
+        let points = parsed.layer.object_points(&parsed.layer.objects[0]);
+        assert_eq!(
+            points[0],
+            Point::new(Nm::new(0), Nm::new(0)),
+            "the datum became the origin"
+        );
+        assert_eq!(
+            points[1],
+            Point::new(Nm::new(5_000_000), Nm::new(5_000_000))
+        );
+
+        let absolute = tempfile::tempdir().unwrap();
+        super::write_selected_at(&board, absolute.path(), "etcharion", &[0], None, None)
+            .expect("the layer is written");
+        let bytes = std::fs::read(absolute.path().join("F_Paste.gbr")).expect("the file exists");
+        let parsed = etcharion_gerber::parse("F_Paste.gbr", &bytes).expect("a valid Gerber");
+        assert_eq!(
+            parsed.layer.object_points(&parsed.layer.objects[0])[0],
+            Point::new(Nm::new(30_000_000), Nm::new(40_000_000)),
+            "no datum keeps absolute coordinates"
+        );
+    }
 
     #[test]
     fn a_source_extension_is_replaced() {

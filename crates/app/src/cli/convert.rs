@@ -712,7 +712,22 @@ pub(crate) fn project_read(args: &[String]) -> i32 {
 }
 
 /// Writes the generated paste layers and returns how many files were written.
-fn write_paste(board: &etcharion_model::Board, output: &std::path::Path) -> Result<usize, String> {
+/// The datum the stencil output reads from, for the report.
+///
+/// The readout in Stencil mode makes the same choice: its own origin when set,
+/// else the project one.
+fn datum_name(board: &etcharion_model::Board) -> &'static str {
+    if board.origins.stencil().is_some() {
+        "stencil origin"
+    } else {
+        "space origin"
+    }
+}
+
+pub(crate) fn write_paste(
+    board: &etcharion_model::Board,
+    output: &std::path::Path,
+) -> Result<usize, String> {
     std::fs::create_dir_all(output)
         .map_err(|error| format!("cannot create {}: {error}", output.display()))?;
     let paste = board
@@ -725,7 +740,16 @@ fn write_paste(board: &etcharion_model::Board, output: &std::path::Path) -> Resu
     if paste.is_empty() {
         return Err("no paste layers were generated".to_owned());
     }
-    crate::cli::export::write_selected(board, output, "etcharion", &paste)
+    // A stencil order reads from the stencil datum when the operator set one;
+    // without it the project origin is the datum, exactly as the readout shows.
+    crate::cli::export::write_selected_at(
+        board,
+        output,
+        "etcharion",
+        &paste,
+        None,
+        Some(board.origins.stencil_or_space()),
+    )
 }
 
 pub(crate) fn stencil_cli(args: &[String]) -> i32 {
@@ -804,6 +828,7 @@ pub(crate) fn stencil_cli(args: &[String]) -> i32 {
             "min_area_ratio": summary.min_area_ratio,
             "below_area": summary.below_area,
             "below_aspect": summary.below_aspect,
+            "datum": datum_name(&loaded.board),
         });
         match serde_json::to_string_pretty(&value) {
             Ok(text) => println!("{text}"),
@@ -814,12 +839,13 @@ pub(crate) fn stencil_cli(args: &[String]) -> i32 {
         }
     } else {
         println!(
-            "stencil: {} pads on {} layers, min area {:.2}, {} below area, {} below aspect",
+            "stencil: {} pads on {} layers, min area {:.2}, {} below area, {} below aspect, coordinates from the {}",
             summary.pads,
             summary.layers,
             summary.min_area_ratio,
             summary.below_area,
-            summary.below_aspect
+            summary.below_aspect,
+            datum_name(&loaded.board)
         );
     }
     if let Some(output) = output {
