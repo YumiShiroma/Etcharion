@@ -396,7 +396,10 @@ impl Shell {
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width());
                 let help = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
-                let guide = Guide { help };
+                let guide = Guide {
+                    help,
+                    interface: &self.localizer,
+                };
                 help_page(ui, topic, guide, self.theme, &mut self.ui.help.clips, now);
                 if topic == HelpTopic::Keys {
                     ui.add_space(BLOCK_GAP);

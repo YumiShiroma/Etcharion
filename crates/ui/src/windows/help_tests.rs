@@ -223,11 +223,16 @@ fn the_chips_change_the_guide_and_leave_the_program_alone() {
     assert_eq!(help.reading_language(&interface), "ru");
     let guide = Guide {
         help: help.localizer(&interface),
+        interface: &interface,
     };
     assert!(guide.help.tr("help-start-intro").starts_with("Откройте"));
     // The program's language did not move, and a quoted menu path is still
     // the label the operator sees there.
     assert_eq!(interface.tr("menu-file"), "File");
+    let path = "Файл → Открыть…";
+    assert_eq!(guide.label(path), "File → Open…");
+    let key_name = "Ctrl+I";
+    assert_eq!(guide.label(key_name), key_name);
 }
 
 #[test]
@@ -284,6 +289,7 @@ fn going_back_to_the_interface_language_follows_it_again() {
     assert_eq!(help.language, None, "English is the interface again");
     let guide = Guide {
         help: help.localizer(&interface),
+        interface: &interface,
     };
     assert!(
         guide
@@ -291,6 +297,8 @@ fn going_back_to_the_interface_language_follows_it_again() {
             .tr("help-start-intro")
             .starts_with("Open a board")
     );
+    let path = "Файл → Открыть…";
+    assert_eq!(guide.label(path), path);
 }
 
 #[test]
@@ -364,6 +372,7 @@ struct Render {
 fn render_page(ui: &mut egui::Ui, state: &mut Render) {
     let guide = Guide {
         help: &state.localizer,
+        interface: &state.localizer,
     };
     let mut clips = HelpClips {
         paused: true,
@@ -463,6 +472,7 @@ struct WordProbe {
 fn long_word(ui: &mut egui::Ui, state: &mut WordProbe) {
     let guide = Guide {
         help: &state.localizer,
+        interface: &state.localizer,
     };
     ui.set_max_width(300.0);
     guide.paint(
@@ -536,6 +546,7 @@ fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
                     };
                     let guide = Guide {
                         help: &probe.localizer,
+                        interface: &probe.localizer,
                     };
                     help_page(ui, probe.topic, guide, Theme::Dark, &mut clips, 0.0);
                     probe.pane = pane;

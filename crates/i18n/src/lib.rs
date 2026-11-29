@@ -37,10 +37,23 @@ pub enum I18nError {
     },
 }
 
+/// The longest message value kept in the label index.
+///
+/// The guide quotes buttons, menu items, field names and short status lines;
+/// a paragraph is prose and is never a label, so it stays out of the index.
+const MAX_LABEL: usize = 120;
+
 /// A loaded locale bundle.
 pub struct Localizer {
     language: LanguageIdentifier,
     bundle: FluentBundle<FluentResource>,
+    /// Message values that may be quoted as interface labels, longest first.
+    ///
+    /// The Help page keeps prose in its own reading language but the labels it
+    /// quotes — `File → Open…`, `Add to the library` — are what the operator
+    /// sees, so they are resolved back to their key and printed through the
+    /// interface localiser. The index is built once when the bundle loads.
+    labels: Vec<(String, String)>,
 }
 
 impl Localizer {
@@ -82,7 +95,44 @@ impl Localizer {
                 details: describe(&errors),
             })?;
 
-        Ok(Self { language, bundle })
+        let labels = label_index(source);
+
+        Ok(Self {
+            language,
+            bundle,
+            labels,
+        })
+    }
+
+    /// The key whose value is exactly `label`, in this locale.
+    ///
+    /// Used to keep a quoted interface label in the program's language while
+    /// the prose around it follows the guide's reading language.
+    #[must_use]
+    pub fn key_for_label(&self, label: &str) -> Option<&str> {
+        self.labels
+            .iter()
+            .find(|(value, _)| value == label)
+            .map(|(_, key)| key.as_str())
+    }
+
+    /// The longest label this locale starts with, and where it ends.
+    ///
+    /// A status line quotes `Применить к D…` or `Selected: N`: the label is the
+    /// leading part and the rest is a suffix the guide spells out. The key lets
+    /// the caller print the label through another locale and keep the suffix.
+    #[must_use]
+    pub fn leading_label(&self, text: &str) -> Option<(&str, usize)> {
+        self.labels
+            .iter()
+            .find(|(value, _)| {
+                text.starts_with(value.as_str())
+                    && text[value.len()..]
+                        .chars()
+                        .next()
+                        .is_none_or(|next| !next.is_alphanumeric())
+            })
+            .map(|(value, key)| (key.as_str(), value.len()))
     }
 
     /// Returns the resolved language.
@@ -164,6 +214,41 @@ fn describe<E: ToString>(errors: &[E]) -> String {
         .join("; ")
 }
 
+/// The `value → key` index of one locale, longest value first.
+///
+/// Only single-line messages are indexed: a label is one line, and a multiline
+/// message is prose. A duplicate value keeps the first key, which is the one
+/// nearest the top of the file and therefore the general one.
+fn label_index(source: &str) -> Vec<(String, String)> {
+    let mut index: Vec<(String, String)> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for line in source.lines() {
+        if line.starts_with(' ')
+            || line.starts_with('\t')
+            || line.starts_with('#')
+            || line.starts_with('-')
+        {
+            continue;
+        }
+        let Some((key, value)) = line.split_once(" = ") else {
+            continue;
+        };
+        let (key, value) = (key.trim(), value.trim());
+        if key.is_empty()
+            || key.contains(char::is_whitespace)
+            || value.is_empty()
+            || value.len() > MAX_LABEL
+        {
+            continue;
+        }
+        if seen.insert(value) {
+            index.push((value.to_owned(), key.to_owned()));
+        }
+    }
+    index.sort_by_key(|left| std::cmp::Reverse(left.0.len()));
+    index
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -217,6 +302,38 @@ mod tests {
             let localizer = Localizer::new(locale).unwrap();
             assert!(localizer.has("app-title"), "{locale} has no app-title");
         }
+    }
+
+    #[test]
+    fn a_quoted_label_resolves_to_its_key() {
+        let en = Localizer::new("en").unwrap();
+        assert_eq!(
+            en.key_for_label("Add to the open board"),
+            Some("import-add")
+        );
+        assert_eq!(en.key_for_label("Готово"), None);
+        let ru = Localizer::new("ru").unwrap();
+        assert_eq!(ru.key_for_label("Готово"), Some("status-ready"));
+        // The same value in both locales points at its own key, which is what
+        // lets the Help page print a Russian label in English.
+        assert_eq!(ru.key_for_label("Выбрано"), en.key_for_label("Selected"));
+    }
+
+    #[test]
+    fn a_status_line_yields_its_leading_label() {
+        let ru = Localizer::new("ru").unwrap();
+        let (key, len) = ru
+            .leading_label("Выбрано: N")
+            .expect("the label is a prefix");
+        assert_eq!(key, "import-selected");
+        assert_eq!(&"Выбрано: N"[len..], ": N");
+        let en = Localizer::new("en").unwrap();
+        let (key, len) = en
+            .leading_label("Add to the open board now")
+            .expect("the label is a prefix");
+        assert_eq!(key, "import-add");
+        assert_eq!(&"Add to the open board now"[len..], " now");
+        assert_eq!(en.leading_label("zzz"), None);
     }
 
     #[test]

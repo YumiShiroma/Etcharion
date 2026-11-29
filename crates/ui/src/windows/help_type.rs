@@ -1,4 +1,4 @@
-//! One type scale for every Help page.
+//! One type scale for every Help page, and the two languages a label crosses.
 //!
 //! `help_page` used to pass a size to every call and each call added its own
 //! spacing, so a long paragraph could breathe more than a short one and two
@@ -8,7 +8,9 @@
 //! rather than a consequence of how much text a page happens to hold.
 //!
 //! The prose follows the guide's own reading language. A span between backticks
-//! is a label the page sets in monospace at the body size less half a point.
+//! is an interface label — a command, a menu path, a field or a key — and the
+//! operator sees it in the program's language, so it is resolved back to its
+//! key and printed through the interface localiser.
 
 use crate::*;
 
@@ -103,11 +105,13 @@ pub(crate) const MEANING: Role = Role::new(10.5, 15.0);
 /// The numbered caption under a clip.
 pub(crate) const CAPTION: Role = Role::new(9.5, 14.0);
 
-/// The language a guide is written in.
+/// The two languages a guide spans: the prose's and the labels'.
 #[derive(Clone, Copy)]
 pub(crate) struct Guide<'a> {
     /// The Help window's own reading language.
     pub(crate) help: &'a Localizer,
+    /// The program's language, for labels the operator sees elsewhere.
+    pub(crate) interface: &'a Localizer,
 }
 
 impl Guide<'_> {
@@ -130,7 +134,8 @@ impl Guide<'_> {
                 continue;
             }
             if index % 2 == 1 {
-                job.append(span, 0.0, role.code().format(accent));
+                let label = self.label(span);
+                job.append(&label, 0.0, role.code().format(accent));
             } else {
                 job.append(span, 0.0, role.format(color));
             }
@@ -162,6 +167,40 @@ impl Guide<'_> {
             [STEP_INDENT, STEP_NUMBER.line_height],
             egui::Label::new(egui::WidgetText::LayoutJob(std::sync::Arc::new(job))),
         );
+    }
+
+    /// A quoted interface label in the program's language.
+    ///
+    /// The same language on both sides is the common case and costs nothing.
+    /// Otherwise the span is looked up as a whole, then as a menu path whose
+    /// parts are labels of their own, then as a label with a suffix the guide
+    /// spells out (`Apply to D…`, `Selected: N`). A span that is not an
+    /// interface label — a key name, a file name, a command line — is itself.
+    pub(crate) fn label(&self, span: &str) -> String {
+        if self.help.language() == self.interface.language() {
+            return span.to_owned();
+        }
+        if let Some(text) = self.through_key(span) {
+            return text;
+        }
+        if span.contains(" → ") {
+            return span
+                .split(" → ")
+                .map(|part| self.through_key(part).unwrap_or_else(|| part.to_owned()))
+                .collect::<Vec<_>>()
+                .join(" → ");
+        }
+        if let Some((key, len)) = self.help.leading_label(span) {
+            return format!("{}{}", self.interface.tr(key), &span[len..]);
+        }
+        span.to_owned()
+    }
+
+    /// The span as the interface localiser prints the key it names.
+    fn through_key(&self, span: &str) -> Option<String> {
+        self.help
+            .key_for_label(span)
+            .map(|key| self.interface.tr(key))
     }
 }
 
