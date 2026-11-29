@@ -9,6 +9,8 @@
 
 use crate::*;
 
+use crate::windows::help_type::clip_caption;
+
 mod draw;
 mod draw_tools;
 mod draw_wires;
@@ -617,17 +619,7 @@ pub(crate) fn draw_help_clip(
     draw::grid(&content, inner, theme);
     clip.draw(&content, inner, &frame, theme, localizer);
     ui.horizontal_wrapped(|ui| {
-        ui.label(
-            egui::RichText::new(clip.number().to_string())
-                .size(9.5)
-                .monospace()
-                .color(theme.accent()),
-        );
-        ui.label(
-            egui::RichText::new(format!("— {}", localizer.tr(clip.caption())))
-                .size(9.5)
-                .color(theme.text_secondary()),
-        );
+        clip_caption(ui, clip.number(), &localizer.tr(clip.caption()), theme);
         let (glyph, hint) = if *paused {
             ("▶", "help-clip-play")
         } else {

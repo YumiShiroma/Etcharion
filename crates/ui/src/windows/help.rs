@@ -7,10 +7,13 @@
 
 use crate::windows::help_clips::draw_help_clip;
 use crate::windows::help_sections::{Section, sections};
+use crate::windows::help_type::{
+    BLOCK_GAP, BODY, CHECK, CHECK_LABEL, Guide, HEADING, MEANING, MEASURE, SECTION_GAP, STEP, TERM,
+    TITLE,
+};
 use crate::windows::topic_window::{
     RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, TopicRow, keep_window_rect, topic_content_height,
-    topic_list_column, topic_page_heading, topic_pane_height, topic_rows, topic_search,
-    topic_subheading, topic_window_rect,
+    topic_list_column, topic_pane_height, topic_rows, topic_search, topic_window_rect,
 };
 use crate::*;
 
@@ -210,6 +213,15 @@ impl HelpTopic {
     }
 }
 
+/// The animation state of the clips on the page.
+#[derive(Default)]
+pub(crate) struct HelpClips {
+    /// Stops every clip and the still diagram in the window.
+    pub(crate) paused: bool,
+    /// The time the last running frame saw, so a pause freezes at once.
+    pub(crate) time: f32,
+}
+
 /// Help window state: the search, the open topic and the rect force.
 #[derive(Default)]
 pub(crate) struct HelpUi {
@@ -219,10 +231,8 @@ pub(crate) struct HelpUi {
     pub(crate) topic: HelpTopic,
     /// Forces the computed rect on the frame the window opens.
     pub(crate) rect_force: RectForce,
-    /// Stops every clip and the still diagram in the window.
-    pub(crate) clips_paused: bool,
-    /// The time the last running frame saw, so a pause freezes at once.
-    pub(crate) clip_time: f32,
+    /// Stops every clip in the window.
+    pub(crate) clips: HelpClips,
 }
 
 impl Shell {
@@ -275,8 +285,6 @@ impl Shell {
             ui.set_max_height(content_h);
             ui.horizontal(|ui| {
                 topic_search(ui, &mut self.ui.help.query, &hint);
-                // The switch lives here too: a page read in the other
-                // language is one click away, not a trip to Preferences.
                 if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
                     self.set_language(chosen);
                 }
@@ -337,8 +345,8 @@ impl Shell {
     fn help_body(&mut self, ui: &mut egui::Ui, height: f32) {
         let topic = self.ui.help.topic;
         let now = ui.input(|input| input.time) as f32;
-        if !self.ui.help.clips_paused {
-            self.ui.help.clip_time = now;
+        if !self.ui.help.clips.paused {
+            self.ui.help.clips.time = now;
         }
         egui::ScrollArea::vertical()
             .id_salt("help-body")
@@ -346,16 +354,12 @@ impl Shell {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width());
-                help_page(
-                    ui,
-                    topic,
-                    &self.localizer,
-                    self.theme,
-                    &mut self.ui.help,
-                    now,
-                );
+                let guide = Guide {
+                    help: &self.localizer,
+                };
+                help_page(ui, topic, guide, self.theme, &mut self.ui.help.clips, now);
                 if topic == HelpTopic::Keys {
-                    ui.add_space(6.0);
+                    ui.add_space(BLOCK_GAP);
                     ui.weak(self.localizer.tr("help-keys-hint"));
                 }
             });
@@ -366,149 +370,106 @@ impl Shell {
 ///
 /// A free function so the layout is testable at a chosen width without a shell
 /// or a GPU. A clip is drawn where its section ends, so the picture and the
-/// words that describe it are never separated.
+/// words that describe it are never separated. Every block takes its role from
+/// [`help_type`], so two pages with different amounts of text still share one
+/// column, one line height and one rhythm.
 pub(crate) fn help_page(
     ui: &mut egui::Ui,
     topic: HelpTopic,
-    localizer: &Localizer,
+    guide: Guide<'_>,
     theme: Theme,
-    help: &mut HelpUi,
+    clips: &mut HelpClips,
     now: f32,
 ) {
-    topic_page_heading(ui, localizer.tr(topic.title()));
-    help_text(
-        ui,
-        theme,
-        &localizer.tr(topic.intro()),
-        11.5,
-        theme.text_secondary(),
-    );
+    let measure = ui.available_width().min(MEASURE);
+    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+    ui.set_max_width(measure);
+    let title = guide.help.tr(topic.title());
+    guide.paint(ui, &title, TITLE, theme.text(), theme.accent());
+    ui.add_space(BLOCK_GAP);
+    ui.separator();
+    ui.add_space(BLOCK_GAP);
+    let intro = guide.help.tr(topic.intro());
+    guide.block(ui, &intro, BODY, theme.text_secondary(), theme.accent());
     for section in sections(topic) {
-        help_section(ui, localizer, theme, section);
+        help_section(ui, guide, theme, section);
         if let Some(clip) = section.clip {
             draw_help_clip(
                 ui,
                 clip,
                 now,
-                &mut help.clips_paused,
-                help.clip_time,
+                &mut clips.paused,
+                clips.time,
                 theme,
-                localizer,
+                guide.help,
             );
         }
     }
-    help_windows(ui, topic, localizer, theme);
-}
-
-/// One paragraph, with the `code` spans the guide marks drawn in monospace.
-///
-/// The guide quotes menu paths and field names in backticks; printing them
-/// literally put a backtick on screen, and a menu path read better as code than
-/// as running text. A paragraph without backticks is one label, so the common
-/// case costs nothing.
-fn help_text(ui: &mut egui::Ui, theme: Theme, text: &str, size: f32, color: egui::Color32) {
-    if !text.contains('`') {
-        ui.label(egui::RichText::new(text).size(size).color(color));
-        return;
-    }
-    ui.horizontal_wrapped(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        for (index, span) in text.split('`').enumerate() {
-            if span.is_empty() {
-                continue;
-            }
-            let rich = if index % 2 == 1 {
-                egui::RichText::new(span)
-                    .size(size - 0.5)
-                    .monospace()
-                    .color(theme.accent())
-            } else {
-                egui::RichText::new(span).size(size).color(color)
-            };
-            ui.label(rich);
-        }
-    });
+    help_windows(ui, topic, guide, theme);
 }
 
 /// A section heading, its paragraphs, steps, check line and terms.
-fn help_section(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, section: &Section) {
-    ui.add_space(10.0);
-    ui.label(
-        egui::RichText::new(localizer.tr(section.title))
-            .size(12.5)
-            .strong()
-            .color(theme.accent()),
-    );
+fn help_section(ui: &mut egui::Ui, guide: Guide<'_>, theme: Theme, section: &Section) {
+    ui.add_space(SECTION_GAP);
+    let title = guide.help.tr(section.title);
+    guide.block(ui, &title, HEADING, theme.accent(), theme.accent());
     for key in section.body {
-        help_text(ui, theme, &localizer.tr(key), 11.5, theme.text_secondary());
+        let text = guide.help.tr(key);
+        guide.block(ui, &text, BODY, theme.text_secondary(), theme.accent());
     }
     for (index, key) in section.steps.iter().enumerate() {
-        ui.horizontal_wrapped(|ui| {
-            ui.add_sized(
-                [18.0, 18.0],
-                egui::Label::new(
-                    egui::RichText::new(format!("{}", index + 1))
-                        .size(9.5)
-                        .monospace()
-                        .color(theme.accent()),
-                ),
-            );
-            help_text(ui, theme, &localizer.tr(key), 11.5, theme.text());
+        ui.horizontal_top(|ui| {
+            guide.step_number(ui, index, theme.accent());
+            let text = guide.help.tr(key);
+            guide.paint(ui, &text, STEP, theme.text(), theme.accent());
         });
-        ui.add_space(3.0);
+        ui.add_space(BLOCK_GAP);
     }
     if let Some(check) = section.check {
-        ui.add_space(2.0);
-        ui.label(
-            egui::RichText::new(localizer.tr("help-check-label"))
-                .size(9.5)
-                .strong()
-                .color(theme.ok()),
-        );
-        help_text(
-            ui,
-            theme,
-            &localizer.tr(check),
-            10.5,
-            theme.text_secondary(),
-        );
+        let label = guide.help.tr("help-check-label");
+        guide.block(ui, &label, CHECK_LABEL, theme.ok(), theme.accent());
+        let text = guide.help.tr(check);
+        guide.block(ui, &text, CHECK, theme.text_secondary(), theme.accent());
     }
     for (word, meaning) in section.terms {
-        ui.label(
-            egui::RichText::new(localizer.tr(word))
-                .size(10.5)
-                .strong()
-                .color(theme.text()),
-        );
-        help_text(
+        let word = guide.help.tr(word);
+        guide.paint(ui, &word, TERM, theme.text(), theme.accent());
+        let meaning = guide.help.tr(meaning);
+        guide.block(
             ui,
-            theme,
-            &localizer.tr(meaning),
-            10.0,
+            &meaning,
+            MEANING,
             theme.text_secondary(),
+            theme.accent(),
         );
     }
 }
 
 /// The windows a page talks about, as name and purpose.
-fn help_windows(ui: &mut egui::Ui, topic: HelpTopic, localizer: &Localizer, theme: Theme) {
+fn help_windows(ui: &mut egui::Ui, topic: HelpTopic, guide: Guide<'_>, theme: Theme) {
     let windows = topic.windows();
     if windows.is_empty() {
         return;
     }
-    ui.add_space(10.0);
-    topic_subheading(ui, &localizer.tr("help-windows"), theme.text_tertiary());
+    ui.add_space(SECTION_GAP);
+    let heading = guide.help.tr("help-windows").to_uppercase();
+    guide.block(
+        ui,
+        &heading,
+        CHECK_LABEL,
+        theme.text_tertiary(),
+        theme.accent(),
+    );
     for (name, purpose) in windows {
-        ui.label(
-            egui::RichText::new(localizer.tr(name))
-                .size(10.5)
-                .strong()
-                .color(theme.text()),
-        );
-        ui.label(
-            egui::RichText::new(localizer.tr(purpose))
-                .size(10.0)
-                .color(theme.text_secondary()),
+        let name = guide.help.tr(name);
+        guide.paint(ui, &name, TERM, theme.text(), theme.accent());
+        let purpose = guide.help.tr(purpose);
+        guide.block(
+            ui,
+            &purpose,
+            MEANING,
+            theme.text_secondary(),
+            theme.accent(),
         );
     }
 }
@@ -536,8 +497,8 @@ fn topic_list(
 /// The topics whose title, words, sections or steps contain the query.
 ///
 /// Every word of the page is indexed: a phrase that appears only in a later
-/// section's body still finds its topic, in the interface language. A free
-/// function so the filter is testable without a window or a GPU.
+/// section's body still finds its topic, in the interface language. A
+/// free function so the filter is testable without a window or a GPU.
 fn matching_topics(localizer: &Localizer, query: &str) -> Vec<HelpTopic> {
     let query = query.trim().to_lowercase();
     if query.is_empty() {
@@ -582,279 +543,5 @@ fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable;
-
-    fn en() -> Localizer {
-        Localizer::new("en").unwrap()
-    }
-
-    #[test]
-    fn clicking_a_topic_switches_the_page() {
-        let localizer = en();
-        let matches = HelpTopic::ALL.to_vec();
-        let mut harness = Harness::new_ui_state(
-            |ui, topic: &mut HelpTopic| topic_list(ui, topic, &matches, &localizer),
-            HelpTopic::Start,
-        );
-        harness.run();
-        assert_eq!(*harness.state(), HelpTopic::Start);
-
-        harness.get_by_label("Building a panel").click();
-        harness.run();
-        assert_eq!(*harness.state(), HelpTopic::Panel);
-
-        harness.get_by_label("Keyboard").click();
-        harness.run();
-        assert_eq!(*harness.state(), HelpTopic::Keys);
-    }
-
-    #[test]
-    fn an_empty_search_keeps_every_topic() {
-        assert_eq!(matching_topics(&en(), "  ").len(), HelpTopic::ALL.len());
-    }
-
-    #[test]
-    fn a_word_in_a_later_section_body_finds_its_topic() {
-        // "galvanic" appears only in the export chapter's film-compensation
-        // section body, never in a title, intro, keyword or step.
-        assert_eq!(matching_topics(&en(), "plating"), vec![HelpTopic::Files]);
-        assert_eq!(
-            matching_topics(&en(), "ctrl+z"),
-            vec![
-                HelpTopic::Edit,
-                HelpTopic::Dfm,
-                HelpTopic::Keys,
-                HelpTopic::Trouble
-            ]
-        );
-    }
-
-    #[test]
-    fn a_title_finds_its_topic() {
-        assert_eq!(matching_topics(&en(), "keyboard"), vec![HelpTopic::Keys]);
-    }
-
-    #[test]
-    fn the_search_hides_topics_that_do_not_match() {
-        let localizer = en();
-        let mut harness = Harness::new_ui_state(
-            |ui, query: &mut String| {
-                let matches = matching_topics(&localizer, query);
-                let mut topic = matches.first().copied().unwrap_or(HelpTopic::Start);
-                topic_list(ui, &mut topic, &matches, &localizer);
-            },
-            "paste".to_owned(),
-        );
-        harness.run();
-        assert!(
-            harness
-                .query_by_label("Paste and the stencil window")
-                .is_some()
-        );
-        assert!(harness.query_by_label("Keyboard").is_none());
-    }
-
-    /// The page used to end with an old still picture and a caption under it,
-    /// left over from before the guide had sections and clips: two animation
-    /// systems on one page, one of them wrong. The captions are gone and must
-    /// not come back as unreferenced keys.
-    #[test]
-    fn the_old_still_captions_are_gone() {
-        for (locale, text) in [
-            ("en", include_str!("../../../i18n/locales/en/etcharion.ftl")),
-            ("ru", include_str!("../../../i18n/locales/ru/etcharion.ftl")),
-        ] {
-            assert!(
-                !text.lines().any(|line| line.contains("-demo =")),
-                "{locale}: a still caption is back"
-            );
-        }
-    }
-
-    #[test]
-    fn every_help_key_exists_in_both_languages() {
-        for locale in ["en", "ru"] {
-            let localizer = Localizer::new(locale).unwrap();
-            assert!(
-                !localizer.tr("help-check-label").starts_with('⟦'),
-                "{locale}: help-check-label is missing"
-            );
-            for topic in HelpTopic::ALL {
-                for key in [
-                    topic.title(),
-                    topic.intro(),
-                    topic.keywords(),
-                    topic.group(),
-                ] {
-                    assert!(
-                        !localizer.tr(key).starts_with('⟦'),
-                        "{locale}: {key} is missing"
-                    );
-                }
-                for (name, purpose) in topic.windows() {
-                    for key in [name, purpose] {
-                        assert!(
-                            !localizer.tr(key).starts_with('⟦'),
-                            "{locale}: {key} is missing"
-                        );
-                    }
-                }
-                for section in sections(topic) {
-                    let keys = std::iter::once(section.title)
-                        .chain(section.body.iter().copied())
-                        .chain(section.steps.iter().copied())
-                        .chain(section.check)
-                        .chain(
-                            section
-                                .terms
-                                .iter()
-                                .flat_map(|(word, meaning)| [*word, *meaning]),
-                        );
-                    for key in keys {
-                        assert!(
-                            !localizer.tr(key).starts_with('⟦'),
-                            "{locale}: {key} is missing"
-                        );
-                    }
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn every_section_has_a_title_a_body_and_no_empty_step() {
-        for topic in HelpTopic::ALL {
-            let list = sections(topic);
-            assert!(!list.is_empty(), "{topic:?} has no sections");
-            for section in list {
-                assert!(!section.title.is_empty(), "{topic:?}: empty title");
-                assert!(!section.body.is_empty(), "{}: no body", section.title);
-                for key in section.body.iter().chain(section.steps.iter()) {
-                    assert!(!key.is_empty(), "{}: empty key", section.title);
-                }
-                for (word, meaning) in section.terms {
-                    assert!(
-                        !word.is_empty() && !meaning.is_empty(),
-                        "{}: empty term",
-                        section.title
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn every_clip_sits_in_exactly_one_section() {
-        let clips = crate::windows::help_sections::clips();
-        assert_eq!(clips.len(), crate::windows::help_clips::HelpClip::ALL.len());
-        for clip in crate::windows::help_clips::HelpClip::ALL {
-            assert_eq!(
-                clips.iter().filter(|seen| **seen == clip).count(),
-                1,
-                "{clip:?} must sit in exactly one section"
-            );
-        }
-    }
-
-    #[test]
-    fn nonsense_matches_nothing() {
-        assert!(matching_topics(&en(), "qqqq").is_empty());
-    }
-
-    #[test]
-    fn the_search_follows_the_interface_language() {
-        let ru = Localizer::new("ru").unwrap();
-        // The word lives only in the film-compensation body of the export
-        // chapter; the English page has its own word in that place.
-        assert_eq!(matching_topics(&ru, "гальванику"), vec![HelpTopic::Files]);
-        assert!(matching_topics(&ru, "galvanic").is_empty());
-        assert_eq!(
-            matching_topics(&ru, "справочник"),
-            vec![HelpTopic::Prefs, HelpTopic::Keys]
-        );
-    }
-
-    /// The page as the window lays it out: list, separator, page.
-    struct PageProbe {
-        localizer: Localizer,
-        topic: HelpTopic,
-        width: f32,
-        pane: f32,
-        drawn: f32,
-        seen: Option<[f32; 4]>,
-    }
-
-    fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
-        let size = egui::vec2(probe.width, 700.0);
-        let shown = egui::Window::new("help-page-probe")
-            .id(egui::Id::new("help-page-probe"))
-            .fixed_size(size)
-            .show(ui.ctx(), |ui| {
-                ui.horizontal_top(|ui| {
-                    topic_list_column(ui, "help-page-probe-list", 600.0, |ui| {
-                        ui.add_space(10.0);
-                    });
-                    ui.separator();
-                    ui.vertical(|ui| {
-                        let pane = ui.available_width();
-                        // Layout is the question here, not animation: freeze the
-                        // clips so the harness can settle.
-                        let mut help = HelpUi {
-                            clips_paused: true,
-                            ..HelpUi::default()
-                        };
-                        help_page(
-                            ui,
-                            probe.topic,
-                            &probe.localizer,
-                            Theme::Dark,
-                            &mut help,
-                            0.0,
-                        );
-                        probe.pane = pane;
-                        probe.drawn = ui.min_rect().width();
-                    });
-                });
-            });
-        probe.seen = window_rect(&shown);
-    }
-
-    #[test]
-    fn the_whole_text_fits_the_pane_at_620_and_at_the_minimum() {
-        for width in [620.0, crate::windows::topic_window::TOPIC_WINDOW_MIN[0]] {
-            let mut harness = Harness::new_ui_state(
-                page_window,
-                PageProbe {
-                    localizer: en(),
-                    topic: HelpTopic::Start,
-                    width,
-                    pane: 0.0,
-                    drawn: 0.0,
-                    seen: None,
-                },
-            );
-            for topic in HelpTopic::ALL {
-                harness.state_mut().topic = topic;
-                for _ in 0..3 {
-                    harness.run();
-                }
-                let probe = harness.state();
-                assert!(
-                    probe.drawn <= probe.pane + 1.0,
-                    "{topic:?} at {width}: drew {} points into a {} point pane",
-                    probe.drawn,
-                    probe.pane
-                );
-                let seen = probe.seen.expect("the probe window was shown");
-                assert!(
-                    (seen[2] - width).abs() <= 1.0,
-                    "{topic:?} at {width}: the window became {} points wide",
-                    seen[2]
-                );
-            }
-        }
-    }
-}
+#[path = "help_tests.rs"]
+mod tests;

@@ -140,13 +140,6 @@ pub(crate) fn topic_rows(ui: &mut egui::Ui, rows: &[TopicRow]) -> Option<usize> 
     picked
 }
 
-/// The page title, the divider under it and the gap before the content.
-pub(crate) fn topic_page_heading(ui: &mut egui::Ui, title: impl Into<egui::RichText>) {
-    ui.heading(title);
-    ui.separator();
-    ui.add_space(6.0);
-}
-
 /// A sub-heading inside a page, in Help's small muted type.
 pub(crate) fn topic_subheading(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
     ui.label(

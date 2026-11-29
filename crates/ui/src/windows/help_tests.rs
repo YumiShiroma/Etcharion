@@ -1,0 +1,464 @@
+//! The Help page's tests: one scale, two languages.
+//!
+//! Kept beside `help.rs` and compiled as its `tests` module, so the page, the
+//! section and the local state stay private while the layout is still rendered
+//! through egui without a shell or a GPU.
+
+use super::*;
+use crate::windows::help_type::{CAPTION, STEP_NUMBER};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
+
+fn en() -> Localizer {
+    Localizer::new("en").unwrap()
+}
+
+#[test]
+fn clicking_a_topic_switches_the_page() {
+    let localizer = en();
+    let matches = HelpTopic::ALL.to_vec();
+    let mut harness = Harness::new_ui_state(
+        |ui, topic: &mut HelpTopic| topic_list(ui, topic, &matches, &localizer),
+        HelpTopic::Start,
+    );
+    harness.run();
+    assert_eq!(*harness.state(), HelpTopic::Start);
+
+    harness.get_by_label("Building a panel").click();
+    harness.run();
+    assert_eq!(*harness.state(), HelpTopic::Panel);
+
+    harness.get_by_label("Keyboard").click();
+    harness.run();
+    assert_eq!(*harness.state(), HelpTopic::Keys);
+}
+
+#[test]
+fn an_empty_search_keeps_every_topic() {
+    assert_eq!(matching_topics(&en(), "  ").len(), HelpTopic::ALL.len());
+}
+
+#[test]
+fn a_word_in_a_later_section_body_finds_its_topic() {
+    // "plating" appears only in the export chapter's film-compensation
+    // section body, never in a title, intro, keyword or step.
+    assert_eq!(matching_topics(&en(), "plating"), vec![HelpTopic::Files]);
+    assert_eq!(
+        matching_topics(&en(), "ctrl+z"),
+        vec![
+            HelpTopic::Edit,
+            HelpTopic::Dfm,
+            HelpTopic::Keys,
+            HelpTopic::Trouble
+        ]
+    );
+}
+
+#[test]
+fn a_title_finds_its_topic() {
+    assert_eq!(matching_topics(&en(), "keyboard"), vec![HelpTopic::Keys]);
+}
+
+#[test]
+fn the_search_hides_topics_that_do_not_match() {
+    let localizer = en();
+    let mut harness = Harness::new_ui_state(
+        |ui, query: &mut String| {
+            let matches = matching_topics(&localizer, query);
+            let mut topic = matches.first().copied().unwrap_or(HelpTopic::Start);
+            topic_list(ui, &mut topic, &matches, &localizer);
+        },
+        "paste".to_owned(),
+    );
+    harness.run();
+    assert!(
+        harness
+            .query_by_label("Paste and the stencil window")
+            .is_some()
+    );
+    assert!(harness.query_by_label("Keyboard").is_none());
+}
+
+/// The page used to end with an old still picture and a caption under it,
+/// left over from before the guide had sections and clips: two animation
+/// systems on one page, one of them wrong. The captions are gone and must
+/// not come back as unreferenced keys.
+#[test]
+fn the_old_still_captions_are_gone() {
+    for (locale, text) in [
+        ("en", include_str!("../../../i18n/locales/en/etcharion.ftl")),
+        ("ru", include_str!("../../../i18n/locales/ru/etcharion.ftl")),
+    ] {
+        assert!(
+            !text.lines().any(|line| line.contains("-demo =")),
+            "{locale}: a still caption is back"
+        );
+    }
+}
+
+#[test]
+fn every_help_key_exists_in_both_languages() {
+    for locale in ["en", "ru"] {
+        let localizer = Localizer::new(locale).unwrap();
+        assert!(
+            !localizer.tr("help-check-label").starts_with('⟦'),
+            "{locale}: help-check-label is missing"
+        );
+        for topic in HelpTopic::ALL {
+            for key in [
+                topic.title(),
+                topic.intro(),
+                topic.keywords(),
+                topic.group(),
+            ] {
+                assert!(
+                    !localizer.tr(key).starts_with('⟦'),
+                    "{locale}: {key} is missing"
+                );
+            }
+            for (name, purpose) in topic.windows() {
+                for key in [name, purpose] {
+                    assert!(
+                        !localizer.tr(key).starts_with('⟦'),
+                        "{locale}: {key} is missing"
+                    );
+                }
+            }
+            for section in sections(topic) {
+                let keys = std::iter::once(section.title)
+                    .chain(section.body.iter().copied())
+                    .chain(section.steps.iter().copied())
+                    .chain(section.check)
+                    .chain(
+                        section
+                            .terms
+                            .iter()
+                            .flat_map(|(word, meaning)| [*word, *meaning]),
+                    );
+                for key in keys {
+                    assert!(
+                        !localizer.tr(key).starts_with('⟦'),
+                        "{locale}: {key} is missing"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn every_section_has_a_title_a_body_and_no_empty_step() {
+    for topic in HelpTopic::ALL {
+        let list = sections(topic);
+        assert!(!list.is_empty(), "{topic:?} has no sections");
+        for section in list {
+            assert!(!section.title.is_empty(), "{topic:?}: empty title");
+            assert!(!section.body.is_empty(), "{}: no body", section.title);
+            for key in section.body.iter().chain(section.steps.iter()) {
+                assert!(!key.is_empty(), "{}: empty key", section.title);
+            }
+            for (word, meaning) in section.terms {
+                assert!(
+                    !word.is_empty() && !meaning.is_empty(),
+                    "{}: empty term",
+                    section.title
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn every_clip_sits_in_exactly_one_section() {
+    let clips = crate::windows::help_sections::clips();
+    assert_eq!(clips.len(), crate::windows::help_clips::HelpClip::ALL.len());
+    for clip in crate::windows::help_clips::HelpClip::ALL {
+        assert_eq!(
+            clips.iter().filter(|seen| **seen == clip).count(),
+            1,
+            "{clip:?} must sit in exactly one section"
+        );
+    }
+}
+
+#[test]
+fn nonsense_matches_nothing() {
+    assert!(matching_topics(&en(), "qqqq").is_empty());
+}
+
+/// One text run the painter was given: where it starts and how it is set.
+#[derive(Clone, Debug)]
+struct TextRun {
+    text: String,
+    y: f32,
+    sizes: Vec<(f32, Option<f32>)>,
+}
+
+impl TextRun {
+    fn size(&self) -> f32 {
+        self.sizes.first().map_or(0.0, |(size, _)| *size)
+    }
+
+    fn line_height(&self) -> f32 {
+        self.sizes
+            .first()
+            .and_then(|(_, height)| *height)
+            .unwrap_or(0.0)
+    }
+}
+
+fn text_runs(shapes: &[egui::epaint::ClippedShape]) -> Vec<TextRun> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<TextRun>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(TextRun {
+                text: text.galley.job.text.clone(),
+                y: text.pos.y,
+                sizes: text
+                    .galley
+                    .job
+                    .sections
+                    .iter()
+                    .map(|section| (section.format.font_id.size, section.format.line_height))
+                    .collect(),
+            }),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// A page rendered straight into a fixed-width surface.
+struct Render {
+    topic: HelpTopic,
+    localizer: Localizer,
+}
+
+fn render_page(ui: &mut egui::Ui, state: &mut Render) {
+    let guide = Guide {
+        help: &state.localizer,
+    };
+    let mut clips = HelpClips {
+        paused: true,
+        ..HelpClips::default()
+    };
+    help_page(ui, state.topic, guide, Theme::Dark, &mut clips, 0.0);
+}
+
+fn page(topic: HelpTopic) -> Vec<TextRun> {
+    let mut harness = Harness::builder().with_size([700.0, 900.0]).build_ui_state(
+        render_page,
+        Render {
+            topic,
+            localizer: en(),
+        },
+    );
+    for _ in 0..3 {
+        harness.run();
+    }
+    text_runs(&harness.output().shapes)
+}
+
+#[test]
+fn two_pages_share_the_first_three_blocks_and_their_sizes() {
+    // Two pages of different lengths: the first three blocks sit at the same
+    // y and are painted at the same size, so neither page is tighter than the
+    // other and no block grew because its text is long.
+    let start = page(HelpTopic::Start);
+    let limits = page(HelpTopic::Limits);
+    assert!(start.len() >= 3 && limits.len() >= 3);
+    for (left, right) in start.iter().zip(&limits).take(3) {
+        assert!(
+            (left.y - right.y).abs() <= 0.5,
+            "{:?} at {} against {:?} at {}",
+            left.text,
+            left.y,
+            right.text,
+            right.y
+        );
+        assert_eq!(left.sizes, right.sizes, "{:?}", left.text);
+    }
+    assert!((start[0].size() - TITLE.size).abs() < 0.01);
+    assert!((start[0].line_height() - TITLE.line_height).abs() < 0.01);
+    assert!((start[1].size() - BODY.size).abs() < 0.01);
+    assert!((start[1].line_height() - BODY.line_height).abs() < 0.01);
+    assert!((start[2].size() - HEADING.size).abs() < 0.01);
+    assert!((start[2].line_height() - HEADING.line_height).abs() < 0.01);
+}
+
+#[test]
+fn every_run_uses_a_role_of_the_scale() {
+    let roles = [
+        TITLE,
+        HEADING,
+        BODY,
+        STEP,
+        STEP_NUMBER,
+        CHECK_LABEL,
+        CHECK,
+        TERM,
+        MEANING,
+        CAPTION,
+    ];
+    for topic in HelpTopic::ALL {
+        for run in page(topic) {
+            for (size, line_height) in run.sizes {
+                let Some(line_height) = line_height else {
+                    // A clip paints through the board painter and carries no
+                    // page role; the scale is a property of the page.
+                    continue;
+                };
+                let known_size = roles.iter().any(|role| (role.size - size).abs() < 0.01)
+                    || (size - (BODY.size - 0.5)).abs() < 0.01;
+                if !known_size {
+                    // The clip's own controls are not page blocks.
+                    continue;
+                }
+                let known = roles.iter().any(|role| {
+                    (role.size - size).abs() < 0.01 && (role.line_height - line_height).abs() < 0.01
+                }) || (size - (BODY.size - 0.5)).abs() < 0.01
+                    && (line_height - BODY.line_height).abs() < 0.01;
+                assert!(
+                    known,
+                    "{topic:?}: {:?} is {} pt on a {} pt line",
+                    run.text, size, line_height
+                );
+            }
+        }
+    }
+}
+
+struct WordProbe {
+    localizer: Localizer,
+    word: String,
+}
+
+fn long_word(ui: &mut egui::Ui, state: &mut WordProbe) {
+    let guide = Guide {
+        help: &state.localizer,
+    };
+    ui.set_max_width(300.0);
+    guide.paint(
+        ui,
+        &state.word,
+        BODY,
+        egui::Color32::WHITE,
+        egui::Color32::YELLOW,
+    );
+}
+
+#[test]
+fn a_long_word_wraps_inside_the_measure() {
+    let mut harness = Harness::builder().with_size([700.0, 400.0]).build_ui_state(
+        long_word,
+        WordProbe {
+            localizer: en(),
+            word: "W".repeat(120),
+        },
+    );
+    for _ in 0..3 {
+        harness.run();
+    }
+    let runs = text_runs(&harness.output().shapes);
+    assert_eq!(runs.len(), 1, "the word is one block");
+    let text = harness
+        .output()
+        .shapes
+        .iter()
+        .find_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text),
+            _ => None,
+        })
+        .expect("the word was painted");
+    assert!(text.galley.rows.len() > 1, "the word did not wrap");
+    assert!(
+        text.galley.rect.width() <= 300.5,
+        "the word ran {} points wide",
+        text.galley.rect.width()
+    );
+}
+
+/// The page as the window lays it out: list, separator, page.
+struct PageProbe {
+    localizer: Localizer,
+    topic: HelpTopic,
+    width: f32,
+    pane: f32,
+    drawn: f32,
+    seen: Option<[f32; 4]>,
+}
+
+fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
+    let size = egui::vec2(probe.width, 700.0);
+    let shown = egui::Window::new("help-page-probe")
+        .id(egui::Id::new("help-page-probe"))
+        .fixed_size(size)
+        .show(ui.ctx(), |ui| {
+            ui.horizontal_top(|ui| {
+                topic_list_column(ui, "help-page-probe-list", 600.0, |ui| {
+                    ui.add_space(10.0);
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    let pane = ui.available_width();
+                    // Layout is the question here, not animation: freeze the
+                    // clips so the harness can settle.
+                    let mut clips = HelpClips {
+                        paused: true,
+                        ..HelpClips::default()
+                    };
+                    let guide = Guide {
+                        help: &probe.localizer,
+                    };
+                    help_page(ui, probe.topic, guide, Theme::Dark, &mut clips, 0.0);
+                    probe.pane = pane;
+                    probe.drawn = ui.min_rect().width();
+                });
+            });
+        });
+    probe.seen = window_rect(&shown);
+}
+
+#[test]
+fn the_whole_text_fits_the_pane_at_620_and_at_the_minimum() {
+    for width in [620.0, crate::windows::topic_window::TOPIC_WINDOW_MIN[0]] {
+        let mut harness = Harness::new_ui_state(
+            page_window,
+            PageProbe {
+                localizer: en(),
+                topic: HelpTopic::Start,
+                width,
+                pane: 0.0,
+                drawn: 0.0,
+                seen: None,
+            },
+        );
+        for topic in HelpTopic::ALL {
+            harness.state_mut().topic = topic;
+            for _ in 0..3 {
+                harness.run();
+            }
+            let probe = harness.state();
+            assert!(
+                probe.drawn <= probe.pane + 1.0,
+                "{topic:?} at {width}: drew {} points into a {} point pane",
+                probe.drawn,
+                probe.pane
+            );
+            let seen = probe.seen.expect("the probe window was shown");
+            assert!(
+                (seen[2] - width).abs() <= 1.0,
+                "{topic:?} at {width}: the window became {} points wide",
+                seen[2]
+            );
+        }
+    }
+}

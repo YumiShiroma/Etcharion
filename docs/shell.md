@@ -117,11 +117,22 @@ mode's saved state.
 Every edit still writes through `Layout` and is saved at the end of the frame,
 but the footer carries the explicit **Apply** the owner asked for. It writes
 `layout.json` at that moment, updates the applied copy, and shows `Saved ·
-14:32` in the window and on the status line; **Apply & close** does the same and
-closes the window. Apply is enabled only while the layout differs from the copy
-confirmed by the last Apply (or by startup), so an automatic save does not take
-the button away. A failed write leaves the old file intact and the error in the
-window; the change stays in memory and Apply stays enabled.
+14:32` in the window and on the status line. **Apply & close** is a close action
+that saves only when there is something to save: on a clean layout it closes
+without touching the file, on a dirty one it writes first and closes only when
+that write worked, and a failure leaves the window open with its error and the
+change in memory. Plain **Apply** is enabled only while the layout differs from
+the copy confirmed by the last Apply (or by startup), so an automatic save does
+not take the button away. A failed write leaves the old file intact and the
+error in the window; the change stays in memory and Apply stays enabled. `Esc`
+and the title-bar cross close without saving, as before.
+
+The row is one line: `Reset all settings…` at the left, the Apply buttons at
+the right, and the `Saved · 14:32` sentence between them next to a separator,
+elided to the space that is left. The sentence leaves after six seconds and the
+buttons keep their positions, because the row never grew for it. A row too
+narrow for any honest slot leaves the sentence to the status line alone, which
+already carries the same text.
 
 `Reset all settings…` replaces the old one-click `Reset layout`. It asks first,
 names what returns to its default (theme, units, panel widths, ribbon
@@ -282,6 +293,19 @@ the shell's own pages, and troubleshooting has its own. The whole page and its
 clips live in one vertical
 `ScrollArea` bounded by the pane height, so a long chapter scrolls instead of
 growing the window.
+
+Every page is set in one scale, in `windows/help_type.rs`: the title is 17 pt on
+a 24-point line, a section heading 12.5 on 18, the body and a numbered step 11.5
+on 17, the `How to know it worked` caption 9.5 on 14 and its line 10.5 on 16, a
+term and its meaning 10.5 on 15, and a clip caption 9.5 on 14. An inline label
+uses the body size less half a point in monospace. One 6-point gap follows every
+block and 14 points open a section; a step's number sits in a 22-point column,
+so its text starts at the same indent everywhere. The column stops at 600
+points, so a wide window does not make one page read wider than its neighbour,
+and a long word wraps instead of leaving the pane.
+
+The `EN`/`RU` chips in the header switch the interface language, as the same
+chips do in Preferences.
 
 Where the guide has an animated clip, it sits at the end of the section it
 demonstrates: zoom under moving and zooming, layers under the layer table,
