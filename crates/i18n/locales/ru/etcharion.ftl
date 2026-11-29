@@ -1997,7 +1997,8 @@ gpu-lost-log = Журнал запуска — это запись после т
 
 # Stencil frame
 panel-frame = Рамка
-frame-no-frame = Рамка трафарета не выбрана. Импортируйте её или добавьте прямоугольник.
+frame-no-frame = Рамка не выбрана
+frame-empty-hint = Импортируйте Gerber или добавьте прямоугольник
 frame-card-size = { $width } × { $height } мм
 frame-card-corner = { $width } × { $height } мм · угол { $corner } мм
 frame-origin = начало { $origin } · в экспорте { $state }

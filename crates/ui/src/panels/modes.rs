@@ -309,7 +309,8 @@ impl Shell {
                 ui.add(
                     egui::DragValue::new(&mut self.editors.stencil_expansion_mm)
                         .speed(0.01)
-                        .range(-0.1..=0.3),
+                        .range(-0.1..=0.3)
+                        .suffix(" mm"),
                 );
                 ui.end_row();
 
@@ -317,21 +318,21 @@ impl Shell {
                 ui.add(
                     egui::DragValue::new(&mut self.editors.stencil_thickness_mm)
                         .speed(0.01)
-                        .range(0.02..=0.5),
+                        .range(0.02..=0.5)
+                        .suffix(" mm"),
+                );
+                ui.end_row();
+
+                ui.label(self.localizer.tr("panel-recipe-name"));
+                ui.add(
+                    egui::TextEdit::singleline(&mut self.recipe_name)
+                        .desired_width(120.0)
+                        .hint_text("—"),
                 );
                 ui.end_row();
             });
 
         self.stencil_aperture_overrides(ui);
-
-        ui.add_space(4.0);
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.recipe_name)
-                    .hint_text(self.localizer.tr("panel-recipe-name"))
-                    .desired_width(120.0),
-            );
-        });
 
         let mut remove = None;
         for recipe in &self.recipes.recipes {

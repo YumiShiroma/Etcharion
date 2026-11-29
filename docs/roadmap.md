@@ -1016,3 +1016,4 @@ they map onto; the stages themselves are in Status above.
 
 | 0.0.956 | **done** — the datum marker follows the mode: Stencil draws its own origin once it is set instead of leaving the cross at `Space`, so the command is visible; the empty Stencil frame card offers `Library…` beside `Import…` |
 | 0.0.957 | **done** — the Stencil frame card is drawn before a frame exists: a placeholder contour with a centre cross and the invitation sit in the same card, so the section has one shape from the first launch |
+| 0.0.958 | **done** — the Stencil panel follows the mockup: units on expansion and thickness, the recipe field labelled in the grid, and the empty frame card keeps `Library…` and `Import…` whole inside its border |

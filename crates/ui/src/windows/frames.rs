@@ -131,6 +131,10 @@ impl Shell {
     }
 
     /// The card before a frame exists: the invitation, inside the same field.
+    ///
+    /// The line is short and the hint wraps under it: the long sentence this
+    /// replaced pushed the two actions out of the card at the panel's width,
+    /// and clipped them to `Librar y…`.
     fn stencil_frame_empty(&mut self, ui: &mut egui::Ui) {
         let mut import = false;
         let mut library = false;
@@ -144,30 +148,43 @@ impl Shell {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
                     self.paint_empty_frame_thumbnail(ui.painter(), rect);
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(ui.available_width() - 104.0, 64.0),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(self.localizer.tr("frame-no-frame"))
+                                        .size(11.0)
+                                        .color(self.theme.text_secondary()),
+                                )
+                                .truncate(),
+                            );
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(self.localizer.tr("frame-empty-hint"))
+                                        .size(10.0)
+                                        .color(self.theme.text_tertiary()),
+                                )
+                                .wrap(),
+                            );
+                        },
+                    );
                     ui.vertical(|ui| {
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("frame-no-frame"))
-                                .size(11.0)
-                                .color(self.theme.text_secondary()),
-                        );
-                        ui.label(
-                            egui::RichText::new(self.localizer.tr("frame-origin-centre"))
-                                .size(10.0)
-                                .color(self.theme.text_tertiary()),
-                        );
-                    });
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.vertical(|ui| {
-                            if ui
-                                .button(self.localizer.tr("frame-library-button"))
-                                .clicked()
-                            {
-                                library = true;
-                            }
-                            if ui.button(self.localizer.tr("frame-import")).clicked() {
-                                import = true;
-                            }
-                        });
+                        let library_label = self.localizer.tr("frame-library-button");
+                        if ui
+                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(library_label))
+                            .clicked()
+                        {
+                            library = true;
+                        }
+                        let import_label = self.localizer.tr("frame-import");
+                        if ui
+                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(import_label))
+                            .clicked()
+                        {
+                            import = true;
+                        }
                     });
                 });
             });

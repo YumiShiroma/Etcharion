@@ -1977,7 +1977,8 @@ gpu-lost-log = The startup log is the record after a resume like this:
 
 # Stencil frame
 panel-frame = Frame
-frame-no-frame = No stencil frame chosen. Import one or add a rectangle.
+frame-no-frame = No frame chosen
+frame-empty-hint = Import a Gerber or add a rectangle
 frame-card-size = { $width } × { $height } mm
 frame-card-corner = { $width } × { $height } mm · corner { $corner } mm
 frame-origin = origin { $origin } · in the export { $state }
