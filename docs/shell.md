@@ -72,6 +72,24 @@ there. A row that still does not fit scrolls horizontally, and DFM folds the tai
 into **More** when its full row cannot fit. A mode with no entries draws no band
 at all.
 
+### The ribbon editor
+
+Preferences → Tools shows the build's catalogue on the left and the active mode's
+list on the right, with the mode tabs above. Double-clicking a catalogue command
+or its ✓ arrow adds it, the grip and the arrows reorder it, and the ✕ removes
+it; the right pane is the row, top to bottom. The catalogue's first row is
+`— separator —`: its plus (or a double click) inserts a divider before the last
+command, because a divider at either end is not a divider. In the right pane a
+separator is its own row, `— separator —`, with the same grip, arrows and ✕ as a
+command, so it can be dragged, moved and removed like one.
+
+The stored list is normalised after every read and every edit: a leading or
+trailing separator is dropped, two in a row collapse into one, and removing a
+command takes along a separator that would be left dangling. A removed command is
+remembered in the mode's hidden set, so it can be added back; a removed separator
+is simply gone. Both live in `layout.json`, per mode, and survive a restart.
+
+
 ### The tool-options strip
 
 A setting is not a command, so the Tools menu lists only what can be started:

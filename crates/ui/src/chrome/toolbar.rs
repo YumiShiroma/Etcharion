@@ -4,7 +4,7 @@ use crate::preferences::PrefTopic;
 use crate::*;
 
 use crate::icons::{self, Icon};
-use crate::ribbon::{self, RibbonAction};
+use crate::ribbon::{self, RibbonAction, RibbonEntry};
 
 /// Breathing room between the first or last icon and the panel frame.
 const DFM_EDGE_PAD: f32 = 6.0;
@@ -62,16 +62,20 @@ impl Shell {
         }
     }
 
-    /// The common arrangement, drawn in order with a separator at a group
-    /// change. A narrow DFM window folds the tail into a More menu.
+    /// The common arrangement, drawn in order with the separators it stores.
+    /// A narrow DFM window folds the tail into a More menu.
     fn ribbon_icons(&mut self, ui: &mut egui::Ui, narrow: bool) {
-        let actions = ribbon::actions_for(&self.layout, self.mode);
+        let entries = ribbon::actions_for(&self.layout, self.mode);
         if narrow {
-            let split = actions.len().min(4);
-            let (primary, rest) = actions.split_at(split);
-            for action in primary {
-                self.ribbon_action(ui, *action);
+            // A divider cannot end the folded part: the More button draws its
+            // own separator, and two in a row would read as one broken group.
+            let mut split = entries.len().min(4);
+            while split > 0 && entries[split - 1] == ribbon::RibbonEntry::Separator {
+                split -= 1;
             }
+            let (primary, rest) = entries.split_at(split);
+            ribbon_row(ui, primary, |ui, action| self.ribbon_action(ui, action));
+            let rest: Vec<RibbonAction> = rest.iter().filter_map(|entry| entry.action()).collect();
             if !rest.is_empty() {
                 ui.separator();
                 ui.menu_button(
@@ -79,7 +83,7 @@ impl Shell {
                     |ui| {
                         for action in rest {
                             if ui.button(self.localizer.tr(action.label_key())).clicked() {
-                                self.run_ribbon_action(*action);
+                                self.run_ribbon_action(action);
                                 ui.close();
                             }
                         }
@@ -88,14 +92,7 @@ impl Shell {
             }
             return;
         }
-        let mut group = None;
-        for action in actions {
-            if group.is_some_and(|last| last != action.group()) {
-                ui.separator();
-            }
-            group = Some(action.group());
-            self.ribbon_action(ui, action);
-        }
+        ribbon_row(ui, &entries, |ui, action| self.ribbon_action(ui, action));
     }
 
     /// The ribbon's own menu: the one editor for the arrangement it draws.
@@ -325,6 +322,26 @@ pub(crate) fn band_span(
     (screen.center().x - width * 0.5, width)
 }
 
+/// Draws the stored entries in order, a separator for each one the list holds.
+///
+/// The ribbon is the list, not a grouping rule: moving a command across a
+/// separator in Preferences is what changes the row, and a separator the owner
+/// removed leaves no gap behind.
+pub(crate) fn ribbon_row(
+    ui: &mut egui::Ui,
+    entries: &[RibbonEntry],
+    mut action: impl FnMut(&mut egui::Ui, RibbonAction),
+) {
+    for entry in entries {
+        match entry {
+            RibbonEntry::Separator => {
+                ui.separator();
+            }
+            RibbonEntry::Action(item) => action(ui, *item),
+        }
+    }
+}
+
 /// Measures `draw` in an invisible sizing pass at most `width` wide.
 ///
 /// The child starts empty and grows by what it draws, so the result is the
@@ -493,12 +510,8 @@ mod tests {
         );
     }
 
-    fn row_width(ctx: &egui::Context, id: &str, actions: &[RibbonAction]) -> f32 {
-        measured_row(ctx, id, 1424.0, |ui| {
-            for action in actions {
-                stub(ui, *action);
-            }
-        })
+    fn row_width(ctx: &egui::Context, id: &str, entries: &[RibbonEntry]) -> f32 {
+        measured_row(ctx, id, 1424.0, |ui| ribbon_row(ui, entries, stub))
     }
 
     #[test]
@@ -541,13 +554,13 @@ mod tests {
     fn a_measured_row_hugs_its_widgets_not_the_window() {
         egui::__run_test_ctx(|ctx| {
             let spacing = ctx.style_of(egui::Theme::Dark).spacing.item_spacing.x;
-            let actions = [
-                RibbonAction::New,
-                RibbonAction::Save,
-                RibbonAction::Open,
-                RibbonAction::Copy,
+            let entries = [
+                RibbonEntry::Action(RibbonAction::New),
+                RibbonEntry::Action(RibbonAction::Save),
+                RibbonEntry::Action(RibbonAction::Open),
+                RibbonEntry::Action(RibbonAction::Copy),
             ];
-            let width = row_width(ctx, "four-actions", &actions);
+            let width = row_width(ctx, "four-actions", &entries);
             let expected = 4.0 * 30.0 + 3.0 * spacing;
             assert!(
                 (width - expected).abs() <= 0.5,
@@ -557,6 +570,40 @@ mod tests {
                 width < 1424.0,
                 "the row measured the window instead of its buttons"
             );
+        });
+    }
+
+    #[test]
+    fn the_band_is_as_wide_as_the_stored_lists_own_items() {
+        egui::__run_test_ctx(|ctx| {
+            let spacing = ctx.style_of(egui::Theme::Dark).spacing.item_spacing.x;
+            let empty: Vec<RibbonEntry> = Vec::new();
+            assert_eq!(
+                measured_row(ctx, "empty-row", 1424.0, |ui| ribbon_row(ui, &empty, stub)),
+                0.0,
+                "an empty mode measured a row"
+            );
+            let separator = measured_row(ctx, "one-separator", 1424.0, |ui| {
+                ui.separator();
+            });
+            assert!(separator > 0.0, "a divider takes space");
+
+            let layout = Layout::default();
+            for mode in Mode::ALL {
+                let entries = ribbon::actions_for(&layout, mode);
+                let actions = entries
+                    .iter()
+                    .filter(|entry| entry.action().is_some())
+                    .count();
+                let separators = entries.len() - actions;
+                let width = row_width(ctx, &format!("row-{mode:?}"), &entries);
+                let gaps = entries.len().saturating_sub(1) as f32 * spacing;
+                let expected = actions as f32 * 30.0 + separators as f32 * separator + gaps;
+                assert!(
+                    (width - expected).abs() <= 0.5,
+                    "{mode:?}'s stored list measured {width}, not {expected}"
+                );
+            }
         });
     }
 }

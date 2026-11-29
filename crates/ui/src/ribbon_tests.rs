@@ -2,6 +2,11 @@
 
 use super::*;
 
+/// The commands of a list, separators left out.
+fn actions(entries: &[RibbonEntry]) -> Vec<RibbonAction> {
+    entries.iter().filter_map(|entry| entry.action()).collect()
+}
+
 fn stored(layout: &Layout, mode: Mode) -> Vec<String> {
     layout
         .ribbons
@@ -16,6 +21,7 @@ fn saved_without(missing: &[RibbonAction]) -> Layout {
     for mode in Mode::ALL {
         let order = default_order(mode)
             .into_iter()
+            .filter_map(|entry| entry.action())
             .filter(|action| !missing.contains(action))
             .map(|action| action.key().to_owned())
             .collect();
@@ -35,10 +41,10 @@ fn a_command_missing_from_every_order_is_adopted_once() {
     let build = RibbonAction::Tool(Tool::BuildPanel);
     let place = RibbonAction::Tool(Tool::PlaceTab);
     let mut layout = saved_without(&[build, place]);
-    assert!(!actions_for(&layout, Mode::Panelize).contains(&place));
+    assert!(!actions(&actions_for(&layout, Mode::Panelize)).contains(&place));
 
     assert!(adopt(&mut layout), "the missing commands were adopted");
-    let panel = actions_for(&layout, Mode::Panelize);
+    let panel = actions(&actions_for(&layout, Mode::Panelize));
     assert_eq!(
         &panel[panel.len() - 2..],
         &[build, place],
@@ -50,7 +56,7 @@ fn a_command_missing_from_every_order_is_adopted_once() {
         "each command is appended once"
     );
     assert!(
-        !actions_for(&layout, Mode::Cam).contains(&place),
+        !actions(&actions_for(&layout, Mode::Cam)).contains(&place),
         "Place tab applies to Panel only"
     );
 
@@ -65,7 +71,7 @@ fn the_trim_tool_is_applicable_in_all_four_modes() {
     for mode in Mode::ALL {
         assert!(trim.applies(mode), "Trim is skipped in {mode:?}");
         assert!(
-            default_order(mode).contains(&trim),
+            actions(&default_order(mode)).contains(&trim),
             "Trim is missing from the {mode:?} default"
         );
     }
@@ -75,7 +81,7 @@ fn the_trim_tool_is_applicable_in_all_four_modes() {
 fn dfm_lists_trim_and_both_of_its_modes_arm_there() {
     let trim = RibbonAction::Tool(Tool::Trim);
     assert!(trim.applies(Mode::Dfm));
-    assert!(default_order(Mode::Dfm).contains(&trim));
+    assert!(actions(&default_order(Mode::Dfm)).contains(&trim));
     for mode in TrimMode::ALL {
         assert_eq!(
             crate::Command::Trim(mode).pending(),
@@ -100,7 +106,7 @@ fn dfm_lists_trim_and_both_of_its_modes_arm_there() {
 #[test]
 fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
     let layout = Layout::default();
-    let panel = actions_for(&layout, Mode::Panelize);
+    let panel = actions(&actions_for(&layout, Mode::Panelize));
     assert_eq!(
         &panel[panel.len() - 5..],
         &[
@@ -111,7 +117,7 @@ fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
             RibbonAction::Tool(Tool::DeleteTabs),
         ]
     );
-    assert_eq!(panel, default_order(Mode::Panelize));
+    assert_eq!(panel, actions(&default_order(Mode::Panelize)));
 }
 
 /// The edits that act on a panel placement or a placed tab.
@@ -132,7 +138,7 @@ fn the_panel_mode_runs_the_edits_that_touch_a_placement() {
             action.key()
         );
         assert!(
-            default_order(Mode::Panelize).contains(&action),
+            actions(&default_order(Mode::Panelize)).contains(&action),
             "{} is missing from the Panel default",
             action.key()
         );
@@ -181,12 +187,12 @@ fn an_older_panel_list_gains_the_placement_edits_and_draws_move() {
         .map(|action| action.key().to_owned())
         .collect();
     assert!(
-        !actions_for(&layout, Mode::Panelize).contains(&RibbonAction::Tool(Tool::Move)),
+        !actions(&actions_for(&layout, Mode::Panelize)).contains(&RibbonAction::Tool(Tool::Move)),
         "the saved list predates Move's Panel entry"
     );
 
     assert!(adopt(&mut layout), "the missing edits are adopted");
-    let panel = actions_for(&layout, Mode::Panelize);
+    let panel = actions(&actions_for(&layout, Mode::Panelize));
     for action in PANEL_EDITS {
         assert!(
             panel.contains(&action),
@@ -204,12 +210,14 @@ fn an_older_panel_list_gains_the_placement_edits_and_draws_move() {
             hidden: Vec::new(),
         },
     );
-    assert!(actions_for(&direct, Mode::Panelize).contains(&RibbonAction::Tool(Tool::Move)));
+    assert!(
+        actions(&actions_for(&direct, Mode::Panelize)).contains(&RibbonAction::Tool(Tool::Move))
+    );
 
     // A command switched off by hand is not filled back in.
     remove(&mut layout, Mode::Panelize, RibbonAction::Copy);
     assert!(!adopt(&mut layout), "a hidden entry is left alone");
-    assert!(!actions_for(&layout, Mode::Panelize).contains(&RibbonAction::Copy));
+    assert!(!actions(&actions_for(&layout, Mode::Panelize)).contains(&RibbonAction::Copy));
 }
 
 #[test]
@@ -217,8 +225,8 @@ fn the_panel_row_reads_the_panel_list_not_a_shared_one() {
     let mut layout = Layout::default();
     let dfm = RibbonAction::Tool(Tool::Dfm);
     remove(&mut layout, Mode::Panelize, dfm);
-    assert!(!actions_for(&layout, Mode::Panelize).contains(&dfm));
-    assert!(actions_for(&layout, Mode::Dfm).contains(&dfm));
+    assert!(!actions(&actions_for(&layout, Mode::Panelize)).contains(&dfm));
+    assert!(actions(&actions_for(&layout, Mode::Dfm)).contains(&dfm));
 }
 
 #[test]
@@ -268,7 +276,10 @@ fn a_legacy_move_key_stays_move_through_migration_and_adoption() {
     };
     assert!(migrate(&mut layout));
     for mode in Mode::ALL {
-        assert_eq!(order(&layout, mode), vec![RibbonAction::Tool(Tool::Move)]);
+        assert_eq!(
+            actions(&order(&layout, mode)),
+            vec![RibbonAction::Tool(Tool::Move)]
+        );
     }
     assert!(adopt(&mut layout), "Select tabs is adopted into Panel");
     assert_eq!(
@@ -276,7 +287,7 @@ fn a_legacy_move_key_stays_move_through_migration_and_adoption() {
         Some(RibbonAction::Tool(Tool::Move)),
         "adoption must not rewrite the Move key"
     );
-    assert!(!order(&layout, Mode::Cam).contains(&RibbonAction::Tool(Tool::SelectTabs)));
+    assert!(!actions(&order(&layout, Mode::Cam)).contains(&RibbonAction::Tool(Tool::SelectTabs)));
 }
 
 #[test]
@@ -298,11 +309,11 @@ fn every_entry_has_a_unique_name_and_reads_back() {
 #[test]
 fn a_mode_without_an_arrangement_gets_its_own_factory_list() {
     let layout = Layout::default();
-    let cam = actions_for(&layout, Mode::Cam);
+    let cam = actions(&actions_for(&layout, Mode::Cam));
     assert_eq!(cam[0], RibbonAction::New);
     assert!(cam.contains(&RibbonAction::QuickPart));
     assert!(!cam.contains(&RibbonAction::Tool(Tool::BuildPanel)));
-    let panel = actions_for(&layout, Mode::Panelize);
+    let panel = actions(&actions_for(&layout, Mode::Panelize));
     assert!(panel.contains(&RibbonAction::Tool(Tool::BuildPanel)));
     assert!(!panel.contains(&RibbonAction::QuickPart));
 }
@@ -313,14 +324,14 @@ fn changing_one_mode_leaves_the_other_three_alone() {
     remove(&mut layout, Mode::Cam, RibbonAction::Tool(Tool::Delete));
     add(&mut layout, Mode::Cam, RibbonAction::QuickPart);
     move_entry(&mut layout, Mode::Cam, RibbonAction::New, 3);
-    let dfm = actions_for(&layout, Mode::Dfm);
+    let dfm = actions(&actions_for(&layout, Mode::Dfm));
     assert!(dfm.contains(&RibbonAction::Tool(Tool::Delete)));
     assert_eq!(
         order(&layout, Mode::Dfm),
         default_order(Mode::Dfm),
         "DFM followed CAM's edits"
     );
-    assert!(!order(&layout, Mode::Cam).contains(&RibbonAction::Tool(Tool::Delete)));
+    assert!(!actions(&order(&layout, Mode::Cam)).contains(&RibbonAction::Tool(Tool::Delete)));
     assert_eq!(
         stored(&layout, Mode::Cam).len(),
         order(&layout, Mode::Cam).len()
@@ -339,7 +350,7 @@ fn a_legacy_shared_list_migrates_into_every_mode_once() {
     assert!(layout.ribbon_hidden.is_empty());
     for mode in Mode::ALL {
         assert_eq!(
-            order(&layout, mode)[..2],
+            actions(&order(&layout, mode))[..2],
             [RibbonAction::Report, RibbonAction::Tool(Tool::Undo)],
             "{mode:?} did not receive the legacy order"
         );
@@ -357,7 +368,7 @@ fn adding_an_entry_twice_is_refused() {
     assert_eq!(
         order(&layout, Mode::Dfm)
             .iter()
-            .filter(|action| **action == RibbonAction::Align)
+            .filter(|entry| entry.action() == Some(RibbonAction::Align))
             .count(),
         1
     );
@@ -378,13 +389,13 @@ fn the_catalogue_is_the_union_and_every_list_is_a_subset() {
         assert!(
             Mode::ALL
                 .into_iter()
-                .any(|mode| actions_for(&layout, mode).contains(action)),
+                .any(|mode| actions(&actions_for(&layout, mode)).contains(action)),
             "{} is in no mode's list and in no ribbon",
             action.key()
         );
     }
     for mode in Mode::ALL {
-        for action in order(&layout, mode) {
+        for action in actions(&order(&layout, mode)) {
             assert!(
                 listed.contains(&action),
                 "{mode:?} holds {} outside the catalogue",
@@ -398,11 +409,11 @@ fn the_catalogue_is_the_union_and_every_list_is_a_subset() {
 fn a_mode_skips_a_command_it_lacks_without_dropping_it() {
     let mut layout = Layout::default();
     assert!(add(&mut layout, Mode::Dfm, RibbonAction::Align));
-    let cam = actions_for(&layout, Mode::Cam);
-    let dfm = actions_for(&layout, Mode::Dfm);
+    let cam = actions(&actions_for(&layout, Mode::Cam));
+    let dfm = actions(&actions_for(&layout, Mode::Dfm));
     assert!(cam.contains(&RibbonAction::Align));
     assert!(!dfm.contains(&RibbonAction::Align));
-    assert!(order(&layout, Mode::Dfm).contains(&RibbonAction::Align));
+    assert!(actions(&order(&layout, Mode::Dfm)).contains(&RibbonAction::Align));
 }
 
 #[test]
@@ -413,8 +424,8 @@ fn a_hidden_entry_is_per_mode_and_survives_a_restart() {
     assert!(!hidden(&layout, Mode::Dfm, RibbonAction::Copy));
     let json = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&json).unwrap();
-    assert!(!actions_for(&back, Mode::Cam).contains(&RibbonAction::Copy));
-    assert!(actions_for(&back, Mode::Dfm).contains(&RibbonAction::Tool(Tool::Undo)));
+    assert!(!actions(&actions_for(&back, Mode::Cam)).contains(&RibbonAction::Copy));
+    assert!(actions(&actions_for(&back, Mode::Dfm)).contains(&RibbonAction::Tool(Tool::Undo)));
     assert!(is_customised(&back));
 }
 
@@ -431,6 +442,167 @@ fn reset_puts_every_mode_back_and_one_mode_alone() {
     for mode in Mode::ALL {
         assert_eq!(order(&layout, mode), default_order(mode), "{mode:?}");
     }
+}
+
+#[test]
+fn a_separator_inserts_between_commands_and_never_at_the_front() {
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Dfm,
+        RibbonArrangement {
+            order: vec!["new".to_owned(), "save".to_owned(), "open".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    assert!(
+        !insert_separator(&mut layout, Mode::Dfm, Some(0)),
+        "a leading separator is dropped again"
+    );
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        vec![
+            RibbonEntry::Action(RibbonAction::New),
+            RibbonEntry::Action(RibbonAction::Save),
+            RibbonEntry::Action(RibbonAction::Open),
+        ]
+    );
+    assert!(
+        insert_separator(&mut layout, Mode::Dfm, None),
+        "the catalogue puts one before the last command"
+    );
+    assert_eq!(order(&layout, Mode::Dfm)[2], RibbonEntry::Separator);
+    assert!(
+        !insert_separator(&mut layout, Mode::Dfm, Some(2)),
+        "a second separator in a row collapses"
+    );
+
+    let mut one = Layout::default();
+    one.ribbons.insert(
+        Mode::Dfm,
+        RibbonArrangement {
+            order: vec!["new".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    assert!(
+        !insert_separator(&mut one, Mode::Dfm, None),
+        "one command has nowhere to divide"
+    );
+}
+
+#[test]
+fn read_order_collapses_doubles_and_ends_a_stored_list_with_commands() {
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Dfm,
+        RibbonArrangement {
+            order: vec![
+                "separator".to_owned(),
+                "save".to_owned(),
+                "separator".to_owned(),
+                "separator".to_owned(),
+                "new".to_owned(),
+                "separator".to_owned(),
+            ],
+            hidden: Vec::new(),
+        },
+    );
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        vec![
+            RibbonEntry::Action(RibbonAction::Save),
+            RibbonEntry::Separator,
+            RibbonEntry::Action(RibbonAction::New),
+        ]
+    );
+}
+
+#[test]
+fn a_separator_moves_and_removes_like_a_command() {
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Dfm,
+        RibbonArrangement {
+            order: vec!["new".to_owned(), "save".to_owned(), "open".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    assert!(insert_separator(&mut layout, Mode::Dfm, Some(1)));
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        vec![
+            RibbonEntry::Action(RibbonAction::New),
+            RibbonEntry::Separator,
+            RibbonEntry::Action(RibbonAction::Save),
+            RibbonEntry::Action(RibbonAction::Open),
+        ]
+    );
+    assert!(
+        move_index(&mut layout, Mode::Dfm, 1, 1),
+        "the separator moved"
+    );
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        vec![
+            RibbonEntry::Action(RibbonAction::New),
+            RibbonEntry::Action(RibbonAction::Save),
+            RibbonEntry::Separator,
+            RibbonEntry::Action(RibbonAction::Open),
+        ]
+    );
+    assert!(remove_at(&mut layout, Mode::Dfm, 2), "the divider went");
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        vec![
+            RibbonEntry::Action(RibbonAction::New),
+            RibbonEntry::Action(RibbonAction::Save),
+            RibbonEntry::Action(RibbonAction::Open),
+        ]
+    );
+}
+
+#[test]
+fn a_removed_action_takes_a_dangling_separator_with_it() {
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Dfm,
+        RibbonArrangement {
+            order: vec!["save".to_owned(), "separator".to_owned(), "new".to_owned()],
+            hidden: Vec::new(),
+        },
+    );
+    remove(&mut layout, Mode::Dfm, RibbonAction::New);
+    assert_eq!(
+        order(&layout, Mode::Dfm),
+        vec![RibbonEntry::Action(RibbonAction::Save)],
+        "the separator had nothing left to divide"
+    );
+}
+
+#[test]
+fn a_separator_survives_a_restart_in_its_mode() {
+    let mut layout = Layout::default();
+    assert!(insert_separator(&mut layout, Mode::Dfm, Some(1)));
+    let saved = order(&layout, Mode::Dfm);
+    let text = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(order(&back, Mode::Dfm), saved);
+    assert_eq!(
+        back.ribbons[&Mode::Dfm]
+            .order
+            .iter()
+            .filter(|key| key.as_str() == "separator")
+            .count(),
+        saved
+            .iter()
+            .filter(|entry| **entry == RibbonEntry::Separator)
+            .count()
+    );
+    assert!(
+        !order(&back, Mode::Cam).contains(&RibbonEntry::Separator)
+            || order(&back, Mode::Cam) == default_order(Mode::Cam),
+        "another mode keeps its own arrangement"
+    );
 }
 
 #[test]

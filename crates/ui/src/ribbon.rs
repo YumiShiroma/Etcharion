@@ -250,37 +250,106 @@ impl RibbonAction {
     }
 }
 
+/// The name a separator is stored under in a mode's list.
+const SEPARATOR_KEY: &str = "separator";
+
+/// One stored entry of a mode's ribbon: a command or a divider.
+///
+/// Separators are ordinary entries. The editor adds, moves and removes them
+/// like a command, and a mode keeps its own across restarts. A list never
+/// starts or ends with one and never holds two in a row; every read and every
+/// edit passes through [`normalize`].
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RibbonEntry {
+    /// A command.
+    Action(RibbonAction),
+    /// A divider the owner placed between two groups.
+    Separator,
+}
+
+/// A stored divider is not a command; an action compares as the command it
+/// carries, which lets a test compare a stored list with a command list.
+impl PartialEq<RibbonAction> for RibbonEntry {
+    fn eq(&self, other: &RibbonAction) -> bool {
+        self.action() == Some(*other)
+    }
+}
+
+impl RibbonEntry {
+    /// The stable name the layout stores.
+    pub(crate) const fn key(self) -> &'static str {
+        match self {
+            Self::Action(action) => action.key(),
+            Self::Separator => SEPARATOR_KEY,
+        }
+    }
+
+    /// The entry a stored name stands for, if this build has one.
+    pub(crate) fn from_key(key: &str) -> Option<Self> {
+        if key == SEPARATOR_KEY {
+            Some(Self::Separator)
+        } else {
+            RibbonAction::from_key(key).map(Self::Action)
+        }
+    }
+
+    /// The command, or nothing for a separator.
+    pub(crate) const fn action(self) -> Option<RibbonAction> {
+        match self {
+            Self::Action(action) => Some(action),
+            Self::Separator => None,
+        }
+    }
+}
+
 /// Every command the build knows, in the catalogue's order.
 pub(crate) fn catalogue() -> Vec<RibbonAction> {
     RibbonAction::ALL.to_vec()
 }
 
-/// The factory order for `mode`: the commands it can run, in work order.
+/// The factory order for `mode`: the commands it can run, in work order,
+/// divided at each group change the way the ribbon has always drawn them.
 ///
 /// This is what a mode with no stored arrangement draws and what the editor
 /// compares a row against to decide whether it has been changed.
-pub(crate) fn default_order(mode: Mode) -> Vec<RibbonAction> {
-    RibbonAction::ALL
+pub(crate) fn default_order(mode: Mode) -> Vec<RibbonEntry> {
+    let mut entries = Vec::new();
+    let mut group = None;
+    for action in RibbonAction::ALL
         .into_iter()
         .filter(|action| action.applies(mode))
-        .collect()
+    {
+        if group.is_some_and(|last| last != action.group()) {
+            entries.push(RibbonEntry::Separator);
+        }
+        group = Some(action.group());
+        entries.push(RibbonEntry::Action(action));
+    }
+    normalize(&mut entries);
+    entries
 }
 
 /// The entries `mode` draws: its own order, hidden entries dropped and the
-/// commands the mode cannot run left out.
-pub(crate) fn actions_for(layout: &Layout, mode: Mode) -> Vec<RibbonAction> {
-    order(layout, mode)
+/// commands the mode cannot run left out. A separator left without a neighbour
+/// on either side goes with them.
+pub(crate) fn actions_for(layout: &Layout, mode: Mode) -> Vec<RibbonEntry> {
+    let mut entries: Vec<RibbonEntry> = order(layout, mode)
         .into_iter()
-        .filter(|action| action.applies(mode) && !hidden(layout, mode, *action))
-        .collect()
+        .filter(|entry| match *entry {
+            RibbonEntry::Action(action) => action.applies(mode) && !hidden(layout, mode, action),
+            RibbonEntry::Separator => true,
+        })
+        .collect();
+    normalize(&mut entries);
+    entries
 }
 
 /// One mode's list, in its stored order.
 ///
-/// An unknown name is dropped and a repeated one is kept once. A mode with no
-/// map entry falls back to its own factory list, or to the one list an older
+/// An unknown name is dropped and a repeated command is kept once. A mode with
+/// no map entry falls back to its own factory list, or to the one list an older
 /// file stored for every mode.
-pub(crate) fn order(layout: &Layout, mode: Mode) -> Vec<RibbonAction> {
+pub(crate) fn order(layout: &Layout, mode: Mode) -> Vec<RibbonEntry> {
     if let Some(stored) = layout.ribbons.get(&mode) {
         return read_order(&stored.order);
     }
@@ -291,17 +360,33 @@ pub(crate) fn order(layout: &Layout, mode: Mode) -> Vec<RibbonAction> {
     }
 }
 
-/// Reads stored names in order, dropping unknown and repeated ones.
-fn read_order(stored: &[String]) -> Vec<RibbonAction> {
-    let mut actions: Vec<RibbonAction> = Vec::new();
+/// Reads stored names in order, dropping unknown and repeated commands.
+fn read_order(stored: &[String]) -> Vec<RibbonEntry> {
+    let mut entries: Vec<RibbonEntry> = Vec::new();
     for key in stored {
-        if let Some(action) = RibbonAction::from_key(key)
-            && !actions.contains(&action)
+        let Some(entry) = RibbonEntry::from_key(key) else {
+            continue;
+        };
+        if let Some(action) = entry.action()
+            && entries.iter().any(|seen| seen.action() == Some(action))
         {
-            actions.push(action);
+            continue;
         }
+        entries.push(entry);
     }
-    actions
+    normalize(&mut entries);
+    entries
+}
+
+/// Keeps separators meaningful: one between two commands, never at either end.
+fn normalize(entries: &mut Vec<RibbonEntry>) {
+    entries.dedup_by(|a, b| *a == RibbonEntry::Separator && *b == RibbonEntry::Separator);
+    while entries.first() == Some(&RibbonEntry::Separator) {
+        entries.remove(0);
+    }
+    while entries.last() == Some(&RibbonEntry::Separator) {
+        entries.pop();
+    }
 }
 
 /// Whether `mode` has this entry switched off.
@@ -346,10 +431,15 @@ fn factory(mode: Mode) -> RibbonArrangement {
     RibbonArrangement {
         order: default_order(mode)
             .iter()
-            .map(|action| action.key().to_owned())
+            .map(|entry| entry.key().to_owned())
             .collect(),
         hidden: Vec::new(),
     }
+}
+
+/// Writes a normalised entry list back into a mode's stored names.
+fn write_entries(stored: &mut RibbonArrangement, entries: &[RibbonEntry]) {
+    stored.order = entries.iter().map(|entry| entry.key().to_owned()).collect();
 }
 
 /// Adds `action` to the end of `mode`'s list, unless it is already there.
@@ -358,25 +448,71 @@ fn factory(mode: Mode) -> RibbonArrangement {
 /// is shown again rather than added a second time.
 pub(crate) fn add(layout: &mut Layout, mode: Mode, action: RibbonAction) -> bool {
     let stored = ensure(layout, mode);
-    if stored.order.iter().any(|key| key == action.key()) {
-        let before = stored.hidden.len();
-        stored.hidden.retain(|key| key != action.key());
-        return stored.hidden.len() != before;
-    }
-    stored.order.push(action.key().to_owned());
+    let mut entries = read_order(&stored.order);
+    let hidden_before = stored.hidden.len();
     stored.hidden.retain(|key| key != action.key());
+    if entries.iter().any(|entry| entry.action() == Some(action)) {
+        return stored.hidden.len() != hidden_before;
+    }
+    entries.push(RibbonEntry::Action(action));
+    write_entries(stored, &entries);
     true
 }
 
 /// Removes `action` from `mode`'s list and remembers that it was switched off.
+///
+/// A separator left without a neighbour goes with it.
 pub(crate) fn remove(layout: &mut Layout, mode: Mode, action: RibbonAction) -> bool {
     let stored = ensure(layout, mode);
-    let before = stored.order.len();
-    stored.order.retain(|key| key != action.key());
+    let mut entries = read_order(&stored.order);
+    let before = entries.len();
+    entries.retain(|entry| entry.action() != Some(action));
+    normalize(&mut entries);
+    write_entries(stored, &entries);
     if !stored.hidden.iter().any(|key| key == action.key()) {
         stored.hidden.push(action.key().to_owned());
     }
-    stored.order.len() != before
+    entries.len() != before
+}
+
+/// Removes the entry at `index`, remembering a command as switched off.
+pub(crate) fn remove_at(layout: &mut Layout, mode: Mode, index: usize) -> bool {
+    let stored = ensure(layout, mode);
+    let mut entries = read_order(&stored.order);
+    if index >= entries.len() {
+        return false;
+    }
+    let removed = entries.remove(index);
+    normalize(&mut entries);
+    write_entries(stored, &entries);
+    if let Some(action) = removed.action()
+        && !stored.hidden.iter().any(|key| key == action.key())
+    {
+        stored.hidden.push(action.key().to_owned());
+    }
+    true
+}
+
+/// Inserts a separator into `mode`'s list.
+///
+/// `at` is the gap it is dropped into; without one it takes the place before
+/// the last command, because a trailing separator is not a divider. A list of
+/// fewer than two commands has nowhere to divide and refuses.
+pub(crate) fn insert_separator(layout: &mut Layout, mode: Mode, at: Option<usize>) -> bool {
+    let stored = ensure(layout, mode);
+    let mut entries = read_order(&stored.order);
+    if entries.len() < 2 {
+        return false;
+    }
+    let at = at.unwrap_or(entries.len() - 1).min(entries.len() - 1);
+    let before = entries.clone();
+    entries.insert(at, RibbonEntry::Separator);
+    normalize(&mut entries);
+    if entries == before {
+        return false;
+    }
+    write_entries(stored, &entries);
+    true
 }
 
 /// Moves `action` one place up or down inside `mode`'s list.
@@ -386,34 +522,74 @@ pub(crate) fn move_entry(
     action: RibbonAction,
     delta: isize,
 ) -> bool {
-    let stored = ensure(layout, mode);
-    let Some(at) = stored.order.iter().position(|key| key == action.key()) else {
+    let Some(at) = order(layout, mode)
+        .iter()
+        .position(|entry| entry.action() == Some(action))
+    else {
         return false;
     };
-    let to = at.saturating_add_signed(delta);
-    if to >= stored.order.len() || to == at {
+    move_index(layout, mode, at, delta)
+}
+
+/// Moves the entry at `index` one place up or down.
+pub(crate) fn move_index(layout: &mut Layout, mode: Mode, index: usize, delta: isize) -> bool {
+    let to = index.saturating_add_signed(delta);
+    let stored = ensure(layout, mode);
+    let mut entries = read_order(&stored.order);
+    if index >= entries.len() || to >= entries.len() || to == index {
         return false;
     }
-    stored.order.swap(at, to);
+    let before = entries.clone();
+    entries.swap(index, to);
+    normalize(&mut entries);
+    if entries == before {
+        return false;
+    }
+    write_entries(stored, &entries);
     true
 }
 
-/// Moves `action` to `to`, the index of the row it should sit before.
+/// Moves the entry at `from` to `to`, the gap in the list as it stands.
 ///
-/// The index is read as a gap in the list as it stands, so dropping a row lower
-/// than its old place lands after the target; `to == len` appends.
-pub(crate) fn move_to(layout: &mut Layout, mode: Mode, action: RibbonAction, to: usize) -> bool {
+/// Dropping a row lower than its old place lands after the target; `to == len`
+/// appends. The index is read before the row is lifted, so a drag that ends
+/// where it started changes nothing.
+pub(crate) fn move_to(layout: &mut Layout, mode: Mode, from: usize, to: usize) -> bool {
     let stored = ensure(layout, mode);
-    let Some(at) = stored.order.iter().position(|key| key == action.key()) else {
-        return false;
-    };
-    if to > stored.order.len() {
+    let mut entries = read_order(&stored.order);
+    if from >= entries.len() || to > entries.len() {
         return false;
     }
-    let key = stored.order.remove(at);
-    let to = if at < to { to - 1 } else { to };
-    stored.order.insert(to.min(stored.order.len()), key);
+    let entry = entries.remove(from);
+    let to = if from < to { to - 1 } else { to };
+    entries.insert(to.min(entries.len()), entry);
+    normalize(&mut entries);
+    write_entries(stored, &entries);
     true
+}
+
+/// Appends every command `mode` can run but its list does not carry.
+///
+/// A list saved against an older applicability table can be missing a command
+/// that has since become applicable here: the name is in no mode's `order` for
+/// this mode and `ribbon_seen` already records it, so [`adopt`] would otherwise
+/// leave the row skipped forever. The mode's hidden set is the record of a
+/// deliberate removal, so a name listed there stays out.
+fn fill(layout: &mut Layout, mode: Mode) -> bool {
+    let listed = order(layout, mode);
+    let missing: Vec<RibbonAction> = catalogue()
+        .into_iter()
+        .filter(|action| action.applies(mode))
+        .filter(|action| {
+            !listed.iter().any(|entry| entry.action() == Some(*action))
+                && !hidden(layout, mode, *action)
+        })
+        .collect();
+    let mut changed = false;
+    for action in missing {
+        changed |= add(layout, mode, action);
+    }
+    changed
 }
 
 /// Whether `action` sits in a different place from the factory order.
@@ -422,30 +598,34 @@ pub(crate) fn move_to(layout: &mut Layout, mode: Mode, action: RibbonAction, to:
 pub(crate) fn changed(layout: &Layout, mode: Mode, action: RibbonAction) -> bool {
     let Some(at) = order(layout, mode)
         .iter()
-        .position(|entry| *entry == action)
+        .position(|entry| entry.action() == Some(action))
     else {
         return false;
     };
     match default_order(mode)
         .iter()
-        .position(|entry| *entry == action)
+        .position(|entry| entry.action() == Some(action))
     {
         Some(factory) => factory != at,
         None => true,
     }
 }
 
-/// How many of `mode`'s stored entries are shown.
+/// How many of `mode`'s stored commands are shown.
 pub(crate) fn shown_count(layout: &Layout, mode: Mode) -> usize {
     order(layout, mode)
         .into_iter()
+        .filter_map(|entry| entry.action())
         .filter(|action| !hidden(layout, mode, *action))
         .count()
 }
 
 /// How many commands `mode` can run, which is the denominator of "N of M".
 pub(crate) fn applicable_count(mode: Mode) -> usize {
-    default_order(mode).len()
+    default_order(mode)
+        .iter()
+        .filter(|entry| entry.action().is_some())
+        .count()
 }
 
 /// Gives `mode` its own arrangement, seeding it from the shared one if needed.
@@ -498,27 +678,6 @@ pub(crate) fn migrate(layout: &mut Layout) -> bool {
     true
 }
 
-/// Appends every command `mode` can run but its list does not carry.
-///
-/// A list saved against an older applicability table can be missing a command
-/// that has since become applicable here: the name is in no mode's `order` for
-/// this mode and `ribbon_seen` already records it, so [`adopt`] would otherwise
-/// leave the row skipped forever. The mode's hidden set is the record of a
-/// deliberate removal, so a name listed there stays out.
-fn fill(layout: &mut Layout, mode: Mode) -> bool {
-    let listed = order(layout, mode);
-    let missing: Vec<RibbonAction> = catalogue()
-        .into_iter()
-        .filter(|action| action.applies(mode))
-        .filter(|action| !listed.contains(action) && !hidden(layout, mode, *action))
-        .collect();
-    let mut changed = false;
-    for action in missing {
-        changed |= add(layout, mode, action);
-    }
-    changed
-}
-
 /// Gives every command added since this file was written a place.
 ///
 /// A per-mode list is a snapshot: when the modes split, each one copied the
@@ -539,9 +698,12 @@ pub(crate) fn adopt(layout: &mut Layout) -> bool {
         .into_iter()
         .filter(|action| !seen.contains(action))
         .filter(|action| {
-            !Mode::ALL
-                .into_iter()
-                .any(|mode| order(layout, mode).contains(action) || hidden(layout, mode, *action))
+            !Mode::ALL.into_iter().any(|mode| {
+                order(layout, mode)
+                    .iter()
+                    .any(|entry| entry.action() == Some(*action))
+                    || hidden(layout, mode, *action)
+            })
         })
         .collect();
     let mut changed = false;

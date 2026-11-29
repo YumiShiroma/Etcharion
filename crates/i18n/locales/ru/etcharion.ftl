@@ -68,6 +68,7 @@ prefs-ribbon-remove = Убрать из ленты
 prefs-ribbon-move-up = Выше
 prefs-ribbon-move-down = Ниже
 prefs-ribbon-changed = Отличается от исходного порядка
+prefs-ribbon-separator = — разделитель —
 prefs-ribbon-not-applicable = Эта команда не относится к режиму и пропускается при отрисовке ленты.
 prefs-ribbon-skip-note = пропуск
 prefs-ribbon-empty = Пока пусто; добавьте команду из каталога.

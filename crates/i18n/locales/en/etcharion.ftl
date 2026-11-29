@@ -68,6 +68,7 @@ prefs-ribbon-remove = Remove from the ribbon
 prefs-ribbon-move-up = Move up
 prefs-ribbon-move-down = Move down
 prefs-ribbon-changed = Changed from the default order
+prefs-ribbon-separator = — separator —
 prefs-ribbon-not-applicable = This command does not apply in this mode and is skipped when the ribbon draws.
 prefs-ribbon-skip-note = skipped
 prefs-ribbon-empty = No commands yet; add one from the catalogue.

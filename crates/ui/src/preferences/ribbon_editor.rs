@@ -10,7 +10,7 @@
 //! they were.
 
 use super::*;
-use crate::ribbon::{self, RibbonAction};
+use crate::ribbon::{self, RibbonAction, RibbonEntry};
 
 /// Height of one row in either pane, the same 24 points every page uses.
 const ROW: f32 = 24.0;
@@ -123,14 +123,17 @@ impl Shell {
         });
     }
 
-    /// One tab per mode, with the size of its list.
+    /// One tab per mode, with the number of commands its list carries.
     fn ribbon_tabs(&mut self, ui: &mut egui::Ui) {
         let mut picked = None;
         let current = self.layout.preferences_ribbon_mode;
         ui.horizontal(|ui| {
             for mode in Mode::ALL {
                 let label = self.localizer.tr(mode.short_key());
-                let count = ribbon::order(&self.layout, mode).len();
+                let count = ribbon::order(&self.layout, mode)
+                    .iter()
+                    .filter(|entry| entry.action().is_some())
+                    .count();
                 let text = format!("{label} · {count}");
                 if ui.selectable_label(current == mode, text).clicked() {
                     picked = Some(mode);
@@ -141,6 +144,7 @@ impl Shell {
             && select_mode(&mut self.layout.preferences_ribbon_mode, mode)
         {
             self.preferences.ribbon_drag = None;
+            self.preferences.ribbon_from = None;
             self.preferences.ribbon_drop = None;
         }
     }
@@ -205,6 +209,10 @@ impl Shell {
                         let (content, action_inset) =
                             pane_fit(ui.available_width(), &ui.spacing().scroll);
                         ui.set_width(content);
+                        let separator = self.localizer.tr("prefs-ribbon-separator");
+                        if query.is_empty() || separator.to_lowercase().contains(&query) {
+                            self.catalogue_separator(ui, mode, action_inset, &separator);
+                        }
                         let mut group = "";
                         for action in matches {
                             if action.group() != group {
@@ -220,7 +228,7 @@ impl Shell {
                                 ui,
                                 mode,
                                 action,
-                                listed.contains(&action),
+                                listed.iter().any(|entry| entry.action() == Some(action)),
                                 action_inset,
                             );
                         }
@@ -316,10 +324,73 @@ impl Shell {
         }
     }
 
+    /// The catalogue's separator row: one divider the mode can take.
+    ///
+    /// A separator is not in the command catalogue, since there is only one of
+    /// them and no name to repeat: its own row inserts it where a divider
+    /// belongs, before the last command.
+    fn catalogue_separator(
+        &mut self,
+        ui: &mut egui::Ui,
+        mode: Mode,
+        action_inset: f32,
+        label: &str,
+    ) {
+        let width = ui.available_width();
+        let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, ROW));
+        let response = ui.interact(
+            rect,
+            egui::Id::new(("ribbon-catalogue", "separator", mode)),
+            egui::Sense::click(),
+        );
+        let mut insert = response.double_clicked();
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, ROW),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(fonts::ICON_GRIP)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .selectable(false),
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(label)
+                            .size(11.0)
+                            .color(self.theme.text_secondary()),
+                    )
+                    .truncate()
+                    .selectable(false),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(action_inset);
+                    if ui
+                        .add(
+                            egui::Button::new(egui::RichText::new(fonts::ICON_PLUS).size(10.0))
+                                .frame(false)
+                                .min_size(egui::vec2(16.0, 18.0)),
+                        )
+                        .on_hover_text(self.localizer.tr("prefs-ribbon-add"))
+                        .clicked()
+                    {
+                        insert = true;
+                    }
+                });
+            },
+        );
+        if insert {
+            ribbon::insert_separator(&mut self.layout, mode, None);
+        }
+    }
+
     /// The active mode's list, top to bottom.
     fn ribbon_order(&mut self, ui: &mut egui::Ui, height: f32) {
         let mode = self.layout.preferences_ribbon_mode;
-        let actions = ribbon::order(&self.layout, mode);
+        let entries = ribbon::order(&self.layout, mode);
         let label = self.localizer.tr(mode.short_key());
         ui.horizontal(|ui| {
             ui.label(
@@ -370,7 +441,7 @@ impl Shell {
             .corner_radius(5.0)
             .inner_margin(egui::Margin::symmetric(7, 4))
             .show(ui, |ui| {
-                if actions.is_empty() {
+                if entries.is_empty() {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("prefs-ribbon-empty"))
                             .size(10.5)
@@ -386,17 +457,26 @@ impl Shell {
                         let (content, action_inset) =
                             pane_fit(ui.available_width(), &ui.spacing().scroll);
                         ui.set_width(content);
-                        let mut rows: Vec<(RibbonAction, egui::Rect)> = Vec::new();
-                        for (index, action) in actions.iter().copied().enumerate() {
-                            let rect = self.ribbon_order_row(
-                                ui,
-                                mode,
-                                action,
-                                index,
-                                actions.len(),
-                                action_inset,
-                            );
-                            rows.push((action, rect));
+                        let mut rows: Vec<(RibbonEntry, egui::Rect)> = Vec::new();
+                        for (index, entry) in entries.iter().copied().enumerate() {
+                            let rect = match entry {
+                                RibbonEntry::Action(action) => self.ribbon_order_row(
+                                    ui,
+                                    mode,
+                                    action,
+                                    index,
+                                    entries.len(),
+                                    action_inset,
+                                ),
+                                RibbonEntry::Separator => self.ribbon_separator_row(
+                                    ui,
+                                    mode,
+                                    index,
+                                    entries.len(),
+                                    action_inset,
+                                ),
+                            };
+                            rows.push((entry, rect));
                         }
                         self.ribbon_drag_drop(ui, mode, &rows);
                     });
@@ -436,7 +516,8 @@ impl Shell {
                     .sense(egui::Sense::drag()),
                 );
                 if grip.drag_started() {
-                    self.preferences.ribbon_drag = Some(action);
+                    self.preferences.ribbon_drag = Some(RibbonEntry::Action(action));
+                    self.preferences.ribbon_from = Some(index);
                     self.preferences.ribbon_drop = Some(index);
                 }
                 ui.label(
@@ -510,16 +591,98 @@ impl Shell {
         rect
     }
 
+    /// One stored separator: grip, marker and the same remove and move buttons.
+    fn ribbon_separator_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        mode: Mode,
+        index: usize,
+        len: usize,
+        action_inset: f32,
+    ) -> egui::Rect {
+        let width = ui.available_width();
+        let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, ROW));
+        if self.preferences.ribbon_drop == Some(index) {
+            ui.painter().hline(
+                rect.x_range(),
+                rect.top(),
+                egui::Stroke::new(1.5, self.theme.accent()),
+            );
+        }
+        ui.allocate_ui_with_layout(
+            egui::vec2(width, ROW),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let grip = ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(fonts::ICON_GRIP)
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .sense(egui::Sense::drag()),
+                );
+                if grip.drag_started() {
+                    self.preferences.ribbon_drag = Some(RibbonEntry::Separator);
+                    self.preferences.ribbon_from = Some(index);
+                    self.preferences.ribbon_drop = Some(index);
+                }
+                ui.label(
+                    egui::RichText::new(format!("{:02}", index + 1))
+                        .size(9.5)
+                        .monospace()
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(self.localizer.tr("prefs-ribbon-separator"))
+                            .size(11.0)
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .truncate()
+                    .selectable(false),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.add_space(action_inset);
+                    if ui
+                        .add(egui::Button::new(fonts::ICON_MINUS).frame(false))
+                        .on_hover_text(self.localizer.tr("prefs-ribbon-remove"))
+                        .clicked()
+                    {
+                        ribbon::remove_at(&mut self.layout, mode, index);
+                    }
+                    if index + 1 < len
+                        && ui
+                            .add(egui::Button::new(fonts::arrow_down()).frame(false))
+                            .on_hover_text(self.localizer.tr("prefs-ribbon-move-down"))
+                            .clicked()
+                    {
+                        ribbon::move_index(&mut self.layout, mode, index, 1);
+                    }
+                    if index > 0
+                        && ui
+                            .add(egui::Button::new(fonts::arrow_up()).frame(false))
+                            .on_hover_text(self.localizer.tr("prefs-ribbon-move-up"))
+                            .clicked()
+                    {
+                        ribbon::move_index(&mut self.layout, mode, index, -1);
+                    }
+                });
+            },
+        );
+        rect
+    }
+
     /// Tracks the pointer over the list and applies a released drag.
     fn ribbon_drag_drop(
         &mut self,
         ui: &mut egui::Ui,
         mode: Mode,
-        rows: &[(RibbonAction, egui::Rect)],
+        rows: &[(RibbonEntry, egui::Rect)],
     ) {
-        let Some(action) = self.preferences.ribbon_drag else {
+        if self.preferences.ribbon_drag.is_none() {
             return;
-        };
+        }
         if let Some(pointer) = ui.ctx().pointer_latest_pos() {
             self.preferences.ribbon_drop = rows
                 .iter()
@@ -527,10 +690,13 @@ impl Shell {
                 .or(Some(rows.len()));
         }
         if ui.ctx().input(|input| input.pointer.any_released()) {
-            if let Some(to) = self.preferences.ribbon_drop {
-                ribbon::move_to(&mut self.layout, mode, action, to);
+            if let (Some(from), Some(to)) =
+                (self.preferences.ribbon_from, self.preferences.ribbon_drop)
+            {
+                ribbon::move_to(&mut self.layout, mode, from, to);
             }
             self.preferences.ribbon_drag = None;
+            self.preferences.ribbon_from = None;
             self.preferences.ribbon_drop = None;
         }
     }

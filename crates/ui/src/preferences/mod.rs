@@ -297,7 +297,9 @@ pub(crate) struct PreferencesUi {
     /// What the ribbon catalogue is filtered by.
     pub(crate) ribbon_query: String,
     /// The ribbon row being dragged, if any.
-    pub(crate) ribbon_drag: Option<ribbon::RibbonAction>,
+    pub(crate) ribbon_drag: Option<ribbon::RibbonEntry>,
+    /// The index the dragged row started from.
+    pub(crate) ribbon_from: Option<usize>,
     /// Where a dragged ribbon row would land.
     pub(crate) ribbon_drop: Option<usize>,
     /// Whether the open topic card is folded away.
