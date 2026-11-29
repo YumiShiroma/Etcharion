@@ -520,15 +520,10 @@ fn the_icon_search_filters_the_grid_by_key() {
 }
 
 /// One archive of `members`, in a scratch folder of this test's own.
-fn test_pack(name: &str, members: &[(&str, &[u8])]) -> IconPack {
+fn test_pack(_name: &str, members: &[(&str, &[u8])]) -> (tempfile::TempDir, IconPack) {
     use std::io::Write as _;
-    let dir = std::env::temp_dir().join(format!(
-        "etcharion-prefs-icons-{}-{name}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("a scratch folder");
-    let path = dir.join("icons.zip");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("icons.zip");
     let mut cursor = std::io::Cursor::new(Vec::new());
     {
         let mut writer = zip::ZipWriter::new(&mut cursor);
@@ -541,14 +536,14 @@ fn test_pack(name: &str, members: &[(&str, &[u8])]) -> IconPack {
         writer.finish().expect("a finished archive");
     }
     std::fs::write(&path, cursor.into_inner()).expect("the archive file");
-    IconPack::at(Some(path))
+    (dir, IconPack::at(Some(path)))
 }
 
 #[test]
 fn a_manifest_key_without_a_file_is_missing_rather_than_a_crash() {
     let manifest: &[u8] = br#"{"name":"Gappy","version":1,"keys":["fit","run"]}"#;
     let svg: &[u8] = br##"<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="2" y="2" width="20" height="20" fill="#fff"/></svg>"##;
-    let pack = test_pack(
+    let (_dir, pack) = test_pack(
         "missing-file",
         &[("manifest.json", manifest), ("icons/fit.svg", svg)],
     );

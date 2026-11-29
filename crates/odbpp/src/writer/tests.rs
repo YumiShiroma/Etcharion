@@ -11,11 +11,8 @@ fn flash() -> Point {
     Point::new(Nm::new(3_000_000), Nm::new(-2_000_000))
 }
 
-fn unique_root() -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    static NEXT: AtomicUsize = AtomicUsize::new(0);
-    let id = NEXT.fetch_add(1, Ordering::Relaxed);
-    std::env::temp_dir().join(format!("etcharion-odb-shapes-{}-{id}", std::process::id()))
+fn unique_root() -> tempfile::TempDir {
+    tempfile::tempdir().unwrap()
 }
 
 struct RoundTrip {
@@ -42,9 +39,8 @@ fn round_trip_layer(layer: Layer) -> RoundTrip {
     let mut board = Board::new();
     board.push(layer);
     let root = unique_root();
-    write(&board, &root).unwrap();
-    let parsed = read(&root).unwrap();
-    let _ = std::fs::remove_dir_all(&root);
+    write(&board, root.path()).unwrap();
+    let parsed = read(root.path()).unwrap();
     RoundTrip {
         text,
         layer: parsed.board.layers.into_iter().next().unwrap(),
@@ -696,19 +692,16 @@ fn a_written_job_reads_back() {
     let mut board = etcharion_model::Board::new();
     board.push(layer);
 
-    let root = std::env::temp_dir().join("etcharion-odb-write-test");
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
-    write(&board, &root).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    write(&board, root.path()).unwrap();
 
-    let parsed = read(&root).unwrap();
+    let parsed = read(root.path()).unwrap();
     assert_eq!(parsed.stats.layers, 1);
     assert_eq!(parsed.stats.pads, 1);
     assert_eq!(parsed.stats.lines, 1);
     assert_eq!(parsed.board.layers[0].kind(), LayerKind::Copper);
     assert_eq!(parsed.board.layers[0].side, LayerSide::Top);
     assert_eq!(parsed.board.object_count(), 2);
-    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
@@ -751,10 +744,9 @@ fn components_round_trip_through_the_writer() {
     component.pins.push(second);
     board.components.push(component);
 
-    let root = std::env::temp_dir().join(format!("etcharion-odb-write-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    write(&board, &root).unwrap();
-    let parsed = read(&root).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    write(&board, root.path()).unwrap();
+    let parsed = read(root.path()).unwrap();
     assert_eq!(parsed.board.components.len(), 1);
     assert_eq!(parsed.board.components[0].reference, "R1");
     assert_eq!(parsed.board.components[0].value, "10k");
@@ -763,5 +755,4 @@ fn components_round_trip_through_the_writer() {
         parsed.board.components[0].pins[0].net.as_deref(),
         Some("GND")
     );
-    let _ = std::fs::remove_dir_all(&root);
 }

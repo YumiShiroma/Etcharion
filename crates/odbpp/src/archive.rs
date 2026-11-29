@@ -386,14 +386,10 @@ mod tests {
     use super::*;
     use std::io::Cursor;
 
-    fn scratch(label: &str) -> PathBuf {
-        let root = std::env::temp_dir().join(format!(
-            "etcharion-odb-archive-{label}-{}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("dest")).unwrap();
-        root
+    fn scratch(_label: &str) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("dest")).unwrap();
+        dir
     }
 
     fn zip_bytes(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
@@ -419,11 +415,10 @@ mod tests {
         for name in ["../escape.txt", "..\\escape.txt"] {
             let root = scratch("parent");
             let bytes = zip_bytes(&[(name, b"owned", 0)]);
-            let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+            let error = extract_zip(Cursor::new(bytes), &root.path().join("dest")).unwrap_err();
             assert!(error.to_string().contains(name), "{error}");
-            assert!(!root.join("escape.txt").exists());
-            assert!(!root.join("dest").join("escape.txt").exists());
-            let _ = std::fs::remove_dir_all(&root);
+            assert!(!root.path().join("escape.txt").exists());
+            assert!(!root.path().join("dest").join("escape.txt").exists());
         }
     }
 
@@ -432,11 +427,10 @@ mod tests {
         for name in ["/etc/etcharion-escape", "C:\\etcharion-escape"] {
             let root = scratch("absolute");
             let bytes = zip_bytes(&[(name, b"owned", 0)]);
-            let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+            let error = extract_zip(Cursor::new(bytes), &root.path().join("dest")).unwrap_err();
             assert!(error.to_string().contains(name), "{error}");
-            assert!(!root.join("dest").join("etc").exists());
-            assert!(!root.join("dest").join("etcharion-escape").exists());
-            let _ = std::fs::remove_dir_all(&root);
+            assert!(!root.path().join("dest").join("etc").exists());
+            assert!(!root.path().join("dest").join("etcharion-escape").exists());
         }
     }
 
@@ -457,9 +451,8 @@ mod tests {
             }
             writer.finish().unwrap();
         }
-        let error = extract_zip(cursor, &root.join("dest")).unwrap_err();
+        let error = extract_zip(cursor, &root.path().join("dest")).unwrap_err();
         assert!(error.to_string().contains("limit is 4096"), "{error}");
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -467,10 +460,9 @@ mod tests {
         let root = scratch("ratio");
         let zeros = vec![0u8; 1024 * 1024];
         let bytes = zip_bytes(&[("bomb.bin", &zeros, 0)]);
-        let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+        let error = extract_zip(Cursor::new(bytes), &root.path().join("dest")).unwrap_err();
         assert!(error.to_string().contains("ratio"), "{error}");
-        assert!(!root.join("dest").join("bomb.bin").exists());
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(!root.path().join("dest").join("bomb.bin").exists());
     }
 
     #[test]
@@ -478,10 +470,9 @@ mod tests {
         let root = scratch("symlink");
         // The upper 16 bits of the external attributes are the Unix mode.
         let bytes = zip_bytes(&[("link", b"../../outside", 0o120777 << 16)]);
-        let error = extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap_err();
+        let error = extract_zip(Cursor::new(bytes), &root.path().join("dest")).unwrap_err();
         assert!(error.to_string().contains("symlink"), "{error}");
-        assert!(!root.join("dest").join("link").exists());
-        let _ = std::fs::remove_dir_all(&root);
+        assert!(!root.path().join("dest").join("link").exists());
     }
 
     #[test]
@@ -490,12 +481,11 @@ mod tests {
         // `ZipWriter` refuses to write two entries of one name, so the archive
         // is assembled by hand: a hostile producer is not so careful.
         let bytes = stored_zip(&[("same.txt", b"first", 0), ("same.txt", b"second", 0)]);
-        extract_zip(Cursor::new(bytes), &root.join("dest")).unwrap();
+        extract_zip(Cursor::new(bytes), &root.path().join("dest")).unwrap();
         assert_eq!(
-            std::fs::read(root.join("dest").join("same.txt")).unwrap(),
+            std::fs::read(root.path().join("dest").join("same.txt")).unwrap(),
             b"second"
         );
-        let _ = std::fs::remove_dir_all(&root);
     }
 
     /// A stored-only ZIP that may carry duplicate names.

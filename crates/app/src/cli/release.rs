@@ -406,11 +406,10 @@ mod tests {
         Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
     };
 
-    fn workdir(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("etcharion-release-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
+    fn workdir(_name: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("the test owns this folder");
+        let path = dir.path().to_path_buf();
+        (dir, path)
     }
 
     /// One copper pad with a drill: enough for artwork, a drill file and a
@@ -519,7 +518,7 @@ mod tests {
 
     #[test]
     fn a_package_has_the_artwork_reports_and_a_manifest() {
-        let dir = workdir("full");
+        let (_full_dir, dir) = workdir("full");
         let manifest = package(&good_board(), "board", &options(None, None, false), &dir).unwrap();
         assert_eq!(manifest["gate"], "pass");
         assert!(dir.join("manifest.json").exists());
@@ -550,12 +549,11 @@ mod tests {
         assert!(names.contains(&"board.gtl.gbr".to_owned()));
         assert!(names.contains(&"board.gm1.gbr".to_owned()));
         assert!(names.contains(&"bom.csv".to_owned()));
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_failing_gate_blocks_unless_forced() {
-        let dir = workdir("gate");
+        let (_gate_dir, dir) = workdir("gate");
         let error =
             package(&failing_board(), "board", &options(None, None, false), &dir).unwrap_err();
         assert!(error.contains("gate HOLD"), "{error}");
@@ -565,12 +563,11 @@ mod tests {
             package(&failing_board(), "board", &options(None, None, true), &dir).unwrap();
         assert_eq!(manifest["gate"], "forced");
         assert!(manifest["findings"]["errors"].as_u64().unwrap() > 0);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
     fn a_release_records_the_film_compensation() {
-        let dir = workdir("film");
+        let (_film_dir, dir) = workdir("film");
         // Ten micrometres per side is small enough not to trip the copper
         // spacing rule on this board, and large enough to be visible.
         let spec = etcharion_ops::FilmSpec {
@@ -599,7 +596,7 @@ mod tests {
 
     #[test]
     fn a_panel_without_rails_holds_the_package() {
-        let dir = workdir("panel-gate");
+        let (_panel_dir, dir) = workdir("panel-gate");
         let spec = etcharion_ops::PanelSpec {
             rails: etcharion_ops::RailSides::None,
             ..etcharion_ops::PanelSpec::default()
@@ -629,7 +626,7 @@ mod tests {
 
     #[test]
     fn a_zip_output_contains_the_same_files() {
-        let dir = workdir("zip");
+        let (_zip_dir, dir) = workdir("zip");
         std::fs::create_dir_all(&dir).unwrap();
         let zip_path = dir.join("package.zip");
         let manifest = package(
@@ -647,6 +644,5 @@ mod tests {
         assert!(archive.by_name("board.gtl.gbr").is_ok());
         assert!(archive.by_name("board.drl").is_ok());
         assert!(manifest["files"].as_array().unwrap().len() >= 4);
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

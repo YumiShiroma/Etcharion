@@ -525,17 +525,14 @@ mod tests {
     use std::io::{Cursor, Write as _};
 
     /// A folder of this test's own; the name keeps parallel tests apart.
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("etcharion-icons-{}-{name}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("a scratch folder");
-        dir
+    fn scratch(_name: &str) -> tempfile::TempDir {
+        tempfile::tempdir().expect("a scratch folder")
     }
 
-    /// Writes one archive of `entries` and returns its path.
-    fn pack(name: &str, entries: &[(&str, Vec<u8>)]) -> PathBuf {
-        let path = scratch(name).join("icons.zip");
+    /// Writes one archive of `entries` and returns its folder and path.
+    fn pack(name: &str, entries: &[(&str, Vec<u8>)]) -> (tempfile::TempDir, PathBuf) {
+        let dir = scratch(name);
+        let path = dir.path().join("icons.zip");
         let mut cursor = Cursor::new(Vec::new());
         {
             let mut writer = zip::ZipWriter::new(&mut cursor);
@@ -548,7 +545,7 @@ mod tests {
             writer.finish().expect("a finished archive");
         }
         std::fs::write(&path, cursor.into_inner()).expect("the archive file");
-        path
+        (dir, path)
     }
 
     /// A drawing with enough of a shape for the rasteriser.
@@ -580,7 +577,7 @@ mod tests {
 
     #[test]
     fn a_pack_with_two_icons_loads_and_reports_its_name() {
-        let path = pack(
+        let (_dir, path) = pack(
             "two",
             &[
                 (
@@ -603,7 +600,7 @@ mod tests {
 
     #[test]
     fn an_unknown_key_falls_back_to_the_built_in_icon() {
-        let path = pack(
+        let (_dir, path) = pack(
             "unknown",
             &[
                 (
@@ -623,7 +620,7 @@ mod tests {
 
     #[test]
     fn a_malformed_drawing_is_refused_with_its_key() {
-        let path = pack(
+        let (_dir, path) = pack(
             "malformed",
             &[
                 (
@@ -640,7 +637,8 @@ mod tests {
         assert!(reason.contains("`fit`"), "{reason}");
         assert_eq!(pack.source(Icon::Run), Source::Pack);
         // Importing the same archive is refused, and the message names the key.
-        let mut empty = IconPack::at(Some(scratch("malformed-target").join("icons.zip")));
+        let target = scratch("malformed-target");
+        let mut empty = IconPack::at(Some(target.path().join("icons.zip")));
         let error = empty.import(&path).expect_err("a refused import");
         assert!(error.contains("`fit`"), "{error}");
         assert_eq!(empty.source(Icon::Fit), Source::Bundled);
@@ -648,7 +646,7 @@ mod tests {
 
     #[test]
     fn an_entry_that_leaves_the_root_is_refused_with_its_name() {
-        let path = pack(
+        let (_dir, path) = pack(
             "traversal",
             &[
                 (
@@ -666,7 +664,7 @@ mod tests {
 
     #[test]
     fn a_manifest_without_keys_uses_the_drawings_that_are_there() {
-        let path = pack(
+        let (_dir, path) = pack(
             "no-keys",
             &[
                 ("manifest.json", manifest(r#"{"name":"Bare","version":1}"#)),
@@ -683,7 +681,7 @@ mod tests {
 
     #[test]
     fn removing_the_pack_brings_the_built_ins_back() {
-        let source = pack(
+        let (_source_dir, source) = pack(
             "remove-source",
             &[
                 (
@@ -693,7 +691,8 @@ mod tests {
                 ("icons/fit.svg", svg().to_vec()),
             ],
         );
-        let mut pack = IconPack::at(Some(scratch("remove").join("icons.zip")));
+        let target = scratch("remove");
+        let mut pack = IconPack::at(Some(target.path().join("icons.zip")));
         pack.import(&source).expect("an imported pack");
         assert_eq!(pack.source(Icon::Fit), Source::Pack);
         assert!(pack.remove().expect("a removal"));
@@ -718,7 +717,7 @@ mod tests {
 
     #[test]
     fn a_pack_drawing_makes_one_texture() {
-        let path = pack(
+        let (_dir, path) = pack(
             "texture",
             &[
                 (

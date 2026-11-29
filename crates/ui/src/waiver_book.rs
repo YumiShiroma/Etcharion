@@ -264,10 +264,8 @@ mod tests {
 
     #[test]
     fn a_missing_book_is_empty() {
-        let missing = std::env::temp_dir().join(format!(
-            "etcharion-waivers-missing-{}.json",
-            std::process::id()
-        ));
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
         let book = WaiverBook::load_from(Some(&missing));
         assert!(book.signatures.is_empty() && book.boards.is_empty());
     }

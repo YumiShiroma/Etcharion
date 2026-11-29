@@ -571,9 +571,8 @@ mod tests {
     fn an_archive_round_trips_through_its_json_member() {
         let mut board = board();
         collect_apertures(&mut board);
-        let dir = std::env::temp_dir().join("etcharion-aperture-library-test");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("apertures.zip");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("apertures.zip");
         let path_text = path.to_string_lossy().to_string();
         assert_eq!(export_apertures_zip(&board, &path_text).unwrap(), 1);
 
@@ -589,7 +588,6 @@ mod tests {
                 diameter: Nm::new(1_000_000)
             })
         );
-        std::fs::remove_file(&path).ok();
     }
 
     #[test]

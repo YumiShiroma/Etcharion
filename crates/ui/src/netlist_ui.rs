@@ -467,19 +467,16 @@ mod tests {
         etcharion_dfm::Profile::empty("test", "Test")
     }
 
-    fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "etcharion-ui-netlist-{}-{name}",
-            std::process::id()
-        ));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).expect("test folder");
-        dir
+    fn folder(name: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("test folder");
+        let path = dir.path().join(name);
+        std::fs::create_dir_all(&path).expect("test folder");
+        (dir, path)
     }
 
     #[test]
     fn attaching_a_d356_file_sets_the_imported_source_and_asks_for_a_rerun() {
-        let dir = folder("attach");
+        let (_dir, dir) = folder("attach");
         let file = dir.join("synthetic.ipc");
         std::fs::write(&file, three_nets()).expect("netlist");
         let mut ui = NetlistUi::default();
@@ -502,12 +499,11 @@ mod tests {
             "{}",
             report.net_summary()
         );
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn attaching_without_a_report_only_arms_the_run() {
-        let dir = folder("armed");
+        let (_dir, dir) = folder("armed");
         let file = dir.join("synthetic.ipc");
         std::fs::write(&file, three_nets()).expect("netlist");
         let mut ui = NetlistUi::default();
@@ -520,12 +516,11 @@ mod tests {
             ui.display_name(&Localizer::new("en").unwrap()),
             "synthetic.ipc"
         );
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn removing_the_attachment_returns_the_next_run_to_extracted() {
-        let dir = folder("remove");
+        let (_dir, dir) = folder("remove");
         let file = dir.join("synthetic.ipc");
         std::fs::write(&file, three_nets()).expect("netlist");
         let mut ui = NetlistUi::default();
@@ -544,12 +539,11 @@ mod tests {
             Some(etcharion_model::NetSource::Extracted)
         );
         assert!(extracted.net_summary().contains("extracted"));
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]
     fn auto_detection_takes_one_file_and_refuses_two() {
-        let one = folder("one");
+        let (_one_dir, one) = folder("one");
         std::fs::write(one.join("board.ipc"), three_nets()).expect("netlist");
         let mut ui = NetlistUi::default();
         assert_eq!(
@@ -557,9 +551,8 @@ mod tests {
             Detection::Attached("board.ipc".to_owned())
         );
         assert!(ui.attachment().is_some());
-        std::fs::remove_dir_all(&one).ok();
 
-        let two = folder("two");
+        let (_two_dir, two) = folder("two");
         std::fs::write(two.join("a.ipc"), three_nets()).expect("netlist");
         std::fs::write(two.join("b.d356"), three_nets()).expect("netlist");
         let mut ui = NetlistUi::default();
@@ -569,12 +562,11 @@ mod tests {
         );
         assert!(ui.attachment().is_none());
         assert_eq!(ui.candidates.len(), 2);
-        std::fs::remove_dir_all(&two).ok();
     }
 
     #[test]
     fn a_file_without_the_header_is_refused_with_a_message() {
-        let dir = folder("bad");
+        let (_dir, dir) = folder("bad");
         let file = dir.join("not-a-netlist.txt");
         std::fs::write(&file, "this is not a netlist\n").expect("file");
         let mut ui = NetlistUi::default();
@@ -585,6 +577,5 @@ mod tests {
         assert!(error.contains("IPC-D-356"), "{error}");
         assert!(ui.attachment().is_none());
         assert!(ui.error.is_some());
-        std::fs::remove_dir_all(&dir).ok();
     }
 }

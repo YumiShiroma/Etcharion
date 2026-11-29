@@ -851,8 +851,8 @@ mod tests {
 
     #[test]
     fn the_folder_history_keeps_the_newest_six_without_repeats() {
-        let root = std::env::temp_dir().join("etcharion-browser-history");
-        let _ = std::fs::remove_dir_all(&root);
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let root = scratch.path().to_path_buf();
         let folders = (0..8)
             .map(|step| {
                 let dir = root.join(step.to_string());
@@ -880,7 +880,6 @@ mod tests {
         assert!(!recent.contains(&folders[4]));
         assert!(!recent.contains(&folders[7]));
         assert_eq!(browser.recent_folders(2, &privacy).len(), 2);
-        std::fs::remove_dir_all(&root).expect("the test owns this folder");
     }
 
     #[test]
@@ -939,14 +938,13 @@ mod tests {
 
     #[test]
     fn a_folder_is_read_without_hidden_files() {
-        let dir = std::env::temp_dir().join(format!("etcharion-browser-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        std::fs::create_dir_all(&dir).unwrap();
+        let scratch = tempfile::tempdir().unwrap();
+        let dir = scratch.path();
         std::fs::write(dir.join("pad.gbr"), "x").unwrap();
         std::fs::write(dir.join(".hidden"), "x").unwrap();
         std::fs::create_dir(dir.join("nested")).unwrap();
 
-        let entries = read_entries(&dir);
+        let entries = read_entries(dir);
         let names = entries
             .iter()
             .map(|entry| entry.name.as_str())
@@ -954,7 +952,6 @@ mod tests {
         assert!(names.contains(&"pad.gbr"));
         assert!(names.contains(&"nested"));
         assert!(!names.contains(&".hidden"));
-        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

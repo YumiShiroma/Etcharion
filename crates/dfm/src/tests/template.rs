@@ -5,10 +5,8 @@ use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point}
 
 #[test]
 fn no_template_is_available_without_a_file() {
-    let missing = std::env::temp_dir().join(format!(
-        "etcharion-template-missing-{}.json",
-        std::process::id()
-    ));
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.json");
     let error = crate::Template::read(&missing).expect_err("a missing file is not a template");
     assert!(
         error.to_string().contains("cannot read the template"),

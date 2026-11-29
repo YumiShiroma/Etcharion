@@ -260,26 +260,24 @@ SE\n";
 
 #[test]
 fn a_matrix_name_cannot_leave_the_job_root() {
-    let root = std::env::temp_dir().join(format!("etcharion-odb-escape-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(root.join("matrix")).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(root.path().join("matrix")).unwrap();
 
     let step = "STEP {\n    NAME=../../../..\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n";
-    std::fs::write(root.join("matrix/matrix"), step).unwrap();
-    let error = read_job(&root).expect_err("a traversing step is refused");
+    std::fs::write(root.path().join("matrix/matrix"), step).unwrap();
+    let error = read_job(root.path()).expect_err("a traversing step is refused");
     assert!(
         matches!(&error, OdbError::Escape(name) if name == "../../../.."),
         "{error}"
     );
 
     let layer = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=../outside\n    POLARITY=POSITIVE\n}\n";
-    std::fs::write(root.join("matrix/matrix"), layer).unwrap();
-    let error = read_job(&root).expect_err("a traversing layer is refused");
+    std::fs::write(root.path().join("matrix/matrix"), layer).unwrap();
+    let error = read_job(root.path()).expect_err("a traversing layer is refused");
     assert!(
         matches!(&error, OdbError::Escape(name) if name == "../outside"),
         "{error}"
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
@@ -321,10 +319,9 @@ fn unknown_symbols_are_counted_not_guessed() {
 }
 
 /// A synthetic one-layer job, with an `eda/data` netlist when one is given.
-fn synthetic_job(tag: &str, eda: Option<&str>) -> std::path::PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("etcharion-odb-nets-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn synthetic_job(_tag: &str, eda: Option<&str>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     std::fs::create_dir_all(root.join("matrix")).unwrap();
     std::fs::write(
         root.join("matrix/matrix"),
@@ -349,7 +346,7 @@ L 1.0 1.0 4.0 1.0 0 P 0\n",
         std::fs::create_dir_all(root.join("steps/pcb/eda")).unwrap();
         std::fs::write(root.join("steps/pcb/eda/data"), eda).unwrap();
     }
-    root
+    dir
 }
 
 fn net_names(board: &etcharion_model::Board) -> Vec<Option<String>> {
@@ -376,7 +373,7 @@ FID C 0 2\n\
 NET BETA\n\
 FID C 0 1\n";
     let root = synthetic_job("named", Some(eda));
-    let parsed = read_job(&root).unwrap();
+    let parsed = read_job(root.path()).unwrap();
     assert_eq!(parsed.stats.nets, 2);
     assert_eq!(parsed.stats.net_conflicts, 0);
     assert_eq!(
@@ -387,25 +384,22 @@ FID C 0 1\n";
             Some("ALPHA".to_owned())
         ]
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_feature_named_by_two_nets_is_counted_and_left_unattributed() {
     let eda = "UNITS=MM\nLYR F.CU\nNET ALPHA\nFID C 0 0\nNET BETA\nFID C 0 0\n";
     let root = synthetic_job("conflict", Some(eda));
-    let parsed = read_job(&root).unwrap();
+    let parsed = read_job(root.path()).unwrap();
     assert_eq!(parsed.stats.net_conflicts, 1);
     assert_eq!(parsed.stats.nets, 0);
     assert_eq!(net_names(&parsed.board)[0], None);
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_job_with_no_netlist_names_nothing() {
     let root = synthetic_job("bare", None);
-    let parsed = read_job(&root).unwrap();
+    let parsed = read_job(root.path()).unwrap();
     assert_eq!(parsed.stats.nets, 0);
     assert!(net_names(&parsed.board).iter().all(Option::is_none));
-    let _ = std::fs::remove_dir_all(&root);
 }

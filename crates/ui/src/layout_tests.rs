@@ -569,14 +569,14 @@ fn the_preferences_topic_survives_a_restart_and_clamps_to_the_list() {
     assert_eq!(old.preferences_topic, 0);
 
     // A file naming a page this build no longer has keeps the last page.
-    let path = std::env::temp_dir().join(format!("etcharion-topic-{}.json", std::process::id()));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("topic.json");
     let future = Layout {
         preferences_topic: 99,
         ..Layout::default()
     };
     std::fs::write(&path, serde_json::to_string(&future).unwrap()).unwrap();
     let loaded = Layout::load_from(Some(&path), &Privacy::default());
-    let _ = std::fs::remove_file(&path);
     assert_eq!(
         loaded.preferences_topic,
         crate::preferences::PrefTopic::ALL.len() - 1
@@ -585,8 +585,8 @@ fn the_preferences_topic_survives_a_restart_and_clamps_to_the_list() {
 
 #[test]
 fn a_stale_recent_entry_under_a_private_root_disappears_on_load() {
-    let root = std::env::temp_dir().join(format!("etcharion-private-load-{}", std::process::id()));
-    std::fs::create_dir_all(&root).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().to_path_buf();
     let private = root.join("job.etchio");
     let sibling = root
         .with_file_name(format!(
@@ -594,7 +594,7 @@ fn a_stale_recent_entry_under_a_private_root_disappears_on_load() {
             root.file_name().unwrap().to_string_lossy()
         ))
         .join("job.etchio");
-    let path = root.with_extension("json");
+    let path = root.join("layout.json");
     let saved = Layout {
         recent: vec![private.display().to_string(), sibling.display().to_string()],
         ..Layout::default()
@@ -603,8 +603,6 @@ fn a_stale_recent_entry_under_a_private_root_disappears_on_load() {
 
     let privacy = Privacy::new(false, vec![root.clone()]);
     let loaded = Layout::load_from(Some(&path), &privacy);
-    std::fs::remove_file(&path).ok();
-    std::fs::remove_dir_all(&root).ok();
 
     assert!(
         !loaded
@@ -626,10 +624,8 @@ fn a_stale_recent_entry_under_a_private_root_disappears_on_load() {
 
 #[test]
 fn a_missing_layout_file_keeps_the_defaults() {
-    let missing = std::env::temp_dir().join(format!(
-        "etcharion-layout-missing-{}.json",
-        std::process::id()
-    ));
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing.json");
     let layout = Layout::load_from(Some(&missing), &Privacy::default());
     assert_eq!(layout, Layout::default());
 }

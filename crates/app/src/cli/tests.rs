@@ -175,10 +175,8 @@ fn a_project_archive_loads_like_any_other_source() {
     );
     board.push(layer);
 
-    let path = std::env::temp_dir().join(format!(
-        "etcharion-load-archive-{}.etchio",
-        std::process::id()
-    ));
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("archive.etchio");
     let sources = vec![etcharion_project::SourceFile {
         member: "gerbers/F.Cu.gbr".to_owned(),
         name: "F.Cu.gbr".to_owned(),
@@ -192,7 +190,6 @@ fn a_project_archive_loads_like_any_other_source() {
     assert_eq!(loaded.board.layers.len(), 1);
     assert_eq!(loaded.board.object_count(), 1);
     assert_eq!(loaded.sources.len(), 1);
-    let _ = std::fs::remove_file(&path);
 }
 
 #[test]
@@ -219,23 +216,22 @@ fn importing_the_same_file_twice_renames_the_second_layer() {
 
 #[test]
 fn stencil_output_writes_only_paste_layers() {
-    let root = std::env::temp_dir().join(format!("etcharion-stencil-in-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).expect("input directory");
+    let root_dir = tempfile::tempdir().unwrap();
+    let root = root_dir.path();
     std::fs::write(
         root.join("board.gtl"),
         "G04 conformance fixture*\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\nX10000000Y10000000D03*\nM02*\n",
     )
     .expect("input file");
-    let out = std::env::temp_dir().join(format!("etcharion-stencil-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&out);
+    let out_dir = tempfile::tempdir().unwrap();
+    let out = out_dir.path();
     let code = crate::cli::stencil_cli(&[
         root.display().to_string(),
         "-o".to_owned(),
         out.display().to_string(),
     ]);
     assert_eq!(code, 0);
-    let names = std::fs::read_dir(&out)
+    let names = std::fs::read_dir(out)
         .expect("output directory")
         .filter_map(Result::ok)
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
@@ -243,8 +239,6 @@ fn stencil_output_writes_only_paste_layers() {
     assert_eq!(names.len(), 1, "{names:?}");
     assert!(names[0].contains("Paste"), "{names:?}");
     assert!(names[0].ends_with(".gbr"), "{names:?}");
-    let _ = std::fs::remove_dir_all(&root);
-    let _ = std::fs::remove_dir_all(&out);
 }
 
 #[test]
@@ -253,14 +247,12 @@ fn a_cancelled_export_writes_no_files() {
     board.push(Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top));
     let progress = etcharion_ui::Progress::new(1);
     progress.cancel();
-    let out = std::env::temp_dir().join(format!("etcharion-cancelled-{}", std::process::id()));
-    std::fs::create_dir_all(&out).expect("output directory");
-    let error =
-        crate::cli::export::write_selected_with(&board, &out, "test", &[0], Some(&progress))
-            .expect_err("cancelled");
+    let out_dir = tempfile::tempdir().unwrap();
+    let out = out_dir.path();
+    let error = crate::cli::export::write_selected_with(&board, out, "test", &[0], Some(&progress))
+        .expect_err("cancelled");
     assert_eq!(error, "cancelled");
-    assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
-    let _ = std::fs::remove_dir_all(&out);
+    assert_eq!(std::fs::read_dir(out).unwrap().count(), 0);
 }
 
 /// A name with Cyrillic letters is valid UTF-8 on every platform; every file
@@ -270,15 +262,14 @@ fn non_ascii_file_names_are_read() {
     const GERBER: &[u8] =
         b"G04 test*\n%FSLAX44Y44*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n";
     const DRILL: &[u8] = b"M48\nMETRIC\nT1C0.800\n%\nT1\nX10.0Y5.0\nM30\n";
-    let dir = std::env::temp_dir().join(format!("etcharion-unicode-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("the test owns this folder");
+    let scratch = tempfile::tempdir().unwrap();
+    let dir = scratch.path();
     for name in ["плата.gbr", "Плата 1.gbr", "top – копия.gbr"] {
         std::fs::write(dir.join(name), GERBER).expect("write a Gerber");
     }
     std::fs::write(dir.join("схема (2).drl"), DRILL).expect("write a drill");
 
-    let loaded = crate::cli::load(&dir).expect("every Unicode name is read");
+    let loaded = crate::cli::load(dir).expect("every Unicode name is read");
     assert_eq!(loaded.board.layers.len(), 4, "{}", loaded.summary);
     let names = loaded
         .board
@@ -297,7 +288,6 @@ fn non_ascii_file_names_are_read() {
             "{expected} missing from {names:?}"
         );
     }
-    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// Three exports of one board describe the same copper, and a reader that only
@@ -497,16 +487,9 @@ fn the_old_identifier_is_refused_with_both_profile_sources_named() {
 ///
 /// The geometry is invented here, not copied from a job: the reader and the
 /// annular rule are the subject, and a real board would only add noise.
-fn synthetic_via_job(tag: &str, pad_mm: Option<f64>) -> std::path::PathBuf {
-    use std::sync::atomic::{AtomicU64, Ordering};
-    static SERIAL: AtomicU64 = AtomicU64::new(0);
-    let root = std::env::temp_dir().join(format!(
-        "etcharion-odb-via-{}-{}-{}",
-        std::process::id(),
-        SERIAL.fetch_add(1, Ordering::Relaxed),
-        tag
-    ));
-    let _ = std::fs::remove_dir_all(&root);
+fn synthetic_via_job(_tag: &str, pad_mm: Option<f64>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     std::fs::create_dir_all(root.join("matrix")).unwrap();
 
     let mut matrix = String::from("STEP {\n    NAME=PCB\n}\n");
@@ -543,17 +526,15 @@ fn synthetic_via_job(tag: &str, pad_mm: Option<f64>) -> std::path::PathBuf {
         "UNITS=MM\n$0 r300.0000\nP 10.0 10.0 0 P 0 0\n",
     )
     .unwrap();
-    root
+    dir
 }
 
 fn synthetic_report(pad_mm: Option<f64>, tag: &str) -> etcharion_dfm::Report {
     let root = synthetic_via_job(tag, pad_mm);
-    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let parsed = etcharion_odbpp::read(root.path()).unwrap();
     let profile =
         example_template().create_profile("test", "Test", etcharion_dfm::Level::Advanced, 35, 2);
-    let report = etcharion_dfm::run(&parsed.board, &profile);
-    let _ = std::fs::remove_dir_all(&root);
-    report
+    etcharion_dfm::run(&parsed.board, &profile)
 }
 
 #[test]
@@ -608,10 +589,9 @@ fn a_drill_with_no_pad_is_not_a_thin_ring() {
 
 /// A one-layer ODB++ job whose features are the given body, with an optional
 /// `eda/data` netlist.
-fn named_odb_job(tag: &str, features: &str, eda: Option<&str>) -> std::path::PathBuf {
-    let root =
-        std::env::temp_dir().join(format!("etcharion-dfm-nets-{}-{tag}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+fn named_odb_job(_tag: &str, features: &str, eda: Option<&str>) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     std::fs::create_dir_all(root.join("matrix")).unwrap();
     std::fs::write(
         root.join("matrix/matrix"),
@@ -625,7 +605,7 @@ fn named_odb_job(tag: &str, features: &str, eda: Option<&str>) -> std::path::Pat
         std::fs::create_dir_all(root.join("steps/pcb/eda")).unwrap();
         std::fs::write(root.join("steps/pcb/eda/data"), eda).unwrap();
     }
-    root
+    dir
 }
 
 fn test_profile() -> etcharion_dfm::Profile {
@@ -655,7 +635,7 @@ FID C 0 1\n";
 #[test]
 fn a_bridge_between_two_named_odb_nets_is_one_short() {
     let root = named_odb_job("bridge", TWO_PADS_AND_A_BRIDGE, Some(TWO_NETS));
-    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let parsed = etcharion_odbpp::read(root.path()).unwrap();
     let report = super::net::run_dfm(&parsed.board, &test_profile());
     let shorts = report
         .findings
@@ -670,13 +650,12 @@ fn a_bridge_between_two_named_odb_nets_is_one_short() {
         Some(etcharion_model::NetSource::Imported)
     );
     assert!(report.to_markdown().contains("Nets: 2 imported"));
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_gap_between_the_same_two_named_odb_nets_is_not_a_short() {
     let root = named_odb_job("gap", TWO_PADS_AND_A_GAP, Some(TWO_NETS));
-    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let parsed = etcharion_odbpp::read(root.path()).unwrap();
     let report = super::net::run_dfm(&parsed.board, &test_profile());
     assert!(
         !report
@@ -690,13 +669,12 @@ fn a_gap_between_the_same_two_named_odb_nets_is_not_a_short() {
         report.net_source,
         Some(etcharion_model::NetSource::Imported)
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn a_net_less_odb_job_falls_back_to_extracted_and_reports_no_short() {
     let root = named_odb_job("bare", TWO_PADS_AND_A_BRIDGE, None);
-    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let parsed = etcharion_odbpp::read(root.path()).unwrap();
     let report = super::net::run_dfm(&parsed.board, &test_profile());
     assert_eq!(
         report.net_source,
@@ -711,7 +689,6 @@ fn a_net_less_odb_job_falls_back_to_extracted_and_reports_no_short() {
         "{:?}",
         report.findings
     );
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 const X2_NETS: &str = "%FSLAX36Y36*%\n\
@@ -829,9 +806,8 @@ const IPC_SHORT: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
 
 #[test]
 fn a_crossing_between_two_named_ipc_nets_is_one_short() {
-    let root = std::env::temp_dir().join(format!("etcharion-dfm-ipc-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
-    std::fs::create_dir_all(&root).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     let path = root.join("board.cvg");
     std::fs::write(&path, IPC_SHORT).unwrap();
     let parsed = etcharion_ipc2581::read(&path).unwrap();
@@ -845,13 +821,12 @@ fn a_crossing_between_two_named_ipc_nets_is_one_short() {
     assert!(shorts[0].message.contains("ALPHA"), "{}", shorts[0].message);
     assert!(shorts[0].message.contains("BETA"), "{}", shorts[0].message);
     assert!(report.to_markdown().contains("Nets: 2 imported"));
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 #[test]
 fn one_name_on_two_layers_is_one_imported_net() {
-    let root = std::env::temp_dir().join(format!("etcharion-dfm-layers-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&root);
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
     std::fs::create_dir_all(root.join("matrix")).unwrap();
     std::fs::write(
         root.join("matrix/matrix"),
@@ -873,12 +848,11 @@ fn one_name_on_two_layers_is_one_imported_net() {
         "UNITS=MM\nLYR F.CU B.CU\nNET ALPHA\nFID C 0 0\nFID C 1 0\n",
     )
     .unwrap();
-    let parsed = etcharion_odbpp::read(&root).unwrap();
+    let parsed = etcharion_odbpp::read(root).unwrap();
     let imported = etcharion_dfm::imported_nets(&parsed.board).expect("named copper");
     assert_eq!(imported.len(), 1, "one name is one net on both layers");
     let report = super::net::run_dfm(&parsed.board, &test_profile());
     assert!(report.to_markdown().contains("Nets: 1 imported"));
-    let _ = std::fs::remove_dir_all(&root);
 }
 
 mod ipc356;

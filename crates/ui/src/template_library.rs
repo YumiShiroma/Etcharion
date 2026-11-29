@@ -124,23 +124,22 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/jlcpcb-rigid.json")
     }
 
-    fn scratch(name: &str) -> PathBuf {
-        let dir =
-            std::env::temp_dir().join(format!("etcharion-templates-{name}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        dir
+    fn scratch(_name: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let path = dir.path().to_path_buf();
+        (dir, path)
     }
 
     #[test]
     fn an_empty_install_has_no_template() {
-        let dir = scratch("empty");
+        let (_dir, dir) = scratch("empty");
         let library = TemplateLibrary::load_from(Some(&dir));
         assert!(library.templates.is_empty());
     }
 
     #[test]
     fn importing_the_example_lists_it_with_its_rows() {
-        let dir = scratch("import");
+        let (_dir, dir) = scratch("import");
         let mut library = TemplateLibrary::default();
         let id = library
             .import_into(&example(), Some(&dir))
@@ -155,7 +154,7 @@ mod tests {
 
     #[test]
     fn importing_the_second_example_lists_it_with_its_board_type() {
-        let dir = scratch("import-jlcpcb");
+        let (_dir, dir) = scratch("import-jlcpcb");
         let mut library = TemplateLibrary::default();
         let id = library
             .import_into(&second_example(), Some(&dir))
@@ -174,7 +173,7 @@ mod tests {
 
     #[test]
     fn every_board_type_example_imports_beside_the_others() {
-        let dir = scratch("import-all");
+        let (_dir, dir) = scratch("import-all");
         let mut library = TemplateLibrary::default();
         for name in [
             "rezonit-rigid",
@@ -204,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_template_without_a_source_is_refused_before_it_is_copied() {
-        let dir = scratch("nosource");
+        let (_dir, dir) = scratch("nosource");
         std::fs::create_dir_all(&dir).expect("scratch dir");
         let source = dir.join("input.json");
         std::fs::write(

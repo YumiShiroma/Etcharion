@@ -1488,6 +1488,7 @@ dependencies = [
  "etcharion-render",
  "etcharion-ui",
  "serde_json",
+ "tempfile",
  "zip",
 ]
 
@@ -1500,6 +1501,7 @@ dependencies = [
  "rstar",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
 ]
 
@@ -1588,6 +1590,7 @@ dependencies = [
  "etcharion-model",
  "flate2",
  "tar",
+ "tempfile",
  "thiserror 2.0.21",
  "zip",
 ]
@@ -1600,6 +1603,7 @@ dependencies = [
  "etcharion-model",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "zip",
 ]
@@ -1618,6 +1622,7 @@ dependencies = [
  "etcharion-ops",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "zip",
 ]
@@ -1656,6 +1661,7 @@ dependencies = [
  "resvg",
  "serde",
  "serde_json",
+ "tempfile",
  "zip",
 ]
 

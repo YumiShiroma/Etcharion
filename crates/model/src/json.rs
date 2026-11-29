@@ -218,8 +218,10 @@ mod tests {
 
     #[test]
     fn a_missing_file_is_an_error_rather_than_a_default() {
-        let missing = std::env::temp_dir().join("etcharion-json-does-not-exist.json");
-        let error = read_text(&missing).expect_err("missing");
+        // `model` may depend only on serde, serde_json and thiserror, so this
+        // test cannot take `tempfile`; the path is never created either way.
+        let missing = std::path::Path::new("/nonexistent/etcharion-json-does-not-exist.json");
+        let error = read_text(missing).expect_err("missing");
         assert!(matches!(error, JsonError::Read { .. }), "{error}");
     }
 }

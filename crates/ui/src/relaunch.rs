@@ -360,14 +360,11 @@ mod tests {
         }
     }
 
-    fn scratch(label: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!(
-            "etcharion-{label}-{}-{}",
-            std::process::id(),
-            now_stamp()
-        ));
+    fn scratch(label: &str) -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("the test owns this folder");
+        let folder = dir.path().join(label);
         std::fs::create_dir_all(&folder).expect("the test owns this folder");
-        folder
+        (dir, folder)
     }
 
     #[test]
@@ -456,7 +453,7 @@ mod tests {
 
     #[test]
     fn two_relaunches_are_allowed_per_suspend_and_the_third_is_not() {
-        let folder = scratch("ledger");
+        let (_dir, folder) = scratch("ledger");
         let path = folder.join("relaunch.count");
         assert!(allowed(Trigger::Auto, &path, 61));
         assert_eq!(record(&path, 61).map(|counts| counts.relaunches), Some(1));
@@ -468,12 +465,11 @@ mod tests {
         );
         // A later suspend is a new chain.
         assert!(allowed(Trigger::Auto, &path, 62));
-        std::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn the_manual_restart_ignores_the_cap() {
-        let folder = scratch("manual");
+        let (_manual_dir, folder) = scratch("manual");
         let path = folder.join("relaunch.count");
         record(&path, 61);
         record(&path, 61);
@@ -482,12 +478,11 @@ mod tests {
             allowed(Trigger::Manual, &path, 61),
             "the operator's escape hatch cannot be blocked by the guard"
         );
-        std::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]
     fn a_recovery_copy_is_named_beside_the_layout_and_opens() {
-        let base = scratch("recovery");
+        let (_recovery_dir, base) = scratch("recovery");
         let path = recovery_path_in(&base, 61);
         assert_eq!(
             path.file_name().and_then(std::ffi::OsStr::to_str),
@@ -512,7 +507,6 @@ mod tests {
             !read.board.layers.is_empty(),
             "the copy has the board's layer"
         );
-        std::fs::remove_dir_all(&base).ok();
     }
 
     #[test]

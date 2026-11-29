@@ -73,12 +73,10 @@ M02*
 
     #[test]
     fn a_macro_arrives_with_its_rings() {
-        let dir = std::env::temp_dir().join("etcharion-aperture-file-test");
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("macro.gbr");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("macro.gbr");
         std::fs::write(&path, GERBER).unwrap();
         let apertures = read_gerber_apertures(&path).unwrap();
-        std::fs::remove_file(&path).ok();
         assert_eq!(apertures.len(), 2);
         assert_eq!(apertures[0].code, 10);
         assert!(matches!(apertures[0].shape, ApertureShape::Circle { .. }));

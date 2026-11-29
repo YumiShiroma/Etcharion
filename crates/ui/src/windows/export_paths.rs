@@ -177,8 +177,8 @@ mod tests {
 
     #[test]
     fn a_destination_that_is_the_wrong_kind_is_caught_before_the_write() {
-        let root = std::env::temp_dir().join("etcharion-export-fault");
-        let _ = std::fs::remove_dir_all(&root);
+        let dir = tempfile::tempdir().expect("the test owns this folder");
+        let root = dir.path();
         std::fs::create_dir_all(root.join("taken")).expect("the test owns this folder");
         std::fs::write(root.join("taken.pdx"), b"x").expect("the test owns this file");
         assert_eq!(
@@ -194,7 +194,6 @@ mod tests {
         assert_eq!(destination_fault(&root.join("taken.pdx"), false), None);
         // A destination that does not exist yet is a normal first export.
         assert_eq!(destination_fault(&root.join("fresh"), true), None);
-        std::fs::remove_dir_all(&root).expect("the test owns this folder");
     }
 
     #[test]

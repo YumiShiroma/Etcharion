@@ -574,9 +574,8 @@ mod tests {
 
     #[test]
     fn a_pdf_has_a_catalog_a_page_and_an_xref() {
-        let dir = std::env::temp_dir().join("etcharion-print-test");
-        let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join("board.pdf");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("board.pdf");
         let count = write_pdf(&board(), &options(vec![0], path.clone())).unwrap();
         assert_eq!(count, 1);
         let text = std::fs::read_to_string(&path).unwrap();
@@ -599,9 +598,8 @@ mod tests {
 
     #[test]
     fn monochrome_prints_black_and_colour_uses_the_palette() {
-        let dir = std::env::temp_dir().join("etcharion-print-test");
-        let _ = std::fs::create_dir_all(&dir);
-        let mut mono = options(vec![0], dir.join("mono.pdf"));
+        let dir = tempfile::tempdir().unwrap();
+        let mut mono = options(vec![0], dir.path().join("mono.pdf"));
         mono.colour = false;
         write_pdf(&board(), &mono).unwrap();
         let text = std::fs::read_to_string(&mono.path).unwrap();
@@ -626,8 +624,7 @@ mod tests {
 
     #[test]
     fn landscape_swaps_the_page_and_a_sheet_per_layer_adds_pages() {
-        let dir = std::env::temp_dir().join("etcharion-print-test");
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = tempfile::tempdir().unwrap();
         let mut board = board();
         let mut second = Layer::new("bot", LayerKind::Copper, LayerSide::Bottom);
         second.add_object(
@@ -641,7 +638,7 @@ mod tests {
             &[],
         );
         board.push(second);
-        let mut both = options(vec![0, 1], dir.join("both.pdf"));
+        let mut both = options(vec![0, 1], dir.path().join("both.pdf"));
         both.landscape = true;
         both.separate = true;
         let pages = write_pdf(&board, &both).unwrap();
@@ -670,9 +667,8 @@ mod tests {
             &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
             &[],
         );
-        let dir = std::env::temp_dir().join("etcharion-print-test");
-        let _ = std::fs::create_dir_all(&dir);
-        let mut options = options(vec![0], dir.join("flash.pdf"));
+        let dir = tempfile::tempdir().unwrap();
+        let mut options = options(vec![0], dir.path().join("flash.pdf"));
         options.colour = false;
         write_pdf(&board, &options).unwrap();
         let text = std::fs::read_to_string(&options.path).unwrap();
@@ -708,8 +704,7 @@ mod tests {
 
     #[test]
     fn a_wide_plot_is_tiled_across_sheets() {
-        let dir = std::env::temp_dir().join("etcharion-print-test");
-        let _ = std::fs::create_dir_all(&dir);
+        let dir = tempfile::tempdir().unwrap();
         let mut wide = Layer::new("wide", LayerKind::Copper, LayerSide::Top);
         wide.add_object(
             ObjectKind::Trace,
@@ -723,7 +718,7 @@ mod tests {
         );
         let mut board = Board::new();
         board.push(wide);
-        let mut options = options(vec![0], dir.join("tiled.pdf"));
+        let mut options = options(vec![0], dir.path().join("tiled.pdf"));
         options.tile = true;
         let pages = write_pdf(&board, &options).unwrap();
         assert!(pages >= 2, "300 mm does not fit on one A4 sheet");
@@ -734,12 +729,7 @@ mod tests {
 
     #[test]
     fn nothing_selected_is_an_error() {
-        assert!(
-            write_pdf(
-                &board(),
-                &options(Vec::new(), std::env::temp_dir().join("none.pdf"))
-            )
-            .is_err()
-        );
+        let dir = tempfile::tempdir().unwrap();
+        assert!(write_pdf(&board(), &options(Vec::new(), dir.path().join("none.pdf"))).is_err());
     }
 }

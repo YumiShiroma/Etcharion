@@ -122,10 +122,8 @@ mod tests {
 
     #[test]
     fn a_missing_book_stays_empty() {
-        let missing = std::env::temp_dir().join(format!(
-            "etcharion-workspaces-missing-{}.json",
-            std::process::id()
-        ));
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
         let book = WorkspaceBook::load_from(Some(&missing));
         assert!(book.workspaces.is_empty());
     }

@@ -63,9 +63,8 @@ fn imported_layers_follow_the_default_render_order() {
 
 #[test]
 fn a_written_archive_reads_back() {
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("roundtrip.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("roundtrip.etchio");
 
     let sources = sample();
     write_board(&path, "roundtrip", &sources, &parse_sources(&sources)).unwrap();
@@ -75,14 +74,12 @@ fn a_written_archive_reads_back() {
     assert_eq!(project.board.layers.len(), 1);
     assert_eq!(project.board.object_count(), 1);
     assert_eq!(project.sources.len(), 1);
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn a_net_voltage_survives_a_project_archive() {
-    let dir = std::env::temp_dir().join("etcharion-project-net-voltages");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("voltages.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("voltages.etchio");
     let sources = sample();
     let mut board = parse_sources(&sources);
     board.set_net_voltage("VBUS", Some(240.0)).expect("set");
@@ -94,7 +91,6 @@ fn a_net_voltage_survives_a_project_archive() {
     assert_eq!(project.board.net_voltage("VBUS"), Some(240.0));
     assert_eq!(project.board.net_voltage("GND"), Some(0.5));
     assert_eq!(project.board.net_voltages.len(), 2);
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
@@ -117,9 +113,8 @@ fn a_missing_net_voltage_object_reads_as_empty() {
 
 #[test]
 fn a_panel_spec_survives_a_project_archive() {
-    let dir = std::env::temp_dir().join("etcharion-project-panel");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("panel.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("panel.etchio");
     let sources = sample();
     let mut board = parse_sources(&sources);
     let mut outline = Layer::new(
@@ -157,14 +152,12 @@ fn a_panel_spec_survives_a_project_archive() {
         Some(2.5),
         "the archive wrote the tab width back as a whole number"
     );
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn a_panels_scribe_layer_survives_the_archive() {
-    let dir = std::env::temp_dir().join("etcharion-project-scribe");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("scribe.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("scribe.etchio");
     let sources = sample();
     let board = parse_sources(&sources);
     let (panel, summary) =
@@ -181,14 +174,12 @@ fn a_panels_scribe_layer_survives_the_archive() {
         .expect("the scribe layer");
     assert_eq!(scribe.kind(), LayerKind::Other);
     assert_eq!(scribe.objects.len(), 6, "six lines came back");
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn a_panels_mouse_bite_layer_survives_the_archive() {
-    let dir = std::env::temp_dir().join("etcharion-project-bites");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("bites.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("bites.etchio");
     let sources = sample();
     let mut board = parse_sources(&sources);
     let mut outline = Layer::new(
@@ -239,14 +230,12 @@ fn a_panels_mouse_bite_layer_survives_the_archive() {
         .find(|layer| layer.name == "Mouse-bite_Drill")
         .expect("the drill layer");
     assert_eq!(drill.kind(), LayerKind::Drill);
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn a_panel_tab_exports_arcs_and_reopens_within_a_micrometre() {
-    let dir = std::env::temp_dir().join("etcharion-project-tab-arcs");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("arcs.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("arcs.etchio");
     let sources = sample();
     let mut board = parse_sources(&sources);
     let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
@@ -315,14 +304,12 @@ fn a_panel_tab_exports_arcs_and_reopens_within_a_micrometre() {
             "{point:?} is missing from the reopened contour"
         );
     }
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn a_film_note_survives_a_project_archive() {
-    let dir = std::env::temp_dir().join("etcharion-project-film");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("film.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("film.etchio");
     let sources = sample();
     let board = parse_sources(&sources);
     let spec = etcharion_ops::FilmSpec {
@@ -352,28 +339,24 @@ fn a_film_note_survives_a_project_archive() {
         Some(14_333)
     );
     assert_eq!(project.film.map(|note| note.spec), Some(spec));
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn an_archive_without_a_panel_loads_without_one() {
-    let dir = std::env::temp_dir().join("etcharion-project-no-panel");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("board.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("board.etchio");
     let sources = sample();
     write_board(&path, "board", &sources, &parse_sources(&sources)).unwrap();
     let project = read(&path).unwrap();
     assert_eq!(project.panel_spec, None);
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn components_survive_a_project_archive() {
     use etcharion_model::{Component, ComponentPin};
 
-    let dir = std::env::temp_dir().join("etcharion-project-components");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("components.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("components.etchio");
 
     let sources = sample();
     let mut board = parse_sources(&sources);
@@ -406,14 +389,12 @@ fn components_survive_a_project_archive() {
         component.properties.get("LCSC_Part").map(String::as_str),
         Some("C1")
     );
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn the_layer_type_survives_a_round_trip() {
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("layer-types.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layer-types.etchio");
     let sources = sample();
     let mut board = parse_sources(&sources);
     board.layers[0].ty = LayerType::NegativePlane;
@@ -426,7 +407,6 @@ fn the_layer_type_survives_a_round_trip() {
     assert_eq!(project.board.layers[0].ty, LayerType::NegativePlane);
     assert_eq!(project.board.layers[0].colors.flash, [1, 2, 3, 4]);
     assert_eq!(project.board.layers[0].colors.draw, [5, 6, 7, 8]);
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
@@ -451,9 +431,8 @@ fn the_manifest_matches_the_reference_shape() {
 
 #[test]
 fn a_foreign_archive_is_rejected() {
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("foreign.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("foreign.etchio");
 
     let file = std::fs::File::create(&path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -464,14 +443,12 @@ fn a_foreign_archive_is_rejected() {
     zip.finish().unwrap();
 
     assert!(matches!(read(&path), Err(ProjectError::Manifest(_))));
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
 fn a_future_version_is_rejected() {
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("future.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("future.etchio");
 
     let file = std::fs::File::create(&path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
@@ -482,7 +459,6 @@ fn a_future_version_is_rejected() {
     zip.finish().unwrap();
 
     assert!(matches!(read(&path), Err(ProjectError::Version(7))));
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
@@ -537,16 +513,14 @@ fn an_edited_board_survives_the_archive() {
         &[],
     );
 
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("edited.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("edited.etchio");
     write_board(&path, "edited", &sources, &board).unwrap();
     let project = read(&path).unwrap();
 
     assert_eq!(project.board.layers[0].name, "renamed-top");
     let point = project.board.layers[0].object_points(&project.board.layers[0].objects[0])[0];
     assert_eq!(point.x, Nm::new(20_000_000), "the move was saved");
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
@@ -565,9 +539,8 @@ fn origins_survive_the_archive() {
     );
     board.origins.set(OriginKind::FilmBox, None);
 
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("origins.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("origins.etchio");
     write_board(&path, "origins", &sources, &board).unwrap();
     let project = read(&path).unwrap();
 
@@ -575,7 +548,6 @@ fn origins_survive_the_archive() {
     assert_eq!(project.board.origins.grid(), board.origins.grid());
     assert_eq!(project.board.origins.film_box(), board.origins.film_box());
     assert!(project.board.origins.is_set(OriginKind::Grid));
-    std::fs::remove_file(&path).ok();
 }
 
 #[test]
@@ -589,9 +561,8 @@ fn a_library_survives_the_archive() {
         serde_json::json!({"shape": "circle"}),
     ));
 
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("library.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("library.etchio");
     write_board(&path, "library", &sources, &board).unwrap();
     let project = read(&path).unwrap();
     assert_eq!(project.board.library.len(), 1);
@@ -599,17 +570,14 @@ fn a_library_survives_the_archive() {
         project.board.library.get("aperture/test/1").unwrap().name,
         "Round 0.3"
     );
-    std::fs::remove_file(&path).ok();
 }
 
-fn zip_path(label: &str, entries: &[(&str, &[u8], u32)]) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "etcharion-project-guard-{label}-{}",
-        std::process::id()
-    ));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join(format!("{label}.etchio"));
+fn zip_path(
+    label: &str,
+    entries: &[(&str, &[u8], u32)],
+) -> (tempfile::TempDir, std::path::PathBuf) {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join(format!("{label}.etchio"));
     let file = std::fs::File::create(&path).unwrap();
     let mut zip = zip::ZipWriter::new(file);
     for (name, data, attributes) in entries {
@@ -622,7 +590,7 @@ fn zip_path(label: &str, entries: &[(&str, &[u8], u32)]) -> std::path::PathBuf {
         zip.write_all(data).unwrap();
     }
     zip.finish().unwrap();
-    path
+    (dir, path)
 }
 
 fn manifest_bytes(path: &str, title: &str) -> Vec<u8> {
@@ -638,7 +606,7 @@ fn manifest_bytes(path: &str, title: &str) -> Vec<u8> {
 
 #[test]
 fn a_parent_component_is_refused_before_a_member_is_read() {
-    let path = zip_path(
+    let (_dir, path) = zip_path(
         "parent",
         &[
             (MANIFEST, &manifest_bytes("a.gbr", "parent"), 0),
@@ -648,12 +616,11 @@ fn a_parent_component_is_refused_before_a_member_is_read() {
     let error = read(&path).unwrap_err();
     assert!(error.to_string().contains("../escape.gbr"), "{error}");
     assert!(matches!(error, ProjectError::Archive(_)));
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 #[test]
 fn an_absolute_entry_is_refused() {
-    let path = zip_path(
+    let (_dir, path) = zip_path(
         "absolute",
         &[
             (MANIFEST, &manifest_bytes("a.gbr", "absolute"), 0),
@@ -666,13 +633,12 @@ fn an_absolute_entry_is_refused() {
         "{error}"
     );
     assert!(matches!(error, ProjectError::Archive(_)));
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 #[test]
 fn a_member_that_inflates_a_thousandfold_is_refused() {
     let zeros = vec![b'0'; 1024 * 1024];
-    let path = zip_path(
+    let (_dir, path) = zip_path(
         "ratio",
         &[
             (MANIFEST, &manifest_bytes("bomb.gbr", "ratio"), 0),
@@ -682,12 +648,11 @@ fn a_member_that_inflates_a_thousandfold_is_refused() {
     let error = read(&path).unwrap_err();
     assert!(error.to_string().contains("ratio"), "{error}");
     assert!(matches!(error, ProjectError::Archive(_)));
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 #[test]
 fn a_symlink_entry_is_refused() {
-    let path = zip_path(
+    let (_dir, path) = zip_path(
         "symlink",
         &[
             (MANIFEST, &manifest_bytes("a.gbr", "symlink"), 0),
@@ -697,27 +662,21 @@ fn a_symlink_entry_is_refused() {
     let error = read(&path).unwrap_err();
     assert!(error.to_string().contains("symlink"), "{error}");
     assert!(matches!(error, ProjectError::Archive(_)));
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 #[test]
 fn an_empty_file_is_refused_not_a_panic() {
-    let dir = std::env::temp_dir().join(format!("etcharion-project-empty-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("empty.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("empty.etchio");
     std::fs::write(&path, b"").unwrap();
     let error = read(&path).unwrap_err();
     assert!(matches!(error, ProjectError::Archive(_)), "{error}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_truncated_archive_is_refused_not_a_panic() {
-    let dir = std::env::temp_dir().join(format!("etcharion-project-cut-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("cut.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cut.etchio");
     let sources = sample();
     let board = parse_sources(&sources);
     write_board(&path, "cut", &sources, &board).unwrap();
@@ -725,17 +684,15 @@ fn a_truncated_archive_is_refused_not_a_panic() {
     std::fs::write(&path, &bytes[..bytes.len() / 2]).unwrap();
     let error = read(&path).unwrap_err();
     assert!(matches!(error, ProjectError::Archive(_)), "{error}");
-    let _ = std::fs::remove_dir_all(&dir);
 }
 
 #[test]
 fn a_manifest_nested_a_thousand_deep_is_refused_not_a_parse_panic() {
     let manifest = format!("{}null{}", "[".repeat(1000), "]".repeat(1000));
-    let path = zip_path("nested", &[(MANIFEST, manifest.as_bytes(), 0)]);
+    let (_dir, path) = zip_path("nested", &[(MANIFEST, manifest.as_bytes(), 0)]);
     let error = read(&path).unwrap_err();
     assert!(error.to_string().contains("nests deeper"), "{error}");
     assert!(matches!(error, ProjectError::Manifest(_)));
-    let _ = std::fs::remove_dir_all(path.parent().unwrap());
 }
 
 /// A title that already carries the window prefix, repeated as an older build
@@ -756,9 +713,8 @@ fn a_stored_window_title_reads_as_the_board_name() {
 /// to the name on every save.
 #[test]
 fn a_legacy_window_title_is_cleaned_once_and_stays_clean() {
-    let dir = std::env::temp_dir().join("etcharion-project-test");
-    std::fs::create_dir_all(&dir).unwrap();
-    let path = dir.join("legacy-title.etchio");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("legacy-title.etchio");
 
     let sources = sample();
     write_board(
@@ -774,5 +730,4 @@ fn a_legacy_window_title_is_cleaned_once_and_stays_clean() {
     write_board(&path, &opened.title, &opened.sources, &opened.board).unwrap();
     let again = read(&path).unwrap();
     assert_eq!(again.title, "st500");
-    std::fs::remove_file(&path).ok();
 }

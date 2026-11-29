@@ -14,10 +14,8 @@ fn example() -> Template {
     Template::read(&example_path()).expect("the example template is valid")
 }
 
-fn scratch(name: &str) -> std::path::PathBuf {
-    let dir = std::env::temp_dir().join(format!("etcharion-profile-{name}-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
+fn scratch(_name: &str) -> tempfile::TempDir {
+    tempfile::tempdir().expect("a scratch folder")
 }
 
 /// A window drawn by the real body, with the state a test wants to change.
@@ -347,10 +345,11 @@ fn choosing_a_template_shows_its_name_and_imports_it() {
     harness.run();
     assert!(harness.state().event.import, "Import was not asked for");
     let mut library = TemplateLibrary::default();
+    let target = scratch("choose");
     let id = library
         .import_into(
             std::path::Path::new(&harness.state().path),
-            Some(&scratch("choose")),
+            Some(target.path()),
         )
         .expect("the chosen template imports");
     assert_eq!(id, "rezonit");

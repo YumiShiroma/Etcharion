@@ -5,13 +5,14 @@ use super::*;
 use crate::layout::Layout;
 
 /// A folder unique to this test run, under the temporary directory.
-fn scratch(label: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("etcharion-{label}-{}", std::process::id()))
+fn scratch(_label: &str) -> tempfile::TempDir {
+    tempfile::tempdir().expect("a scratch folder")
 }
 
 #[test]
 fn a_private_folder_is_covered_but_a_sibling_with_a_prefix_is_not() {
-    let root = scratch("private-root");
+    let dir = scratch("private-root");
+    let root = dir.path().to_path_buf();
     let job = root.join("job");
     std::fs::create_dir_all(&job).expect("the test owns this folder");
     let inside = job.join("board.etchio");
@@ -30,12 +31,12 @@ fn a_private_folder_is_covered_but_a_sibling_with_a_prefix_is_not() {
     // the root's spelling but none of its components.
     let line = format!("opened {}", sibling.display());
     assert_eq!(privacy.redact(&line), line);
-    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
 fn a_private_path_leaves_the_recent_list_and_the_saved_layout() {
-    let root = scratch("layout-root");
+    let dir = scratch("layout-root");
+    let root = dir.path().to_path_buf();
     std::fs::create_dir_all(&root).expect("the test owns this folder");
     let inside = root.join("job.etchio");
     let sibling = root
@@ -62,7 +63,6 @@ fn a_private_path_leaves_the_recent_list_and_the_saved_layout() {
         text.contains(&sibling.display().to_string()),
         "the sibling was dropped: {text}"
     );
-    std::fs::remove_dir_all(&root).ok();
 }
 
 #[test]
@@ -78,7 +78,8 @@ fn no_recent_remembers_no_path_at_all() {
 
 #[test]
 fn a_private_path_is_not_in_the_status_or_the_log_line() {
-    let root = scratch("text-root");
+    let dir = scratch("text-root");
+    let root = dir.path().to_path_buf();
     std::fs::create_dir_all(&root).expect("the test owns this folder");
     let path = root.join("sample-job.etchio");
     let privacy = Privacy::new(false, vec![root.clone()]);
@@ -94,7 +95,6 @@ fn a_private_path_is_not_in_the_status_or_the_log_line() {
     assert_eq!(status, "opened a private job");
     assert!(!log.contains(&visible), "{log}");
     assert!(log.contains(PRIVATE_JOB), "{log}");
-    std::fs::remove_dir_all(&root).ok();
 }
 
 #[cfg(not(windows))]

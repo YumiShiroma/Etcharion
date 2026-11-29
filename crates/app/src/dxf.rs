@@ -437,9 +437,8 @@ mod tests {
 
     #[test]
     fn a_dxf_has_a_header_entities_and_an_eof() {
-        let dir = std::env::temp_dir().join("etcharion-dxf-test");
-        let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join("board.dxf");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("board.dxf");
         let count = write_dxf(&board(), &[0], &path).unwrap();
         assert_eq!(count, 1);
         let text = std::fs::read_to_string(&path).unwrap();
@@ -454,9 +453,8 @@ mod tests {
     #[test]
     fn the_layer_name_is_dxf_safe() {
         let text = {
-            let dir = std::env::temp_dir().join("etcharion-dxf-test");
-            let _ = std::fs::create_dir_all(&dir);
-            let path = dir.join("names.dxf");
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("names.dxf");
             write_dxf(&board(), &[0], &path).unwrap();
             std::fs::read_to_string(&path).unwrap()
         };
@@ -466,9 +464,8 @@ mod tests {
 
     #[test]
     fn a_flash_is_a_closed_polyline_and_a_trace_a_line() {
-        let dir = std::env::temp_dir().join("etcharion-dxf-test");
-        let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join("entities.dxf");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("entities.dxf");
         write_dxf(&board(), &[0], &path).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.contains("0\nLINE\n"), "the trace is a line");
@@ -545,8 +542,7 @@ mod tests {
 
     #[test]
     fn nothing_selected_is_an_error() {
-        let dir = std::env::temp_dir().join("etcharion-dxf-test");
-        let _ = std::fs::create_dir_all(&dir);
-        assert!(write_dxf(&board(), &[], &dir.join("none.dxf")).is_err());
+        let dir = tempfile::tempdir().unwrap();
+        assert!(write_dxf(&board(), &[], &dir.path().join("none.dxf")).is_err());
     }
 }

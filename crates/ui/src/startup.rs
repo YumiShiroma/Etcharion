@@ -240,9 +240,8 @@ mod tests {
 
     #[test]
     fn the_log_is_truncated_and_keeps_the_whole_source_chain() {
-        let folder = std::env::temp_dir().join(format!("etcharion-startup-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&folder);
-        let file = folder.join("startup.log");
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("startup.log");
 
         begin_at(&file, "first");
         note("one");
@@ -265,6 +264,5 @@ mod tests {
         assert_eq!(second_steps.first().copied(), Some("etcharion third"));
         assert!(!second_steps.contains(&"etcharion second"), "{second}");
         assert!(second_steps.contains(&"three"), "{second}");
-        std::fs::remove_dir_all(&folder).ok();
     }
 }

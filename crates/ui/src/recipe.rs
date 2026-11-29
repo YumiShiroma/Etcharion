@@ -170,10 +170,8 @@ mod tests {
 
     #[test]
     fn a_missing_book_is_empty() {
-        let missing = std::env::temp_dir().join(format!(
-            "etcharion-recipes-missing-{}.json",
-            std::process::id()
-        ));
+        let dir = tempfile::tempdir().unwrap();
+        let missing = dir.path().join("missing.json");
         let book = RecipeBook::load_from(Some(&missing));
         assert!(book.recipes.is_empty());
     }

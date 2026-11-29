@@ -143,41 +143,37 @@ fn an_nc_record_is_not_a_net_and_leaves_its_pad_unattributed() {
 
 #[test]
 fn a_netlist_beside_the_gerbers_is_found_without_a_flag() {
-    let folder = std::env::temp_dir().join(format!("etcharion-d356-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let folder = scratch.path();
     std::fs::write(folder.join("board.ipc"), format!("{D356_HEAD}999\r\n")).unwrap();
     std::fs::write(folder.join("board.gtl"), THREE_PADS).unwrap();
-    let found = crate::cli::netlist_file::find(&folder, None)
+    let found = crate::cli::netlist_file::find(folder, None)
         .expect("read")
         .expect("one netlist");
     assert_eq!(found.label, "board.ipc");
     // A second candidate makes auto-detection decline rather than guess.
     std::fs::write(folder.join("copy.ipc"), format!("{D356_HEAD}999\r\n")).unwrap();
     assert!(
-        crate::cli::netlist_file::find(&folder, None)
+        crate::cli::netlist_file::find(folder, None)
             .expect("read")
             .is_none()
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
 fn a_file_without_the_d356_header_is_refused_with_a_message() {
-    let folder = std::env::temp_dir().join(format!("etcharion-d356-bad-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&folder);
-    std::fs::create_dir_all(&folder).unwrap();
+    let scratch = tempfile::tempdir().unwrap();
+    let folder = scratch.path();
     let file = folder.join("board.ipc");
     std::fs::write(&file, "this is not a netlist\n").unwrap();
-    let error = crate::cli::netlist_file::find(&folder, Some(&file)).expect_err("refused");
+    let error = crate::cli::netlist_file::find(folder, Some(&file)).expect_err("refused");
     assert!(error.contains("IPC-D-356"), "{error}");
     // Auto-detection ignores the same file rather than selecting it.
     assert!(
-        crate::cli::netlist_file::find(&folder, None)
+        crate::cli::netlist_file::find(folder, None)
             .expect("read")
             .is_none()
     );
-    let _ = std::fs::remove_dir_all(&folder);
 }
 
 #[test]
