@@ -222,7 +222,8 @@ pub(crate) struct HelpClips {
     pub(crate) time: f32,
 }
 
-/// Help window state: the search, the open topic and the rect force.
+/// Help window state: the search, the open topic, the rect force and the reading
+/// language.
 #[derive(Default)]
 pub(crate) struct HelpUi {
     /// What the search field holds.
@@ -233,14 +234,50 @@ pub(crate) struct HelpUi {
     pub(crate) rect_force: RectForce,
     /// Stops every clip in the window.
     pub(crate) clips: HelpClips,
+    /// The language chosen with the chips; `None` follows the interface.
+    pub(crate) language: Option<String>,
+    /// The localiser for `language`, built once when the choice changes.
+    pub(crate) reading: Option<Localizer>,
+}
+
+impl HelpUi {
+    /// Shows a topic and clears the search, as a fresh opening does.
+    ///
+    /// The reading language is not part of the page, so a topic change and a
+    /// reopen keep it for the session.
+    pub(crate) fn open_topic(&mut self, topic: HelpTopic) {
+        self.topic = topic;
+        self.query.clear();
+    }
+
+    /// Reads in `code`, or follows the interface again when it is `None`.
+    pub(crate) fn read_in(&mut self, code: Option<&str>, interface: &Localizer) {
+        let current = interface.language().to_string();
+        let chosen = code.filter(|code| current != *code);
+        let reading = chosen.and_then(|code| Localizer::new(code).ok());
+        self.language = reading.as_ref().and_then(|_| chosen.map(str::to_owned));
+        self.reading = reading;
+    }
+
+    /// The language the page is drawn in, as a code.
+    pub(crate) fn reading_language(&self, interface: &Localizer) -> String {
+        self.reading.as_ref().map_or_else(
+            || interface.language().to_string(),
+            |reading| reading.language().to_string(),
+        )
+    }
+
+    /// The localiser the page is drawn with.
+    pub(crate) fn localizer<'a>(&'a self, interface: &'a Localizer) -> &'a Localizer {
+        self.reading.as_ref().unwrap_or(interface)
+    }
 }
 
 impl Shell {
     /// Opens Help on a topic, from a panel link or a menu.
     pub(crate) fn open_help(&mut self, topic: HelpTopic) {
-        self.ui.help.topic = topic;
+        self.ui.help.open_topic(topic);
         self.menus.show_help = true;
-        self.ui.help.query.clear();
     }
 
     /// A "?" beside a panel header that opens the topic for that mode.
@@ -270,7 +307,7 @@ impl Shell {
         let forcing = self.ui.help.rect_force.step(open, rect);
         let pane_h = topic_pane_height(rect.size());
         let content_h = topic_content_height(rect.size());
-        let hint = self.localizer.tr("help-search");
+        let hint = self.ui.help.localizer(&self.localizer).tr("help-search");
         let mut window = window_above_chrome(self.localizer.tr("action-help"))
             .id(egui::Id::new(("floating-window", "help")))
             .resizable(true)
@@ -285,14 +322,16 @@ impl Shell {
             ui.set_max_height(content_h);
             ui.horizontal(|ui| {
                 topic_search(ui, &mut self.ui.help.query, &hint);
-                if let Some(chosen) = language::language_chips(ui, &self.layout.language) {
-                    self.set_language(chosen);
+                // The chips choose the guide's reading language, not the
+                // program's: a page read in the other language is one click
+                // away and the interface, the ribbon and the title stay put.
+                let current = self.ui.help.reading_language(&self.localizer);
+                if let Some(chosen) = language::language_chips(ui, &current) {
+                    self.ui.help.read_in(Some(chosen), &self.localizer);
                 }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .button(format!("{}  Shift+F1", self.localizer.tr("help-shortcuts")))
-                        .clicked()
-                    {
+                    let shortcuts = self.ui.help.localizer(&self.localizer).tr("help-shortcuts");
+                    if ui.button(format!("{shortcuts}  Shift+F1")).clicked() {
                         self.menus.show_help = false;
                         self.menus.show_shortcuts = true;
                     }
@@ -301,7 +340,8 @@ impl Shell {
             ui.add_space(6.0);
             let matches = self.help_matches();
             if matches.is_empty() {
-                ui.weak(self.localizer.tr("help-no-match"));
+                let text = self.ui.help.localizer(&self.localizer).tr("help-no-match");
+                ui.weak(text);
                 return;
             }
             // The topic on screen has to be one of the matches, or the
@@ -311,7 +351,8 @@ impl Shell {
             }
             ui.horizontal_top(|ui| {
                 topic_list_column(ui, "help-topics", pane_h, |ui| {
-                    topic_list(ui, &mut self.ui.help.topic, &matches, &self.localizer);
+                    let reading = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
+                    topic_list(ui, &mut self.ui.help.topic, &matches, reading);
                 });
                 ui.separator();
                 ui.vertical(|ui| self.help_body(ui, pane_h));
@@ -331,9 +372,9 @@ impl Shell {
         self.menus.show_help = open;
     }
 
-    /// The topics the search leaves in the list.
+    /// The topics the search leaves in the list, in the reading language.
     fn help_matches(&self) -> Vec<HelpTopic> {
-        matching_topics(&self.localizer, &self.ui.help.query)
+        matching_topics(self.ui.help.localizer(&self.localizer), &self.ui.help.query)
     }
 
     /// The selected page, scrolling inside a fixed viewport.
@@ -354,13 +395,13 @@ impl Shell {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 ui.set_max_width(ui.available_width());
-                let guide = Guide {
-                    help: &self.localizer,
-                };
+                let help = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
+                let guide = Guide { help };
                 help_page(ui, topic, guide, self.theme, &mut self.ui.help.clips, now);
                 if topic == HelpTopic::Keys {
                     ui.add_space(BLOCK_GAP);
-                    ui.weak(self.localizer.tr("help-keys-hint"));
+                    let hint = self.ui.help.localizer(&self.localizer).tr("help-keys-hint");
+                    ui.weak(hint);
                 }
             });
     }
@@ -497,7 +538,7 @@ fn topic_list(
 /// The topics whose title, words, sections or steps contain the query.
 ///
 /// Every word of the page is indexed: a phrase that appears only in a later
-/// section's body still finds its topic, in the interface language. A
+/// section's body still finds its topic, in the guide's reading language. A
 /// free function so the filter is testable without a window or a GPU.
 fn matching_topics(localizer: &Localizer, query: &str) -> Vec<HelpTopic> {
     let query = query.trim().to_lowercase();

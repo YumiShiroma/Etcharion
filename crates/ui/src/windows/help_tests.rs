@@ -186,6 +186,125 @@ fn nonsense_matches_nothing() {
     assert!(matching_topics(&en(), "qqqq").is_empty());
 }
 
+#[test]
+fn the_search_follows_the_guide_language() {
+    let interface = en();
+    let mut help = HelpUi::default();
+    help.read_in(Some("ru"), &interface);
+    let guide = help.localizer(&interface);
+    assert_eq!(guide.language().to_string(), "ru");
+    // The word lives only in the film-compensation body of the export
+    // chapter; the English page has its own word in that place.
+    assert_eq!(matching_topics(guide, "гальванику"), vec![HelpTopic::Files]);
+    assert!(matching_topics(guide, "galvanic").is_empty());
+    assert_eq!(
+        matching_topics(guide, "справочник"),
+        vec![HelpTopic::Prefs, HelpTopic::Keys]
+    );
+    // The interface's own search is untouched.
+    assert_eq!(
+        matching_topics(&interface, "plating"),
+        vec![HelpTopic::Files]
+    );
+}
+
+#[test]
+fn the_chips_change_the_guide_and_leave_the_program_alone() {
+    let interface = en();
+    let mut help = HelpUi::default();
+    assert_eq!(
+        help.language, None,
+        "the guide follows the interface at first"
+    );
+    assert_eq!(help.reading_language(&interface), "en");
+
+    help.read_in(Some("ru"), &interface);
+    assert_eq!(help.language.as_deref(), Some("ru"));
+    assert_eq!(help.reading_language(&interface), "ru");
+    let guide = Guide {
+        help: help.localizer(&interface),
+    };
+    assert!(guide.help.tr("help-start-intro").starts_with("Откройте"));
+    // The program's language did not move, and a quoted menu path is still
+    // the label the operator sees there.
+    assert_eq!(interface.tr("menu-file"), "File");
+}
+
+#[test]
+fn the_chips_switch_the_reading_language() {
+    struct ChipState {
+        interface: Localizer,
+        help: HelpUi,
+    }
+    let mut harness = Harness::new_ui_state(
+        |ui, state: &mut ChipState| {
+            let current = state.help.reading_language(&state.interface);
+            if let Some(code) = crate::language::language_chips(ui, &current) {
+                state.help.read_in(Some(code), &state.interface);
+            }
+        },
+        ChipState {
+            interface: en(),
+            help: HelpUi::default(),
+        },
+    );
+    harness.run();
+    harness.get_by_label("RU").click();
+    harness.run();
+    let state = harness.state();
+    assert_eq!(state.help.language.as_deref(), Some("ru"));
+    assert!(
+        state
+            .help
+            .localizer(&state.interface)
+            .tr("help-start-intro")
+            .starts_with("Откройте")
+    );
+    assert_eq!(state.interface.tr("menu-file"), "File");
+
+    harness.get_by_label("EN").click();
+    harness.run();
+    let state = harness.state();
+    assert_eq!(state.help.language, None, "the guide follows again");
+    assert!(
+        state
+            .help
+            .localizer(&state.interface)
+            .tr("help-start-intro")
+            .starts_with("Open a board")
+    );
+}
+
+#[test]
+fn going_back_to_the_interface_language_follows_it_again() {
+    let interface = en();
+    let mut help = HelpUi::default();
+    help.read_in(Some("ru"), &interface);
+    help.read_in(Some("en"), &interface);
+    assert_eq!(help.language, None, "English is the interface again");
+    let guide = Guide {
+        help: help.localizer(&interface),
+    };
+    assert!(
+        guide
+            .help
+            .tr("help-start-intro")
+            .starts_with("Open a board")
+    );
+}
+
+#[test]
+fn reopening_keeps_the_reading_language() {
+    let interface = en();
+    let mut help = HelpUi::default();
+    help.read_in(Some("ru"), &interface);
+    help.open_topic(HelpTopic::Keys);
+    assert_eq!(help.language.as_deref(), Some("ru"));
+    assert_eq!(help.reading_language(&interface), "ru");
+    help.open_topic(HelpTopic::Start);
+    assert_eq!(help.reading_language(&interface), "ru");
+}
+
 /// One text run the painter was given: where it starts and how it is set.
 #[derive(Clone, Debug)]
 struct TextRun {
