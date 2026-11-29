@@ -538,6 +538,10 @@ fn origins_survive_the_archive() {
         Some(Point::new(Nm::new(1_000_000), Nm::new(2_000_000))),
     );
     board.origins.set(OriginKind::FilmBox, None);
+    board.origins.set(
+        OriginKind::Stencil,
+        Some(Point::new(Nm::new(3_000_000), Nm::new(-4_000_000))),
+    );
 
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("origins.etchio");
@@ -547,7 +551,33 @@ fn origins_survive_the_archive() {
     assert_eq!(project.board.origins.space(), board.origins.space());
     assert_eq!(project.board.origins.grid(), board.origins.grid());
     assert_eq!(project.board.origins.film_box(), board.origins.film_box());
+    assert_eq!(project.board.origins.stencil(), board.origins.stencil());
     assert!(project.board.origins.is_set(OriginKind::Grid));
+    assert!(project.board.origins.is_set(OriginKind::Stencil));
+}
+
+#[test]
+fn an_archive_without_a_stencil_origin_reads_none() {
+    // Version 6 written before the key existed carries the other origins and
+    // no `stencil`; the reader must leave the datum absent, not copy `space`.
+    let mut board = parse_sources(&sample());
+    let manifest = serde_json::json!({
+        "board": {
+            "origins": {
+                "space": [5_000_000, -2_000_000],
+                "grid": null,
+                "film_box": null,
+                "panel_array": null
+            }
+        }
+    });
+    apply_origins(&mut board, &manifest);
+    assert_eq!(
+        board.origins.space(),
+        Point::new(Nm::new(5_000_000), Nm::new(-2_000_000))
+    );
+    assert_eq!(board.origins.stencil(), None);
+    assert_eq!(board.origins.stencil_or_space(), board.origins.space());
 }
 
 #[test]

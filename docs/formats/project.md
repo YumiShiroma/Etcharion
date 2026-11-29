@@ -109,3 +109,14 @@ side as ground when the other side is known, and falls back to the profile's
 A package import (ODB++, IPC-2581) has no Gerber members to archive. `project
 write` normalises the loaded board back to Gerber/Excellon members first, then
 writes the manifest, so a package round-trips through the project format.
+
+## Origins
+
+`board.origins` carries `space`, `grid`, `film_box`, `panel_array` and
+`stencil`, each a pair of nanometres or `null`. The three optional origins and
+the stencil datum are written as `null` when they are not set. `grid`,
+`film_box` and `panel_array` are derived from `space` while null; `stencil` is
+independent: a null there means the stencil job still reads from `space`, and
+setting it never moves `space`. A version 6 archive written before the key
+existed has no `stencil`, reads as absent and needs no migration. The full
+argument is [ADR 0016](../adr/0016-stencil-origin.md).

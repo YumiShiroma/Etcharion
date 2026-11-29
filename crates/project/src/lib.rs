@@ -462,6 +462,9 @@ fn origins_value(board: &Board) -> Value {
         "grid": optional(origins.grid(), space),
         "film_box": optional(origins.film_box(), space),
         "panel_array": optional(origins.panel_array(), space),
+        // The stencil datum never follows space, so an absent one is written as
+        // null rather than as the space point it would be compared with.
+        "stencil": origins.stencil().map_or(Value::Null, pair),
     })
 }
 
@@ -491,6 +494,11 @@ fn apply_origins(board: &mut Board, manifest: &Value) {
     board
         .origins
         .set(etcharion_model::OriginKind::PanelArray, read("panel_array"));
+    // An archive written before this key existed has no stencil origin, and
+    // `read` returns `None`, which is the datum's own "not set" value.
+    board
+        .origins
+        .set(etcharion_model::OriginKind::Stencil, read("stencil"));
 }
 
 /// Writes the per-net peak voltages beside the nets the artwork carries.

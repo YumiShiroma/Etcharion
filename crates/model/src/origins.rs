@@ -19,18 +19,27 @@ pub enum OriginKind {
     FilmBox,
     /// Optional reference for panel placement.
     PanelArray,
+    /// Independent datum for the stencil job.
+    ///
+    /// Unlike the other optional origins it never follows `space`: it is absent
+    /// until the operator sets it, and moving `space` leaves it where it was.
+    Stencil,
 }
 
 /// The origins of one board.
 ///
 /// `grid`, `film_box` and `panel_array` follow `space` until they are set on
-/// their own; clearing one makes it follow again.
+/// their own; clearing one makes it follow again. `stencil` is the exception:
+/// it belongs to the stencil job, is absent until set, and never follows
+/// `space`. Clearing it makes the readout and the stencil export fall back to
+/// `space` for display only.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Origins {
     space: Point,
     grid: Option<Point>,
     film_box: Option<Point>,
     panel_array: Option<Point>,
+    stencil: Option<Point>,
 }
 
 impl Origins {
@@ -58,6 +67,22 @@ impl Origins {
         self.panel_array.unwrap_or(self.space)
     }
 
+    /// The stencil origin, or `None` while the operator has not set one.
+    ///
+    /// It is deliberately not `unwrap_or(space)`: the stencil job has no datum
+    /// until the operator gives it one, and reading it as `space` would hide
+    /// that the job still follows the project origin.
+    #[must_use]
+    pub fn stencil(self) -> Option<Point> {
+        self.stencil
+    }
+
+    /// The datum the stencil job reads from: its own origin, else `space`.
+    #[must_use]
+    pub fn stencil_or_space(self) -> Point {
+        self.stencil.unwrap_or(self.space)
+    }
+
     /// A point as the operator reads it: its distance from the space origin.
     ///
     /// Reports and the window print these numbers; the artwork keeps absolute
@@ -83,6 +108,7 @@ impl Origins {
             OriginKind::Grid => self.grid = point,
             OriginKind::FilmBox => self.film_box = point,
             OriginKind::PanelArray => self.panel_array = point,
+            OriginKind::Stencil => self.stencil = point,
         }
     }
 
@@ -94,6 +120,7 @@ impl Origins {
             OriginKind::Grid => self.grid.is_some(),
             OriginKind::FilmBox => self.film_box.is_some(),
             OriginKind::PanelArray => self.panel_array.is_some(),
+            OriginKind::Stencil => self.stencil.is_some(),
         }
     }
 
@@ -139,5 +166,51 @@ mod tests {
             origins.read(point(31_610_000, 77_730_000)),
             point(31_610_000, 77_730_000)
         );
+    }
+
+    #[test]
+    fn the_stencil_origin_does_not_follow_space() {
+        let mut origins = Origins::default();
+        origins.set(OriginKind::Space, Some(point(10, 20)));
+        assert_eq!(
+            origins.stencil(),
+            None,
+            "an unset stencil origin is absent, not space"
+        );
+        assert_eq!(origins.stencil_or_space(), point(10, 20));
+        origins.set(OriginKind::Stencil, Some(point(1, 2)));
+        // Moving the project datum leaves the stencil job alone.
+        origins.set(OriginKind::Space, Some(point(30, 40)));
+        assert_eq!(origins.stencil(), Some(point(1, 2)));
+        assert_eq!(origins.stencil_or_space(), point(1, 2));
+        // Clearing it falls back to space for reading, not to a copy of it.
+        origins.set(OriginKind::Stencil, None);
+        assert_eq!(origins.stencil(), None);
+        assert_eq!(origins.stencil_or_space(), point(30, 40));
+        assert_eq!(origins.space(), point(30, 40), "space itself is untouched");
+    }
+
+    #[test]
+    fn each_origin_moves_alone() {
+        let mut origins = Origins::default();
+        origins.set(OriginKind::Space, Some(point(10, 20)));
+        origins.set(OriginKind::Grid, Some(point(1, 2)));
+        origins.set(OriginKind::FilmBox, Some(point(3, 4)));
+        origins.set(OriginKind::PanelArray, Some(point(5, 6)));
+        origins.set(OriginKind::Stencil, Some(point(7, 8)));
+
+        // Moving the stencil datum moves nothing else.
+        origins.set(OriginKind::Stencil, Some(point(70, 80)));
+        assert_eq!(origins.space(), point(10, 20));
+        assert_eq!(origins.grid(), point(1, 2));
+        assert_eq!(origins.film_box(), point(3, 4));
+        assert_eq!(origins.panel_array(), point(5, 6));
+
+        // And moving the others leaves the stencil datum where it was.
+        origins.set(OriginKind::Space, Some(point(100, 200)));
+        origins.set(OriginKind::Grid, Some(point(11, 12)));
+        origins.set(OriginKind::FilmBox, Some(point(13, 14)));
+        origins.set(OriginKind::PanelArray, Some(point(15, 16)));
+        assert_eq!(origins.stencil(), Some(point(70, 80)));
     }
 }
