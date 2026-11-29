@@ -182,7 +182,11 @@ fn waiver_scope(report: &etcharion_dfm::Report) -> (usize, String) {
         .collect();
     (
         rules.len(),
-        layers.into_iter().collect::<Vec<_>>().join(", "),
+        layers
+            .into_iter()
+            .map(str::to_uppercase)
+            .collect::<Vec<_>>()
+            .join(", "),
     )
 }
 

@@ -119,7 +119,7 @@ fn the_hero_meta_lists_only_the_parts_that_are_known() {
     assert_eq!(
         hero_meta_text(&attached.view(), &localizer),
         format!(
-            "Custom 1 · {} · Advanced · 35 µm · IPC class 2 · 17 template · 11 not checked · 634 nets imported",
+            "Custom 1 · {} Advanced · 35 µm · IPC class 2 · 17 template · 11 not checked · 634 nets imported",
             chips()[0]
         )
     );
@@ -129,7 +129,7 @@ fn the_hero_meta_lists_only_the_parts_that_are_known() {
     assert_eq!(
         hero_meta_text(&extracted.view(), &localizer),
         format!(
-            "Custom 1 · {} · Advanced · 35 µm · IPC class 2 · 17 template · 11 not checked · 368 nets extracted",
+            "Custom 1 · {} Advanced · 35 µm · IPC class 2 · 17 template · 11 not checked · 368 nets extracted",
             chips()[0]
         )
     );
@@ -542,6 +542,22 @@ fn opening_setup_shows_the_limits_the_profile_and_the_netlist_action() {
 }
 
 #[test]
+fn clicking_the_setup_summary_opens_the_form() {
+    let mut harness = dock([430.0, 1600.0], probe(true, None, Vec::new()));
+    frames(&mut harness);
+    assert!(
+        harness.query_by_label("Limits").is_none(),
+        "Setup starts closed"
+    );
+    harness.get_by_label_contains("17 template · 1 IPC").click();
+    frames(&mut harness);
+    assert!(
+        harness.query_by_label("Limits").is_some(),
+        "the whole bordered row toggles, not just its label"
+    );
+}
+
+#[test]
 fn setup_remembers_its_open_state_across_repaints() {
     let mut harness = dock([430.0, 900.0], probe(true, None, Vec::new()));
     harness.run();
@@ -686,7 +702,7 @@ fn the_waived_line_appears_only_with_waivers_and_names_its_scope() {
         "the accepted instances are counted"
     );
     assert!(
-        some.query_by_label("1 rules · F.Cu").is_some(),
+        some.query_by_label("1 rules · F.CU").is_some(),
         "the line names the rules and the layers"
     );
 
@@ -699,7 +715,7 @@ fn the_waived_line_appears_only_with_waivers_and_names_its_scope() {
     );
     frames(&mut narrow);
     assert!(
-        narrow.query_by_label("1 rules · F.Cu").is_some(),
+        narrow.query_by_label("1 rules · F.CU").is_some(),
         "the scope drops under the count at 300 instead of widening the dock"
     );
     assert!(

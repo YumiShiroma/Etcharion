@@ -158,7 +158,9 @@ fn result_state(
         waived_scope(ui, theme, localizer, report, narrow);
     }
     top_rules_list(ui, theme, localizer, view, actions);
-    ui.add_space(12.0);
+    // `add_space` is followed by the layout's own item spacing; 8 here keeps
+    // the mockup's 12-point gap to the two next steps.
+    ui.add_space(8.0);
     result_actions(ui, theme, localizer, view, narrow, actions);
 }
 
@@ -211,7 +213,7 @@ fn count_grid(
 ) {
     let width = ui.available_width();
     let gap = 5.0;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 58.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 52.0), egui::Sense::hover());
     let cell_width = ((width - gap * 2.0) / 3.0).max(1.0);
     for (index, (severity, count, key)) in [
         (etcharion_dfm::Severity::Error, counts[0], "dfm-errors"),
@@ -235,10 +237,10 @@ fn count_grid(
             .fill(theme.field())
             .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
             .corner_radius(5)
-            .inner_margin(egui::Margin::symmetric(6, 5))
+            .inner_margin(egui::Margin::symmetric(6, 7))
             .show(&mut child, |ui| {
                 ui.set_min_width(cell_width - 14.0);
-                ui.set_min_height(36.0);
+                ui.set_min_height(38.0);
                 ui.vertical_centered(|ui| {
                     ui.label(
                         egui::RichText::new(count.to_string())
@@ -305,7 +307,6 @@ fn waived_scope(
                 .color(theme.text_tertiary()),
         );
     };
-    ui.add_space(8.0);
     ui.horizontal(|ui| {
         let (dot, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
         ui.painter().circle_filled(dot.center(), 3.0, theme.ok());
@@ -341,9 +342,8 @@ fn top_rules_list(
     if view.top_rules.is_empty() {
         return;
     }
-    ui.add_space(12.0);
+    ui.add_space(2.0);
     ui.separator();
-    ui.add_space(5.0);
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(localizer.tr("dfm-panel-top-rules"))
@@ -377,27 +377,31 @@ fn top_rules_list(
                 3.0,
                 crate::widgets::severity_colour(&theme, rule.severity),
             );
-            ui.add(
-                egui::Label::new(
-                    egui::RichText::new(&rule.rule)
-                        .size(9.0)
-                        .monospace()
-                        .color(theme.accent_strong()),
-                )
-                .truncate(),
-            );
+            // The id and its layers are one two-line block, so the layers sit
+            // directly under the id instead of under a full text row.
+            ui.vertical(|ui| {
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&rule.rule)
+                            .size(9.0)
+                            .monospace()
+                            .color(theme.accent_strong()),
+                    )
+                    .truncate(),
+                );
+                if !rule.layers.is_empty() {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(rule.layers.join(" · ").to_uppercase())
+                                .size(7.5)
+                                .monospace()
+                                .color(theme.text_tertiary()),
+                        )
+                        .truncate(),
+                    );
+                }
+            });
         });
-        if !rule.layers.is_empty() {
-            name.add(
-                egui::Label::new(
-                    egui::RichText::new(rule.layers.join(" · ").to_uppercase())
-                        .size(7.5)
-                        .monospace()
-                        .color(theme.text_tertiary()),
-                )
-                .truncate(),
-            );
-        }
         let mut tail = ui.new_child(
             egui::UiBuilder::new()
                 .max_rect(count_rect)
@@ -436,7 +440,9 @@ fn result_actions(
     actions: &mut Vec<PanelAction>,
 ) {
     if narrow {
-        ui.vertical(|ui| {
+        // The stacked steps keep their labels centred; a top-down layout that
+        // aligns left leaves a full-width button looking like a text link.
+        ui.with_layout(egui::Layout::top_down(egui::Align::Center), |ui| {
             primary_action(
                 ui,
                 theme,
@@ -520,12 +526,13 @@ fn primary_action_sized(
 ) {
     let button = egui::Button::new(
         egui::RichText::new(localizer.tr(key))
-            .size(11.0)
-            .color(theme.accent_strong()),
+            .size(10.5)
+            .strong()
+            .color(theme.panel()),
     )
-    .fill(theme.accent_soft())
-    .min_size(egui::vec2(width, 38.0));
-    if crate::widgets::bordered_button(ui, button, egui::Stroke::new(1.0, theme.accent_line()), 4)
+    .fill(theme.accent())
+    .min_size(egui::vec2(width, 29.0));
+    if crate::widgets::bordered_button(ui, button, egui::Stroke::new(1.0, theme.accent_strong()), 5)
         .clicked()
     {
         actions.push(action);
@@ -584,58 +591,66 @@ fn setup_section(
     narrow: bool,
     actions: &mut Vec<PanelAction>,
 ) {
-    ui.add_space(12.0);
-    ui.separator();
-    ui.add_space(2.0);
+    // The mockup draws Setup as a bordered field, not a bare row: the box is
+    // the only thing that separates the everyday loop from the form.
+    ui.add_space(10.0);
     let id = ui.make_persistent_id("dfm-panel-setup");
     // A new session starts closed: Setup is one click away, never in the way.
     let mut state =
         egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
     let open = state.is_open();
-    let height = if narrow { 32.0 } else { 20.0 };
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(ui.available_width(), height),
-        egui::Sense::hover(),
-    );
-    ui.painter().text(
-        egui::pos2(rect.left() + 7.0, rect.center().y),
-        egui::Align2::CENTER_CENTER,
-        if open { "⌄" } else { "›" },
-        egui::FontId::proportional(12.0),
-        theme.text_tertiary(),
-    );
-    let body = egui::Rect::from_min_max(egui::pos2(rect.left() + 18.0, rect.top()), rect.max);
-    let mut header = ui.new_child(
-        egui::UiBuilder::new()
-            .max_rect(body)
-            .layout(egui::Layout::left_to_right(egui::Align::Center)),
-    );
-    let title = egui::Button::new(
-        egui::RichText::new(localizer.tr("dfm-panel-setup"))
-            .size(10.0)
-            .color(theme.text()),
-    )
-    .frame(false);
-    let mut toggle = false;
-    if narrow {
-        header.vertical(|ui| {
-            toggle = ui.add(title).clicked();
-            ui.label(
-                egui::RichText::new(setup_meta_text(view, localizer))
-                    .size(8.5)
-                    .color(theme.text_tertiary()),
-            );
-        });
-    } else {
-        toggle = header.add(title).clicked();
-        header.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                egui::RichText::new(setup_meta_text(view, localizer))
-                    .size(8.5)
-                    .color(theme.text_tertiary()),
-            );
-        });
-    }
+    let meta = setup_meta_text(view, localizer);
+    let box_frame = egui::Frame::NONE
+        .fill(theme.field())
+        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+        .corner_radius(4)
+        .inner_margin(egui::Margin::symmetric(8, 6));
+    let row = box_frame
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.set_min_height(21.0);
+            if narrow {
+                // At 300 the summary takes its own line, indented under the
+                // label instead of widening the dock.
+                ui.horizontal(|ui| {
+                    chevron(ui, theme, open);
+                    ui.label(
+                        egui::RichText::new(localizer.tr("dfm-panel-setup"))
+                            .size(10.0)
+                            .color(theme.text()),
+                    );
+                });
+                ui.horizontal(|ui| {
+                    ui.add_space(19.0);
+                    ui.label(
+                        egui::RichText::new(&meta)
+                            .size(8.5)
+                            .color(theme.text_tertiary()),
+                    );
+                });
+            } else {
+                ui.horizontal(|ui| {
+                    chevron(ui, theme, open);
+                    ui.label(
+                        egui::RichText::new(localizer.tr("dfm-panel-setup"))
+                            .size(10.0)
+                            .color(theme.text()),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(
+                            egui::RichText::new(&meta)
+                                .size(8.5)
+                                .color(theme.text_tertiary()),
+                        );
+                    });
+                });
+            }
+        })
+        .response;
+    let toggle = ui
+        .interact(row.rect, id.with("row"), egui::Sense::click())
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .clicked();
     if toggle {
         state.toggle(ui);
     }
@@ -646,6 +661,15 @@ fn setup_section(
         }
         netlist_section(ui, theme, localizer, view, actions);
     });
+}
+
+/// The expanding marker of the Setup field: `›` closed, `⌄` open.
+fn chevron(ui: &mut egui::Ui, theme: Theme, open: bool) {
+    ui.label(
+        egui::RichText::new(if open { "⌄" } else { "›" })
+            .size(12.0)
+            .color(theme.text_tertiary()),
+    );
 }
 
 /// The collapsed summary: `17 template · 1 IPC · 4 not checked · 634 imported`.

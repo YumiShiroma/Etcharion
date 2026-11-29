@@ -62,15 +62,30 @@ fn hero(
 ///
 /// Every part is present only when it is known, and the parts are separated by
 /// `·`; an unknown profile or net count leaves no empty hole in the sentence.
+/// The template and the level it was taken at are one phrase, `Rezonit
+/// Advanced`, because the level means nothing without the template it refines.
 pub(super) fn hero_meta_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
     let mut parts = Vec::new();
     if let Some(name) = view.profile_name {
         parts.push(name.to_owned());
     }
-    for chip in view.profile_chips {
-        if Some(chip.as_str()) != view.profile_name {
-            parts.push(chip.clone());
+    let mut chips = view
+        .profile_chips
+        .iter()
+        .filter(|chip| Some(chip.as_str()) != view.profile_name);
+    if view
+        .profile
+        .and_then(|profile| profile.template_origin())
+        .is_some()
+        && let Some(template) = chips.next()
+    {
+        match chips.next() {
+            Some(level) => parts.push(format!("{template} {level}")),
+            None => parts.push(template.clone()),
         }
+    }
+    for chip in chips {
+        parts.push(chip.clone());
     }
     if let Some(counts) = view.profile.map(crate::windows::limit_counts) {
         for (count, key) in [
