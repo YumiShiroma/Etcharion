@@ -41,6 +41,24 @@ pub(super) fn draw(
         }
         HelpClip::Aperture => super::draw_tools::aperture(painter, rect, frame, theme, localizer),
         HelpClip::Export => super::draw_tools::export(painter, rect, frame, theme, localizer),
+        HelpClip::StencilPaste => {
+            super::draw_extra::stencil_paste(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::RibbonDrag => {
+            super::draw_extra::ribbon_drag(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::StencilAperture => {
+            super::draw_extra::stencil_aperture(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::PreferencesApply => {
+            super::draw_extra::preferences_apply(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::DatumStencil => {
+            super::draw_extra::datum_stencil(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::DfmFilter => {
+            super::draw_extra::dfm_filter(painter, rect, frame, theme, localizer)
+        }
     }
     overlay(painter, rect, frame, theme);
 }
@@ -339,8 +357,9 @@ fn zoom(
     let resting = rect.center() + offset - egui::vec2(0.0, STRIP * 0.5);
     let centre = anchor + (resting - anchor) * scale;
     let board_rect = egui::Rect::from_center_size(centre, base * scale);
-    let fit =
-        egui::Rect::from_center_size(rect.center() - egui::vec2(0.0, STRIP * 0.5), base * 0.86);
+    // The dashed frame is the rectangle the board lands on at 100 %; `fit`
+    // ends there, not at a smaller thumbnail.
+    let fit = egui::Rect::from_center_size(resting, base);
     dashed_rect(painter, fit, theme.accent_line());
     board(painter, board_rect, theme);
     let turn = |x: f32, y: f32| {
@@ -399,7 +418,11 @@ fn zoom(
     note(
         painter,
         bar,
-        if frame.flags == 2 { "Ctrl" } else { "F" },
+        match frame.flags {
+            1 => localizer.tr("help-clip-zoom-wheel"),
+            2 => "Ctrl".to_owned(),
+            _ => "F".to_owned(),
+        },
         theme,
         true,
     );
@@ -428,93 +451,139 @@ fn layers(
     );
     let top = list.top() + 18.0;
     let gap = 4.0;
-    let row_h = ((list.bottom() - top - gap * 2.0) / 3.0).clamp(20.0, 38.0);
+    let row_h = ((list.bottom() - top - gap * 3.0) / 4.0).clamp(16.0, 34.0);
     let slot = |index: f32| top + index * (row_h + gap);
     let colours = [theme.danger(), theme.text_secondary(), theme.ok()];
     let drill_slot = frame.values[0];
     let dragging = frame.flags & 0x08 != 0;
     let settled = drill_slot < 0.5;
+    // The list is top-first; the canvas below is painted bottom-first.
     let order = if settled {
-        [2usize, 0, 1]
+        [1usize, 2, 0]
     } else {
         [0usize, 1, 2]
     };
     if dragging && !settled {
         let destination = egui::Rect::from_min_size(
-            egui::pos2(list.left() + 2.0, slot(0.0)),
+            egui::pos2(list.left() + 2.0, slot(2.0)),
             egui::vec2(list.width() - 8.0, row_h),
         );
         dashed_rect(painter, destination, theme.accent_line());
     }
     for (slot_index, row) in order.iter().enumerate() {
-        let y = if *row == 2 && dragging && !settled {
-            slot(2.0) - 10.0 * (2.0 - drill_slot) * 0.5
+        let y = if *row == 0 && dragging && !settled {
+            slot(0.0) + (slot(2.0) - slot(0.0)) * (1.0 - drill_slot)
         } else {
             slot(slot_index as f32)
         };
-        let lifted = *row == 2 && dragging;
+        let lifted = *row == 0 && dragging;
         let row_rect = egui::Rect::from_min_size(
             egui::pos2(list.left() + if lifted { 6.0 } else { 2.0 }, y),
             egui::vec2(list.width() - 8.0, row_h),
         );
-        let active = *row == 2 && frame.flags & 0x10 != 0;
-        painter.rect_filled(
-            row_rect,
-            4.0,
-            if active {
-                theme.accent_soft()
-            } else if lifted {
-                theme.press()
-            } else {
-                theme.row_alt()
-            },
-        );
-        if active || lifted {
-            painter.rect_stroke(
-                row_rect,
-                egui::CornerRadius::same(4),
-                egui::Stroke::new(1.0, theme.accent_line()),
-                egui::StrokeKind::Inside,
-            );
-        }
+        let active = *row == 0 && frame.flags & 0x10 != 0;
         let visible = frame.flags & (1 << row) != 0;
-        let dot = egui::pos2(row_rect.left() + 12.0, row_rect.center().y);
-        if visible {
-            painter.circle_filled(dot, 3.2, colours[*row]);
-        } else {
-            painter.circle_stroke(dot, 3.0, egui::Stroke::new(1.0, colours[*row]));
-            painter.line_segment(
-                [dot - egui::vec2(3.5, 3.5), dot + egui::vec2(3.5, 3.5)],
-                egui::Stroke::new(1.0, colours[*row]),
-            );
-        }
-        for column in 0..2 {
-            for line in 0..3 {
-                painter.circle_filled(
-                    egui::pos2(
-                        row_rect.left() + 24.0 + column as f32 * 4.0,
-                        row_rect.center().y - 4.0 + line as f32 * 4.0,
-                    ),
-                    0.9,
-                    theme.text_tertiary(),
-                );
-            }
-        }
-        text(
+        layer_row(
             painter,
-            egui::pos2(row_rect.left() + 38.0, row_rect.center().y - TEXT * 0.5),
-            localizer.tr(frame.labels[*row]),
-            TEXT,
-            if visible {
-                theme.text()
-            } else {
-                theme.text_tertiary()
-            },
+            row_rect,
+            frame.labels[*row],
+            colours[*row],
+            visible,
+            active,
+            lifted,
+            theme,
+            localizer,
         );
     }
+    // The board outline is pinned in the list; it is not draggable and never
+    // leaves while a name filter narrows the stack.
+    let outline = egui::Rect::from_min_size(
+        egui::pos2(list.left() + 2.0, slot(3.0)),
+        egui::vec2(list.width() - 8.0, row_h),
+    );
+    painter.rect_filled(outline, 4.0, theme.row_alt());
+    painter.circle_filled(
+        egui::pos2(outline.left() + 12.0, outline.center().y),
+        3.2,
+        theme.text_tertiary(),
+    );
+    text(
+        painter,
+        egui::pos2(outline.left() + 38.0, outline.center().y - TEXT * 0.5),
+        localizer.tr("layer-kind-outline"),
+        TEXT,
+        theme.text_secondary(),
+    );
     layer_pane(painter, pane, frame, theme, localizer);
     let bar = strip(painter, rect, theme);
     hint(painter, bar, frame, theme, localizer);
+}
+
+/// One layer row: fill, visibility dot, grip and name.
+#[allow(clippy::too_many_arguments)]
+fn layer_row(
+    painter: &egui::Painter,
+    row_rect: egui::Rect,
+    label: &'static str,
+    colour: egui::Color32,
+    visible: bool,
+    active: bool,
+    lifted: bool,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    painter.rect_filled(
+        row_rect,
+        4.0,
+        if active {
+            theme.accent_soft()
+        } else if lifted {
+            theme.press()
+        } else {
+            theme.row_alt()
+        },
+    );
+    if active || lifted {
+        painter.rect_stroke(
+            row_rect,
+            egui::CornerRadius::same(4),
+            egui::Stroke::new(1.0, theme.accent_line()),
+            egui::StrokeKind::Inside,
+        );
+    }
+    let dot = egui::pos2(row_rect.left() + 12.0, row_rect.center().y);
+    if visible {
+        painter.circle_filled(dot, 3.2, colour);
+    } else {
+        painter.circle_stroke(dot, 3.0, egui::Stroke::new(1.0, colour));
+        painter.line_segment(
+            [dot - egui::vec2(3.5, 3.5), dot + egui::vec2(3.5, 3.5)],
+            egui::Stroke::new(1.0, colour),
+        );
+    }
+    for column in 0..2 {
+        for line in 0..3 {
+            painter.circle_filled(
+                egui::pos2(
+                    row_rect.left() + 24.0 + column as f32 * 4.0,
+                    row_rect.center().y - 4.0 + line as f32 * 4.0,
+                ),
+                0.9,
+                theme.text_tertiary(),
+            );
+        }
+    }
+    text(
+        painter,
+        egui::pos2(row_rect.left() + 38.0, row_rect.center().y - TEXT * 0.5),
+        localizer.tr(label),
+        TEXT,
+        if visible {
+            theme.text()
+        } else {
+            theme.text_tertiary()
+        },
+    );
 }
 
 /// The right-hand pane: the board the list paints, then the stack in list order.
@@ -535,9 +604,13 @@ fn layer_pane(
         )
     };
     let drill_active = frame.flags & 0x08 != 0;
-    copper(painter, turn(0.10, 0.78), turn(0.36, 0.78), 2.2, theme);
-    copper(painter, turn(0.36, 0.78), turn(0.36, 0.46), 2.2, theme);
-    copper(painter, turn(0.36, 0.46), turn(0.72, 0.46), 2.2, theme);
+    let drill_slot = frame.values[0];
+    let settled = drill_slot < 0.5;
+    if settled {
+        copper(painter, turn(0.10, 0.78), turn(0.36, 0.78), 2.2, theme);
+        copper(painter, turn(0.36, 0.78), turn(0.36, 0.46), 2.2, theme);
+        copper(painter, turn(0.36, 0.46), turn(0.72, 0.46), 2.2, theme);
+    }
     if frame.flags & 0x02 != 0 {
         painter.line_segment(
             [turn(0.12, 0.22), turn(0.52, 0.22)],
@@ -560,10 +633,14 @@ fn layer_pane(
             egui::Stroke::new(if drill_active { 1.2 } else { 1.0 }, theme.ok()),
         );
     }
+    if !settled {
+        copper(painter, turn(0.10, 0.78), turn(0.36, 0.78), 2.2, theme);
+        copper(painter, turn(0.36, 0.78), turn(0.36, 0.46), 2.2, theme);
+        copper(painter, turn(0.36, 0.46), turn(0.72, 0.46), 2.2, theme);
+    }
     let colours = [theme.danger(), theme.text_secondary(), theme.ok()];
-    let drill_slot = frame.values[0];
-    let order = if drill_slot < 0.5 {
-        [2usize, 0, 1]
+    let order = if settled {
+        [1usize, 2, 0]
     } else {
         [0usize, 1, 2]
     };
@@ -652,7 +729,7 @@ fn select(
     }
     if frame.flags & 0x02 != 0 {
         let start = egui::pos2(0.46, 0.18);
-        let end = egui::pos2(0.46 + 0.48 * frame.values[0], 0.18 + 0.60 * frame.values[0]);
+        let end = egui::pos2(0.46 + 0.34 * frame.values[0], 0.18 + 0.50 * frame.values[0]);
         let band = egui::Rect::from_two_pos(at(rect, start.x, start.y), at(rect, end.x, end.y));
         painter.rect_filled(band, 1.0, theme.accent_soft());
         dashed_rect(painter, band, theme.accent());
@@ -661,11 +738,23 @@ fn select(
     text(
         painter,
         bar.left_top() + egui::vec2(8.0, (STRIP - TEXT) * 0.5),
-        format!("{}: {}", localizer.tr("panel-selected"), frame.count),
+        format!(
+            "{}: {}",
+            localizer.tr(frame.status.unwrap_or("panel-selected")),
+            frame.count
+        ),
         TEXT,
         theme.text_secondary(),
     );
-    if frame.count > 0 {
+    if frame.flags & 0x04 != 0 {
+        note(
+            painter,
+            bar,
+            localizer.tr("help-clip-select-shift"),
+            theme,
+            false,
+        );
+    } else if frame.count > 0 {
         note(painter, bar, localizer.tr("help-clip-rmb"), theme, false);
     }
 }
@@ -706,47 +795,49 @@ fn measure(
         egui::pos2(rect.left() + rect.width() * 0.58, rect.top() + 2.0),
         egui::pos2(rect.right() - 2.0, rect.bottom() - STRIP - 2.0),
     );
-    card(painter, card_rect, theme);
-    let content = inside(card_rect);
-    text(
-        painter,
-        content.left_top(),
-        localizer.tr("measure-title").to_uppercase(),
-        TEXT,
-        theme.text_tertiary(),
-    );
-    for (index, key) in ["measure-distance", "measure-dx", "measure-dy"]
-        .iter()
-        .enumerate()
-    {
-        let y = content.top() + 16.0 + index as f32 * 24.0;
+    if frame.flags & 0x02 != 0 {
+        card(painter, card_rect, theme);
+        let content = inside(card_rect);
         text(
             painter,
-            egui::pos2(content.left(), y),
-            localizer.tr(key),
+            content.left_top(),
+            localizer.tr("measure-title").to_uppercase(),
             TEXT,
-            theme.text_secondary(),
+            theme.text_tertiary(),
         );
-        let value = if index == 0 {
-            format!("{:.2} mm", frame.values[0])
-        } else {
-            format!("{:.2}", frame.values[index])
-        };
-        mono(
-            painter,
-            egui::pos2(content.left(), y + 11.0),
-            value,
-            VALUE,
-            if index == 0 {
-                theme.accent_strong()
+        for (index, key) in ["measure-distance", "measure-dx", "measure-dy"]
+            .iter()
+            .enumerate()
+        {
+            let y = content.top() + 16.0 + index as f32 * 24.0;
+            text(
+                painter,
+                egui::pos2(content.left(), y),
+                localizer.tr(key),
+                TEXT,
+                theme.text_secondary(),
+            );
+            let value = if index == 0 {
+                format!("{:.2} mm", frame.values[0])
             } else {
-                theme.text()
-            },
-        );
+                format!("{:.2}", frame.values[index])
+            };
+            mono(
+                painter,
+                egui::pos2(content.left(), y + 11.0),
+                value,
+                VALUE,
+                if index == 0 {
+                    theme.accent_strong()
+                } else {
+                    theme.text()
+                },
+            );
+        }
     }
     let bar = strip(painter, rect, theme);
     hint(painter, bar, frame, theme, localizer);
-    if frame.flags & 0x01 != 0 {
+    if frame.flags & 0x02 != 0 {
         note(
             painter,
             bar,

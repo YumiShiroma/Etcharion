@@ -111,8 +111,10 @@ impl HelpTopic {
 pub(crate) struct HelpClips {
     /// Stops every clip and the still diagram in the window.
     pub(crate) paused: bool,
-    /// The time the last running frame saw, so a pause freezes at once.
+    /// Elapsed clip time: advanced only while the clips run.
     pub(crate) time: f32,
+    /// The wall clock of the last frame, so a resume does not skip the pause.
+    pub(crate) last_now: f32,
 }
 
 /// Help window state: the search, the open topic, the rect force and the reading
@@ -279,9 +281,18 @@ impl Shell {
     fn help_body(&mut self, ui: &mut egui::Ui, height: f32) {
         let topic = self.ui.help.topic;
         let now = ui.input(|input| input.time) as f32;
-        if !self.ui.help.clips.paused {
-            self.ui.help.clips.time = now;
+        {
+            let clips = &mut self.ui.help.clips;
+            let (time, last_now) = crate::windows::help_clips::advance_clip(
+                clips.paused,
+                clips.time,
+                clips.last_now,
+                now,
+            );
+            clips.time = time;
+            clips.last_now = last_now;
         }
+        let clip_time = self.ui.help.clips.time;
         egui::ScrollArea::vertical()
             .id_salt("help-body")
             .max_height(height)
@@ -293,7 +304,14 @@ impl Shell {
                     help,
                     interface: &self.localizer,
                 };
-                help_page(ui, topic, guide, self.theme, &mut self.ui.help.clips, now);
+                help_page(
+                    ui,
+                    topic,
+                    guide,
+                    self.theme,
+                    &mut self.ui.help.clips,
+                    clip_time,
+                );
                 if topic == HelpTopic::Keys {
                     ui.add_space(BLOCK_GAP);
                     let hint = self.ui.help.localizer(&self.localizer).tr("help-keys-hint");

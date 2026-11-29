@@ -436,7 +436,7 @@ const STENCIL: &[Section] = &[
         ],
         None,
         &[],
-        None,
+        Some(HelpClip::StencilPaste),
     ),
     s(
         "help-stencil-edit-title",
@@ -444,7 +444,7 @@ const STENCIL: &[Section] = &[
         &["help-stencil-3", "help-stencil-4"],
         None,
         &[],
-        None,
+        Some(HelpClip::StencilAperture),
     ),
     s(
         "help-stencil-recipes-title",
@@ -476,7 +476,7 @@ const DFM: &[Section] = &[
         &["help-dfm-1", "help-dfm-profile-step-1"],
         None,
         &[("help-dfm-profile-term-1", "help-dfm-profile-term-1-def")],
-        None,
+        Some(HelpClip::DfmFilter),
     ),
     s(
         "help-dfm-run-title",
@@ -580,7 +580,7 @@ const ORIGINS: &[Section] = &[
         &["help-origins-1", "help-origins-2", "help-origins-3"],
         None,
         &[],
-        None,
+        Some(HelpClip::DatumStencil),
     ),
     s(
         "help-origins-snap-title",
@@ -600,7 +600,7 @@ const PREFERENCES: &[Section] = &[
         &["help-preferences-1", "help-preferences-open-step-1"],
         None,
         &[],
-        None,
+        Some(HelpClip::RibbonDrag),
     ),
     s(
         "help-preferences-saved-title",
@@ -615,7 +615,7 @@ const PREFERENCES: &[Section] = &[
         ],
         Some("help-preferences-check"),
         &[],
-        None,
+        Some(HelpClip::PreferencesApply),
     ),
 ];
 

@@ -67,16 +67,18 @@ fn the_same_progress_gives_the_same_frame() {
 fn trim_leaves_four_pieces() {
     let clip = HelpClip::Trim;
     assert_eq!(clip.state(0.0).count, 0);
-    assert_eq!(clip.state(0.5).count, 2);
+    // The solid line at 0.5 is still a preview; the pieces exist only after
+    // the right button applies the cut.
+    assert_eq!(clip.state(0.5).count, 0);
     assert_eq!(clip.state(1.0).count, 4);
 }
 
 #[test]
-fn panel_has_three_holes_and_one_fiducial() {
+fn panel_has_three_holes_and_three_fiducials() {
     let frame = HelpClip::Panel.state(1.0);
     assert_eq!(frame.count, 4, "four boards");
-    assert_eq!(frame.extra, 3, "three holes");
-    assert_eq!(frame.aux, 1, "one fiducial");
+    assert_eq!(frame.extra, 6, "both sides: six fiducial pads");
+    assert_eq!(frame.aux, 3, "three fiducial marks");
 }
 
 #[test]
@@ -100,6 +102,23 @@ fn pausing_stops_the_phase() {
         clip_phase(false, held, 10.0, duration),
         clip_phase(false, held, 11.0, duration),
         "a running clip follows the clock"
+    );
+}
+
+#[test]
+fn a_resume_continues_from_the_paused_frame() {
+    // Frame one at 10.0 s, frame two 16 ms later.
+    let (time, last) = advance_clip(false, 0.0, 0.0, 10.0);
+    let (time, last) = advance_clip(false, time, last, 10.016);
+    assert!((time - 0.016).abs() < 1e-6);
+    // Paused for two seconds: the elapsed time does not move.
+    let (frozen, last) = advance_clip(true, time, last, 12.0);
+    assert_eq!(frozen, time);
+    // The next running frame adds one frame, not the two paused seconds.
+    let (resumed, _) = advance_clip(false, frozen, last, 12.016);
+    assert!(
+        (resumed - 0.032).abs() < 1e-6,
+        "resume jumped to the live clock: {resumed}"
     );
 }
 

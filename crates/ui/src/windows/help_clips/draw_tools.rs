@@ -7,7 +7,7 @@ use super::draw::{
 };
 use crate::*;
 
-/// Panel: a 2 by 2 array gains rails, a bridge between two cells and a fiducial.
+/// Panel: the three steps on the left, the map and the built numbers.
 pub(super) fn panel(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -23,43 +23,82 @@ pub(super) fn panel(
     );
     card(painter, card_rect, theme);
     let content = inside(card_rect);
+    // The left dock is three steps: array, features, rotation and result.
+    for (index, key) in frame.labels.iter().take(3).enumerate() {
+        let reached = match index {
+            0 => true,
+            1 => frame.flags & 0x02 != 0,
+            _ => frame.flags & 0x08 != 0,
+        };
+        let y = content.top() + index as f32 * 15.0;
+        painter.circle_filled(
+            egui::pos2(content.left() + 3.0, y + 4.0),
+            2.0,
+            if reached {
+                theme.accent()
+            } else {
+                theme.panel_stroke()
+            },
+        );
+        text(
+            painter,
+            egui::pos2(content.left() + 11.0, y),
+            localizer.tr(key),
+            TEXT,
+            if reached {
+                theme.text()
+            } else {
+                theme.text_tertiary()
+            },
+        );
+    }
     let rows = [
         (
-            frame.labels[0],
+            "panel-columns",
             format!("{:.0} × {:.0}", frame.values[0], frame.values[1]),
         ),
         ("panel-gap", "3.0".to_string()),
-        (frame.labels[1], format!("{:.1}", frame.values[2])),
-        (frame.labels[2], format!("{}", frame.aux)),
+        ("panel-rail", format!("{:.1}", frame.values[2])),
+        (
+            "panel-fiducial",
+            format!(
+                "{} · {} {}",
+                frame.aux,
+                frame.extra,
+                localizer.tr("panel-fiducial-pads")
+            ),
+        ),
     ];
     for (index, (key, value)) in rows.iter().enumerate() {
-        let y = content.top() + index as f32 * 24.0;
+        let y = content.top() + 50.0 + index as f32 * 18.0;
         text(
             painter,
             egui::pos2(content.left(), y),
             localizer.tr(key),
             TEXT,
-            if index == 0 {
-                theme.text()
-            } else {
-                theme.text_secondary()
-            },
+            theme.text_secondary(),
         );
         right(
             painter,
             egui::pos2(content.right(), y),
             value,
-            VALUE,
-            if index == 0 {
-                theme.accent_strong()
-            } else {
-                theme.text()
-            },
+            TEXT,
+            theme.text(),
         );
     }
     let bar = strip(painter, rect, theme);
     hint(painter, bar, frame, theme, localizer);
-    note(painter, bar, format!("{} / 4", frame.count), theme, true);
+    note(
+        painter,
+        bar,
+        if frame.flags & 0x02 != 0 {
+            localizer.tr("panel-step-features")
+        } else {
+            format!("{} / 4", frame.count)
+        },
+        theme,
+        true,
+    );
 }
 
 /// The 2 by 2 array, its rails, the seam bridge and the far-side fiducial.
@@ -119,7 +158,7 @@ fn panel_array(painter: &egui::Painter, rect: egui::Rect, frame: &ClipFrame, the
         );
         let pitch = (0.75 * scale).max(3.0);
         let hole = (0.25 * scale).max(1.0);
-        for index in 0..frame.extra {
+        for index in 0..3 {
             let offset = (index as f32 - 1.0) * pitch;
             let centre = egui::pos2(bridge.center().x, bridge.center().y + offset);
             painter.circle_filled(centre, hole, theme.background());
@@ -127,30 +166,45 @@ fn panel_array(painter: &egui::Painter, rect: egui::Rect, frame: &ClipFrame, the
         }
     }
     if frame.aux > 0 {
-        let fiducial = egui::pos2(
-            panel_rect.right() - rail * 0.5,
-            panel_rect.bottom() - rail * 0.5,
-        );
-        painter.circle_filled(fiducial, 3.2, theme.danger());
-        painter.circle_stroke(fiducial, 5.4, egui::Stroke::new(1.0, theme.accent()));
-        painter.line_segment(
-            [
-                fiducial - egui::vec2(7.0, 0.0),
-                fiducial + egui::vec2(7.0, 0.0),
-            ],
-            egui::Stroke::new(0.7, theme.accent_line()),
-        );
-        painter.line_segment(
-            [
-                fiducial - egui::vec2(0.0, 7.0),
-                fiducial + egui::vec2(0.0, 7.0),
-            ],
-            egui::Stroke::new(0.7, theme.accent_line()),
-        );
+        // Both sides: three marks on the rails, each with its pad on top and
+        // bottom copper.
+        let marks = [
+            (
+                panel_rect.left() + rail * 0.5,
+                panel_rect.top() + rail * 0.5,
+            ),
+            (
+                panel_rect.right() - rail * 0.5,
+                panel_rect.top() + rail * 0.5,
+            ),
+            (
+                panel_rect.right() - rail * 0.5,
+                panel_rect.bottom() - rail * 0.5,
+            ),
+        ];
+        for (x, y) in marks.iter().take(frame.aux as usize) {
+            let fiducial = egui::pos2(*x, *y);
+            painter.circle_filled(fiducial, 3.2, theme.danger());
+            painter.circle_stroke(fiducial, 5.4, egui::Stroke::new(1.0, theme.accent()));
+            painter.line_segment(
+                [
+                    fiducial - egui::vec2(7.0, 0.0),
+                    fiducial + egui::vec2(7.0, 0.0),
+                ],
+                egui::Stroke::new(0.7, theme.accent_line()),
+            );
+            painter.line_segment(
+                [
+                    fiducial - egui::vec2(0.0, 7.0),
+                    fiducial + egui::vec2(0.0, 7.0),
+                ],
+                egui::Stroke::new(0.7, theme.accent_line()),
+            );
+        }
     }
 }
 
-/// DFM: a profile, a run and finding rows that arrive one at a time.
+/// DFM: the hero before a run and the whole report after it.
 pub(super) fn dfm(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -158,150 +212,267 @@ pub(super) fn dfm(
     theme: Theme,
     localizer: &Localizer,
 ) {
-    dfm_profile(painter, rect, frame, theme, localizer);
-    dfm_board(painter, rect, frame, theme);
-    dfm_rows(painter, rect, frame, theme, localizer);
+    let top = rect.bottom() - STRIP - 2.0;
+    let split = rect.left() + rect.width() * 0.50;
+    dfm_dock(painter, rect, top, split, frame, theme, localizer);
+    dfm_checklist(painter, rect, top, split, frame, theme, localizer);
     let bar = strip(painter, rect, theme);
     hint(painter, bar, frame, theme, localizer);
 }
 
-/// The profile card and the run button on the left.
-fn dfm_profile(
+/// The left dock: a hero and one wide run, or three count cards and the scope.
+fn dfm_dock(
     painter: &egui::Painter,
     rect: egui::Rect,
+    top: f32,
+    right: f32,
     frame: &ClipFrame,
     theme: Theme,
     localizer: &Localizer,
 ) {
-    let top = frame_top(rect);
-    let card_rect = egui::Rect::from_min_max(
+    let dock = egui::Rect::from_min_max(
         rect.left_top() + egui::vec2(2.0, 2.0),
-        egui::pos2(rect.left() + rect.width() * 0.40, top),
+        egui::pos2(right - 4.0, top),
     );
-    card(painter, card_rect, theme);
-    let content = inside(card_rect);
-    let heading = content.height() > 66.0;
-    if heading {
+    card(painter, dock, theme);
+    let content = inside(dock);
+    if frame.flags & 0x02 == 0 {
         text(
             painter,
             content.left_top(),
+            localizer.tr("dfm-panel-kicker"),
+            TEXT,
+            theme.text_tertiary(),
+        );
+        text(
+            painter,
+            content.left_top() + egui::vec2(0.0, 16.0),
             localizer.tr(frame.labels[0]),
+            VALUE,
+            theme.accent_strong(),
+        );
+        text(
+            painter,
+            content.left_top() + egui::vec2(0.0, 34.0),
+            localizer.tr("dfm-profile-none"),
+            TEXT,
+            theme.text_secondary(),
+        );
+        let run = egui::Rect::from_min_size(
+            egui::pos2(content.left(), content.top() + 58.0),
+            egui::vec2(content.width(), 28.0),
+        );
+        button(painter, run, &localizer.tr("action-run-dfm"), theme);
+        let setup = egui::Rect::from_min_size(
+            egui::pos2(content.left(), run.bottom() + 8.0),
+            egui::vec2(content.width(), 22.0),
+        );
+        field(painter, setup, theme);
+        text(
+            painter,
+            setup.left_top() + egui::vec2(8.0, 6.0),
+            localizer.tr(frame.labels[2]),
+            TEXT,
+            theme.text_secondary(),
+        );
+        return;
+    }
+    dfm_result(painter, content, frame, theme, localizer);
+}
+
+/// The result dock: three count cards, the waived scope, top rules and Setup.
+fn dfm_result(
+    painter: &egui::Painter,
+    content: egui::Rect,
+    frame: &ClipFrame,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    // Three count cards: findings, waived and rules.
+    let card_w = (content.width() - 8.0) / 3.0;
+    for (index, (value, key)) in [
+        (frame.count, "dfm-findings"),
+        (frame.extra, "dfm-waived"),
+        (frame.aux, "dfm-rules"),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let cell = egui::Rect::from_min_size(
+            egui::pos2(
+                content.left() + index as f32 * (card_w + 4.0),
+                content.top(),
+            ),
+            egui::vec2(card_w, 34.0),
+        );
+        field(painter, cell, theme);
+        mono(
+            painter,
+            cell.left_top() + egui::vec2(6.0, 4.0),
+            value,
+            VALUE,
+            theme.accent_strong(),
+        );
+        text(
+            painter,
+            cell.left_top() + egui::vec2(6.0, 20.0),
+            localizer.tr(key),
             TEXT,
             theme.text_tertiary(),
         );
     }
-    let selected = egui::Rect::from_min_size(
-        content.left_top() + egui::vec2(0.0, if heading { 14.0 } else { 0.0 }),
-        egui::vec2(content.width(), 24.0),
-    );
-    painter.rect_filled(selected, 3.0, theme.accent_soft());
-    painter.rect_stroke(
-        selected,
-        egui::CornerRadius::same(3),
-        egui::Stroke::new(1.0, theme.accent_line()),
-        egui::StrokeKind::Inside,
-    );
+    // The waived scope, the top rules and the next steps.
     text(
         painter,
-        selected.left_top() + egui::vec2(8.0, (24.0 - TEXT) * 0.5),
-        "JLCPCB",
+        egui::pos2(content.left(), content.top() + 42.0),
+        format!(
+            "{} · {} {}",
+            frame.extra,
+            localizer.tr("dfm-waived"),
+            localizer.tr("dfm-scope-rules")
+        ),
         TEXT,
-        theme.accent_strong(),
+        theme.text_secondary(),
     );
-    let run = egui::Rect::from_min_size(
-        egui::pos2(content.left(), content.bottom() - 26.0),
-        egui::vec2(content.width(), 26.0),
-    );
-    button(painter, run, &localizer.tr(frame.labels[2]), theme);
-}
-
-/// The board and its finding marker.
-fn dfm_board(painter: &egui::Painter, rect: egui::Rect, frame: &ClipFrame, theme: Theme) {
-    let top = frame_top(rect);
-    let board_rect = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + rect.width() * 0.44, rect.top() + 2.0),
-        egui::pos2(rect.right() - 2.0, top),
-    );
-    board(painter, board_rect, theme);
-    let turn = |x: f32, y: f32| {
-        egui::pos2(
-            board_rect.left() + board_rect.width() * x,
-            board_rect.top() + board_rect.height() * y,
-        )
-    };
-    copper(painter, turn(0.10, 0.80), turn(0.40, 0.80), 1.8, theme);
-    copper(painter, turn(0.40, 0.80), turn(0.40, 0.40), 1.8, theme);
-    copper(painter, turn(0.40, 0.40), turn(0.78, 0.40), 1.8, theme);
-    if frame.flags & 0x01 != 0 {
-        let mark = turn(0.56, 0.40);
-        painter.circle_stroke(mark, 7.0, egui::Stroke::new(1.2, theme.danger()));
-        painter.line_segment(
-            [
-                egui::pos2(mark.x, mark.y - 7.0),
-                egui::pos2(mark.x, mark.y + 1.0),
-            ],
-            egui::Stroke::new(1.2, theme.danger()),
+    for (index, key) in ["dfm-spacing", "dfm-trace-width", "dfm-annular"]
+        .iter()
+        .take(3)
+        .enumerate()
+    {
+        let y = content.top() + 58.0 + index as f32 * 14.0;
+        circle(
+            painter,
+            egui::pos2(content.left() + 3.0, y + 4.0),
+            [theme.danger(), theme.warn(), theme.text_tertiary()][index],
+        );
+        text(
+            painter,
+            egui::pos2(content.left() + 11.0, y),
+            localizer.tr(key),
+            TEXT,
+            theme.text(),
         );
     }
+    let setup = egui::Rect::from_min_size(
+        egui::pos2(content.left(), content.bottom() - 22.0),
+        egui::vec2(content.width(), 22.0),
+    );
+    field(painter, setup, theme);
+    text(
+        painter,
+        setup.left_top() + egui::vec2(8.0, 6.0),
+        localizer.tr(frame.labels[2]),
+        TEXT,
+        theme.text_secondary(),
+    );
 }
 
-/// The finding rows that fill one by one.
-fn dfm_rows(
+/// The right checklist: severity row, rule groups with `×N`, finding card.
+fn dfm_checklist(
     painter: &egui::Painter,
     rect: egui::Rect,
+    top: f32,
+    left: f32,
     frame: &ClipFrame,
     theme: Theme,
     localizer: &Localizer,
 ) {
-    let top = frame_top(rect) + 6.0;
+    let pane = egui::Rect::from_min_max(
+        egui::pos2(left + 4.0, rect.top() + 2.0),
+        egui::pos2(rect.right() - 2.0, top),
+    );
+    card(painter, pane, theme);
+    let content = inside(pane);
+    let voice = if frame.flags & 0x04 != 0 {
+        theme.text_tertiary()
+    } else {
+        theme.text()
+    };
     text(
         painter,
-        egui::pos2(rect.left() + 4.0, top),
+        content.left_top(),
         localizer.tr(frame.labels[1]).to_uppercase(),
         TEXT,
-        theme.text_tertiary(),
+        voice,
     );
-    right(
-        painter,
-        egui::pos2(rect.right() - 4.0, top),
-        format!("{} / {}", frame.count, frame.extra),
-        TEXT,
-        theme.text_secondary(),
-    );
-    let rules = ["dfm-spacing", "dfm-trace-width", "dfm-annular"];
-    let colours = [theme.danger(), theme.warn(), theme.text_tertiary()];
-    for index in 0..frame.count as usize {
-        let y = top + 15.0 + index as f32 * 19.0;
-        let row = egui::Rect::from_min_size(
-            egui::pos2(rect.left() + 2.0, y),
-            egui::vec2(rect.width() - 4.0, 18.0),
-        );
-        painter.rect_filled(row, 3.0, theme.panel());
-        painter.circle_filled(
-            egui::pos2(row.left() + 10.0, row.center().y),
-            2.4,
-            colours[index],
-        );
+    // `All 12 · Errors 0 · Warnings 9 · Info 3`, the report's own totals.
+    for (index, text_value) in ["All 12", "Errors 0", "Warnings 9", "Info 3"]
+        .iter()
+        .enumerate()
+    {
+        let x = content.left() + index as f32 * (content.width() / 4.0);
+        if index == 0 {
+            let chip = egui::Rect::from_min_size(
+                egui::pos2(x, content.top() + 15.0),
+                egui::vec2(content.width() / 4.0 - 2.0, 15.0),
+            );
+            painter.rect_filled(chip, 3.0, theme.accent_soft());
+        }
         text(
             painter,
-            egui::pos2(row.left() + 20.0, row.center().y - TEXT * 0.5),
-            localizer.tr(rules[index]),
+            egui::pos2(x + 3.0, content.top() + 18.0),
+            text_value,
+            TEXT,
+            theme.text_secondary(),
+        );
+    }
+    // Rule groups with their counts, then the finding card.
+    for (index, (rule, count)) in [
+        ("copper.spacing", 5),
+        ("copper.trace_width", 4),
+        ("drill.annular_ring", 3),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let y = content.top() + 40.0 + index as f32 * 17.0;
+        text(
+            painter,
+            egui::pos2(content.left(), y),
+            localizer.tr(rule),
             TEXT,
             theme.text(),
         );
         right(
             painter,
-            egui::pos2(row.right() - 8.0, row.center().y - TEXT * 0.5),
-            "0.150 / 0.200",
+            egui::pos2(content.right(), y),
+            format!("×{count}"),
             TEXT,
             theme.text_secondary(),
         );
     }
+    let card_rect = egui::Rect::from_min_max(
+        egui::pos2(content.left(), content.top() + 96.0),
+        egui::pos2(content.right(), content.bottom()),
+    );
+    field(painter, card_rect, theme);
+    let card = inside(card_rect);
+    text(
+        painter,
+        card.left_top(),
+        localizer.tr("dfm-spacing"),
+        TEXT,
+        theme.danger(),
+    );
+    text(
+        painter,
+        card.left_top() + egui::vec2(0.0, 14.0),
+        "0.150 / 0.200 mm",
+        VALUE,
+        theme.text(),
+    );
+    text(
+        painter,
+        card.left_top() + egui::vec2(0.0, 30.0),
+        "F.Cu · (12.4, 8.0)",
+        TEXT,
+        theme.text_secondary(),
+    );
 }
 
-/// The top section of the DFM frame: profile and board.
-fn frame_top(rect: egui::Rect) -> f32 {
-    rect.top() + (rect.height() - STRIP) * 0.47
+/// A filled dot, so three severities share one line of code.
+fn circle(painter: &egui::Painter, centre: egui::Pos2, colour: egui::Color32) {
+    painter.circle_filled(centre, 2.4, colour);
 }
 
 /// Move: arm, pick, right-click, drag and `Ctrl+Z`.
@@ -333,25 +504,8 @@ pub(super) fn movement(
     let offset = board_rect.width() * 0.08 * frame.values[0];
     let from = board_rect.left() + board_rect.width() * 0.22;
     let length = board_rect.width() * 0.34;
-    if frame.flags & 0x08 != 0 {
-        copper(
-            painter,
-            egui::pos2(from + offset, y),
-            egui::pos2(from + offset + length, y),
-            5.0,
-            theme,
-        );
-    }
-    if frame.flags & 0x04 != 0 {
-        dashed_rect(
-            painter,
-            egui::Rect::from_min_size(
-                egui::pos2(from - 7.0, y - 11.0),
-                egui::vec2(length + 14.0, 22.0),
-            ),
-            theme.warn(),
-        );
-    }
+    // The object is drawn where the drag has it; a dropped move keeps it there
+    // and undo returns it to the recorded start.
     copper(
         painter,
         egui::pos2(from + offset, y),
@@ -371,9 +525,19 @@ pub(super) fn movement(
             theme.accent(),
         );
     }
+    if frame.flags & 0x02 != 0 {
+        dashed_rect(
+            painter,
+            egui::Rect::from_min_size(
+                egui::pos2(from + offset - 7.0, y - 11.0),
+                egui::vec2(length + 14.0, 22.0),
+            ),
+            theme.warn(),
+        );
+    }
     let bar = strip(painter, rect, theme);
     hint(painter, bar, frame, theme, localizer);
-    if frame.flags & 0x06 != 0 {
+    if frame.flags & 0x0c != 0 {
         note(painter, bar, "Ctrl+Z", theme, true);
     }
 }
@@ -406,21 +570,25 @@ pub(super) fn quick_part(
     if frame.flags & 0x08 != 0 {
         quick_outline(painter, left, right_pad, theme);
     }
-    if frame.flags & 0x04 != 0 {
+    if frame.flags & 0x04 != 0 && frame.flags & 0x08 == 0 {
         quick_dialog(painter, rect, frame, theme, localizer);
     }
     let bar = strip(painter, rect, theme);
     text(
         painter,
         bar.left_top() + egui::vec2(8.0, (STRIP - TEXT) * 0.5),
-        format!("R12 · {}", frame.count),
+        if frame.flags & 0x08 != 0 {
+            format!("R12 · {}", frame.count)
+        } else {
+            format!("{}: {}", localizer.tr("quick-pins"), frame.count)
+        },
         TEXT,
         theme.text_secondary(),
     );
     note(
         painter,
         bar,
-        localizer.tr("help-clip-quick-part-pick"),
+        localizer.tr(frame.status.unwrap_or("help-clip-quick-part-pick")),
         theme,
         false,
     );
@@ -525,7 +693,7 @@ fn quick_dialog(
     button(painter, apply, &localizer.tr("action-apply"), theme);
 }
 
-/// Aperture: a home plate whose cut and corner change with the fields.
+/// Aperture: the parameter rail on the left, the preview on the right.
 pub(super) fn aperture(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -534,24 +702,31 @@ pub(super) fn aperture(
     localizer: &Localizer,
 ) {
     let usable = rect.height() - STRIP - 2.0;
-    let card_rect = egui::Rect::from_min_max(
+    let applied = frame.flags & 0x02 != 0;
+    if applied {
+        // The editor closes on success: the board is left with the new shape.
+        let board_rect = egui::Rect::from_min_max(
+            rect.left_top() + egui::vec2(2.0, 2.0),
+            egui::pos2(rect.right() - 2.0, rect.top() + usable),
+        );
+        board(painter, board_rect, theme);
+        aperture_plate(
+            painter,
+            inside(board_rect),
+            frame.values[0],
+            frame.values[1],
+            theme,
+        );
+        let bar = strip(painter, rect, theme);
+        hint(painter, bar, frame, theme, localizer);
+        return;
+    }
+    let rail = egui::Rect::from_min_max(
         egui::pos2(rect.left() + 2.0, rect.top() + 2.0),
-        egui::pos2(rect.left() + rect.width() * 0.50, rect.top() + usable),
+        egui::pos2(rect.left() + rect.width() * 0.46, rect.top() + usable),
     );
-    card(painter, card_rect, theme);
-    aperture_plate(
-        painter,
-        inside(card_rect),
-        frame.values[0],
-        frame.values[1],
-        theme,
-    );
-    let fields = egui::Rect::from_min_max(
-        egui::pos2(rect.left() + rect.width() * 0.54, rect.top() + 2.0),
-        egui::pos2(rect.right() - 2.0, rect.top() + usable),
-    );
-    card(painter, fields, theme);
-    let content = inside(fields);
+    card(painter, rail, theme);
+    let content = inside(rail);
     text(
         painter,
         content.left_top(),
@@ -576,40 +751,37 @@ pub(super) fn aperture(
             theme.accent_strong(),
         );
     }
+    // The footer names the code and the objects it will rewrite.
     let apply = egui::Rect::from_min_size(
-        egui::pos2(content.right() - 82.0, content.bottom() - 26.0),
-        egui::vec2(82.0, 26.0),
+        egui::pos2(content.left(), content.bottom() - 28.0),
+        egui::vec2(content.width(), 28.0),
     );
-    button(painter, apply, &localizer.tr("action-apply"), theme);
-    let bar = strip(painter, rect, theme);
-    let status = if frame.flags & 0x02 != 0 {
-        format!(
-            "{} D{} · {} {}",
-            localizer.tr("aperture-applied"),
-            frame.extra,
-            frame.count,
-            localizer.tr("aperture-objects")
-        )
-    } else {
-        format!(
-            "{} D{} · {} {}",
-            localizer.tr("action-apply"),
-            frame.extra,
-            frame.count,
-            localizer.tr("aperture-objects")
-        )
-    };
-    text(
+    button(
         painter,
-        bar.left_top() + egui::vec2(8.0, (STRIP - TEXT) * 0.5),
-        status,
-        TEXT,
-        if frame.flags & 0x02 != 0 {
-            theme.ok()
-        } else {
-            theme.text_secondary()
-        },
+        apply,
+        &format!(
+            "{} D{} · {} {}",
+            localizer.tr("aperture-apply-to"),
+            frame.extra,
+            frame.count,
+            localizer.tr("aperture-objects")
+        ),
+        theme,
     );
+    let preview = egui::Rect::from_min_max(
+        egui::pos2(rect.left() + rect.width() * 0.50, rect.top() + 2.0),
+        egui::pos2(rect.right() - 2.0, rect.top() + usable),
+    );
+    card(painter, preview, theme);
+    aperture_plate(
+        painter,
+        inside(preview),
+        frame.values[0],
+        frame.values[1],
+        theme,
+    );
+    let bar = strip(painter, rect, theme);
+    hint(painter, bar, frame, theme, localizer);
 }
 
 /// The home-plate plate: a rounded body with a notch whose depth is the cut.
@@ -652,7 +824,7 @@ fn aperture_plate(painter: &egui::Painter, card: egui::Rect, cut: f32, corner: f
     );
 }
 
-/// Export: a format, a destination, a run and a count.
+/// Export: three format cards, the known file count, and a closed dialog.
 pub(super) fn export(
     painter: &egui::Painter,
     rect: egui::Rect,
@@ -661,6 +833,23 @@ pub(super) fn export(
     localizer: &Localizer,
 ) {
     let usable = rect.height() - STRIP - 2.0;
+    if frame.flags & 0x02 != 0 {
+        let board_rect = egui::Rect::from_min_max(
+            rect.left_top() + egui::vec2(2.0, 2.0),
+            egui::pos2(rect.right() - 2.0, rect.top() + usable),
+        );
+        board(painter, board_rect, theme);
+        text(
+            painter,
+            board_rect.left_top() + egui::vec2(8.0, 8.0),
+            localizer.tr("status-exported"),
+            VALUE,
+            theme.ok(),
+        );
+        let bar = strip(painter, rect, theme);
+        hint(painter, bar, frame, theme, localizer);
+        return;
+    }
     let dialog = egui::Rect::from_min_max(
         egui::pos2(rect.left() + 2.0, rect.top() + 2.0),
         egui::pos2(rect.right() - 2.0, rect.top() + usable),
@@ -674,75 +863,66 @@ pub(super) fn export(
         TEXT,
         theme.text_tertiary(),
     );
-    let column = content.width() * 0.42;
-    text(
-        painter,
-        content.left_top() + egui::vec2(0.0, 18.0),
-        localizer.tr("export-format"),
-        TEXT,
-        theme.text_tertiary(),
-    );
-    let formats = ["Gerber X2", "ODB++", "IPC-2581", "NC Drill", "DXF"];
-    for (index, name) in formats.iter().enumerate() {
-        let y = content.top() + 32.0 + index as f32 * 15.0;
+    // The formats are three cards across, not a column of rows.
+    let cards = ["Gerber X2", "ODB++", "IPC-2581"];
+    let gap = 5.0;
+    let width = (content.width() - gap * 2.0) / 3.0;
+    for (index, name) in cards.iter().enumerate() {
+        let cell = egui::Rect::from_min_size(
+            egui::pos2(
+                content.left() + index as f32 * (width + gap),
+                content.top() + 16.0,
+            ),
+            egui::vec2(width, 34.0),
+        );
+        field(painter, cell, theme);
         if index == 0 {
-            let row = egui::Rect::from_min_size(
-                egui::pos2(content.left(), y - 2.0),
-                egui::vec2(column, 14.0),
-            );
-            painter.rect_filled(row, 2.0, theme.accent_soft());
-            text(
-                painter,
-                egui::pos2(row.left() + 4.0, row.top() + 2.0),
-                name,
-                TEXT,
-                theme.accent_strong(),
-            );
-        } else {
-            text(
-                painter,
-                egui::pos2(content.left() + 4.0, y),
-                name,
-                TEXT,
-                theme.text_tertiary(),
+            painter.rect_stroke(
+                cell,
+                egui::CornerRadius::same(3),
+                egui::Stroke::new(1.0, theme.accent_line()),
+                egui::StrokeKind::Inside,
             );
         }
+        text(
+            painter,
+            cell.left_top() + egui::vec2(6.0, 10.0),
+            name,
+            TEXT,
+            if index == 0 {
+                theme.accent_strong()
+            } else {
+                theme.text_tertiary()
+            },
+        );
     }
-    let right_x = content.left() + content.width() * 0.48;
     text(
         painter,
-        egui::pos2(right_x, content.top() + 18.0),
+        egui::pos2(content.left(), content.top() + 58.0),
         localizer.tr("export-path"),
         TEXT,
         theme.text_tertiary(),
     );
     let path = egui::Rect::from_min_size(
-        egui::pos2(right_x, content.top() + 31.0),
-        egui::vec2(content.right() - right_x, 24.0),
+        egui::pos2(content.left(), content.top() + 71.0),
+        egui::vec2(content.width(), 22.0),
     );
     field(painter, path, theme);
-    let typed = (frame.values[1] * 9.0).floor() as usize;
+    let typed = (frame.values[1] * 12.0).floor() as usize;
     text(
         painter,
-        path.left_top() + egui::vec2(8.0, (24.0 - TEXT) * 0.5),
-        &"~/pcb/out"[..typed.min(9)],
+        path.left_top() + egui::vec2(8.0, (22.0 - TEXT) * 0.5),
+        &"/srv/pcb/out"[..typed.min(12)],
         TEXT,
         theme.text(),
     );
-    let files_y = path.bottom() + 8.0;
+    // The count is a property of the selection, known before the run.
     text(
         painter,
-        egui::pos2(right_x, files_y),
-        localizer.tr("export-files"),
+        egui::pos2(content.left(), path.bottom() + 8.0),
+        format!("{}: {}", localizer.tr("export-files"), frame.count),
         TEXT,
-        theme.text_tertiary(),
-    );
-    mono(
-        painter,
-        egui::pos2(right_x + 74.0, files_y),
-        frame.count.to_string(),
-        VALUE,
-        theme.accent_strong(),
+        theme.text_secondary(),
     );
     let run = egui::Rect::from_min_size(
         egui::pos2(content.right() - 74.0, content.bottom() - 26.0),
@@ -750,24 +930,5 @@ pub(super) fn export(
     );
     button(painter, run, &localizer.tr("export-run"), theme);
     let bar = strip(painter, rect, theme);
-    if frame.flags & 0x02 != 0 {
-        painter.circle_filled(
-            egui::pos2(bar.left() + 12.0, bar.center().y),
-            2.6,
-            theme.ok(),
-        );
-        text(
-            painter,
-            bar.left_top() + egui::vec2(20.0, (STRIP - TEXT) * 0.5),
-            format!(
-                "{}: {} · ~/pcb/out",
-                localizer.tr("status-exported"),
-                frame.count
-            ),
-            TEXT,
-            theme.ok(),
-        );
-    } else {
-        hint(painter, bar, frame, theme, localizer);
-    }
+    hint(painter, bar, frame, theme, localizer);
 }

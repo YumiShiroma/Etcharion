@@ -2,8 +2,8 @@
 
 use super::ClipFrame;
 use super::draw::{
-    STRIP, TEXT, VALUE, at, board, card, copper, dashed, inside, mono, note, right, ring, strip,
-    text,
+    STRIP, TEXT, VALUE, at, board, card, copper, dashed, hint, inside, mono, note, right, ring,
+    strip, text,
 };
 use crate::*;
 
@@ -90,10 +90,12 @@ pub(super) fn trace(
         note(
             painter,
             bar,
-            localizer.tr("help-clip-trace-click"),
+            localizer.tr("help-clip-trace-place"),
             theme,
             false,
         );
+    } else if frame.flags & 0x01 != 0 {
+        note(painter, bar, localizer.tr("trace-added"), theme, true);
     }
 }
 
@@ -112,7 +114,8 @@ pub(super) fn trim(
     board(painter, board_rect, theme);
     let mid = at(rect, 0.5, 0.52).y;
     let gap = (rect.height() * 0.035).max(5.0);
-    let cut = frame.flags & 0x02 != 0;
+    let cut = frame.flags & 0x04 != 0;
+    let ended = frame.flags & 0x02 != 0;
     for x in [0.34, 0.68] {
         let x = rect.left() + rect.width() * x;
         let top = rect.top() + rect.height() * 0.14;
@@ -143,12 +146,16 @@ pub(super) fn trim(
         }
     }
     if frame.flags & 0x01 != 0 {
-        dashed(
-            painter,
-            egui::pos2(rect.left() + rect.width() * 0.10, mid),
-            egui::pos2(rect.left() + rect.width() * 0.90, mid),
-            theme.accent(),
-        );
+        let start = egui::pos2(rect.left() + rect.width() * 0.16, mid);
+        let end = egui::pos2(rect.left() + rect.width() * 0.84, mid);
+        if ended {
+            copper(painter, start, end, 1.6, theme);
+        } else {
+            dashed(painter, start, end, theme.accent());
+        }
+    }
+    // The crossings are the live preview: they go when the cut is applied.
+    if ended && !cut {
         for x in [0.34, 0.68] {
             let x = rect.left() + rect.width() * x;
             painter.line_segment(
@@ -168,18 +175,18 @@ pub(super) fn trim(
         }
     }
     let bar = strip(painter, rect, theme);
-    text(
-        painter,
-        bar.left_top() + egui::vec2(8.0, (STRIP - TEXT) * 0.5),
-        format!("{} {}", frame.count, localizer.tr("trim-pieces")),
-        TEXT,
-        if cut {
-            theme.ok()
-        } else {
-            theme.text_secondary()
-        },
-    );
-    if frame.flags & 0x01 != 0 && !cut {
+    if cut {
+        text(
+            painter,
+            bar.left_top() + egui::vec2(8.0, (STRIP - TEXT) * 0.5),
+            format!("{} {}", frame.count, localizer.tr("trim-pieces")),
+            TEXT,
+            theme.ok(),
+        );
+    } else {
+        hint(painter, bar, frame, theme, localizer);
+    }
+    if ended && !cut {
         note(
             painter,
             bar,
