@@ -215,6 +215,156 @@ impl RowGestures {
     }
 }
 
+/// Which optional columns a stack row draws at its right edge.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct RowTrailing {
+    /// The object or part count.
+    pub(crate) objects: bool,
+    /// The flash and draw swatches.
+    pub(crate) colours: bool,
+}
+
+/// What every stack row shares before its content differs.
+pub(crate) struct RowSpec<'a> {
+    /// The row's identity; the grip and the name derive their ids from it.
+    pub(crate) id: egui::Id,
+    /// The theme the grip and a hidden name draw with.
+    pub(crate) theme: Theme,
+    /// The visibility dot's colour.
+    pub(crate) dot: egui::Color32,
+    /// Whether the row is shown.
+    pub(crate) visible: bool,
+    /// The name the name cell's hover shows.
+    pub(crate) name: &'a str,
+    /// Which optional columns the panel has on.
+    pub(crate) trailing: RowTrailing,
+}
+
+/// What the scaffold drew: the full row and the gestures of its three areas.
+pub(crate) struct RowScaffold {
+    /// The full row, the drag target and the drop's landing place.
+    pub(crate) rect: egui::Rect,
+    /// The click, double click and drag folded from the body, grip and name.
+    pub(crate) gestures: RowGestures,
+}
+
+/// Draws the part of a stack row that a layer row and a part overlay row share.
+///
+/// The dot, the grip, the column widths and the three areas that answer a row's
+/// gestures are the same in both; only what sits between the grip and the right
+/// edge differs, so that arrives as `content`. It is handed the row's columns,
+/// the optional columns and whether the dot was clicked this frame, and returns
+/// the name cell's rect — or [`egui::Rect::NOTHING`] when it drew something else
+/// there. A click selects the row, a double click isolates it and a drag lifts
+/// it, from the body, the grip or the name alike; the drop still lands on the
+/// whole row [`RowScaffold::rect`].
+pub(crate) fn row_scaffold(
+    ui: &mut egui::Ui,
+    spec: RowSpec<'_>,
+    content: impl FnOnce(&mut egui::Ui, RowColumns, RowTrailing, bool) -> egui::Rect,
+) -> RowScaffold {
+    let width = row_width(ui.available_width());
+    let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
+    let body = row_area(ui, spec.id, rect);
+    let controls = row_controls(spec.trailing.colours, spec.trailing.objects);
+    let trailing = RowTrailing {
+        objects: controls.contains(&RowControl::Objects),
+        colours: controls.contains(&RowControl::DrawColour),
+    };
+    let gestures = ui
+        .allocate_ui_with_layout(
+            egui::vec2(width, 20.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                let spacing = ui.spacing().item_spacing.x;
+                let room = trailing_width(
+                    trailing.colours,
+                    trailing.objects,
+                    ui.spacing().interact_size.x,
+                    spacing,
+                );
+                let columns = row_columns(width, room, spacing);
+                let clicked = crate::properties::visibility_toggle(ui, spec.dot, spec.visible);
+                let grip_rect = ui
+                    .add_sized(
+                        [GRIP_WIDTH, 18.0],
+                        egui::Label::new(
+                            egui::RichText::new(fonts::ICON_GRIP)
+                                .size(9.0)
+                                .color(spec.theme.text_tertiary()),
+                        ),
+                    )
+                    .rect;
+                let name_rect = content(ui, columns, trailing, clicked);
+                // The grip and the name sit above the row's content and answer
+                // the same gestures, so the small grip is not the only handle.
+                let grip = row_area(ui, spec.id.with("grip"), grip_rect);
+                let name = row_area(ui, spec.id.with("name"), name_rect).on_hover_text(spec.name);
+                RowGestures::of([body, grip, name])
+            },
+        )
+        .inner;
+    RowScaffold { rect, gestures }
+}
+
+/// One part overlay: the row the stack draws for one side of the board.
+///
+/// The two overlays are the same row twice, so everything that differs between
+/// them is a row of [`PART_SIDES`]: a third side would add one row here, not
+/// another branch in each of the five places the panel used to spell the side
+/// out.
+pub(crate) struct PartSide {
+    /// The overlay's name key.
+    pub(crate) name_key: &'static str,
+    /// The side word the type cell shows, as a key.
+    pub(crate) side_key: &'static str,
+    /// The stack row this side draws as.
+    pub(crate) row: StackRow,
+    /// Whether the overlay is shown.
+    pub(crate) shown: fn(&Layout) -> bool,
+    /// Writes the overlay's visibility.
+    pub(crate) set_shown: fn(&mut Layout, bool),
+}
+
+fn top_parts_shown(layout: &Layout) -> bool {
+    layout.show_top_parts
+}
+
+fn set_top_parts_shown(layout: &mut Layout, shown: bool) {
+    layout.show_top_parts = shown;
+}
+
+fn bottom_parts_shown(layout: &Layout) -> bool {
+    layout.show_bottom_parts
+}
+
+fn set_bottom_parts_shown(layout: &mut Layout, shown: bool) {
+    layout.show_bottom_parts = shown;
+}
+
+/// The overlays in stack order, top first.
+pub(crate) const PART_SIDES: [PartSide; 2] = [
+    PartSide {
+        name_key: "view-top-parts",
+        side_key: "layer-side-top",
+        row: StackRow::TopParts,
+        shown: top_parts_shown,
+        set_shown: set_top_parts_shown,
+    },
+    PartSide {
+        name_key: "view-bottom-parts",
+        side_key: "layer-side-bottom",
+        row: StackRow::BottomParts,
+        shown: bottom_parts_shown,
+        set_shown: set_bottom_parts_shown,
+    },
+];
+
+/// The overlay row for `top`, read from the one table both sides live in.
+pub(crate) fn part_side(top: bool) -> &'static PartSide {
+    if top { &PART_SIDES[0] } else { &PART_SIDES[1] }
+}
+
 /// The rows Stencil lists, in board order.
 ///
 /// The mask is one predicate so the panel, the visibility flags, the picking
@@ -461,6 +611,36 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn both_part_sides_name_their_own_overlay_and_move_their_own_switch() {
+        // The five side-dependent values are one row of PART_SIDES each, so the
+        // table, not the panel, decides what a side is called and which switch
+        // it reads.
+        let top = part_side(true);
+        let bottom = part_side(false);
+        assert_eq!(
+            (top.name_key, top.side_key, top.row),
+            ("view-top-parts", "layer-side-top", StackRow::TopParts)
+        );
+        assert_eq!(
+            (bottom.name_key, bottom.side_key, bottom.row),
+            (
+                "view-bottom-parts",
+                "layer-side-bottom",
+                StackRow::BottomParts
+            )
+        );
+        let mut layout = Layout::default();
+        (top.set_shown)(&mut layout, false);
+        assert!(!(top.shown)(&layout));
+        assert!(
+            (bottom.shown)(&layout),
+            "the top switch moved the bottom overlay"
+        );
+        (bottom.set_shown)(&mut layout, false);
+        assert!(!(bottom.shown)(&layout));
     }
 
     #[test]

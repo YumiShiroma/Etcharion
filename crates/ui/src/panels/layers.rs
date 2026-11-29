@@ -181,113 +181,59 @@ impl Shell {
     /// like any other row. Both swatches matter: the frame is the draw colour,
     /// the centroid crosshair the flash colour.
     fn part_layer_row(&mut self, ui: &mut egui::Ui, top: bool, count: usize) -> egui::Rect {
-        let name = self.localizer.tr(if top {
-            "view-top-parts"
-        } else {
-            "view-bottom-parts"
-        });
+        let side = layer_row::part_side(top);
+        let name = self.localizer.tr(side.name_key);
         let kind = self.localizer.tr("layer-kind-parts");
-        let side = self.localizer.tr(if top {
-            "layer-side-top"
-        } else {
-            "layer-side-bottom"
-        });
-        let label = format!("{kind} · {side}");
-        let mut visible = if top {
-            self.layout.show_top_parts
-        } else {
-            self.layout.show_bottom_parts
-        };
-        let accent = self.theme.accent();
-        let width = layer_row::row_width(ui.available_width());
-        // The row is the drag target, like a layer row: the grip icon is the
-        // affordance, but the whole row answers so a narrow grip is not a
-        // precision test. The swatches and the type cell are registered after
-        // it and keep their own clicks.
-        let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
-        let body = layer_row::row_area(ui, egui::Id::new(("part-row", top)), row_rect);
-        let mut grip_rect = egui::Rect::NOTHING;
-        let mut name_rect = egui::Rect::NOTHING;
-        let controls =
-            layer_row::row_controls(self.layout.layer_colours, self.layout.layer_objects);
-        let show_colours = controls.contains(&layer_row::RowControl::DrawColour);
-        let show_objects = controls.contains(&layer_row::RowControl::Objects);
-        let _row_response = ui.allocate_ui_with_layout(
-            egui::vec2(width, 20.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                let spacing = ui.spacing().item_spacing.x;
-                let trailing = layer_row::trailing_width(
-                    show_colours,
-                    show_objects,
-                    ui.spacing().interact_size.x,
-                    spacing,
-                );
-                let columns = layer_row::row_columns(width, trailing, spacing);
-                if crate::properties::visibility_toggle(ui, accent, visible) {
-                    visible = !visible;
-                }
-                grip_rect = ui
-                    .add_sized(
-                        [layer_row::GRIP_WIDTH, 18.0],
-                        egui::Label::new(
-                            egui::RichText::new(fonts::ICON_GRIP)
-                                .size(9.0)
-                                .color(self.theme.text_tertiary()),
-                        ),
-                    )
-                    .rect;
-                // The type column is a combo with one entry: the chevron and
-                // the cell are there because the row is a row, and the single
-                // entry says there is no board type to pick.
-                let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
-                egui::ComboBox::from_id_salt(("part-type", top))
-                    .selected_text(egui::RichText::new(&label).size(9.5))
-                    .width(columns.ty)
-                    .wrap_mode(egui::TextWrapMode::Truncate)
-                    .show_ui(&mut cell, |ui| {
-                        let _ = ui.selectable_label(true, &kind);
-                    })
-                    .response
-                    .on_hover_text(&label);
-                let text = egui::RichText::new(&name).size(11.5);
-                let text = if visible {
-                    text
-                } else {
-                    text.color(egui::Color32::from_gray(120))
-                };
-                name_rect = layer_name_cell(ui, &name, text, columns.name).rect;
-                self.part_row_trailing(ui, top, count, show_colours, show_objects);
+        let side_word = self.localizer.tr(side.side_key);
+        let label = format!("{kind} · {side_word}");
+        let mut visible = (side.shown)(&self.layout);
+        let was = visible;
+        let spec = layer_row::RowSpec {
+            id: egui::Id::new(("part-row", top)),
+            theme: self.theme,
+            dot: self.theme.accent(),
+            visible,
+            name: &name,
+            trailing: layer_row::RowTrailing {
+                colours: self.layout.layer_colours,
+                objects: self.layout.layer_objects,
             },
-        );
-        let was = if top {
-            self.layout.show_top_parts
-        } else {
-            self.layout.show_bottom_parts
         };
-        if top {
-            self.layout.show_top_parts = visible;
-        } else {
-            self.layout.show_bottom_parts = visible;
-        }
+        let scaffold = layer_row::row_scaffold(ui, spec, |ui, columns, trailing, clicked| {
+            if clicked {
+                visible = !visible;
+            }
+            // The type column is a combo with one entry: the chevron and
+            // the cell are there because the row is a row, and the single
+            // entry says there is no board type to pick.
+            let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
+            egui::ComboBox::from_id_salt(("part-type", top))
+                .selected_text(egui::RichText::new(&label).size(9.5))
+                .width(columns.ty)
+                .wrap_mode(egui::TextWrapMode::Truncate)
+                .show_ui(&mut cell, |ui| {
+                    let _ = ui.selectable_label(true, &kind);
+                })
+                .response
+                .on_hover_text(&label);
+            let text = egui::RichText::new(&name).size(11.5);
+            let text = if visible {
+                text
+            } else {
+                text.color(egui::Color32::from_gray(120))
+            };
+            let name_rect = layer_name_cell(ui, &name, text, columns.name).rect;
+            self.part_row_trailing(ui, top, count, trailing.colours, trailing.objects);
+            name_rect
+        });
+        (side.set_shown)(&mut self.layout, visible);
         if was != visible {
             self.refresh_overlay();
         }
-        // The grip and the name sit above the row's content and answer the same
-        // drag, so the small grip is not the only way to lift the row.
-        let row = if top {
-            StackRow::TopParts
-        } else {
-            StackRow::BottomParts
-        };
-        let grip = layer_row::row_area(ui, egui::Id::new(("part-grip", top)), grip_rect);
-        let name_area = layer_row::row_area(ui, egui::Id::new(("part-name", top)), name_rect)
-            .on_hover_text(&name);
-        let gestures = layer_row::RowGestures::of([body, grip, name_area]);
-        if gestures.drag_started {
-            self.cursor.drag_row = Some(row);
+        if scaffold.gestures.drag_started {
+            self.cursor.drag_row = Some(side.row);
         }
-        row_rect
+        scaffold.rect
     }
 
     /// The object count and the two swatches at a part row's right edge.
@@ -450,10 +396,6 @@ impl Shell {
         });
     }
 
-    /// One layer in a single row: visibility, type, name and two colours.
-    ///
-    /// The type sits left of the name so the stack reads as "what this layer is,
-    /// then what it is called", which is the order the sketch uses.
     /// The list Stencil shows, without reordering: the copper sides and the
     /// paste masks that share their sides, so a paste row is edited — and made
     /// the drawing layer — exactly like the copper row above it.
@@ -496,6 +438,10 @@ impl Shell {
         self.remember_layer_visibility();
     }
 
+    /// One layer in a single row: visibility, type, name and two colours.
+    ///
+    /// The type sits left of the name so the stack reads as "what this layer is,
+    /// then what it is called", which is the order the sketch uses.
     fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) -> egui::Rect {
         let Some(row) = self.layers.get(index) else {
             return egui::Rect::NOTHING;
@@ -510,94 +456,68 @@ impl Shell {
             return egui::Rect::NOTHING;
         };
         let flash = colour32(colours.flash);
-
         // The row itself is the target: a click selects, a double click shows or
-        // hides, a drag reorders. The interaction is registered before the row's
-        // own widgets, so the type combo and the colour buttons keep their
-        // clicks and the rest of the row belongs to these three gestures.
+        // hides, a drag reorders, and the body, the grip and the name all answer
+        // it. The row is registered before its own widgets, so the type combo
+        // and the colour buttons keep their clicks.
         // The scrollbar eats the right edge of the content area: a row that used
         // the whole width had its colour buttons and its frame cut by it.
-        let width = layer_row::row_width(ui.available_width());
-        let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
-        let body = layer_row::row_area(ui, egui::Id::new(("layer-row", index)), row_rect);
-        let mut grip_rect = egui::Rect::NOTHING;
-        let mut name_rect = egui::Rect::NOTHING;
-        let controls =
-            layer_row::row_controls(self.layout.layer_colours, self.layout.layer_objects);
-        let show_colours = controls.contains(&layer_row::RowControl::DrawColour);
-        let show_objects = controls.contains(&layer_row::RowControl::Objects);
-        let _row_response = ui.allocate_ui_with_layout(
-            egui::vec2(width, 20.0),
-            egui::Layout::left_to_right(egui::Align::Center),
-            |ui| {
-                let spacing = ui.spacing().item_spacing.x;
-                let trailing = layer_row::trailing_width(
-                    show_colours,
-                    show_objects,
-                    ui.spacing().interact_size.x,
-                    spacing,
-                );
-                let columns = layer_row::row_columns(width, trailing, spacing);
-
-                if crate::properties::visibility_toggle(ui, flash, visible) {
-                    self.layers[index].visible = !self.layers[index].visible;
-                    self.cursor.layer_solo = None;
-                    self.remember_layer_visibility();
-                }
-                grip_rect = ui
-                    .add_sized(
-                        [layer_row::GRIP_WIDTH, 18.0],
-                        egui::Label::new(
-                            egui::RichText::new(fonts::ICON_GRIP)
-                                .size(9.0)
-                                .color(self.theme.text_tertiary()),
-                        ),
-                    )
-                    .rect;
-
-                self.layer_type_picker(ui, index, ty, columns.ty);
-
-                if !self.layer_rename_field(ui, index, columns.name) {
-                    let text = egui::RichText::new(&name).size(11.5);
-                    let text = if visible {
-                        text
-                    } else {
-                        text.color(egui::Color32::from_gray(120))
-                    };
-                    // A plain label leaves the clicks to the row interaction; the
-                    // active row is framed, not filled, so the colours and the
-                    // visibility dot keep their contrast.
-                    name_rect = layer_name_cell(ui, &name, text, columns.name).rect;
-                }
-
-                self.layer_row_trailing(ui, index, show_colours, show_objects);
+        let spec = layer_row::RowSpec {
+            id: egui::Id::new(("layer-row", index)),
+            theme: self.theme,
+            dot: flash,
+            visible,
+            name: &name,
+            trailing: layer_row::RowTrailing {
+                colours: self.layout.layer_colours,
+                objects: self.layout.layer_objects,
             },
-        );
-        // The grip and the name answer the same three gestures as the body.
-        // They are registered after the content, so a selectable label cannot
-        // keep the drag for its own text selection.
-        let grip = layer_row::row_area(ui, egui::Id::new(("layer-grip", index)), grip_rect);
-        let name_area = layer_row::row_area(ui, egui::Id::new(("layer-name", index)), name_rect)
-            .on_hover_text(&name);
-        let gestures = layer_row::RowGestures::of([body, grip, name_area]);
-        if gestures.clicked {
+        };
+        let scaffold = layer_row::row_scaffold(ui, spec, |ui, columns, trailing, clicked| {
+            if clicked {
+                self.layers[index].visible = !self.layers[index].visible;
+                self.cursor.layer_solo = None;
+                self.remember_layer_visibility();
+            }
+
+            self.layer_type_picker(ui, index, ty, columns.ty);
+
+            let name_rect = if self.layer_rename_field(ui, index, columns.name) {
+                egui::Rect::NOTHING
+            } else {
+                let text = egui::RichText::new(&name).size(11.5);
+                let text = if visible {
+                    text
+                } else {
+                    text.color(egui::Color32::from_gray(120))
+                };
+                // A plain label leaves the clicks to the row interaction; the
+                // active row is framed, not filled, so the colours and the
+                // visibility dot keep their contrast.
+                layer_name_cell(ui, &name, text, columns.name).rect
+            };
+
+            self.layer_row_trailing(ui, index, trailing.colours, trailing.objects);
+            name_rect
+        });
+        if scaffold.gestures.clicked {
             self.active_layer = Some(index);
         }
-        if gestures.double_clicked {
+        if scaffold.gestures.double_clicked {
             self.solo_layer(index);
         }
-        if gestures.drag_started {
+        if scaffold.gestures.drag_started {
             self.cursor.drag_row = Some(StackRow::Layer(index));
         }
         if active {
             ui.painter().rect_stroke(
-                row_rect.shrink(0.5),
+                scaffold.rect.shrink(0.5),
                 egui::CornerRadius::same(4),
                 egui::Stroke::new(1.0, self.theme.accent_line()),
                 egui::StrokeKind::Inside,
             );
         }
-        row_rect
+        scaffold.rect
     }
 
     /// The object count and the two swatches at a layer row's right edge.

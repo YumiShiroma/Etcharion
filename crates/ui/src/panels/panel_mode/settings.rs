@@ -458,7 +458,6 @@ impl Shell {
     }
 }
 
-/// Which sides get a rail: all round, a pair, or none.
 /// The locale key naming an attachment.
 fn attachment_key(choice: FrameAttachment) -> &'static str {
     match choice {
@@ -468,6 +467,7 @@ fn attachment_key(choice: FrameAttachment) -> &'static str {
     }
 }
 
+/// Which sides get a rail: all round, a pair, or none.
 fn rails_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, rails: &mut RailSides) {
     ui.horizontal(|ui| {
         ui.add_sized(
