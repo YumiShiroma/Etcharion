@@ -204,6 +204,96 @@ fn rotate_and_delete_span_layers_in_one_commit() {
 }
 
 #[test]
+fn a_paste_object_takes_every_edit_and_each_undo_restores_it() {
+    let mut layer = Layer::new("B.Paste", LayerKind::Paste, LayerSide::Bottom);
+    layer.add_object(
+        ObjectKind::Trace,
+        10,
+        Nm::new(100_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(1_000_000), Nm::new(0)),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    let mut history = History::new(10);
+    let start = board.layers[0]
+        .object_points(&board.layers[0].objects[0])
+        .to_vec();
+
+    translate_many(
+        &mut board,
+        &mut history,
+        &[(0, 0)],
+        Nm::new(500),
+        Nm::new(250),
+    )
+    .unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0])[0],
+        Point::new(Nm::new(500), Nm::new(250))
+    );
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0]),
+        &start[..]
+    );
+
+    rotate_many(
+        &mut board,
+        &mut history,
+        &[(0, 0)],
+        Point::new(Nm::ZERO, Nm::ZERO),
+        90.0,
+    )
+    .unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0])[1],
+        Point::new(Nm::ZERO, Nm::new(1_000_000))
+    );
+    history.undo(&mut board).unwrap();
+
+    mirror_many(
+        &mut board,
+        &mut history,
+        &[(0, 0)],
+        Point::new(Nm::ZERO, Nm::ZERO),
+        false,
+    )
+    .unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0])[1],
+        Point::new(Nm::new(-1_000_000), Nm::ZERO),
+        "a bottom paste object mirrors exactly like copper"
+    );
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0]),
+        &start[..]
+    );
+
+    let copy = duplicate(&mut board, &mut history, 0, 0).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 2);
+    assert_eq!(copy, 1);
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+
+    delete_many(&mut board, &mut history, &[(0, 0)]).unwrap();
+    assert!(
+        board.layers[0]
+            .object_points(&board.layers[0].objects[0])
+            .is_empty()
+    );
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0]),
+        &start[..]
+    );
+}
+
+#[test]
 fn duplicate_appends_an_identical_object_and_undo_removes_it() {
     let mut board = board();
     let mut history = History::new(10);

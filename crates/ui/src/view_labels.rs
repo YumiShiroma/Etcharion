@@ -143,10 +143,12 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
+        let references =
+            crate::parts_view::parts_drawn(self.mode) && self.layout.show_part_references;
         let wanted = self.layout.show_padstack
             || self.layout.show_pin_numbers
             || self.layout.show_net_names
-            || self.layout.show_part_references;
+            || references;
         if !wanted {
             return;
         }
@@ -165,7 +167,7 @@ impl Shell {
         if (self.layout.show_pin_numbers || self.layout.show_net_names) && zoom >= LABEL_ZOOM {
             self.paint_pin_labels(painter, rect, view, &to_screen);
         }
-        if self.layout.show_part_references && zoom >= LABEL_ZOOM {
+        if references && zoom >= LABEL_ZOOM {
             self.paint_part_references(painter, rect, view, &to_screen);
         }
     }

@@ -51,7 +51,14 @@ impl Shell {
     }
 
     /// Draws the window while it is open.
+    ///
+    /// Stencil has no parts: the list cannot open there, so its rows cannot
+    /// put a component into the selection either.
     pub(crate) fn parts_window(&mut self, ctx: &egui::Context) {
+        if self.mode == Mode::Stencil {
+            self.ui.parts_open = false;
+            return;
+        }
         let mut open = self.ui.parts_open;
         let height = (ctx.content_rect().height() - 180.0).clamp(360.0, 620.0);
         window_above_chrome(self.localizer.tr("parts-title"))

@@ -22,6 +22,15 @@ const CROSS: f64 = 0.6;
 /// into a wall anyway.
 const MAX_FRAMES: usize = 400;
 
+/// Whether part frames belong in `mode`'s canvas.
+///
+/// Stencil is about the paste: a part frame is a view of a component, not board
+/// artwork, and outlining it over a stencil is noise. The mode keeps no parts
+/// row, no parts toggle and no pickable part either.
+pub(crate) fn parts_drawn(mode: Mode) -> bool {
+    mode != Mode::Stencil
+}
+
 /// One part's frame and how far it reaches from its centroid.
 #[derive(Clone, Copy, Debug)]
 struct CachedPart {
@@ -180,6 +189,9 @@ impl Shell {
         rect: egui::Rect,
         pixels_per_point: f32,
     ) {
+        if !parts_drawn(self.mode) {
+            return;
+        }
         let Some(index) = self.editors.component_selection else {
             return;
         };
@@ -226,6 +238,9 @@ impl Shell {
 
     /// The selected part, drawn where it sits.
     pub(crate) fn selected_part_preview(&self, lines: &mut Vec<OverlayLine>) {
+        if !parts_drawn(self.mode) {
+            return;
+        }
         let Some(index) = self.editors.component_selection else {
             return;
         };
@@ -245,6 +260,9 @@ impl Shell {
     /// the canvas the camera already describes. Each frame is painted in the
     /// colours of its own side.
     pub(crate) fn parts_preview(&mut self, lines: &mut Vec<OverlayLine>) {
+        if !parts_drawn(self.mode) {
+            return;
+        }
         self.part_frames.refresh(&self.board, Some(&self.index));
         let scale = self.camera.scale;
         if scale <= 0.0 {
@@ -276,6 +294,14 @@ mod tests {
         Aperture, ApertureShape, Component, ComponentPin, CornerStyle, Deg, Layer, LayerKind,
         Mirror, Nm, ObjectKind, Point,
     };
+
+    #[test]
+    fn stencil_draws_no_parts_and_the_other_modes_keep_the_default() {
+        assert!(!parts_drawn(Mode::Stencil));
+        for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
+            assert!(parts_drawn(mode), "{mode:?} lost its parts overlay");
+        }
+    }
 
     /// A two-pin part centred on `x` millimetres.
     fn part(reference: &str, x: f64) -> Component {

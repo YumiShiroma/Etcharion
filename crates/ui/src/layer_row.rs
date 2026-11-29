@@ -160,17 +160,32 @@ impl LayerRow {
         self.ty.kind()
     }
 
-    /// Whether Stencil shows this layer: the two copper sides and the two
-    /// paste masks, and nothing else.
+    /// Whether Stencil shows this layer: copper and paste on the two outer
+    /// sides, and nothing else.
+    ///
+    /// The coarse bucket and the side decide, not the spelling of the type: a
+    /// paste layer a fabricator named `PASTE_TOP` or `Stencil_1` is still the
+    /// content the stencil is cut from, and it belongs beside its copper.
     pub(crate) fn on_stencil(&self) -> bool {
-        matches!(
-            self.ty,
-            etcharion_model::LayerType::Top
-                | etcharion_model::LayerType::Bottom
-                | etcharion_model::LayerType::PasteMaskTop
-                | etcharion_model::LayerType::PasteMaskBottom
-        )
+        matches!(self.kind(), LayerKind::Copper | LayerKind::Paste)
+            && matches!(
+                self.ty.side(),
+                Some(etcharion_model::LayerSide::Top | etcharion_model::LayerSide::Bottom)
+            )
     }
+}
+
+/// The rows Stencil lists, in board order.
+///
+/// The mask is one predicate so the panel, the visibility flags, the picking
+/// and the DFM filter can never disagree about which layers the mode shows.
+pub(crate) fn stencil_indices(layers: &[LayerRow]) -> Vec<usize> {
+    layers
+        .iter()
+        .enumerate()
+        .filter(|(_, layer)| layer.on_stencil())
+        .map(|(index, _)| index)
+        .collect()
 }
 
 /// Whether a layer the shell has not seen before starts visible.
@@ -460,5 +475,62 @@ mod tests {
     fn a_row_never_draws_narrower_than_its_floor() {
         assert_eq!(row_width(80.0), ROW_MIN_WIDTH);
         assert_eq!(row_width(300.0), 300.0 - SCROLLBAR_ALLOWANCE);
+    }
+
+    fn board_rows(names: &[(&str, LayerKind, etcharion_model::LayerSide)]) -> Vec<LayerRow> {
+        names
+            .iter()
+            .map(|(name, kind, side)| {
+                LayerRow::for_layer(&etcharion_model::Layer::new(*name, *kind, *side), true)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_board_with_paste_lists_four_stencil_rows_and_one_without_lists_two() {
+        let with_paste = board_rows(&[
+            ("top", LayerKind::Copper, etcharion_model::LayerSide::Top),
+            ("bot", LayerKind::Copper, etcharion_model::LayerSide::Bottom),
+            ("F.Paste", LayerKind::Paste, etcharion_model::LayerSide::Top),
+            (
+                "B.Paste",
+                LayerKind::Paste,
+                etcharion_model::LayerSide::Bottom,
+            ),
+            (
+                "F.SilkS",
+                LayerKind::Silkscreen,
+                etcharion_model::LayerSide::Top,
+            ),
+        ]);
+        assert_eq!(stencil_indices(&with_paste), vec![0, 1, 2, 3]);
+
+        let without_paste = board_rows(&[
+            ("top", LayerKind::Copper, etcharion_model::LayerSide::Top),
+            ("bot", LayerKind::Copper, etcharion_model::LayerSide::Bottom),
+            (
+                "F.SilkS",
+                LayerKind::Silkscreen,
+                etcharion_model::LayerSide::Top,
+            ),
+        ]);
+        assert_eq!(stencil_indices(&without_paste), vec![0, 1]);
+
+        let flags = visible_flags(&with_paste, Mode::Stencil);
+        assert_eq!(flags, vec![true, true, true, true, false]);
+
+        // Hiding the top paste row takes its objects off the canvas and leaves
+        // the copper and the other side alone.
+        let mut hidden = with_paste;
+        hidden[2].visible = false;
+        assert_eq!(
+            visible_flags(&hidden, Mode::Stencil),
+            vec![true, true, false, true, false]
+        );
+        assert_eq!(
+            visible_flags(&hidden, Mode::Cam),
+            vec![true, true, false, true, true],
+            "CAM keeps every layer but the hidden one"
+        );
     }
 }

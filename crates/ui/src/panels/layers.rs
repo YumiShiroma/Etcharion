@@ -28,10 +28,14 @@ impl Shell {
         let kind = self.localizer.tr("layer-kind-parts").to_lowercase();
         let matches =
             |name: &str| filter.is_empty() || name.contains(&filter) || kind.contains(&filter);
-        let top_parts =
-            top_count > 0 && matches(&self.localizer.tr("view-top-parts").to_lowercase());
-        let bottom_parts =
-            bottom_count > 0 && matches(&self.localizer.tr("view-bottom-parts").to_lowercase());
+        // Stencil is about the paste: a part frame is not board data and has no
+        // row there, so neither overlay is drawn or listed in that mode.
+        let top_parts = !stencil
+            && top_count > 0
+            && matches(&self.localizer.tr("view-top-parts").to_lowercase());
+        let bottom_parts = !stencil
+            && bottom_count > 0
+            && matches(&self.localizer.tr("view-bottom-parts").to_lowercase());
         let allowed = self
             .layers
             .iter()
@@ -436,19 +440,14 @@ impl Shell {
     ///
     /// The type sits left of the name so the stack reads as "what this layer is,
     /// then what it is called", which is the order the sketch uses.
-    /// The four-layer list Stencil shows, without reordering: a stencil is
-    /// edited through its paste layers, not by rebuilding the board stack.
+    /// The list Stencil shows, without reordering: the copper sides and the
+    /// paste masks that share their sides, so a paste row is edited — and made
+    /// the drawing layer — exactly like the copper row above it.
     pub(crate) fn stencil_layers(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.separator();
         ui.strong(self.localizer.tr("panel-layers"));
-        let indices = self
-            .layers
-            .iter()
-            .enumerate()
-            .filter(|(_, layer)| layer.on_stencil())
-            .map(|(index, _)| index)
-            .collect::<Vec<_>>();
+        let indices = layer_row::stencil_indices(&self.layers);
         egui::ScrollArea::vertical()
             .id_salt("stencil-layers")
             .max_height(ui.available_height())

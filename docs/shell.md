@@ -95,6 +95,23 @@ reset the editor offers `Undo` for that mode, and Undo restores the exact stored
 entry, including a mode that had none. The ribbon's own menu offers the same
 question for all four modes. No reset runs on one click.
 
+### Layers per mode
+
+CAM, DFM and Panel list the whole stack in board order, with the two part rows
+placed by the stack order: the parts are a view of the components, not file
+layers, so they carry their own visibility dot, colours and count and never
+reach an export. Stencil lists copper and paste only — the two outer copper
+sides and every paste mask that sits beside them — with the same dot, type,
+name, colour swatches and count a CAM row has; a board without paste layers
+shows just its copper rows. Paste rows draw at the position the board order
+gives them, and the mode does not reorder the stack.
+
+Stencil draws no parts at all: no frame, no courtyard, no references, no parts
+row and no parts switch, and a part cannot be put into the selection there. The
+overlay's own switches (centroids, `Top parts`, `Bottom parts`, `Part
+references`) are offered again as soon as another mode is in front, with that
+mode's saved state.
+
 ### The Preferences footer
 
 Every edit still writes through `Layout` and is saved at the end of the frame,
@@ -391,6 +408,9 @@ Clicking a layer name in the Layers panel makes it the target for new objects;
 the row is drawn selected. Until something is clicked the target is the first
 visible copper layer, falling back to the first copper layer. Visibility is a
 separate control — the colour dot — so hiding a layer does not move the target.
+In Stencil a paste row can be clicked like a copper row, so the paste it names
+becomes the drawing layer; a hidden paste layer stays out of picks and box
+selections until its dot brings it back.
 
 ## What is still open
 

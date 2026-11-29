@@ -199,6 +199,13 @@ impl Shell {
             if matches!(self.pending, Some(Pending::Trim(_))) {
                 self.pending = None;
             }
+            if mode == Mode::Stencil {
+                // Stencil draws no parts and lists none: a highlight or a list
+                // left open from CAM would name something the mode cannot show.
+                self.ui.parts_open = false;
+                self.editors.component_selection = None;
+                self.refresh_overlay();
+            }
         }
         self.mode = mode;
         let wants_panel = (mode == Mode::Panelize
