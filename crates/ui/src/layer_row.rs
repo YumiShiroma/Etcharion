@@ -33,17 +33,27 @@ pub(crate) fn row_width(available: f32) -> f32 {
     (available - SCROLLBAR_ALLOWANCE).max(ROW_MIN_WIDTH)
 }
 
-/// The width of the fixed group at a row's right edge: the two colour swatches
-/// and, when they are shown, the object count, with the gaps between them.
+/// The width of the fixed group at a row's right edge: every optional column
+/// the row's own control list carries, with the gaps between them.
 ///
-/// `swatch` is one colour button's width (egui's control height), `spacing` the
-/// gap between two widgets.
-pub(crate) fn trailing_width(colours: bool, objects: bool, swatch: f32, spacing: f32) -> f32 {
-    let widgets = u8::from(colours) * 2 + u8::from(objects);
-    let gaps = widgets.saturating_sub(1);
-    let colours = if colours { 2.0 * swatch } else { 0.0 };
-    let objects = if objects { OBJECTS_WIDTH } else { 0.0 };
-    colours + objects + f32::from(gaps) * spacing
+/// The list is the one the row draws from, so the measurement and the drawing
+/// cannot disagree about which columns exist. `swatch` is one colour button's
+/// width (egui's control height), `spacing` the gap between two widgets.
+pub(crate) fn trailing_width(controls: &[RowControl], swatch: f32, spacing: f32) -> f32 {
+    let mut width = 0.0;
+    let mut gap = 0.0;
+    for control in controls {
+        let column = match control {
+            RowControl::Objects => OBJECTS_WIDTH,
+            RowControl::FlashColour | RowControl::DrawColour => swatch,
+            RowControl::Visibility | RowControl::Grip | RowControl::Type | RowControl::Name => {
+                continue;
+            }
+        };
+        width += column + gap;
+        gap = spacing;
+    }
+    width
 }
 
 /// The type picker and name widths a row of `room` points leaves.
@@ -91,27 +101,59 @@ pub(crate) enum RowControl {
     DrawColour,
 }
 
+/// Every row's four fixed columns, without either optional group.
+const PLAIN_CONTROLS: [RowControl; 4] = [
+    RowControl::Visibility,
+    RowControl::Grip,
+    RowControl::Type,
+    RowControl::Name,
+];
+
+/// The fixed columns plus the object count.
+const OBJECT_CONTROLS: [RowControl; 5] = [
+    RowControl::Visibility,
+    RowControl::Grip,
+    RowControl::Type,
+    RowControl::Name,
+    RowControl::Objects,
+];
+
+/// The fixed columns plus the two colour swatches.
+const COLOUR_CONTROLS: [RowControl; 6] = [
+    RowControl::Visibility,
+    RowControl::Grip,
+    RowControl::Type,
+    RowControl::Name,
+    RowControl::FlashColour,
+    RowControl::DrawColour,
+];
+
+/// The fixed columns plus the object count and the two swatches.
+const FULL_CONTROLS: [RowControl; 7] = [
+    RowControl::Visibility,
+    RowControl::Grip,
+    RowControl::Type,
+    RowControl::Name,
+    RowControl::Objects,
+    RowControl::FlashColour,
+    RowControl::DrawColour,
+];
+
 /// The controls a row draws, with the columns the user turned on.
 ///
 /// The trailing group is built right to left, so the list is written left to
 /// right: the object count, then the flash swatch, then the draw swatch at the
 /// outer edge. Both row builders ask this one function, which is what makes
-/// their control sets equal rather than coincidentally similar.
-pub(crate) fn row_controls(colours: bool, objects: bool) -> Vec<RowControl> {
-    let mut controls = vec![
-        RowControl::Visibility,
-        RowControl::Grip,
-        RowControl::Type,
-        RowControl::Name,
-    ];
-    if objects {
-        controls.push(RowControl::Objects);
+/// their control sets equal rather than coincidentally similar. The four
+/// answers are written out once, so a row takes a slice of one instead of
+/// building a vector every frame.
+pub(crate) fn row_controls(colours: bool, objects: bool) -> &'static [RowControl] {
+    match (colours, objects) {
+        (false, false) => &PLAIN_CONTROLS,
+        (false, true) => &OBJECT_CONTROLS,
+        (true, false) => &COLOUR_CONTROLS,
+        (true, true) => &FULL_CONTROLS,
     }
-    if colours {
-        controls.push(RowControl::FlashColour);
-        controls.push(RowControl::DrawColour);
-    }
-    controls
 }
 
 /// Everything the shell needs to describe one layer.
@@ -267,22 +309,13 @@ pub(crate) fn row_scaffold(
     let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
     let body = row_area(ui, spec.id, rect);
     let controls = row_controls(spec.trailing.colours, spec.trailing.objects);
-    let trailing = RowTrailing {
-        objects: controls.contains(&RowControl::Objects),
-        colours: controls.contains(&RowControl::DrawColour),
-    };
     let gestures = ui
         .allocate_ui_with_layout(
             egui::vec2(width, 20.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 let spacing = ui.spacing().item_spacing.x;
-                let room = trailing_width(
-                    trailing.colours,
-                    trailing.objects,
-                    ui.spacing().interact_size.x,
-                    spacing,
-                );
+                let room = trailing_width(controls, ui.spacing().interact_size.x, spacing);
                 let columns = row_columns(width, room, spacing);
                 let clicked = crate::properties::visibility_toggle(ui, spec.dot, spec.visible);
                 let grip_rect = ui
@@ -295,7 +328,7 @@ pub(crate) fn row_scaffold(
                         ),
                     )
                     .rect;
-                let name_rect = content(ui, columns, trailing, clicked);
+                let name_rect = content(ui, columns, spec.trailing, clicked);
                 // The grip and the name sit above the row's content and answer
                 // the same gestures, so the small grip is not the only handle.
                 let grip = row_area(ui, spec.id.with("grip"), grip_rect);
@@ -613,6 +646,71 @@ mod tests {
         }
     }
 
+    /// The measurement behind `docs/metrics-log.md` 0.0.947.
+    ///
+    /// Every stack row asked for its control list once per frame, and the
+    /// scaffold then searched that list twice for the trailing columns. The old
+    /// builder is reproduced here so the saving can be re-timed: a stack of
+    /// eleven layers and two overlays, ten runs, median.
+    #[test]
+    #[ignore]
+    fn thirteen_rows_measure_their_control_lists() {
+        fn built(colours: bool, objects: bool) -> Vec<RowControl> {
+            let mut controls = vec![
+                RowControl::Visibility,
+                RowControl::Grip,
+                RowControl::Type,
+                RowControl::Name,
+            ];
+            if objects {
+                controls.push(RowControl::Objects);
+            }
+            if colours {
+                controls.push(RowControl::FlashColour);
+                controls.push(RowControl::DrawColour);
+            }
+            controls
+        }
+        const ROWS: usize = 13;
+        const FRAMES: usize = 10_000;
+        let mut before = Vec::new();
+        let mut after = Vec::new();
+        // Interleaved, so a slow patch of the machine hits both halves alike.
+        for _ in 0..10 {
+            let start = std::time::Instant::now();
+            let mut seen = 0;
+            for _ in 0..FRAMES {
+                for _ in 0..ROWS {
+                    let controls = built(true, true);
+                    seen += controls.len()
+                        + usize::from(controls.contains(&RowControl::Objects))
+                        + usize::from(controls.contains(&RowControl::DrawColour));
+                }
+            }
+            before.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(seen);
+
+            let start = std::time::Instant::now();
+            let mut width = 0.0;
+            for _ in 0..FRAMES {
+                for _ in 0..ROWS {
+                    let controls = std::hint::black_box(row_controls(true, true));
+                    width += trailing_width(controls, 40.0, 6.0);
+                }
+            }
+            after.push(start.elapsed().as_secs_f64() * 1e3);
+            std::hint::black_box(width);
+        }
+        before.sort_by(f64::total_cmp);
+        after.sort_by(f64::total_cmp);
+        let frame = |samples: &[f64]| samples[5] / FRAMES as f64 * 1e3;
+        println!(
+            "row control lists, 13 rows: {:.3} µs per frame before, {:.3} µs after",
+            frame(&before),
+            frame(&after)
+        );
+    }
+
     #[test]
     fn both_part_sides_name_their_own_overlay_and_move_their_own_switch() {
         // The five side-dependent values are one row of PART_SIDES each, so the
@@ -647,7 +745,7 @@ mod tests {
     fn a_wide_row_leaves_the_name_everything_the_fixed_group_does_not() {
         // The widest side panel, with every column on: the picker keeps its
         // full width, and the name takes the rest instead of a fixed column.
-        let trailing = trailing_width(true, true, 40.0, 6.0);
+        let trailing = trailing_width(row_controls(true, true), 40.0, 6.0);
         assert_eq!(trailing, 2.0 * 40.0 + OBJECTS_WIDTH + 2.0 * 6.0);
         let columns = row_columns(530.0, trailing, 6.0);
         assert_eq!(columns.ty, TYPE_WIDTH);
@@ -663,7 +761,7 @@ mod tests {
         // swatches out.
         let row = row_width(224.0);
         assert_eq!(row, 210.0);
-        let trailing = trailing_width(true, true, 40.0, 6.0);
+        let trailing = trailing_width(row_controls(true, true), 40.0, 6.0);
         let columns = row_columns(row, trailing, 6.0);
         assert_eq!(columns.ty, TYPE_MIN_WIDTH);
         assert_eq!(columns.name, 6.0);
@@ -674,7 +772,7 @@ mod tests {
 
         // Without the object count the name keeps its minimum and the picker
         // takes what remains.
-        let trailing = trailing_width(true, false, 40.0, 6.0);
+        let trailing = trailing_width(row_controls(true, false), 40.0, 6.0);
         let columns = row_columns(row, trailing, 6.0);
         assert_eq!(columns.name, NAME_MIN_WIDTH);
         assert_eq!(columns.ty, 42.0);
@@ -683,8 +781,8 @@ mod tests {
     #[test]
     fn a_row_without_the_object_count_gives_its_width_to_the_name() {
         let spacing = 6.0;
-        let with = trailing_width(true, true, 40.0, spacing);
-        let without = trailing_width(true, false, 40.0, spacing);
+        let with = trailing_width(row_controls(true, true), 40.0, spacing);
+        let without = trailing_width(row_controls(true, false), 40.0, spacing);
         assert_eq!(with - without, OBJECTS_WIDTH + spacing);
         let with = row_columns(400.0, with, spacing).name;
         let without = row_columns(400.0, without, spacing).name;
