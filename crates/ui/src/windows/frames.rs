@@ -11,11 +11,9 @@
 //! every entry, says why a referenced file cannot be read, and imports through
 //! [`etcharion_project::read_frame`] without copying the file.
 
-use super::frames_art::{self, ThumbInk};
+use super::frames_art;
 use super::frames_view::{self, FrameRow, RECTANGLE_DEFAULTS};
 use crate::frame_book::FrameEntry;
-use crate::panels::layers::colour32;
-use crate::view::View;
 use crate::*;
 
 /// The frame's entry in the tab and the library, kept out of the shell's field
@@ -95,6 +93,14 @@ enum FrameAction {
 }
 
 /// The decisions one frame of the library window hands back to the caller.
+/// What the card's action column reported this frame.
+#[derive(Default)]
+struct FrameChoice {
+    library: bool,
+    import: bool,
+    put_aside: bool,
+}
+
 struct FrameWindow<'a> {
     action: &'a mut Option<FrameAction>,
     add_rectangle: &'a mut bool,
@@ -183,22 +189,39 @@ impl Shell {
                             );
                         },
                     );
-                    ui.vertical(|ui| {
-                        let library_label = self.localizer.tr("frame-library-button");
-                        if ui
-                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(library_label))
+                    let actions = 96.0;
+                    ui.add_space((ui.available_width() - actions).max(0.0));
+                    let stroke = egui::Stroke::new(1.0, self.theme.panel_stroke());
+                    ui.allocate_ui_with_layout(
+                        egui::vec2(actions, 64.0),
+                        egui::Layout::top_down(egui::Align::Max),
+                        |ui| {
+                            let library_label = self.localizer.tr("frame-library-button");
+                            if crate::widgets::bordered_button_sized(
+                                ui,
+                                egui::vec2(actions, 22.0),
+                                egui::Button::new(egui::RichText::new(library_label).size(10.5)),
+                                stroke,
+                                4,
+                            )
                             .clicked()
-                        {
-                            library = true;
-                        }
-                        let import_label = self.localizer.tr("frame-import");
-                        if ui
-                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(import_label))
+                            {
+                                library = true;
+                            }
+                            let import_label = self.localizer.tr("frame-import");
+                            if crate::widgets::bordered_button_sized(
+                                ui,
+                                egui::vec2(actions, 22.0),
+                                egui::Button::new(egui::RichText::new(import_label).size(10.5)),
+                                stroke,
+                                4,
+                            )
                             .clicked()
-                        {
-                            import = true;
-                        }
-                    });
+                            {
+                                import = true;
+                            }
+                        },
+                    );
                 });
             });
         if library {
@@ -211,9 +234,6 @@ impl Shell {
 
     /// The card holding the chosen frame.
     fn stencil_frame_chosen(&mut self, ui: &mut egui::Ui, entry: &FrameEntry) {
-        let mut library = false;
-        let mut import = false;
-        let mut put_aside = false;
         let size = match entry.corner_mm() {
             Some(corner) => self.localizer.tr_args(
                 "frame-card-corner",
@@ -243,6 +263,7 @@ impl Shell {
                 ("state", state),
             ],
         );
+        let mut choice = FrameChoice::default();
         egui::Frame::NONE
             .fill(self.theme.field())
             .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
@@ -253,155 +274,116 @@ impl Shell {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
                     self.paint_frame_thumbnail(ui.painter(), rect, entry);
-                    // The text column takes what the thumbnail and the actions
-                    // leave: a label that grows with its sentence pushed the
-                    // buttons out of the card and the panel clipped them.
-                    let text_width = (ui.available_width() - 104.0).max(80.0);
-                    ui.allocate_ui_with_layout(
-                        egui::vec2(text_width, 64.0),
-                        egui::Layout::top_down(egui::Align::Min),
-                        |ui| {
-                            ui.add(
-                                egui::Label::new(egui::RichText::new(&entry.name).size(11.5))
-                                    .truncate(),
-                            );
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(size)
-                                        .size(10.0)
-                                        .monospace()
-                                        .color(self.theme.text_secondary()),
-                                )
-                                .truncate(),
-                            );
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(origin)
-                                        .size(10.0)
-                                        .color(self.theme.text_tertiary()),
-                                )
-                                .truncate(),
-                            );
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(self.localizer.tr("frame-eye-hint"))
-                                        .size(9.5)
-                                        .color(self.theme.text_tertiary()),
-                                )
-                                .truncate(),
-                            );
-                        },
-                    );
-                    ui.vertical(|ui| {
-                        if ui
-                            .add_sized(egui::vec2(20.0, 20.0), egui::Button::new("×"))
-                            .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
-                            .clicked()
-                        {
-                            put_aside = true;
-                        }
-                        let library_label = self.localizer.tr("frame-library-button");
-                        if ui
-                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(library_label))
-                            .clicked()
-                        {
-                            library = true;
-                        }
-                        let import_label = self.localizer.tr("frame-import");
-                        if ui
-                            .add_sized(egui::vec2(96.0, 20.0), egui::Button::new(import_label))
-                            .clicked()
-                        {
-                            import = true;
-                        }
-                    });
+                    self.frame_card_text(ui, entry, &size, &origin);
+                    choice = self.frame_card_actions(ui);
                 });
             });
-        if library {
+        if choice.library {
             self.open_frame_library();
         }
-        if import {
+        if choice.import {
             self.open_frame_import();
         }
-        if put_aside {
+        if choice.put_aside {
             self.put_frame_aside(&entry.name);
         }
     }
 
+    /// The chosen frame's lines: name, size, origin and the eye note.
+    ///
+    /// The column takes what the thumbnail and the actions leave, and every
+    /// line elides: a line that grew with its sentence pushed the buttons out
+    /// of the card.
+    fn frame_card_text(&mut self, ui: &mut egui::Ui, entry: &FrameEntry, size: &str, origin: &str) {
+        let text_width = (ui.available_width() - 104.0).max(80.0);
+        ui.allocate_ui_with_layout(
+            egui::vec2(text_width, 64.0),
+            egui::Layout::top_down(egui::Align::Min),
+            |ui| {
+                ui.add(egui::Label::new(egui::RichText::new(&entry.name).size(11.5)).truncate());
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(size)
+                            .size(10.0)
+                            .monospace()
+                            .color(self.theme.text_secondary()),
+                    )
+                    .truncate(),
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(origin)
+                            .size(10.0)
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .truncate(),
+                );
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(self.localizer.tr("frame-eye-hint"))
+                            .size(9.5)
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .truncate(),
+                );
+            },
+        );
+    }
+
+    /// The card's action column, on the card's right edge.
+    fn frame_card_actions(&mut self, ui: &mut egui::Ui) -> FrameChoice {
+        let actions = 96.0;
+        let mut choice = FrameChoice::default();
+        ui.add_space((ui.available_width() - actions).max(0.0));
+        let stroke = egui::Stroke::new(1.0, self.theme.panel_stroke());
+        ui.allocate_ui_with_layout(
+            egui::vec2(actions, 64.0),
+            egui::Layout::top_down(egui::Align::Max),
+            |ui| {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
+                    if crate::widgets::bordered_button_sized(
+                        ui,
+                        egui::vec2(18.0, 18.0),
+                        egui::Button::new("×"),
+                        stroke,
+                        4,
+                    )
+                    .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
+                    .clicked()
+                    {
+                        choice.put_aside = true;
+                    }
+                });
+                let library_label = self.localizer.tr("frame-library-button");
+                if crate::widgets::bordered_button_sized(
+                    ui,
+                    egui::vec2(actions, 22.0),
+                    egui::Button::new(egui::RichText::new(library_label).size(10.5)),
+                    stroke,
+                    4,
+                )
+                .clicked()
+                {
+                    choice.library = true;
+                }
+                let import_label = self.localizer.tr("frame-import");
+                if crate::widgets::bordered_button_sized(
+                    ui,
+                    egui::vec2(actions, 22.0),
+                    egui::Button::new(egui::RichText::new(import_label).size(10.5)),
+                    stroke,
+                    4,
+                )
+                .clicked()
+                {
+                    choice.import = true;
+                }
+            },
+        );
+        choice
+    }
+
     /// The colours a thumbnail uses, with the accent border of a chosen entry.
-    fn frame_ink(&self, chosen: bool, broken: bool) -> ThumbInk {
-        let contour = if broken {
-            self.theme.danger()
-        } else {
-            colour32(self.layout.stencil_frame_colours.draw)
-        };
-        let border = if broken {
-            self.theme.danger()
-        } else if chosen {
-            self.theme.accent()
-        } else {
-            self.theme.panel_stroke()
-        };
-        ThumbInk {
-            field: self.theme.field(),
-            border,
-            contour,
-            cross: self.theme.text_secondary(),
-            accent: colour32(self.layout.stencil_frame_colours.flash),
-        }
-    }
-
-    /// The empty card's placeholder: the shape a frame will take.
-    fn paint_empty_frame_thumbnail(&mut self, painter: &egui::Painter, rect: egui::Rect) {
-        let ink = self.frame_ink(false, false);
-        frames_art::paint_placeholder(painter, rect, &ink);
-    }
-
-    /// The chosen frame's thumbnail: the card's own artwork, scaled.
-    fn paint_frame_thumbnail(
-        &mut self,
-        painter: &egui::Painter,
-        rect: egui::Rect,
-        entry: &FrameEntry,
-    ) {
-        let ink = self.frame_ink(true, false);
-        let artwork = self.ui.frames.artwork(entry).ok();
-        frames_art::paint_thumbnail(painter, rect, artwork.map(|artwork| &artwork.layer), &ink);
-    }
-
-    /// Draws the frame over the canvas, in Stencil mode only.
-    pub(crate) fn paint_stencil_frame(&mut self, painter: &egui::Painter, rect: egui::Rect) {
-        if self.mode != Mode::Stencil || !self.layout.show_stencil_frame {
-            return;
-        }
-        let Some(entry) = self.current_frame() else {
-            return;
-        };
-        let datum = crate::origins_ui::datum(Mode::Stencil, self.board.origins);
-        let colour = colour32(self.layout.stencil_frame_colours.draw);
-        let view = View::new(*self.camera, rect, self.editors.ppp);
-        if let Ok(artwork) = self.ui.frames.artwork(&entry) {
-            frames_art::paint_placed(painter, view, &artwork.layer, datum, colour);
-        }
-        // The origin marker says which point the frame is centred on.
-        let centre = view.screen([datum.x.get() as f32 / 1e6, datum.y.get() as f32 / 1e6]);
-        painter.line_segment(
-            [
-                centre + egui::vec2(-5.0, 0.0),
-                centre + egui::vec2(5.0, 0.0),
-            ],
-            egui::Stroke::new(1.0, self.theme.accent()),
-        );
-        painter.line_segment(
-            [
-                centre + egui::vec2(0.0, -5.0),
-                centre + egui::vec2(0.0, 5.0),
-            ],
-            egui::Stroke::new(1.0, self.theme.accent()),
-        );
-    }
-
-    /// Opens the library and checks its referenced files.
     pub(crate) fn open_frame_library(&mut self) {
         self.ui.frames.open = true;
         self.ui.frames.status_dirty = true;

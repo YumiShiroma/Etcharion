@@ -5,6 +5,8 @@
 //! rectangle and a colour — so a rectangle and a referenced Gerber are exercised
 //! without a shell or a GPU.
 
+use crate::frame_book::FrameEntry;
+use crate::panels::layers::colour32;
 use crate::view::View;
 use crate::*;
 
@@ -186,6 +188,85 @@ pub(crate) fn paint_placed(
                 stroke,
             );
         }
+    }
+}
+
+/// The stencil frame's own drawings: the card thumbnail and the canvas layer.
+impl Shell {
+    pub(crate) fn frame_ink(&self, chosen: bool, broken: bool) -> ThumbInk {
+        let contour = if broken {
+            self.theme.danger()
+        } else {
+            colour32(self.layout.stencil_frame_colours.draw)
+        };
+        let border = if broken {
+            self.theme.danger()
+        } else if chosen {
+            self.theme.accent()
+        } else {
+            self.theme.panel_stroke()
+        };
+        ThumbInk {
+            field: self.theme.field(),
+            border,
+            contour,
+            cross: self.theme.text_secondary(),
+            accent: colour32(self.layout.stencil_frame_colours.flash),
+        }
+    }
+
+    /// The empty card's placeholder: the shape a frame will take.
+    pub(crate) fn paint_empty_frame_thumbnail(
+        &mut self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+    ) {
+        let ink = self.frame_ink(false, false);
+        self::paint_placeholder(painter, rect, &ink);
+    }
+
+    /// The chosen frame's thumbnail: the card's own artwork, scaled.
+    pub(crate) fn paint_frame_thumbnail(
+        &mut self,
+        painter: &egui::Painter,
+        rect: egui::Rect,
+        entry: &FrameEntry,
+    ) {
+        let ink = self.frame_ink(true, false);
+        let artwork = self.ui.frames.artwork(entry).ok();
+        paint_thumbnail(painter, rect, artwork.map(|artwork| &artwork.layer), &ink);
+    }
+
+    /// Draws the frame over the canvas, in Stencil mode only.
+    pub(crate) fn paint_stencil_frame(&mut self, painter: &egui::Painter, rect: egui::Rect) {
+        if self.mode != Mode::Stencil || !self.layout.show_stencil_frame {
+            return;
+        }
+        let Some(entry) = self.current_frame() else {
+            return;
+        };
+        let datum = crate::origins_ui::datum(Mode::Stencil, self.board.origins);
+        let colour = colour32(self.layout.stencil_frame_colours.draw);
+        let view = View::new(*self.camera, rect, self.editors.ppp);
+        if let Ok(artwork) = self.ui.frames.artwork(&entry) {
+            paint_placed(painter, view, &artwork.layer, datum, colour);
+        }
+        // The origin marker says which point the frame is centred on.
+        let centre = view.screen([datum.x.get() as f32 / 1e6, datum.y.get() as f32 / 1e6]);
+        painter.line_segment(
+            [
+                centre + egui::vec2(-5.0, 0.0),
+                centre + egui::vec2(5.0, 0.0),
+            ],
+            egui::Stroke::new(1.0, self.theme.accent()),
+        );
+        painter.line_segment(
+            [
+                centre + egui::vec2(0.0, -5.0),
+                centre + egui::vec2(0.0, 5.0),
+            ],
+            egui::Stroke::new(1.0, self.theme.accent()),
+        );
     }
 }
 
