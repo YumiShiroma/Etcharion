@@ -100,6 +100,30 @@ impl Shell {
         let (title, _) = self.pref_label("prefs-ribbon");
         subheading(ui, &title, self.theme.text_tertiary());
         self.prefs_hint(ui, "prefs-ribbon-hint");
+        if self.preferences.reset_ribbon_all.armed() {
+            let mut confirmed = false;
+            let mut cancelled = false;
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("prefs-ribbon-reset-confirm-all"))
+                        .size(10.0)
+                        .color(self.theme.warn()),
+                );
+                if ui.small_button(self.localizer.tr("action-reset")).clicked() {
+                    confirmed = true;
+                }
+                if ui.small_button(self.localizer.tr("cancel")).clicked() {
+                    cancelled = true;
+                }
+            });
+            if confirmed && self.preferences.reset_ribbon_all.take() {
+                ribbon::reset_unsaved(&mut self.layout);
+                self.saved = Some(self.localizer.tr("prefs-ribbon-reset-all-done").to_owned());
+            }
+            if cancelled {
+                self.preferences.reset_ribbon_all.cancel();
+            }
+        }
         self.ribbon_tabs(ui);
         ui.add_space(4.0);
         let height = ui.available_height().max(220.0);
@@ -407,12 +431,12 @@ impl Shell {
                 if ui
                     .small_button(
                         self.localizer
-                            .tr_args("prefs-ribbon-reset-mode", &[("mode", label)]),
+                            .tr_args("prefs-ribbon-reset-mode", &[("mode", label.clone())]),
                     )
                     .on_hover_text(self.localizer.tr("prefs-ribbon-reset"))
                     .clicked()
                 {
-                    ribbon::reset_mode(&mut self.layout, mode);
+                    self.preferences.ribbon_reset.ask(mode);
                 }
                 ui.label(
                     egui::RichText::new(self.localizer.tr_args(
@@ -428,6 +452,7 @@ impl Shell {
                 );
             });
         });
+        self.ribbon_reset_row(ui, mode);
         ui.label(
             egui::RichText::new(self.localizer.tr("prefs-ribbon-order-hint"))
                 .size(9.0)
@@ -481,6 +506,57 @@ impl Shell {
                         self.ribbon_drag_drop(ui, mode, &rows);
                     });
             });
+    }
+
+    /// The reset question, or the undo offer, under the active mode's header.
+    fn ribbon_reset_row(&mut self, ui: &mut egui::Ui, mode: Mode) {
+        let label = self.localizer.tr(mode.short_key());
+        if self.preferences.ribbon_reset.pending() == Some(mode) {
+            let mut confirmed = false;
+            let mut cancelled = false;
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(
+                        self.localizer
+                            .tr_args("prefs-ribbon-reset-confirm", &[("mode", label.clone())]),
+                    )
+                    .size(10.0)
+                    .color(self.theme.warn()),
+                );
+                if ui.small_button(self.localizer.tr("action-reset")).clicked() {
+                    confirmed = true;
+                }
+                if ui.small_button(self.localizer.tr("cancel")).clicked() {
+                    cancelled = true;
+                }
+            });
+            if confirmed && let Some(done) = self.preferences.ribbon_reset.confirm(&mut self.layout)
+            {
+                self.saved = Some(self.localizer.tr_args(
+                    "prefs-ribbon-reset-done",
+                    &[("mode", self.localizer.tr(done.short_key()))],
+                ));
+            }
+            if cancelled {
+                self.preferences.ribbon_reset.cancel();
+            }
+            return;
+        }
+        if self.preferences.ribbon_reset.undo_available() != Some(mode) {
+            return;
+        }
+        ui.horizontal(|ui| {
+            if ui
+                .small_button(self.localizer.tr("prefs-ribbon-undo"))
+                .clicked()
+                && let Some(done) = self.preferences.ribbon_reset.undo(&mut self.layout)
+            {
+                self.saved = Some(self.localizer.tr_args(
+                    "prefs-ribbon-undo-done",
+                    &[("mode", self.localizer.tr(done.short_key()))],
+                ));
+            }
+        });
     }
 
     /// One row of the active list, with its grip, marker and buttons.

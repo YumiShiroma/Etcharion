@@ -443,6 +443,10 @@ pub(crate) struct PreferencesUi {
     pub(crate) apply_note: Option<ApplyNote>,
     /// The question before "Reset all settings…".
     pub(crate) reset_all: Confirm,
+    /// The question before resetting every mode's ribbon from the toolbar.
+    pub(crate) reset_ribbon_all: Confirm,
+    /// The per-mode ribbon reset question and its one-step undo.
+    pub(crate) ribbon_reset: ribbon::RibbonReset,
 }
 
 /// The window frame Preferences draws itself in.

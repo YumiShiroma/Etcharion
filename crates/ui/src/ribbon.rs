@@ -411,19 +411,87 @@ pub(crate) fn is_customised(layout: &Layout) -> bool {
 }
 
 /// Puts every mode back to its factory list, in one place.
-pub(crate) fn reset(layout: &mut Layout) {
+///
+/// The frame's end writes the change; only the confirmed reset action calls
+/// this, so a mode switch or a menu click can never discard an arrangement.
+pub(crate) fn reset_unsaved(layout: &mut Layout) {
     layout.ribbon_order.clear();
     layout.ribbon_hidden.clear();
     for mode in Mode::ALL {
         layout.ribbons.insert(mode, factory(mode));
     }
-    layout.save();
 }
 
-/// Puts one mode back, leaving the other three alone.
-pub(crate) fn reset_mode(layout: &mut Layout, mode: Mode) {
+/// Puts one mode back, returning what was there before.
+///
+/// `None` means the mode had no stored arrangement and drew the shared or
+/// factory list; restoring that state removes the entry instead of writing a
+/// copy of it.
+pub(crate) fn reset_mode_unsaved(layout: &mut Layout, mode: Mode) -> Option<RibbonArrangement> {
+    let previous = layout.ribbons.get(&mode).cloned();
     layout.ribbons.insert(mode, factory(mode));
-    layout.save();
+    previous
+}
+
+/// Puts a mode's stored arrangement back exactly as it was.
+pub(crate) fn restore_mode(layout: &mut Layout, mode: Mode, previous: Option<RibbonArrangement>) {
+    match previous {
+        Some(arrangement) => {
+            layout.ribbons.insert(mode, arrangement);
+        }
+        None => {
+            layout.ribbons.remove(&mode);
+        }
+    }
+}
+
+/// A ribbon reset that only happens when the person confirms it.
+///
+/// Asking arms the question and leaves the arrangement alone. Confirming
+/// applies the factory list and keeps the previous arrangement so [`Self::undo`]
+/// can put it back; undoing restores the exact stored entry, including a mode
+/// that had no entry at all.
+#[derive(Debug, Default)]
+pub(crate) struct RibbonReset {
+    pending: Option<Mode>,
+    undo: Option<(Mode, Option<RibbonArrangement>)>,
+}
+
+impl RibbonReset {
+    /// Asks whether `mode`'s ribbon should be reset; changes nothing yet.
+    pub(crate) fn ask(&mut self, mode: Mode) {
+        self.pending = Some(mode);
+    }
+
+    /// The mode waiting for an answer, if any.
+    pub(crate) fn pending(&self) -> Option<Mode> {
+        self.pending
+    }
+
+    /// Drops the question without touching the layout.
+    pub(crate) fn cancel(&mut self) {
+        self.pending = None;
+    }
+
+    /// Resets the pending mode and records what stood there before.
+    pub(crate) fn confirm(&mut self, layout: &mut Layout) -> Option<Mode> {
+        let mode = self.pending.take()?;
+        let previous = reset_mode_unsaved(layout, mode);
+        self.undo = Some((mode, previous));
+        Some(mode)
+    }
+
+    /// The mode a reset can still be undone for.
+    pub(crate) fn undo_available(&self) -> Option<Mode> {
+        self.undo.as_ref().map(|(mode, _)| *mode)
+    }
+
+    /// Puts the mode's previous arrangement back.
+    pub(crate) fn undo(&mut self, layout: &mut Layout) -> Option<Mode> {
+        let (mode, previous) = self.undo.take()?;
+        restore_mode(layout, mode, previous);
+        Some(mode)
+    }
 }
 
 /// The arrangement a freshly reset mode gets.

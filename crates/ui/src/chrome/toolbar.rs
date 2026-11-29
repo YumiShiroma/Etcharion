@@ -107,7 +107,8 @@ impl Shell {
         if ribbon::is_customised(&self.layout)
             && ui.button(self.localizer.tr("prefs-ribbon-reset")).clicked()
         {
-            ribbon::reset(&mut self.layout);
+            self.open_ribbon_preferences();
+            self.preferences.reset_ribbon_all.ask();
             ui.close();
         }
     }

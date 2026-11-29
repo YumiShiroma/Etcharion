@@ -434,10 +434,10 @@ fn reset_puts_every_mode_back_and_one_mode_alone() {
     let mut layout = Layout::default();
     remove(&mut layout, Mode::Cam, RibbonAction::Copy);
     remove(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Undo));
-    reset_mode(&mut layout, Mode::Cam);
+    reset_mode_unsaved(&mut layout, Mode::Cam);
     assert_eq!(order(&layout, Mode::Cam), default_order(Mode::Cam));
     assert_ne!(order(&layout, Mode::Dfm), default_order(Mode::Dfm));
-    reset(&mut layout);
+    reset_unsaved(&mut layout);
     assert!(!is_customised(&layout));
     for mode in Mode::ALL {
         assert_eq!(order(&layout, mode), default_order(mode), "{mode:?}");
@@ -624,4 +624,76 @@ fn a_row_changed_from_the_factory_order_is_marked() {
         Mode::Dfm,
         RibbonAction::Tool(Tool::BuildPanel)
     ));
+}
+
+#[test]
+fn a_ribbon_reset_needs_confirmation_and_can_be_undone() {
+    let mut layout = Layout::default();
+    // A hand-arranged CAM list: move the first command, then add a divider.
+    assert!(move_to(&mut layout, Mode::Cam, 0, 3));
+    assert!(insert_separator(&mut layout, Mode::Cam, Some(2)));
+    let before = order(&layout, Mode::Cam);
+    assert_ne!(before, default_order(Mode::Cam), "the list was changed");
+
+    let mut reset = RibbonReset::default();
+    reset.ask(Mode::Cam);
+    assert_eq!(reset.pending(), Some(Mode::Cam));
+    assert_eq!(
+        order(&layout, Mode::Cam),
+        before,
+        "asking must not touch the arrangement"
+    );
+
+    assert_eq!(reset.confirm(&mut layout), Some(Mode::Cam));
+    assert_eq!(order(&layout, Mode::Cam), default_order(Mode::Cam));
+
+    assert_eq!(reset.undo_available(), Some(Mode::Cam));
+    assert_eq!(reset.undo(&mut layout), Some(Mode::Cam));
+    assert_eq!(
+        order(&layout, Mode::Cam),
+        before,
+        "Undo must put the hand-arranged list back exactly"
+    );
+}
+
+#[test]
+fn cancelling_a_ribbon_reset_leaves_the_list_alone() {
+    let mut layout = Layout::default();
+    assert!(move_to(&mut layout, Mode::Cam, 0, 3));
+    let before = order(&layout, Mode::Cam);
+    let mut reset = RibbonReset::default();
+    reset.ask(Mode::Cam);
+    reset.cancel();
+    assert_eq!(reset.pending(), None);
+    assert_eq!(reset.confirm(&mut layout), None, "a cancelled ask fired");
+    assert_eq!(order(&layout, Mode::Cam), before);
+}
+
+#[test]
+fn adopt_only_appends_and_never_moves_what_the_owner_placed() {
+    let mut layout = Layout::default();
+    // Take Copy out of CAM's stored list; every other command stays where the
+    // factory put it and ribbon_seen is empty, as after an older file.
+    let mut cam = default_order(Mode::Cam);
+    cam.retain(|entry| entry.action() != Some(RibbonAction::Copy));
+    layout.ribbons.insert(
+        Mode::Cam,
+        RibbonArrangement {
+            order: cam.iter().map(|entry| entry.key().to_owned()).collect(),
+            hidden: Vec::new(),
+        },
+    );
+    let before = order(&layout, Mode::Cam);
+    assert!(adopt(&mut layout), "Copy was appended");
+    let after = order(&layout, Mode::Cam);
+    assert_eq!(
+        &after[..before.len()],
+        &before[..],
+        "adopt moved or dropped an entry the owner placed"
+    );
+    assert_eq!(
+        after.last(),
+        Some(&RibbonEntry::Action(RibbonAction::Copy)),
+        "the missing command is appended, not inserted"
+    );
 }
