@@ -22,20 +22,44 @@ impl Shell {
 
     /// The toolbar body, with the right-side status left out while measuring.
     fn toolbar_body(&mut self, ui: &mut egui::Ui) {
-        let response = match self.mode {
-            Mode::Dfm => {
-                let narrow = self.dfm_narrow(ui.ctx().content_rect().width());
-                ui.horizontal(|ui| {
-                    ui.add_space(DFM_EDGE_PAD);
-                    self.ribbon_icons(ui, narrow);
-                    ui.add_space(DFM_EDGE_PAD);
-                })
-            }
-            _ => ui.horizontal_centered(|ui| self.ribbon_icons(ui, false)),
+        // A crowded row keeps its buttons on one line and scrolls rather than
+        // running past the band; a row that fits is drawn as it is.
+        let overflow = self.ui.ribbon_content_w > ui.available_width() + 0.5;
+        let response = if overflow {
+            egui::ScrollArea::horizontal()
+                .id_salt("ribbon-overflow")
+                .max_height(ui.available_height())
+                .auto_shrink([false, true])
+                .show(ui, |ui| self.toolbar_row(ui))
+                .inner
+        } else {
+            self.toolbar_row(ui)
         };
         response
             .response
             .context_menu(|ui| self.ribbon_context_menu(ui));
+    }
+
+    /// One row of the mode's entries, before the band is sized or scrolled.
+    fn toolbar_row(&mut self, ui: &mut egui::Ui) -> egui::InnerResponse<()> {
+        if self.mode == Mode::Dfm {
+            let narrow = self.ui.ribbon_narrow;
+            return ui.horizontal(|ui| {
+                ui.add_space(DFM_EDGE_PAD);
+                self.ribbon_icons(ui, narrow);
+                ui.add_space(DFM_EDGE_PAD);
+            });
+        }
+        ui.horizontal_centered(|ui| self.ribbon_icons(ui, false))
+    }
+
+    /// The edge padding the row itself adds, on both sides together.
+    fn ribbon_inset(&self) -> f32 {
+        if self.mode == Mode::Dfm {
+            2.0 * DFM_EDGE_PAD
+        } else {
+            0.0
+        }
     }
 
     /// The common arrangement, drawn in order with a separator at a group
@@ -208,72 +232,39 @@ impl Shell {
         response.on_hover_text(tip);
     }
 
-    pub(crate) fn toolbar_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
-        if self.mode == Mode::Dfm {
-            return self.dfm_panel_width(ctx, screen);
-        }
-        let max_rect =
-            egui::Rect::from_min_size(screen.min, egui::vec2(screen.width().max(1200.0), 64.0));
-        let mut ui = egui::Ui::new(
-            ctx.clone(),
-            egui::Id::new("toolbar-measure"),
-            egui::UiBuilder::new()
-                .max_rect(max_rect)
-                .sizing_pass()
-                .invisible(),
-        );
-        ui.horizontal(|ui| self.ribbon_icons(ui, false))
-            .response
-            .rect
-            .width()
-            + 2.0 * FRAME_PAD
-    }
-
-    pub(crate) fn dfm_panel_width(&mut self, ctx: &egui::Context, screen: egui::Rect) -> f32 {
-        if self.ui.dfm_toolbar_w <= 0.0 {
-            self.ui.dfm_toolbar_w = self.dfm_measure(ctx, screen, "dfm-toolbar-measure", false);
-            self.ui.dfm_toolbar_narrow_w =
-                self.dfm_measure(ctx, screen, "dfm-toolbar-measure-narrow", true);
-        }
-        let margins = 2.0 * (FRAME_PAD + DFM_EDGE_PAD);
-        let available = screen.width() - 2.0 * layout::CHROME_MARGIN;
-        let full = self.ui.dfm_toolbar_w + margins;
-        if full <= available {
-            full
-        } else {
-            (self.ui.dfm_toolbar_narrow_w + margins).min(available)
-        }
-    }
-
-    /// Whether the ribbon has to fold into a More menu at this width.
-    fn dfm_narrow(&self, screen_width: f32) -> bool {
-        let margins = 2.0 * (FRAME_PAD + DFM_EDGE_PAD);
-        let available = screen_width - 2.0 * layout::CHROME_MARGIN;
-        self.ui.dfm_toolbar_w + margins > available
-    }
-
-    /// Measures one variant of the ribbon without drawing or reacting.
-    fn dfm_measure(
+    /// The current mode's row width and the padding the band adds around it.
+    ///
+    /// The row is measured in an invisible sizing pass by adding its widgets to
+    /// an empty left-to-right child. A `ui.horizontal` cannot be used for this:
+    /// it starts at the whole available width and reports that back, which is
+    /// why the band used to span the window with the buttons huddled left.
+    ///
+    /// DFM folds its tail into a More menu when the full row cannot fit; every
+    /// other mode keeps one row and scrolls when it cannot.
+    pub(crate) fn ribbon_measurement(
         &mut self,
         ctx: &egui::Context,
         screen: egui::Rect,
-        id: &'static str,
-        narrow: bool,
-    ) -> f32 {
-        let max_rect =
-            egui::Rect::from_min_size(screen.min, egui::vec2(screen.width().max(1200.0), 64.0));
-        let mut ui = egui::Ui::new(
-            ctx.clone(),
-            egui::Id::new(id),
-            egui::UiBuilder::new()
-                .max_rect(max_rect)
-                .sizing_pass()
-                .invisible(),
-        );
-        ui.horizontal(|ui| self.ribbon_icons(ui, narrow))
-            .response
-            .rect
-            .width()
+    ) -> (f32, f32) {
+        let available = (screen.width() - 2.0 * layout::CHROME_MARGIN).max(1.0);
+        let inset = self.ribbon_inset();
+        let full = measured_row(ctx, "ribbon-measure", screen.width().max(1200.0), |ui| {
+            self.ribbon_icons(ui, false)
+        });
+        let narrow = self.mode == Mode::Dfm && full + 2.0 * FRAME_PAD + inset > available;
+        let content = if narrow {
+            measured_row(
+                ctx,
+                "ribbon-measure-narrow",
+                screen.width().max(1200.0),
+                |ui| self.ribbon_icons(ui, true),
+            )
+        } else {
+            full
+        };
+        self.ui.ribbon_content_w = content + inset;
+        self.ui.ribbon_narrow = narrow;
+        (content, 2.0 * FRAME_PAD + inset)
     }
 
     pub(crate) fn tool_enabled(&self, tool: Tool) -> bool {
@@ -311,9 +302,57 @@ impl Shell {
     }
 }
 
+/// The left edge and width of a ribbon band that hugs `content`.
+///
+/// `content` is the row the current mode measured, `pad` the frame's padding on
+/// both sides together, `cap` the width the placement preference allows and
+/// `margin` the window's own edge. The band is never wider than the window; a
+/// row that does not fit is clamped here and scrolled by the caller instead of
+/// growing past the screen. No content means no band: the width is zero and the
+/// caller draws no frame.
+pub(crate) fn band_span(
+    screen: egui::Rect,
+    content: f32,
+    pad: f32,
+    cap: f32,
+    margin: f32,
+) -> (f32, f32) {
+    if content <= 0.0 {
+        return (screen.center().x, 0.0);
+    }
+    let available = (screen.width() - margin * 2.0).max(1.0);
+    let width = (content + pad).min(cap).clamp(1.0, available);
+    (screen.center().x - width * 0.5, width)
+}
+
+/// Measures `draw` in an invisible sizing pass at most `width` wide.
+///
+/// The child starts empty and grows by what it draws, so the result is the
+/// row's own width and not the width it was offered.
+fn measured_row(
+    ctx: &egui::Context,
+    id: &str,
+    width: f32,
+    draw: impl FnOnce(&mut egui::Ui),
+) -> f32 {
+    let max_rect =
+        egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width.max(1.0), 64.0));
+    let mut ui = egui::Ui::new(
+        ctx.clone(),
+        egui::Id::new(id),
+        egui::UiBuilder::new()
+            .max_rect(max_rect)
+            .sizing_pass()
+            .invisible(),
+    );
+    let mut row = ui
+        .new_child(egui::UiBuilder::new().layout(egui::Layout::left_to_right(egui::Align::Center)));
+    draw(&mut row);
+    row.min_rect().width()
+}
+
 impl Tool {
-    /// The icon of this tool, drawn on every ribbon and in every menu.
-    ///
+    /// The icon of this tool, drawn on every ribbon and in every menu.    ///
     /// One table, so the Stencil row and the Tools menu cannot disagree about
     /// what a tool looks like.
     pub(crate) const fn icon(self) -> Icon {
@@ -439,4 +478,85 @@ fn icon_button(
         format!("{label}\n{hint}")
     };
     response.on_hover_text(tip).clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A stand-in action of the same size as a real ribbon button.
+    fn stub(ui: &mut egui::Ui, _action: RibbonAction) {
+        ui.add(
+            egui::Button::new("x")
+                .frame(false)
+                .min_size(egui::vec2(30.0, 28.0)),
+        );
+    }
+
+    fn row_width(ctx: &egui::Context, id: &str, actions: &[RibbonAction]) -> f32 {
+        measured_row(ctx, id, 1424.0, |ui| {
+            for action in actions {
+                stub(ui, *action);
+            }
+        })
+    }
+
+    #[test]
+    fn the_band_hugs_its_row_and_stays_centred() {
+        // 1424 is the reported window; 860 is a narrow one that still holds a
+        // short row without folding.
+        for width in [1424.0, 860.0] {
+            let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, 900.0));
+            let centre = screen.center().x;
+            for content in [188.0, 284.0, 420.0] {
+                let (x, band) =
+                    band_span(screen, content, 16.0, f32::INFINITY, layout::CHROME_MARGIN);
+                assert!(
+                    (band - (content + 16.0)).abs() <= 0.5,
+                    "a {content}-point row drew a {band}-point band at {width}"
+                );
+                assert!(
+                    ((x + band * 0.5) - centre).abs() <= 1.0,
+                    "the {width}-point band's centre missed the toolbar's"
+                );
+            }
+            let (x, band) = band_span(
+                screen,
+                width + 400.0,
+                16.0,
+                f32::INFINITY,
+                layout::CHROME_MARGIN,
+            );
+            assert!((band - (width - 2.0 * layout::CHROME_MARGIN)).abs() <= 0.5);
+            assert!(((x + band * 0.5) - centre).abs() <= 1.0);
+            assert_eq!(
+                band_span(screen, 0.0, 16.0, f32::INFINITY, layout::CHROME_MARGIN).1,
+                0.0,
+                "an empty mode draws no band"
+            );
+        }
+    }
+
+    #[test]
+    fn a_measured_row_hugs_its_widgets_not_the_window() {
+        egui::__run_test_ctx(|ctx| {
+            let spacing = ctx.style_of(egui::Theme::Dark).spacing.item_spacing.x;
+            let actions = [
+                RibbonAction::New,
+                RibbonAction::Save,
+                RibbonAction::Open,
+                RibbonAction::Copy,
+            ];
+            let width = row_width(ctx, "four-actions", &actions);
+            let expected = 4.0 * 30.0 + 3.0 * spacing;
+            assert!(
+                (width - expected).abs() <= 0.5,
+                "four 30-point buttons measured {width}, not {expected}"
+            );
+            assert!(
+                width < 1424.0,
+                "the row measured the window instead of its buttons"
+            );
+        });
+    }
 }

@@ -6,6 +6,6 @@
 mod actions;
 mod menus;
 mod status;
-mod toolbar;
+pub(crate) mod toolbar;
 mod top_bar;
 mod view_menu;

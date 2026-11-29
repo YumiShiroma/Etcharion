@@ -319,25 +319,20 @@ impl Shell {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
         let panel_frame = self.panel_frame();
-        // Every toolbar is as wide as its content and centred; the old width
-        // preference only caps a long ribbon now.
-        let measured = self
-            .toolbar_panel_width(ctx, screen)
-            .min((screen.width() - outer * 2.0).max(1.0));
+        // The band is the current mode's row plus its padding, centred on the
+        // screen; the width preference only caps a long ribbon, and a row that
+        // cannot fit is clamped to the window and scrolled by the row itself.
+        let (content, padding) = self.ribbon_measurement(ctx, screen);
         let cap = match layout.toolbar_width {
-            ToolbarWidth::Full | ToolbarWidth::Strip => (screen.width() - outer * 2.0).max(1.0),
-            ToolbarWidth::Left | ToolbarWidth::Centered => {
-                980.0_f32.min(screen.width() - outer * 2.0)
-            }
+            ToolbarWidth::Full | ToolbarWidth::Strip => f32::INFINITY,
+            ToolbarWidth::Left | ToolbarWidth::Centered => 980.0,
         };
-        let toolbar_width = measured.min(cap).max(1.0);
+        let (toolbar_x, toolbar_width) =
+            crate::chrome::toolbar::band_span(screen, content, padding, cap, outer);
         self.ui.toolbar_w = toolbar_width;
-        let centered = true;
-        let toolbar_x = if centered {
-            screen.min.x + (screen.width() - toolbar_width) * 0.5
-        } else {
-            screen.min.x + outer
-        };
+        if toolbar_width <= 0.0 {
+            return;
+        }
         egui::Area::new(egui::Id::new("toolbar"))
             .fixed_pos(egui::pos2(
                 toolbar_x,

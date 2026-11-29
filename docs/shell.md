@@ -53,6 +53,25 @@ Tools come before actions: Select, Pan and Measure are armed in the toolbar, the
 the click on the canvas does what the tool says. The contextual actions follow
 the tool group, and CAM keeps its preparation ribbon after it.
 
+### The ribbon
+
+Each mode keeps its own ordered list, so a command added to CAM does not appear in
+DFM. The list is the row: a divider is an ordinary `separator` entry the owner
+placed, stored in `layout.json` beside the command names, not a gap the drawing
+infers from a group change.
+
+The band is sized by the row, not by the window. The row is measured in a sizing
+pass by adding its buttons to an empty left-to-right child — never with
+`ui.horizontal`, which starts at the width it is offered and reports that back;
+that measurement made the band span the window with the buttons huddled at the
+left. The band is the measured row plus the panel frame's 8-point padding on
+each side, capped by the placement preference and clamped to the window less its
+12-point margin, and its left edge is `screen centre − width / 2`. A short
+ribbon is therefore compact and centred; a crowded one fills the width and stops
+there. A row that still does not fit scrolls horizontally, and DFM folds the tail
+into **More** when its full row cannot fit. A mode with no entries draws no band
+at all.
+
 ### The tool-options strip
 
 A setting is not a command, so the Tools menu lists only what can be started:

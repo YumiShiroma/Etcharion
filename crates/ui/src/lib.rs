@@ -665,11 +665,11 @@ struct ShellUi {
     trim_object: windows::TrimObjectUi,
     /// The Trim tool's mode and the two ends of its line.
     trim: trim::TrimUi,
-    /// Measured width of the DFM icon row, so it can be centred; zero until
-    /// the first frame measures it.
-    dfm_toolbar_w: f32,
-    /// The same row with its primary icons and a More menu, for a narrow window.
-    dfm_toolbar_narrow_w: f32,
+    /// Width the current mode's row needs this frame, its own edge padding
+    /// included and the frame's left out. Zero when the mode draws nothing.
+    ribbon_content_w: f32,
+    /// Whether the row has to fold into a More menu at this window width.
+    ribbon_narrow: bool,
     /// Width the ribbon drew this frame, so the options strip under it shares
     /// the same block instead of measuring the tools a second time.
     toolbar_w: f32,
