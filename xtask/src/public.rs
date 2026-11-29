@@ -28,6 +28,21 @@ const ARCHIVE_ALLOW: &[&str] = &["fuzz/seeds/odbpp/job.zip"];
 /// Extensions that need a place on the allowlist.
 const ARCHIVE_EXTENSIONS: &[&str] = &[".zip", ".pdf", ".7z", ".tar", ".tgz", ".gz"];
 
+/// Extensions of board artwork: copper, mask, silk, paste, outline, drill.
+const ARTWORK_EXTENSIONS: &[&str] = &[
+    ".gbr", ".gtl", ".gbl", ".gts", ".gbs", ".gto", ".gbo", ".gko", ".gm1", ".drl", ".xln", ".nc",
+];
+
+/// Where artwork may live: the cases, the fuzz seeds and the frozen corpus.
+const ARTWORK_ROOTS: &[&str] = &["conformance/cases/", "fuzz/seeds/", "tests/legacy/"];
+
+/// Artwork above this size is a real board, not a fixture.
+///
+/// The largest tracked fixture is a 1.2 KB legacy export and a customer board
+/// is orders of magnitude bigger, so the limit catches the mistake the path
+/// rules cannot: a job copied next to a case under a name that looks synthetic.
+const ARTWORK_MAX_BYTES: u64 = 65_536;
+
 /// Files whose own text is the pattern list, not a leak.
 const CONTENT_ALLOW: &[&str] = &["xtask/src/public.rs"];
 
@@ -57,6 +72,9 @@ pub(crate) fn check_public() -> Result<(), String> {
                 meta.len(),
                 MAX_BYTES
             ));
+        }
+        if let Some(reason) = forbidden_artwork(relative, meta.len()) {
+            problems.push(format!("check-public: `{relative}` is {reason}"));
         }
         let Ok(text) = std::fs::read_to_string(&path) else {
             continue;
@@ -138,6 +156,29 @@ fn forbidden_archive(relative: &str) -> Option<&'static str> {
     None
 }
 
+/// Why artwork may not be public, if it may not.
+///
+/// A customer's board is a few files named `F_Cu.gbr` and `drill.drl`, which
+/// nothing about the path betrays. Two rules catch it: artwork lives only in a
+/// conformance case, a fuzz seed or the frozen corpus, and it stays small,
+/// because a real board is far above the fixture scale.
+fn forbidden_artwork(relative: &str, bytes: u64) -> Option<&'static str> {
+    let lower = relative.to_ascii_lowercase();
+    if !ARTWORK_EXTENSIONS
+        .iter()
+        .any(|extension| lower.ends_with(extension))
+    {
+        return None;
+    }
+    if !ARTWORK_ROOTS.iter().any(|root| relative.starts_with(root)) {
+        return Some("board artwork outside a case, a seed or the frozen corpus");
+    }
+    if bytes > ARTWORK_MAX_BYTES {
+        return Some("board artwork above the synthetic size");
+    }
+    None
+}
+
 /// The first absolute private path on a line, if there is one.
 fn private_path(line: &str) -> Option<&'static str> {
     if line.contains("/Users/") {
@@ -180,6 +221,41 @@ mod tests {
         assert!(forbidden_path("notes/release.internal.md").is_some());
         assert!(forbidden_path("docs/roadmap.md").is_none());
         assert!(forbidden_path("design/logo/README.md").is_none());
+    }
+
+    #[test]
+    fn artwork_may_only_live_in_a_case_a_seed_or_the_corpus() {
+        assert_eq!(
+            forbidden_artwork("conformance/cases/a/input/F_Cu.gbr", 200),
+            None
+        );
+        assert_eq!(forbidden_artwork("fuzz/seeds/gerber/trace.gbr", 120), None);
+        assert_eq!(
+            forbidden_artwork("tests/legacy/simple/input/simple.drl", 90),
+            None
+        );
+        let job = ["crates/ui/tests/", "F_Cu.gbr"].concat();
+        assert!(
+            forbidden_artwork(&job, 200).is_some(),
+            "artwork beside a test is refused"
+        );
+        let doc = ["docs/", "drill.drl"].concat();
+        assert!(
+            forbidden_artwork(&doc, 200).is_some(),
+            "artwork in documentation is refused"
+        );
+        assert_eq!(
+            forbidden_artwork("docs/roadmap.md", 900_000),
+            None,
+            "text is not artwork"
+        );
+    }
+
+    #[test]
+    fn artwork_above_the_fixture_scale_is_a_real_board() {
+        let case = "conformance/cases/a/input/F_Cu.gbr";
+        assert_eq!(forbidden_artwork(case, ARTWORK_MAX_BYTES), None);
+        assert!(forbidden_artwork(case, ARTWORK_MAX_BYTES + 1).is_some());
     }
 
     #[test]
