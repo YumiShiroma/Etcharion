@@ -177,6 +177,46 @@ fn the_panel_mode_runs_the_edits_that_touch_a_placement() {
     }
 }
 
+/// The edits a Stencil job needs on the paste it was made from.
+const STENCIL_EDITS: [RibbonAction; 8] = [
+    RibbonAction::Tool(Tool::Move),
+    RibbonAction::Copy,
+    RibbonAction::Rotate,
+    RibbonAction::Mirror,
+    RibbonAction::Tool(Tool::Delete),
+    RibbonAction::Measure,
+    RibbonAction::Align,
+    RibbonAction::Origins,
+];
+
+#[test]
+fn every_mode_runs_the_edits_that_touch_its_own_board() {
+    let stencil = actions(&default_order(Mode::Stencil));
+    for action in STENCIL_EDITS {
+        assert!(
+            action.applies(Mode::Stencil),
+            "{} is skipped in Stencil",
+            action.key()
+        );
+        assert!(
+            stencil.contains(&action),
+            "{} is missing from the Stencil default",
+            action.key()
+        );
+        for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
+            assert!(
+                action.applies(mode),
+                "{} is skipped in {mode:?}",
+                action.key()
+            );
+        }
+    }
+    // A command that inspects copper geometry keeps its skip note outside DFM.
+    assert!(!RibbonAction::Tool(Tool::Checklist).applies(Mode::Stencil));
+    assert!(!RibbonAction::Oversize.applies(Mode::Stencil));
+    assert!(!RibbonAction::Tool(Tool::Stackup).applies(Mode::Stencil));
+}
+
 #[test]
 fn an_older_panel_list_gains_the_placement_edits_and_draws_move() {
     let mut layout = saved_without(&PANEL_EDITS);
@@ -363,12 +403,12 @@ fn a_legacy_shared_list_migrates_into_every_mode_once() {
 fn adding_an_entry_twice_is_refused() {
     let mut layout = Layout::default();
     assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Undo)));
-    assert!(add(&mut layout, Mode::Dfm, RibbonAction::Align));
-    assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Align));
+    assert!(add(&mut layout, Mode::Dfm, RibbonAction::Oversize));
+    assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Oversize));
     assert_eq!(
         order(&layout, Mode::Dfm)
             .iter()
-            .filter(|entry| entry.action() == Some(RibbonAction::Align))
+            .filter(|entry| entry.action() == Some(RibbonAction::Oversize))
             .count(),
         1
     );
@@ -408,12 +448,12 @@ fn the_catalogue_is_the_union_and_every_list_is_a_subset() {
 #[test]
 fn a_mode_skips_a_command_it_lacks_without_dropping_it() {
     let mut layout = Layout::default();
-    assert!(add(&mut layout, Mode::Dfm, RibbonAction::Align));
+    assert!(add(&mut layout, Mode::Dfm, RibbonAction::Oversize));
     let cam = actions(&actions_for(&layout, Mode::Cam));
     let dfm = actions(&actions_for(&layout, Mode::Dfm));
-    assert!(cam.contains(&RibbonAction::Align));
-    assert!(!dfm.contains(&RibbonAction::Align));
-    assert!(actions(&order(&layout, Mode::Dfm)).contains(&RibbonAction::Align));
+    assert!(cam.contains(&RibbonAction::Oversize));
+    assert!(!dfm.contains(&RibbonAction::Oversize));
+    assert!(actions(&order(&layout, Mode::Dfm)).contains(&RibbonAction::Oversize));
 }
 
 #[test]

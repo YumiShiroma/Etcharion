@@ -19,6 +19,8 @@ are in `docs/metrics-log.md`.
 
 ### Fixes
 
+- **ui:** let the edit tools run on a stencil's paste: `Move`, `Copy`, `Rotate`, `Mirror`, `Delete`, `Measure`, `Align layers…` and the datum `Origins` apply to CAM, DFM, Panel and Stencil, so Preferences → Tools no longer prints `skipped` beside them and the Stencil ribbon gains the eight it lacked; Panel already ran the placement edits and DFM already ran `Move`/`Delete`. The commands that genuinely inspect copper geometry (Checklist, Extract nets, Net, Connect, Via, the three Focus tools and Draw trace), `Pour`, `Stackup`, `Oversize`, `Quick part` and `Report` keep their note with its reason. Tests pin the eight in all four modes and each mode's factory list
+
 - **ui:** keep a settings file that failed to parse: an unreadable or invalid `layout.json` is renamed to `layout.json.broken-<unix-seconds>` before the defaults are written, the footer and status line say where the old file went, and a failed rename leaves the file untouched and the defaults unwritten; a file from an older layout version is set aside the same way. `ribbon::adopt` is append-only and never reorders or drops an entry the owner placed, and a test loads a hand-arranged ribbon byte for byte after a restart
 
 - **ui:** confirm a ribbon reset: the per-mode `Reset <mode>` button arms a `Reset`/`Cancel` row instead of firing on one click, and after a reset the editor offers `Undo` that restores the exact stored arrangement, including a mode that had none; the ribbon menu's all-modes reset asks the same way. Tests pin the unchanged list before the answer, the reset, the undo and cancellation

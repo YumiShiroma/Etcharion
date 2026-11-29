@@ -202,19 +202,16 @@ impl RibbonAction {
             // Trim runs in every mode that shows a board — CAM, DFM, Panel and
             // Stencil — and offers both its object and its line gesture there.
             Self::Tool(Tool::Trim) => true,
-            Self::Origins
-            | Self::Measure
-            | Self::Align
-            | Self::Oversize
-            | Self::QuickPart
-            | Self::Report => matches!(mode, Mode::Cam),
-            // These edit what is in front: a board object in CAM or DFM, a
-            // placed tab or a placement in Panel. Copy duplicates the picked
-            // tab or placement, so it belongs to the panel's row too.
-            Self::Copy | Self::Rotate | Self::Mirror => matches!(mode, Mode::Cam | Mode::Panelize),
-            Self::Tool(Tool::Move | Tool::Delete) => {
-                matches!(mode, Mode::Cam | Mode::Dfm | Mode::Panelize)
-            }
+            // The datum, the measure tool and the layer align act on whatever
+            // board is in front, and every mode has one — the source board in
+            // CAM, DFM and Stencil, the panel's own in Panel.
+            Self::Origins | Self::Measure | Self::Align => true,
+            Self::Oversize | Self::QuickPart | Self::Report => matches!(mode, Mode::Cam),
+            // These edit what is in front: a board object in CAM, DFM and
+            // Stencil, a placed tab or a placement in Panel. Copy duplicates
+            // the picked objects, so it belongs to every one of those rows.
+            Self::Copy | Self::Rotate | Self::Mirror => true,
+            Self::Tool(Tool::Move | Tool::Delete) => true,
             Self::Tool(Tool::Pour) => matches!(mode, Mode::Cam | Mode::Dfm),
             Self::Tool(Tool::Stackup) => matches!(mode, Mode::Cam),
             Self::Tool(Tool::Dfm) => matches!(mode, Mode::Dfm | Mode::Panelize),
