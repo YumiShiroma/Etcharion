@@ -178,8 +178,8 @@ fn perimeter(ring: &[Point]) -> i128 {
     for index in 0..ring.len() {
         let a = ring[index];
         let b = ring[(index + 1) % ring.len()];
-        let dx = f64::from((b.x.get() - a.x.get()) as i32);
-        let dy = f64::from((b.y.get() - a.y.get()) as i32);
+        let dx = (b.x.get() - a.x.get()) as f64;
+        let dy = (b.y.get() - a.y.get()) as f64;
         sum += (dx * dx + dy * dy).sqrt().round() as i128;
     }
     sum
@@ -196,6 +196,14 @@ mod tests {
             Point::new(Nm::new(size_nm), Nm::new(size_nm)),
             Point::new(Nm::ZERO, Nm::new(size_nm)),
         ]
+    }
+
+    #[test]
+    fn a_span_beyond_the_narrow_range_keeps_its_exact_length() {
+        // 3 m is 3_000_000_000 nm, past i32's 2_147_483_647. Casting each
+        // difference through i32 wrapped it to -1_294_967_296, so this
+        // perimeter read 5_179_869_184 nm instead of 12_000_000_000.
+        assert_eq!(perimeter(&square(3_000_000_000)), 12_000_000_000);
     }
 
     #[test]
