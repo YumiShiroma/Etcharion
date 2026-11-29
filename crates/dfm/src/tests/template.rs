@@ -521,3 +521,70 @@ fn an_empty_profile_checks_nothing() {
     let report = run(&board, &profile);
     assert!(report.findings.is_empty(), "{:?}", report.findings);
 }
+
+#[test]
+fn filling_an_empty_profile_writes_the_published_values_and_keeps_its_identity() {
+    let template = crate::tests::example_template();
+    let mut profile = crate::Profile::empty("custom-1", "Mine");
+    let report = template.fill_profile(&mut profile, crate::Level::Basic, 35);
+    assert!(report.filled > 0, "nothing was filled");
+    assert_eq!(report.manual_kept, 0);
+    assert_eq!(profile.trace_width_nm, 200_000);
+    assert_eq!(profile.annular_nm, 200_000);
+    assert_eq!(profile.id, "custom-1");
+    assert_eq!(profile.name, "Mine");
+    assert!(matches!(
+        profile.sources.get("trace_width_nm"),
+        Some(crate::ValueSource::Template { template, level, foil_um, .. })
+            if template == "rezonit" && level == "basic" && *foil_um == Some(35)
+    ));
+}
+
+#[test]
+fn filling_keeps_two_manual_values_and_reports_them() {
+    let template = crate::tests::example_template();
+    let mut profile = crate::Profile::empty("custom-1", "Mine");
+    profile.trace_width_nm = 123_000;
+    profile
+        .sources
+        .insert("trace_width_nm".to_owned(), crate::ValueSource::Manual);
+    profile.spacing_nm = 456_000;
+    profile
+        .sources
+        .insert("spacing_nm".to_owned(), crate::ValueSource::Manual);
+    let report = template.fill_profile(&mut profile, crate::Level::Basic, 35);
+    assert_eq!(
+        profile.trace_width_nm, 123_000,
+        "a manual value was replaced"
+    );
+    assert_eq!(profile.spacing_nm, 456_000, "a manual value was replaced");
+    assert_eq!(report.manual_kept, 2);
+    assert!(report.filled > 0);
+    assert_eq!(profile.annular_nm, 200_000, "an unset row stayed unset");
+}
+
+#[test]
+fn a_second_fill_rewrites_only_the_templated_values() {
+    let template = crate::tests::example_template();
+    let mut profile = crate::Profile::empty("custom-1", "Mine");
+    template.fill_profile(&mut profile, crate::Level::Basic, 35);
+    assert_eq!(profile.trace_width_nm, 200_000);
+    profile.mask_web_nm = 111_111;
+    profile
+        .sources
+        .insert("mask_web_nm".to_owned(), crate::ValueSource::Manual);
+    let report = template.fill_profile(&mut profile, crate::Level::Advanced, 35);
+    assert_eq!(
+        profile.trace_width_nm, 150_000,
+        "a templated value did not move"
+    );
+    assert_eq!(
+        profile.mask_web_nm, 111_111,
+        "the manual value was replaced"
+    );
+    assert_eq!(report.manual_kept, 1);
+    assert!(matches!(
+        profile.sources.get("trace_width_nm"),
+        Some(crate::ValueSource::Template { level, .. }) if level == "advanced"
+    ));
+}

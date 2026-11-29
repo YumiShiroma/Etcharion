@@ -111,6 +111,7 @@ fn draw(ui: &mut egui::Ui, state: &mut Probe) {
     state.event.save |= event.save;
     state.event.choose |= event.choose;
     state.event.import |= event.import;
+    state.event.fill |= event.fill;
     state.event.remove_profile |= event.remove_profile;
     if event.choose
         && let Some(path) = state.choose.clone()
@@ -467,6 +468,29 @@ fn a_broken_template_file_is_listed_with_its_reason_and_cannot_be_chosen() {
         Some(path),
         "a broken file has no Delete action"
     );
+}
+
+#[test]
+fn fill_from_template_is_offered_only_when_editing_with_a_template_chosen() {
+    let mut creating = probe();
+    creating.entries = vec![installed(example())];
+    creating.template = "rezonit".to_owned();
+    let mut creation = harness([1000.0, 900.0], creating);
+    creation.run();
+    assert!(
+        creation.query_by_label("Fill from template…").is_none(),
+        "the creation window offered a fill instead of creating"
+    );
+
+    let mut editing = probe();
+    editing.creating = false;
+    editing.entries = vec![installed(example())];
+    editing.template = "rezonit".to_owned();
+    let mut editing = harness([1000.0, 900.0], editing);
+    editing.run();
+    editing.get_by_label("Fill from template…").click();
+    editing.run();
+    assert!(editing.state().event.fill, "Fill was not asked for");
 }
 
 #[test]

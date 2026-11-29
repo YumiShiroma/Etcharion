@@ -131,6 +131,17 @@ impl Shell {
         self.editors.profile.clear();
     }
 
+    /// The last import or delete note, or the store's own read error.
+    fn template_window_note(&self) -> Option<String> {
+        if let Some(note) = &self.ui.profiles.template_note {
+            return Some(note.clone());
+        }
+        self.ui.profiles.templates.error.as_ref().map(|error| {
+            self.localizer
+                .tr_args("dfm-template-store-error", &[("reason", error.clone())])
+        })
+    }
+
     /// The profile editor and creation wizard.
     pub(crate) fn profile_window(&mut self, ctx: &egui::Context) {
         if !self.ui.profiles.open {
@@ -148,16 +159,8 @@ impl Shell {
         let entries = self.ui.profiles.templates.entries.clone();
         let mut import_path = self.ui.profiles.template_path.clone();
         let mut paste = self.ui.profiles.template_paste;
-        let mut noted = self.ui.profiles.template_note.clone();
-        if noted.is_none()
-            && let Some(error) = &self.ui.profiles.templates.error
-        {
-            noted = Some(
-                self.localizer
-                    .tr_args("dfm-template-store-error", &[("reason", error.clone())]),
-            );
-        }
-        let baseline = self.ui.profiles.baseline.clone();
+        let mut noted = self.template_window_note();
+        let mut baseline = self.ui.profiles.baseline.clone();
         let remembered = self.layout.windows.get("dfm-profile").copied();
         let (rect, event) = {
             let mut form = editor::Form {
@@ -200,6 +203,27 @@ impl Shell {
         }
         if let Some(path) = event.delete {
             noted = Some(self.delete_template_file(&path, &mut template_id));
+        }
+        if event.fill
+            && !creating
+            && let Some(template) = templates
+                .iter()
+                .find(|template| template.id == template_id)
+                .cloned()
+        {
+            let report = template.fill_profile(&mut draft, level, foil_um);
+            let total = limit_counts(&draft).total();
+            noted = Some(self.localizer.tr_args(
+                "dfm-profile-filled",
+                &[
+                    ("filled", report.filled.to_string()),
+                    ("total", total.to_string()),
+                    ("manual", report.manual_kept.to_string()),
+                ],
+            ));
+            baseline = Some(editor::fingerprint(&draft, &template_id, level, foil_um));
+            self.ui.profiles.baseline = baseline.clone();
+            self.ui.profiles.book.put(draft.clone());
         }
         self.ui.profiles.template_note = noted.clone();
         self.saved = noted;

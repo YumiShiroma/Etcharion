@@ -41,19 +41,13 @@ pub(super) fn template_rows(
     form: &mut Form,
     event: &mut Event,
 ) {
-    let recorded = form
-        .draft
-        .template_origin()
-        .map_or_else(String::new, |origin| origin.0);
-    let selected = if form.creating {
-        form.template_id.clone()
-    } else {
-        recorded
-    };
-    let enabled = form.creating;
+    let selected = form.template_id.clone();
+    let enabled = true;
     if let Some(Choice::Pick) = empty_row(ui, localizer, theme, enabled, selected.is_empty()) {
         form.template_id.clear();
-        form.draft.ipc_class = form.level.default_ipc_class();
+        if form.creating {
+            form.draft.ipc_class = form.level.default_ipc_class();
+        }
     }
     for entry in form.entries {
         match entry_row(
@@ -68,7 +62,9 @@ pub(super) fn template_rows(
             Some(Choice::Pick) => {
                 let id = entry.id.clone();
                 *form.template_id = id;
-                form.draft.ipc_class = form.level.default_ipc_class();
+                if form.creating {
+                    form.draft.ipc_class = form.level.default_ipc_class();
+                }
             }
             Some(Choice::Delete(path)) => event.delete = Some(path),
             None => {}

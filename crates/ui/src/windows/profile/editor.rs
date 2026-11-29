@@ -74,6 +74,8 @@ pub(super) struct Event {
     pub(super) choose: bool,
     /// Import the chosen template path.
     pub(super) import: bool,
+    /// Fill this profile from the chosen template, level and foil.
+    pub(super) fill: bool,
     /// Delete the template file at this path.
     pub(super) delete: Option<std::path::PathBuf>,
     /// Delete the profile being edited.
@@ -271,6 +273,9 @@ fn identity(
     level_rows(ui, localizer, theme, form);
     sub_heading(ui, localizer, theme, "dfm-profile-foil");
     foil_rows(ui, localizer, theme, form);
+    if !form.creating {
+        fill_row(ui, localizer, theme, form, event);
+    }
     sub_heading(ui, localizer, theme, "dfm-profile-ipc-class");
     ipc_rows(ui, localizer, theme, form);
 }
@@ -487,14 +492,12 @@ fn level_rows(
         }
         for option in levels {
             let label = super::level_label(localizer, option.id());
-            let clicked = ui
-                .add_enabled_ui(form.creating, |ui| {
-                    chip(ui, theme, *form.level == option, &label)
-                })
-                .inner;
+            let clicked = chip(ui, theme, *form.level == option, &label);
             if clicked {
                 *form.level = option;
-                form.draft.ipc_class = option.default_ipc_class();
+                if form.creating {
+                    form.draft.ipc_class = option.default_ipc_class();
+                }
             }
         }
     });
@@ -552,11 +555,7 @@ fn foil_rows(
     ui.horizontal_wrapped(|ui| {
         for foil in &foils {
             let label = format!("{foil} µm");
-            let clicked = ui
-                .add_enabled_ui(form.creating, |ui| {
-                    chip(ui, theme, *form.foil_um == *foil, &label)
-                })
-                .inner;
+            let clicked = chip(ui, theme, *form.foil_um == *foil, &label);
             if clicked {
                 *form.foil_um = *foil;
             }
@@ -589,6 +588,38 @@ fn foil_rows(
             .truncate(),
         );
     }
+}
+
+/// The fill action: refill this profile from the chosen template.
+///
+/// The button is available only with a valid template chosen; a broken file
+/// cannot be selected, so it can never arm this action.
+fn fill_row(
+    ui: &mut egui::Ui,
+    localizer: &etcharion_i18n::Localizer,
+    theme: Theme,
+    form: &mut Form,
+    event: &mut Event,
+) {
+    let available = form
+        .templates
+        .iter()
+        .any(|template| template.id == *form.template_id);
+    ui.add_space(4.0);
+    ui.horizontal(|ui| {
+        if picker_button(ui, localizer.tr("dfm-profile-fill"), theme, available) {
+            event.fill = true;
+        }
+        ui.add(
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("dfm-profile-fill-hint"))
+                    .size(9.0)
+                    .color(theme.text_tertiary()),
+            )
+            .truncate(),
+        )
+        .on_hover_text(localizer.tr("dfm-profile-fill-hint"));
+    });
 }
 
 /// The three IPC classes, each with its one-line product hint.

@@ -507,6 +507,16 @@ its source map, and the template file is never read again. Deleting a template
 therefore leaves its profiles intact: the window shows the recorded id and says
 the template is **no longer installed** instead of losing the origin.
 
+An existing profile can be refilled from a template without losing a hand edit:
+in the editor the same template, level and foil chips choose a fill source, and
+**Fill from template…** writes only limits that are unset or were filled from a
+template before (including NCAB's guideline rows). A value typed by the user and
+a value filled from an IPC standard stay as they are. The profile's id, name and
+IPC class do not change, every written limit records the new template, level and
+foil, and the window reports `Filled 12 of 29 limits; 5 manual kept`. The fill is
+one store write: the profile book has no edit history, so there is nothing to
+undo separately from the saved file.
+
 The profile window is two columns at 780 × 620, with a minimum of 560 × 620
 and a maximum of 1040 × 900; the target rectangle is remembered in
 `layout.json`, `max_size` is set every frame and the target is forced for the

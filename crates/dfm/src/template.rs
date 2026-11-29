@@ -162,7 +162,81 @@ pub struct Template {
     pub rows: Vec<TemplateRow>,
 }
 
+/// The editor's fields a template row fills, with the multilayer mirror the
+/// board rule reads for a multilayer job.
+const MAPPINGS: [(&str, &str, Option<&str>); 19] = [
+    (
+        "trace_width_nm",
+        "trace_width",
+        Some("trace_width_multilayer_nm"),
+    ),
+    ("spacing_nm", "spacing", Some("spacing_multilayer_nm")),
+    ("drill_min_nm", "pth_min", None),
+    ("drill_max_nm", "half_hole_max", None),
+    // A sheet that publishes a largest drill outright wins over the
+    // half-hole maximum, which is only a proxy for it.
+    ("drill_max_nm", "drill_max", None),
+    ("annular_nm", "annular_pad", Some("annular_multilayer_nm")),
+    ("copper_to_edge_nm", "routed_clearance", None),
+    ("scored_edge_clearance_nm", "vscore_clearance", None),
+    ("hole_spacing_nm", "hole_spacing", None),
+    // The sheet publishes one mask allowance (0.025 mm). It is a
+    // minimum: anything wider is a design choice, and an upper limit
+    // the fabricator did not quote must stay unset rather than reject
+    // every opening above the nominal.
+    ("mask_expansion_min_nm", "mask_expansion", None),
+    ("mask_web_nm", "mask_web", None),
+    ("mask_trace_clearance_nm", "mask_trace_clearance", None),
+    ("silkscreen_width_nm", "mark_line", None),
+    ("silkscreen_clearance_nm", "text_mask_fr4", None),
+    // A sheet that publishes pad-to-silkscreen clearance directly.
+    ("silkscreen_clearance_nm", "silkscreen_clearance", None),
+    ("via_min_nm", "via_diameter_min", None),
+    ("via_max_nm", "via_diameter_max", None),
+    ("pth_clearance_inner_nm", "pth_inner_clearance", None),
+    ("npth_clearance_nm", "npth_clearance", None),
+];
+
+/// The microvia land and drill fields, filled from NCAB's guideline.
+const GUIDELINE_MAPPINGS: [(&str, &str); 4] = [
+    ("microvia_capture_min_nm", "microvia_capture_min"),
+    ("microvia_target_min_nm", "microvia_target_min"),
+    ("microvia_diameter_min_nm", "microvia_diameter_min"),
+    ("microvia_diameter_max_nm", "microvia_diameter_max"),
+];
+
+/// What a fill wrote and what it left alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FillReport {
+    /// Limits written from the template.
+    pub filled: usize,
+    /// Limits kept because the user set them by hand.
+    pub manual_kept: usize,
+}
+
 impl Template {
+    /// A template's two source kinds: its own rows and NCAB's guideline rows.
+    fn sources(&self, level: Level, foil_um: u16, ipc_class: u8) -> (ValueSource, ValueSource) {
+        (
+            ValueSource::Template {
+                template: self.id.clone(),
+                board_type: self.board_type,
+                level: level.id().to_owned(),
+                foil_um: Some(foil_um),
+            },
+            ValueSource::Guideline {
+                source: "NCAB".to_owned(),
+                class: ipc_class,
+            },
+        )
+    }
+
+    /// One row in nanometres, at the selected level and foil.
+    fn nanometres(&self, parameter: &str, level: Level, foil_um: u16) -> Option<i64> {
+        self.value(parameter, level, foil_um)
+            .map(|millimetres| (millimetres * 1_000_000.0).round() as i64)
+    }
+
     /// Reads and validates a template from an explicit JSON file.
     ///
     /// A template is user data, not something the program ships: without a
@@ -196,6 +270,162 @@ impl Template {
         Ok(template)
     }
 
+    /// Creates a user profile from the table.
+    ///
+    /// Only the parameters this engine reads are filled. Every other row stays
+    /// in the template for a later stage, and the profile leaves the matching
+    /// field unset.
+    #[must_use]
+    pub fn create_profile(
+        &self,
+        id: impl Into<String>,
+        name: impl Into<String>,
+        level: Level,
+        foil_um: u16,
+        ipc_class: u8,
+    ) -> Profile {
+        let mut profile = Profile::empty(id, name);
+        profile.ipc_class = ipc_class;
+        let (source, guideline) = self.sources(level, foil_um, ipc_class);
+        fn assign(
+            profile: &mut Profile,
+            template: &Template,
+            field: &str,
+            parameter: &str,
+            level: Level,
+            foil_um: u16,
+            source: &ValueSource,
+        ) -> Option<i64> {
+            let value = template.nanometres(parameter, level, foil_um);
+            if value.is_some() {
+                profile.sources.insert(field.to_owned(), source.clone());
+            }
+            value
+        }
+        for (field, parameter, mirror) in MAPPINGS {
+            let Some(value) = assign(
+                &mut profile,
+                self,
+                field,
+                parameter,
+                level,
+                foil_um,
+                &source,
+            ) else {
+                continue;
+            };
+            set_field(&mut profile, field, value);
+            if let Some(mirror) = mirror {
+                set_field(&mut profile, mirror, value);
+                profile.sources.insert(mirror.to_owned(), source.clone());
+            }
+        }
+        // The microvia land and diameter rows are NCAB's design guideline, not
+        // a capability table and not IPC. When a template carries them the
+        // provenance says so; a hand edit later replaces it with `Manual`.
+        for (field, parameter) in GUIDELINE_MAPPINGS {
+            if let Some(value) = assign(
+                &mut profile,
+                self,
+                field,
+                parameter,
+                level,
+                foil_um,
+                &guideline,
+            ) {
+                set_field(&mut profile, field, value);
+            }
+        }
+        if let Some(aspect) = self.value("aspect", level, foil_um) {
+            profile.aspect_max = aspect as f32;
+            profile.sources.insert("aspect_max".to_owned(), source);
+        }
+        profile.apply_ipc();
+        profile
+    }
+
+    /// Fills an existing profile from the table without overwriting a manual
+    /// value.
+    ///
+    /// A limit is eligible when it is unset or when its source is the table
+    /// that filled it before (including NCAB's guideline rows). A value typed
+    /// by the user stays, and a value filled from an IPC standard also stays:
+    /// the fill adds a fabricator's numbers, it does not undo another source.
+    /// The profile's id, name and IPC class are not touched. Every written
+    /// field records this template, level and foil.
+    pub fn fill_profile(&self, profile: &mut Profile, level: Level, foil_um: u16) -> FillReport {
+        use std::collections::BTreeSet;
+        let (source, guideline) = self.sources(level, foil_um, profile.ipc_class);
+        let mut written: BTreeSet<&'static str> = BTreeSet::new();
+        let mut kept: BTreeSet<&'static str> = BTreeSet::new();
+        let fill = |profile: &mut Profile,
+                    field: &'static str,
+                    parameter: &str,
+                    source: &ValueSource,
+                    written: &mut BTreeSet<&'static str>,
+                    kept: &mut BTreeSet<&'static str>| {
+            let Some(value) = self.nanometres(parameter, level, foil_um) else {
+                return;
+            };
+            if fill_allowed(profile, field) {
+                set_field(profile, field, value);
+                profile.sources.insert(field.to_owned(), source.clone());
+                written.insert(field);
+            } else if keeps_manual(profile, field) {
+                kept.insert(field);
+            }
+        };
+        for (field, parameter, mirror) in MAPPINGS {
+            fill(profile, field, parameter, &source, &mut written, &mut kept);
+            if let Some(mirror) = mirror {
+                fill(profile, mirror, parameter, &source, &mut written, &mut kept);
+            }
+        }
+        for (field, parameter) in GUIDELINE_MAPPINGS {
+            fill(
+                profile,
+                field,
+                parameter,
+                &guideline,
+                &mut written,
+                &mut kept,
+            );
+        }
+        if let Some(aspect) = self.value("aspect", level, foil_um)
+            && fill_allowed(profile, "aspect_max")
+        {
+            profile.aspect_max = aspect as f32;
+            profile.sources.insert("aspect_max".to_owned(), source);
+            written.insert("aspect_max");
+        }
+        FillReport {
+            filled: written.len(),
+            manual_kept: kept.len(),
+        }
+    }
+}
+
+/// Whether a fill may write this limit.
+fn fill_allowed(profile: &Profile, field: &str) -> bool {
+    match profile.sources.get(field) {
+        Some(ValueSource::Manual | ValueSource::Ipc { .. }) => false,
+        Some(ValueSource::Template { .. } | ValueSource::Guideline { .. }) => true,
+        None => !profile.field_is_set(field),
+    }
+}
+
+/// Whether a kept limit is one the user typed, rather than an older template.
+fn keeps_manual(profile: &Profile, field: &str) -> bool {
+    match profile.sources.get(field) {
+        Some(ValueSource::Manual) => true,
+        None => profile.field_is_set(field),
+        Some(
+            ValueSource::Template { .. } | ValueSource::Guideline { .. } | ValueSource::Ipc { .. },
+        ) => false,
+    }
+}
+
+impl Template {
     /// Checks that a template can be used to create a profile.
     ///
     /// Provenance is the point of a template, so a blank `source` is refused
@@ -347,129 +577,6 @@ impl Template {
             }
         }
         fallback
-    }
-
-    /// Creates a user profile from the table.
-    ///
-    /// Only the parameters this engine reads are filled. Every other row stays
-    /// in the template for a later stage, and the profile leaves the matching
-    /// field unset.
-    #[must_use]
-    pub fn create_profile(
-        &self,
-        id: impl Into<String>,
-        name: impl Into<String>,
-        level: Level,
-        foil_um: u16,
-        ipc_class: u8,
-    ) -> Profile {
-        let mut profile = Profile::empty(id, name);
-        profile.ipc_class = ipc_class;
-        let source = ValueSource::Template {
-            template: self.id.clone(),
-            board_type: self.board_type,
-            level: level.id().to_owned(),
-            foil_um: Some(foil_um),
-        };
-        fn assign(
-            profile: &mut Profile,
-            template: &Template,
-            field: &str,
-            parameter: &str,
-            level: Level,
-            foil_um: u16,
-            source: &ValueSource,
-        ) -> Option<i64> {
-            let value = template
-                .value(parameter, level, foil_um)
-                .map(|millimetres| (millimetres * 1_000_000.0).round() as i64);
-            if value.is_some() {
-                profile.sources.insert(field.to_owned(), source.clone());
-            }
-            value
-        }
-
-        let mappings: [(&str, &str, Option<&str>); 19] = [
-            (
-                "trace_width_nm",
-                "trace_width",
-                Some("trace_width_multilayer_nm"),
-            ),
-            ("spacing_nm", "spacing", Some("spacing_multilayer_nm")),
-            ("drill_min_nm", "pth_min", None),
-            ("drill_max_nm", "half_hole_max", None),
-            // A sheet that publishes a largest drill outright wins over the
-            // half-hole maximum, which is only a proxy for it.
-            ("drill_max_nm", "drill_max", None),
-            ("annular_nm", "annular_pad", Some("annular_multilayer_nm")),
-            ("copper_to_edge_nm", "routed_clearance", None),
-            ("scored_edge_clearance_nm", "vscore_clearance", None),
-            ("hole_spacing_nm", "hole_spacing", None),
-            // The sheet publishes one mask allowance (0.025 mm). It is a
-            // minimum: anything wider is a design choice, and an upper limit
-            // the fabricator did not quote must stay unset rather than reject
-            // every opening above the nominal.
-            ("mask_expansion_min_nm", "mask_expansion", None),
-            ("mask_web_nm", "mask_web", None),
-            ("mask_trace_clearance_nm", "mask_trace_clearance", None),
-            ("silkscreen_width_nm", "mark_line", None),
-            ("silkscreen_clearance_nm", "text_mask_fr4", None),
-            // A sheet that publishes pad-to-silkscreen clearance directly.
-            ("silkscreen_clearance_nm", "silkscreen_clearance", None),
-            ("via_min_nm", "via_diameter_min", None),
-            ("via_max_nm", "via_diameter_max", None),
-            ("pth_clearance_inner_nm", "pth_inner_clearance", None),
-            ("npth_clearance_nm", "npth_clearance", None),
-        ];
-        for (field, parameter, mirror) in mappings {
-            let Some(value) = assign(
-                &mut profile,
-                self,
-                field,
-                parameter,
-                level,
-                foil_um,
-                &source,
-            ) else {
-                continue;
-            };
-            set_field(&mut profile, field, value);
-            if let Some(mirror) = mirror {
-                set_field(&mut profile, mirror, value);
-                profile.sources.insert(mirror.to_owned(), source.clone());
-            }
-        }
-        // The microvia land and diameter rows are NCAB's design guideline, not
-        // a capability table and not IPC. When a template carries them the
-        // provenance says so; a hand edit later replaces it with `Manual`.
-        let guideline = ValueSource::Guideline {
-            source: "NCAB".to_owned(),
-            class: ipc_class,
-        };
-        for (field, parameter) in [
-            ("microvia_capture_min_nm", "microvia_capture_min"),
-            ("microvia_target_min_nm", "microvia_target_min"),
-            ("microvia_diameter_min_nm", "microvia_diameter_min"),
-            ("microvia_diameter_max_nm", "microvia_diameter_max"),
-        ] {
-            if let Some(value) = assign(
-                &mut profile,
-                self,
-                field,
-                parameter,
-                level,
-                foil_um,
-                &guideline,
-            ) {
-                set_field(&mut profile, field, value);
-            }
-        }
-        if let Some(aspect) = self.value("aspect", level, foil_um) {
-            profile.aspect_max = aspect as f32;
-            profile.sources.insert("aspect_max".to_owned(), source);
-        }
-        profile.apply_ipc();
-        profile
     }
 }
 
