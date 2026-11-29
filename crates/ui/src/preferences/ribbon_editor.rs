@@ -633,7 +633,16 @@ impl Shell {
                         action,
                     ));
                 }
-                self.ribbon_row_actions(ui, mode, entry, index, len, action_inset, changed);
+                self.ribbon_row_actions(
+                    ui,
+                    mode,
+                    entry,
+                    RowPlace {
+                        index,
+                        len,
+                        action_inset,
+                    },
+                );
             },
         );
         rect
@@ -678,7 +687,16 @@ impl Shell {
                     .truncate()
                     .selectable(false),
                 );
-                self.ribbon_row_actions(ui, mode, entry, index, len, action_inset, false);
+                self.ribbon_row_actions(
+                    ui,
+                    mode,
+                    entry,
+                    RowPlace {
+                        index,
+                        len,
+                        action_inset,
+                    },
+                );
             },
         );
         rect
@@ -690,11 +708,16 @@ impl Shell {
         ui: &mut egui::Ui,
         mode: Mode,
         entry: RibbonEntry,
-        index: usize,
-        len: usize,
-        action_inset: f32,
-        changed: bool,
+        place: RowPlace,
     ) {
+        let RowPlace {
+            index,
+            len,
+            action_inset,
+        } = place;
+        let changed = entry
+            .action()
+            .is_some_and(|action| ribbon::changed(&self.layout, mode, action));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(action_inset);
             if changed {
@@ -789,6 +812,17 @@ impl Shell {
         drag.write(&mut self.preferences);
         drag
     }
+}
+
+/// Where a row sits in the list and how far its buttons keep from the bar.
+#[derive(Clone, Copy, Debug)]
+struct RowPlace {
+    /// The row's position.
+    index: usize,
+    /// How many rows the list holds.
+    len: usize,
+    /// The inset the panes reserve for the scrollbar.
+    action_inset: f32,
 }
 
 /// The grip a row is dragged by; true on the frame the drag starts.
