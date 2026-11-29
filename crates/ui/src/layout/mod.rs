@@ -8,6 +8,10 @@
 //! The layout is data. It is written to the user's configuration directory and
 //! read back on start, because a user who collapsed a panel expects it to stay
 //! collapsed.
+//!
+//! The module keeps [`Layout`] itself; the enums, the side stack, the factory
+//! defaults and the geometry helpers live in submodules and are re-exported
+//! here, so `crate::layout::X` names every item that used to live in this file.
 
 use std::path::PathBuf;
 
@@ -16,6 +20,20 @@ use serde::{Deserialize, Serialize};
 
 use crate::layout_io::{LayoutLoadNote, LayoutLoadReason};
 use crate::privacy::Privacy;
+
+mod defaults;
+mod geometry;
+mod modes;
+mod side;
+
+pub(crate) use geometry::{
+    CARD_MARGIN, HUD_SIZE, card_rect, hud_rect, left_stack, next_strip_width, strip_span,
+};
+#[cfg(test)]
+pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
+pub(crate) use modes::{Compositing, ZoomAnchor};
+pub use modes::{Density, InputProfile, Mode, ToolbarWidth};
+pub(crate) use side::Side;
 
 /// Distance from the window edge to the chrome.
 pub(crate) const CHROME_MARGIN: f32 = 12.0;
@@ -31,165 +49,6 @@ pub(crate) const RIGHT_WIDTH: f32 = 400.0;
 pub(crate) const SIDE_MAX: f32 = 560.0;
 /// Layout file revision; older files are replaced, not migrated.
 const LAYOUT_VERSION: u32 = 1;
-
-/// Which workspace the application is in.
-#[derive(
-    Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, Default,
-)]
-#[serde(rename_all = "snake_case")]
-pub enum Mode {
-    /// Layer review, editing, pours and film placement.
-    ///
-    /// A layout saved before the aperture and component modes were folded into
-    /// the library windows names one of them; both open here, because the board
-    /// is what those windows edit.
-    #[serde(alias = "aperture", alias = "component")]
-    #[default]
-    Cam,
-    /// Design-for-manufacturing checks, findings and repairs.
-    ///
-    /// A layout saved before the mode was renamed says `analysis`; the alias
-    /// keeps it loading, and the next save writes `dfm`.
-    #[serde(alias = "analysis")]
-    Dfm,
-    /// Arraying a board into a panel.
-    Panelize,
-    /// Paste openings derived from copper pads.
-    Stencil,
-}
-
-impl Mode {
-    /// Every mode, in the order the work happens: inspect in CAM, check in DFM,
-    /// array into a panel, cut a stencil for it.
-    pub const ALL: [Self; 4] = [Self::Cam, Self::Dfm, Self::Panelize, Self::Stencil];
-
-    /// Short translation key for the top-bar chip.
-    #[must_use]
-    pub fn short_key(self) -> &'static str {
-        match self {
-            Self::Cam => "mode-cam-short",
-            Self::Dfm => "mode-dfm-short",
-            Self::Panelize => "mode-panelize-short",
-            Self::Stencil => "mode-stencil-short",
-        }
-    }
-
-    /// Translation key for the mode name.
-    #[must_use]
-    pub fn key(self) -> &'static str {
-        match self {
-            Self::Cam => "mode-cam",
-            Self::Dfm => "mode-dfm",
-            Self::Panelize => "mode-panelize",
-            Self::Stencil => "mode-stencil",
-        }
-    }
-}
-
-/// Which way the layers composite.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Compositing {
-    /// The top of the board paints last and covers what is under it.
-    #[default]
-    Over,
-    /// The bottom paints last, so the stack reads from the other side.
-    Under,
-}
-
-/// How wide the toolbar draws.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum ToolbarWidth {
-    /// Span the window, groups spread across it.
-    #[default]
-    Full,
-    /// Huddled at the left edge.
-    Left,
-    /// Centred, with empty margins.
-    Centered,
-    /// Minimal height, icons only.
-    Strip,
-}
-
-/// How much space the toolbar gives each tool.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "snake_case")]
-pub enum Density {
-    /// Icon and label.
-    #[default]
-    Labels,
-    /// Icon only, with a tooltip.
-    Icons,
-    /// Smaller hit boxes.
-    Compact,
-}
-
-/// What a zoom keeps under the cursor.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum ZoomAnchor {
-    /// The pointer.
-    #[default]
-    Cursor,
-    /// The centre of the canvas.
-    Centre,
-    /// The space origin, so it stays put on screen.
-    Origin,
-}
-
-/// Which pointer the user is holding.
-///
-/// The difference is real: a wheel notch is a discrete step, a two-finger
-/// touchpad scroll is a continuous pan, and nothing in the event stream
-/// separates them reliably, so the user says which device they use and it is
-/// remembered.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum InputProfile {
-    /// Wheel pans, Control+wheel zooms, drag pans.
-    #[default]
-    Mouse,
-    /// Two-finger scroll pans, pinch zooms.
-    Touchpad,
-}
-
-/// Geometry of one side stack.
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
-pub struct Side {
-    /// Width in points.
-    pub width: f32,
-    /// Share of the height taken by the top panel.
-    pub split: f32,
-    /// Whether the side is collapsed.
-    pub collapsed: bool,
-}
-
-impl Default for Side {
-    fn default() -> Self {
-        Self {
-            width: 300.0,
-            split: 0.62,
-            collapsed: false,
-        }
-    }
-}
-
-impl Side {
-    /// Width actually occupied, accounting for collapse.
-    ///
-    /// The width is clamped to the range the splitter allows: a layout written
-    /// by an older build, or edited by hand, must not push the stack over the
-    /// canvas and leave the checklist wider than the window.
-    #[must_use]
-    pub fn effective_width(self) -> f32 {
-        if self.collapsed {
-            0.0
-        } else {
-            self.width.clamp(SIDE_MIN, SIDE_MAX)
-        }
-    }
-}
 
 /// One mode's ribbon: its entries in order, and the ones it has switched off.
 ///
@@ -443,233 +302,10 @@ pub struct Layout {
     pub(crate) load_note: Option<LayoutLoadNote>,
 }
 
-impl Default for Layout {
-    fn default() -> Self {
-        Self {
-            toolbar_width: ToolbarWidth::Full,
-            density: Density::Labels,
-            topbar_h: 44.0,
-            toolbar_h: 50.0,
-            left: Side {
-                width: LEFT_WIDTH,
-                split: 0.72,
-                collapsed: false,
-            },
-            right: Side {
-                width: RIGHT_WIDTH,
-                split: 0.60,
-                collapsed: false,
-            },
-            status_h: CHROME_MARGIN,
-            theme: default_theme(),
-            mode: Mode::Cam,
-            panel_spec: etcharion_ops::PanelSpec::default(),
-            version: LAYOUT_VERSION,
-            origin_mm: [0.0, 0.0],
-            input: InputProfile::Touchpad,
-            pointer_helper: false,
-            zoom_anchor: ZoomAnchor::Cursor,
-            show_hud: false,
-            compositing: Compositing::Over,
-            show_padstack: false,
-            show_net_names: false,
-            show_pin_numbers: false,
-            show_part_centroids: true,
-            show_part_references: false,
-            show_labels: false,
-            snap_grid: true,
-            snap_object: true,
-            snap_step_mm: default_snap_step(),
-            layer_visibility: std::collections::BTreeMap::new(),
-            vsync: true,
-            panel_scene_limit: default_panel_scene_limit(),
-            export_format: 0,
-            panel_camera: None,
-            selection_px: default_selection_px(),
-            windows: std::collections::BTreeMap::new(),
-            import_folders: Vec::new(),
-            recent: Vec::new(),
-            recent_count: default_recent_count(),
-            units_mil: false,
-            ribbons: std::collections::BTreeMap::new(),
-            ribbon_order: Vec::new(),
-            ribbon_hidden: Vec::new(),
-            ribbon_seen: Vec::new(),
-            strip_h: default_strip_height(),
-            strip_min_w: default_strip_min_width(),
-            tool_widths: std::collections::BTreeMap::new(),
-            tool_apertures: std::collections::BTreeMap::new(),
-            flash_code: None,
-            flash_draft: crate::tool_strip::FlashDraft::default(),
-            width_presets: default_width_presets(),
-            polygon_mode: crate::polygon::PolygonMode::default(),
-            export_folder: String::new(),
-            project_folder: String::new(),
-            ui_scale: default_ui_scale(),
-            shortcut_overrides: std::collections::BTreeMap::new(),
-            layer_defaults: std::collections::BTreeMap::new(),
-            stencil_target: crate::documents::StencilTarget::default(),
-            language: String::new(),
-            preferences_topic: 0,
-            preferences_ribbon_mode: Mode::Cam,
-            panel_ratio_tolerance: default_panel_ratio_tolerance(),
-            layer_types: true,
-            layer_colours: true,
-            layer_side: false,
-            layer_objects: false,
-            show_top_parts: true,
-            show_bottom_parts: true,
-            parts_order: crate::stack_order::PartsOrder::default(),
-            top_parts_colours: parts_colours(),
-            bottom_parts_colours: parts_colours(),
-            load_note: None,
-        }
-    }
-}
-
 /// Adds a path to the recent list, newest first, without duplicates.
 ///
 /// The list is capped at ten entries: a longer menu is a file browser, which is
 /// what the open dialog is for.
-/// Smallest height the layer list keeps in a short window.
-const MIN_LAYER_LIST: f32 = 140.0;
-
-/// Where the left column puts its three panels.
-#[derive(Copy, Clone, Debug, PartialEq)]
-pub(crate) struct LeftStack {
-    /// Height available to the layer list, from the top of the stage.
-    pub(crate) layers: f32,
-    /// Top of the Coords panel.
-    pub(crate) coords_y: f32,
-    /// Top of the hint line.
-    pub(crate) status_y: f32,
-}
-
-/// Places the layer list, Coords and the hint in the left column.
-///
-/// The hint owns the bottom of the stage and Coords sits directly on it: a
-/// short layer list must not lift Coords into the middle of the column and
-/// leave a strip of bare board between the two. The list keeps its content
-/// height above them, capped by what is left.
-pub(crate) fn left_stack(
-    stage: egui::Rect,
-    gap: f32,
-    status_height: f32,
-    coords_height: f32,
-) -> LeftStack {
-    let status_y = stage.max.y - status_height;
-    // In a stage too short for both, the list keeps its minimum and the two
-    // bottom panels overlap rather than vanish.
-    let coords_y = (status_y - gap - coords_height).max(stage.min.y + MIN_LAYER_LIST + gap);
-    LeftStack {
-        layers: (coords_y - gap - stage.min.y).max(0.0),
-        coords_y,
-        status_y,
-    }
-}
-
-/// Space a floating card keeps from the edge of the stage, in points.
-pub(crate) const CARD_MARGIN: f32 = 24.0;
-
-/// Places a card of `size` at the bottom centre of the stage.
-///
-/// A card that reports a running job is an overlay, not a dialog: it hangs over
-/// the board where no column or window is drawn, so a corner of the window is
-/// the one place it cannot go. The bottom is fixed first — the hint line under
-/// the left column must keep its rows even when the window is short — and the
-/// side is centred, sliding to the left margin when the stage is narrower than
-/// the card plus its margins. A card taller than the stage therefore grows
-/// upward past the toolbar instead of down over the hint.
-pub(crate) fn card_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egui::Rect {
-    let inner = egui::Rect::from_min_max(
-        egui::pos2(stage.min.x + margin, stage.min.y + margin),
-        egui::pos2(
-            (stage.max.x - margin).max(stage.min.x + margin),
-            (stage.max.y - margin).max(stage.min.y + margin),
-        ),
-    );
-    let x = (inner.center().x - size.x * 0.5)
-        .clamp(inner.min.x, (inner.max.x - size.x).max(inner.min.x));
-    egui::Rect::from_min_size(egui::pos2(x, inner.max.y - size.y), size)
-}
-
-/// One line of monospace text at the HUD's ten-point size.
-pub(crate) const HUD_LINE: f32 = 12.0;
-
-/// The camera HUD's box, wide enough for its four monospace lines.
-pub(crate) const HUD_SIZE: egui::Vec2 = egui::Vec2::new(330.0, 76.0 + HUD_LINE);
-
-/// Places a HUD of `size` at the top-left corner of the stage.
-///
-/// The stage already excludes the top bar, the ribbon and the tool-options
-/// strip, so its top edge is where the chrome stops and an overlay can start:
-/// anchoring to the window instead put the camera HUD under the strip when a
-/// tool was armed. The HUD keeps `margin` from the corner and is shrunk to the
-/// stage when the stage is smaller than it, so the whole box stays visible
-/// instead of hanging off an edge.
-pub(crate) fn hud_rect(stage: egui::Rect, size: egui::Vec2, margin: f32) -> egui::Rect {
-    let width = size.x.min((stage.width() - margin * 2.0).max(1.0));
-    let height = size.y.min((stage.height() - margin * 2.0).max(1.0));
-    let x =
-        (stage.min.x + margin).clamp(stage.min.x, (stage.max.x - margin - width).max(stage.min.x));
-    let y = (stage.min.y + margin).clamp(
-        stage.min.y,
-        (stage.max.y - margin - height).max(stage.min.y),
-    );
-    egui::Rect::from_min_size(egui::pos2(x, y), egui::vec2(width, height))
-}
-
-/// The left edge and width of a strip `cap` wide, centred on the screen.
-///
-/// The strip is a fixed-size band, not a box around its row: a row that would
-/// be wider than the ribbon must not push the band right, so the width is the
-/// cap itself. A screen too narrow for the cap plus a margin on both sides
-/// keeps the margin and gives the strip what is left.
-pub(crate) fn strip_span(screen: egui::Rect, cap: f32, margin: f32) -> (f32, f32) {
-    let width = cap.clamp(1.0, (screen.width() - margin * 2.0).max(1.0));
-    (screen.center().x - width * 0.5, width)
-}
-
-/// Smallest measurement change that moves the strip, in points.
-///
-/// A row can measure a fraction of a point differently between frames when its
-/// text is laid out again; below this delta the previous width stands so the
-/// band cannot flicker. It is not a transition: a larger change applies whole.
-pub(crate) const STRIP_HYSTERESIS: f32 = 2.0;
-
-/// The width the strip's area takes next frame.
-///
-/// `previous` is the tool and the width drawn last frame, `measured` is the
-/// row's own width this frame with the frame's padding included, and `floor`
-/// is the smallest area the shell allows. The first frame of a tool - no
-/// previous pair, or a pair belonging to another tool - starts at `floor`,
-/// which the shell builds from the character estimate. Afterwards the
-/// measurement rules in both directions as soon as it moves by more than
-/// `STRIP_HYSTERESIS`; a smaller difference keeps the previous width. The
-/// result stays between one point and the screen less both margins.
-pub(crate) fn next_strip_width(
-    previous: Option<(crate::tool_strip::StripTool, f32)>,
-    tool: crate::tool_strip::StripTool,
-    measured: f32,
-    floor: f32,
-    screen_w: f32,
-    margin: f32,
-) -> f32 {
-    let cap = (screen_w - margin * 2.0).max(1.0);
-    let width = match previous {
-        Some((prev_tool, prev_w)) if prev_tool == tool && prev_w > 0.0 => {
-            let target = measured.max(floor);
-            if (target - prev_w).abs() > STRIP_HYSTERESIS {
-                target
-            } else {
-                prev_w
-            }
-        }
-        _ => floor,
-    };
-    width.clamp(1.0, cap)
-}
-
 pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
     recent.retain(|entry| entry != path);
     recent.insert(0, path.to_owned());
@@ -992,9 +628,9 @@ mod base_tests {
 }
 
 #[cfg(test)]
-#[path = "layout_tests.rs"]
+#[path = "../layout_tests.rs"]
 mod tests;
 
 #[cfg(test)]
-#[path = "layout_load_tests.rs"]
+#[path = "../layout_load_tests.rs"]
 mod load_tests;
