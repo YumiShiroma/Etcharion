@@ -69,6 +69,21 @@ pub(crate) fn stage_hint(
     })
 }
 
+/// The one line an armed stencil aperture writes in the status bar.
+///
+/// The command counts pads, not objects, and names the button that builds the
+/// opening and the key that drops the set, so the line says all three before
+/// the first pick.
+pub(crate) fn stencil_aperture_line(localizer: &Localizer, count: usize) -> String {
+    let pads = localizer.tr_args("stencil-aperture-count", &[("count", count.to_string())]);
+    format!(
+        "{}: {pads} · {} · {}",
+        localizer.tr("action-stencil-aperture"),
+        localizer.tr("stencil-aperture-confirm"),
+        localizer.tr("stencil-aperture-cancel")
+    )
+}
+
 /// The kind of an object, with its D-code when it has one.
 fn object_note(kind: &str, aperture: u32) -> String {
     if aperture == 0 {
@@ -120,38 +135,18 @@ impl Shell {
         self.stage_status(ui);
         if let Some(pending) = self.pending {
             ui.separator();
-            let key = match pending {
-                Pending::Copy => "action-copy",
-                Pending::Rotate(_) => "action-rotate",
-                Pending::MirrorX => "action-mirror-x",
-                Pending::MirrorY => "action-mirror-y",
-                Pending::Delete => "action-delete",
-                Pending::DrawFlash => "action-draw-flash",
-                Pending::Oversize => "action-oversize",
-                Pending::Align => "action-align",
-                Pending::QuickPart => "action-quick-part",
-                Pending::Connect => "action-connect",
-                Pending::Net => "action-net",
-                Pending::Via => "action-via",
-                Pending::Trim(_) => "action-trim",
-            };
-            // The armed command names itself, then says what it still waits
-            // for and how the set is finished.
-            let picked = self.pending_prompt(pending);
-            ui.label(
-                egui::RichText::new(format!("{}: {picked}", self.localizer.tr(key)))
-                    .size(12.0)
-                    .color(self.theme.accent_strong()),
-            );
-            ui.label(
-                egui::RichText::new(format!(
-                    "{} · {}",
-                    self.localizer.tr("status-confirm-right"),
-                    self.localizer.tr("status-cancel-esc")
-                ))
-                .size(12.0)
-                .color(self.theme.text_tertiary()),
-            );
+            if pending == Pending::StencilAperture {
+                // The opening counts pads, not objects, and says the mouse
+                // button that builds it.
+                let line = stencil_aperture_line(&self.localizer, self.selection_count());
+                ui.label(
+                    egui::RichText::new(line)
+                        .size(12.0)
+                        .color(self.theme.accent_strong()),
+                );
+            } else {
+                self.pending_status(ui, pending);
+            }
         }
         self.cut_status(ui);
         self.origin_status(ui);
@@ -231,6 +226,43 @@ impl Shell {
                 .truncate(),
             );
         }
+    }
+
+    /// The generic armed command's line: its name, the count and the way out.
+    fn pending_status(&self, ui: &mut egui::Ui, pending: Pending) {
+        let key = match pending {
+            Pending::Copy => "action-copy",
+            Pending::Rotate(_) => "action-rotate",
+            Pending::MirrorX => "action-mirror-x",
+            Pending::MirrorY => "action-mirror-y",
+            Pending::Delete => "action-delete",
+            Pending::DrawFlash => "action-draw-flash",
+            Pending::Oversize => "action-oversize",
+            Pending::Align => "action-align",
+            Pending::QuickPart => "action-quick-part",
+            Pending::Connect => "action-connect",
+            Pending::Net => "action-net",
+            Pending::Via => "action-via",
+            Pending::Trim(_) => "action-trim",
+            Pending::StencilAperture => "action-stencil-aperture",
+        };
+        // The armed command names itself, then says what it still waits
+        // for and how the set is finished.
+        let picked = self.pending_prompt(pending);
+        ui.label(
+            egui::RichText::new(format!("{}: {picked}", self.localizer.tr(key)))
+                .size(12.0)
+                .color(self.theme.accent_strong()),
+        );
+        ui.label(
+            egui::RichText::new(format!(
+                "{} · {}",
+                self.localizer.tr("status-confirm-right"),
+                self.localizer.tr("status-cancel-esc")
+            ))
+            .size(12.0)
+            .color(self.theme.text_tertiary()),
+        );
     }
 
     /// The armed round tool's line: kind, layer, width, click and count.
@@ -494,6 +526,37 @@ mod tests {
             text(ToolMode::Measure, 1),
             "Measure: click two points, 1 picked · Esc leaves the tool"
         );
+    }
+
+    #[test]
+    fn the_stencil_aperture_names_itself_counts_pads_and_names_the_way_out() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        assert_eq!(
+            stencil_aperture_line(&en, 2),
+            "Open stencil aperture: 2 pads · right-click to confirm · Esc to cancel"
+        );
+        assert_eq!(
+            stencil_aperture_line(&en, 0),
+            "Open stencil aperture: 0 pads · right-click to confirm · Esc to cancel",
+            "the line still counts the empty set"
+        );
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            for key in [
+                "action-stencil-aperture",
+                "stencil-aperture-count",
+                "stencil-aperture-confirm",
+                "stencil-aperture-cancel",
+                "stencil-aperture-empty",
+                "stencil-aperture-needs-pad",
+            ] {
+                assert!(localizer.has(key), "{locale} is missing {key}");
+            }
+            assert!(
+                !stencil_aperture_line(&localizer, 1).is_empty(),
+                "{locale} drew an empty line"
+            );
+        }
     }
 
     #[test]

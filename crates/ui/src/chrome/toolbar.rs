@@ -143,7 +143,7 @@ impl Shell {
         let theme = self.theme;
         let label = self.localizer.tr(action.label_key());
         let hint = match action {
-            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
+            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool, self.mode)),
             _ => self.shortcut_hint_or_blank(action.shortcut()),
         };
         if !icon_button(
@@ -290,6 +290,7 @@ impl Shell {
             Tool::Net => self.pending == Some(Pending::Net),
             Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),
+            Tool::NewAperture => self.pending == Some(Pending::StencilAperture),
             Tool::DrawTrace => self.trace_armed(),
             Tool::PlaceTab => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Place),
             Tool::SelectTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Select),
@@ -414,7 +415,13 @@ impl Tool {
 }
 
 /// One-line explanation of a tool, shown under its name on hover.
-fn tool_hint(tool: Tool) -> &'static str {
+///
+/// The same button opens a different thing in Stencil: there it arms the pad
+/// collection, so the hint says what the click collects before it is pressed.
+fn tool_hint(tool: Tool, mode: Mode) -> &'static str {
+    if tool == Tool::NewAperture && mode == Mode::Stencil {
+        return "tool-hint-stencil-aperture";
+    }
     match tool {
         Tool::Fit => "tool-hint-fit",
         Tool::Dfm => "tool-hint-dfm",

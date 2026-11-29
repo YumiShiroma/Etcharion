@@ -569,6 +569,11 @@ impl Shell {
             // ends, so a later arm starts from a clean click.
             self.pending = None;
             self.leave_trim();
+        } else if self.pending == Some(Pending::StencilAperture) {
+            // The opening was never built, so the collected pads have no use
+            // left: the tool and the set leave together.
+            self.pending = None;
+            self.clear_selection();
         } else if self.pending.is_some() {
             self.pending = None;
         } else if self.tool_mode == ToolMode::Measure {

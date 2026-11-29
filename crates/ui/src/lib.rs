@@ -264,6 +264,8 @@ pub(crate) enum Pending {
     Via,
     /// Cut one collected object, or every object a drawn line crosses.
     Trim(TrimMode),
+    /// Collect copper pads and open the stencil aperture on them.
+    StencilAperture,
 }
 
 /// Which aperture shape the editor builds.

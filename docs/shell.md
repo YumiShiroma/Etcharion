@@ -181,6 +181,14 @@ in `Object`, CAM, Panel and Stencil in `Line`; switching modes drops the clicks
 and the picked object, and `Esc` leaves either gesture without changing the
 board.
 
+`Open stencil aperture` in Stencil follows the same order: it collects copper
+flashes on the top or bottom layer, a second click takes a pad back out and a box
+adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer
+or a paste opening is refused at the click with the command's wording. The right
+button builds the window from the collected pads alone and drops the arm; `Esc`
+drops the tool and the pads with it. The window never reads the selection that
+existed before the command was chosen.
+
 While a tool waits for objects:
 
 - a left click **adds** an object to the set, a second click on it takes it back

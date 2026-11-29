@@ -84,9 +84,11 @@ impl Shell {
             Tool::Collect => {
                 self.collect_library();
             }
+            // Stencil's opening is built over pads the operator picks afterwards:
+            // the command comes first, the pads second, the right button last.
             Tool::NewAperture => {
                 if self.mode == Mode::Stencil {
-                    self.open_stencil_aperture();
+                    self.arm_command(Command::StencilAperture);
                 } else {
                     self.open_aperture_editor();
                 }

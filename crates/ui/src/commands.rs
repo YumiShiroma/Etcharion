@@ -11,6 +11,7 @@
 #[cfg(test)]
 use crate::picking::toggle_hit;
 use crate::*;
+use etcharion_model::LayerSide;
 
 /// An edit the operator chooses before choosing its objects.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -41,6 +42,8 @@ pub(crate) enum Command {
     Via,
     /// Cut one collected object, or every object a drawn line crosses.
     Trim(TrimMode),
+    /// Collect copper pads and open the stencil aperture on them.
+    StencilAperture,
 }
 
 impl Command {
@@ -62,6 +65,7 @@ impl Command {
         Self::Via,
         Self::Trim(TrimMode::Object),
         Self::Trim(TrimMode::Line),
+        Self::StencilAperture,
     ];
 
     /// The waiting state the picking loop and the status line share.
@@ -80,6 +84,7 @@ impl Command {
             Self::Net => Pending::Net,
             Self::Via => Pending::Via,
             Self::Trim(mode) => Pending::Trim(mode),
+            Self::StencilAperture => Pending::StencilAperture,
         }
     }
 }
@@ -100,8 +105,21 @@ impl From<Pending> for Command {
             Pending::Net => Self::Net,
             Pending::Via => Self::Via,
             Pending::Trim(mode) => Self::Trim(mode),
+            Pending::StencilAperture => Self::StencilAperture,
         }
     }
+}
+
+/// The layer an object sits on, for a command whose rule reads the side too.
+///
+/// Most commands accept a kind wherever it lives; the stencil aperture takes
+/// only a flash on an outer copper layer, so the side travels with the kind.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LayerClass {
+    /// The coarse layer kind.
+    pub(crate) kind: LayerKind,
+    /// The side the layer names.
+    pub(crate) side: LayerSide,
 }
 
 /// What a chosen command starts with.
@@ -198,6 +216,9 @@ pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
         // over a collection, so an empty set is the state they start in, not a
         // refusal.
         Pending::Align | Pending::Trim(TrimMode::Line) => None,
+        // The window needs at least one pad; the command stays armed so the
+        // missing click can still land.
+        Pending::StencilAperture if count == 0 => Some("stencil-aperture-empty"),
         Pending::Via if count != 1 => Some("via-needs-selection"),
         Pending::Connect if count != 2 => Some("connect-two"),
         Pending::Trim(TrimMode::Object) if count != 1 => Some("cut-needs-trace"),
@@ -211,8 +232,16 @@ pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
 ///
 /// A click on the wrong kind is refused when it lands, not after the right
 /// button: the command keeps its set and says what it accepts.
-pub(crate) fn accepts(command: Pending, kind: ObjectKind) -> bool {
+pub(crate) fn accepts(command: Pending, kind: ObjectKind, layer: LayerClass) -> bool {
     match command {
+        // A paste opening is cut over a pad the stencil can reach: a flash on
+        // top or bottom copper. A silkscreen mark, a pour or an inner layer
+        // names no outer pad and would ask for an opening nobody can print.
+        Pending::StencilAperture => {
+            kind == ObjectKind::Flash
+                && layer.kind == LayerKind::Copper
+                && matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
+        }
         Pending::QuickPart | Pending::Via => kind == ObjectKind::Flash,
         Pending::Trim(TrimMode::Object) => matches!(
             kind,
@@ -235,6 +264,7 @@ pub(crate) fn accepts(command: Pending, kind: ObjectKind) -> bool {
 /// The line a refused pick leaves in the status bar.
 pub(crate) const fn refusal_key(command: Pending) -> &'static str {
     match command {
+        Pending::StencilAperture => "stencil-aperture-needs-pad",
         Pending::QuickPart => "quick-needs-flash",
         Pending::Via => "via-needs-selection",
         Pending::Trim(TrimMode::Object) => "cut-needs-trace",
@@ -248,6 +278,14 @@ mod tests {
 
     fn hit(layer: usize, object: usize) -> Hit {
         Hit { layer, object }
+    }
+
+    fn layer(kind: LayerKind, side: LayerSide) -> LayerClass {
+        LayerClass { kind, side }
+    }
+
+    fn outer(side: LayerSide) -> LayerClass {
+        layer(LayerKind::Copper, side)
     }
 
     #[test]
@@ -336,22 +374,102 @@ mod tests {
 
     #[test]
     fn a_pick_of_the_wrong_kind_is_refused() {
-        assert!(!accepts(Pending::QuickPart, ObjectKind::Trace));
-        assert!(accepts(Pending::QuickPart, ObjectKind::Flash));
-        assert!(accepts(Pending::Via, ObjectKind::Flash));
-        assert!(accepts(Pending::Trim(TrimMode::Object), ObjectKind::Trace));
-        assert!(accepts(Pending::Trim(TrimMode::Object), ObjectKind::Region));
-        assert!(!accepts(Pending::Trim(TrimMode::Object), ObjectKind::Flash));
+        let copper = outer(LayerSide::Top);
+        assert!(!accepts(Pending::QuickPart, ObjectKind::Trace, copper));
+        assert!(accepts(Pending::QuickPart, ObjectKind::Flash, copper));
+        assert!(accepts(Pending::Via, ObjectKind::Flash, copper));
+        assert!(accepts(
+            Pending::Trim(TrimMode::Object),
+            ObjectKind::Trace,
+            copper
+        ));
+        assert!(accepts(
+            Pending::Trim(TrimMode::Object),
+            ObjectKind::Region,
+            copper
+        ));
+        assert!(!accepts(
+            Pending::Trim(TrimMode::Object),
+            ObjectKind::Flash,
+            copper
+        ));
         assert_eq!(
             refusal_key(Pending::Trim(TrimMode::Object)),
             "cut-needs-trace",
             "the flash is refused with the wording the cut has always used"
         );
         assert!(
-            accepts(Pending::Trim(TrimMode::Line), ObjectKind::Flash),
+            accepts(Pending::Trim(TrimMode::Line), ObjectKind::Flash, copper),
             "a line is not a collection and refuses no kind"
         );
-        assert!(accepts(Pending::Delete, ObjectKind::Flash));
+        assert!(accepts(Pending::Delete, ObjectKind::Flash, copper));
+    }
+
+    #[test]
+    fn the_stencil_aperture_takes_only_a_flash_on_outer_copper() {
+        for side in [LayerSide::Top, LayerSide::Bottom] {
+            assert!(
+                accepts(Pending::StencilAperture, ObjectKind::Flash, outer(side)),
+                "a pad on {side:?} copper builds an opening"
+            );
+        }
+        assert!(
+            !accepts(
+                Pending::StencilAperture,
+                ObjectKind::Trace,
+                outer(LayerSide::Top)
+            ),
+            "a trace is not a flash"
+        );
+        assert!(
+            !accepts(
+                Pending::StencilAperture,
+                ObjectKind::Region,
+                outer(LayerSide::Top)
+            ),
+            "a pour is not a pad"
+        );
+        for refused in [
+            layer(LayerKind::Copper, LayerSide::Inner),
+            layer(LayerKind::Silkscreen, LayerSide::Top),
+            layer(LayerKind::Paste, LayerSide::Top),
+        ] {
+            assert!(
+                !accepts(Pending::StencilAperture, ObjectKind::Flash, refused),
+                "a flash on {refused:?} has no printable outer pad"
+            );
+        }
+        assert_eq!(
+            refusal_key(Pending::StencilAperture),
+            "stencil-aperture-needs-pad",
+            "the click says what it accepts"
+        );
+    }
+
+    #[test]
+    fn an_empty_stencil_aperture_is_refused_and_a_collected_pad_is_not() {
+        assert_eq!(
+            refusal(Pending::StencilAperture, 0),
+            Some("stencil-aperture-empty")
+        );
+        assert_eq!(refusal(Pending::StencilAperture, 1), None);
+        assert_eq!(refusal(Pending::StencilAperture, 4), None);
+    }
+
+    #[test]
+    fn an_armed_stencil_aperture_ignores_a_selection_made_before_it() {
+        let stale = Picks::from_selection(Some(hit(0, 1)), vec![hit(1, 2)]);
+        let mut picks = route(Command::StencilAperture, stale).picks;
+        assert!(picks.is_empty(), "arming started with the old selection");
+        picks.collect(hit(0, 3));
+        picks.collect(hit(1, 4));
+        assert_eq!(picks.count(), 2);
+        picks.collect(hit(0, 3));
+        assert_eq!(
+            picks.targets(),
+            vec![(1, 4)],
+            "a second click takes the pad back out"
+        );
     }
 
     #[test]
@@ -373,6 +491,7 @@ mod tests {
             Pending::Via,
             Pending::Trim(TrimMode::Object),
             Pending::Trim(TrimMode::Line),
+            Pending::StencilAperture,
         ] {
             match pending {
                 Pending::Trim(mode) => assert!(TrimMode::ALL.contains(&mode)),
@@ -387,7 +506,8 @@ mod tests {
                 | Pending::QuickPart
                 | Pending::Connect
                 | Pending::Net
-                | Pending::Via => {}
+                | Pending::Via
+                | Pending::StencilAperture => {}
             }
         }
         assert_ne!(
@@ -406,7 +526,17 @@ mod tests {
             ObjectKind::Polygon,
             ObjectKind::Region,
         ] {
-            assert!(accepts(Pending::Delete, kind), "Delete refused a {kind:?}");
+            assert!(
+                accepts(
+                    Pending::Delete,
+                    kind,
+                    LayerClass {
+                        kind: LayerKind::Copper,
+                        side: LayerSide::Top,
+                    }
+                ),
+                "Delete refused a {kind:?}"
+            );
         }
     }
 }

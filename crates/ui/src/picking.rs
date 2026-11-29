@@ -35,6 +35,8 @@ pub(crate) struct BoxHit {
     pub(crate) hit: Hit,
     /// The kind the command table reads.
     pub(crate) kind: ObjectKind,
+    /// The layer's kind and side, for a command that reads both.
+    pub(crate) layer: commands::LayerClass,
 }
 
 /// Applies a completed rubber band to the shell's two selection slots.
@@ -58,10 +60,10 @@ pub(crate) fn apply_boxed(
         return multi.len();
     }
     let mut added = 0;
-    for BoxHit { hit, kind } in found {
+    for BoxHit { hit, kind, layer } in found {
         // A command only takes what it can apply to; the rest of the box is
         // passed over rather than refusing the whole gesture.
-        if command.is_some_and(|command| !commands::accepts(command, kind)) {
+        if command.is_some_and(|command| !commands::accepts(command, kind, layer)) {
             continue;
         }
         if *primary == Some(hit) || multi.contains(&hit) {
@@ -316,13 +318,16 @@ impl Shell {
                 // others as they are clicked, so the set never holds something
                 // the command cannot apply to.
                 if let Some(command) = self.pending
-                    && let Some(kind) = self
-                        .board
-                        .layers
-                        .get(hit.layer)
-                        .and_then(|row| row.objects.get(hit.object))
-                        .map(|object| object.kind)
-                    && !commands::accepts(command, kind)
+                    && let Some(layer) = self.board.layers.get(hit.layer)
+                    && let Some(object) = layer.objects.get(hit.object)
+                    && !commands::accepts(
+                        command,
+                        object.kind,
+                        commands::LayerClass {
+                            kind: layer.kind(),
+                            side: layer.side,
+                        },
+                    )
                 {
                     self.saved = Some(self.localizer.tr(commands::refusal_key(command)));
                     return;
@@ -461,10 +466,15 @@ impl Shell {
         let found: Vec<BoxHit> = hits
             .into_iter()
             .filter_map(|hit| {
-                let object = self.board.layers.get(hit.layer)?.objects.get(hit.object)?;
+                let layer = self.board.layers.get(hit.layer)?;
+                let object = layer.objects.get(hit.object)?;
                 Some(BoxHit {
                     hit,
                     kind: object.kind,
+                    layer: commands::LayerClass {
+                        kind: layer.kind(),
+                        side: layer.side,
+                    },
                 })
             })
             .collect();
@@ -483,6 +493,7 @@ impl Shell {
 mod tests {
     use super::*;
     use crate::commands::Picks;
+    use etcharion_model::LayerSide;
 
     #[test]
     fn a_pick_set_grows_across_the_board_and_drops_on_a_second_click() {
@@ -528,6 +539,27 @@ mod tests {
         BoxHit {
             hit: Hit { layer, object },
             kind,
+            layer: commands::LayerClass {
+                kind: LayerKind::Copper,
+                side: LayerSide::Top,
+            },
+        }
+    }
+
+    fn boxed_on(
+        layer: usize,
+        object: usize,
+        kind: ObjectKind,
+        kind_of_layer: LayerKind,
+        side: LayerSide,
+    ) -> BoxHit {
+        BoxHit {
+            hit: Hit { layer, object },
+            kind,
+            layer: commands::LayerClass {
+                kind: kind_of_layer,
+                side,
+            },
         }
     }
 
@@ -583,6 +615,36 @@ mod tests {
             })
         );
         assert!(multi.is_empty(), "the pad and the polygon were passed over");
+    }
+
+    #[test]
+    fn a_box_armed_for_the_stencil_aperture_takes_only_outer_copper_flashes() {
+        let found = vec![
+            boxed_on(0, 0, ObjectKind::Flash, LayerKind::Copper, LayerSide::Top),
+            boxed_on(
+                1,
+                0,
+                ObjectKind::Flash,
+                LayerKind::Copper,
+                LayerSide::Bottom,
+            ),
+            boxed_on(2, 0, ObjectKind::Flash, LayerKind::Copper, LayerSide::Inner),
+            boxed_on(3, 0, ObjectKind::Flash, LayerKind::Paste, LayerSide::Top),
+            boxed_on(4, 0, ObjectKind::Trace, LayerKind::Copper, LayerSide::Top),
+        ];
+        let (mut primary, mut multi) = (None, Vec::new());
+        let added = apply_boxed(
+            &mut primary,
+            &mut multi,
+            found,
+            Some(Pending::StencilAperture),
+            false,
+        );
+        assert_eq!(added, 2, "only the two outer pads joined the set");
+        let picks = Picks::from_selection(primary, multi);
+        assert_eq!(picks.count(), 2);
+        assert!(picks.targets().contains(&(0, 0)));
+        assert!(picks.targets().contains(&(1, 0)));
     }
 
     #[test]

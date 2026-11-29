@@ -213,6 +213,7 @@ impl Shell {
             Pending::Via => self.open_via_repair(),
             Pending::Trim(TrimMode::Object) => self.open_cut_repair(),
             Pending::Trim(TrimMode::Line) => self.apply_trim_line(),
+            Pending::StencilAperture => self.open_stencil_aperture(),
         }
     }
 

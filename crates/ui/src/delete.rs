@@ -236,7 +236,14 @@ mod tests {
             ObjectKind::Region,
         ] {
             assert!(
-                crate::commands::accepts(Pending::Delete, kind),
+                crate::commands::accepts(
+                    Pending::Delete,
+                    kind,
+                    crate::commands::LayerClass {
+                        kind: LayerKind::Copper,
+                        side: etcharion_model::LayerSide::Top,
+                    },
+                ),
                 "Delete must mark a {kind:?}"
             );
         }
