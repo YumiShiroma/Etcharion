@@ -297,7 +297,7 @@ impl Shell {
     fn frame_card_text(&mut self, ui: &mut egui::Ui, entry: &FrameEntry, size: &str, origin: &str) {
         let text_width = (ui.available_width() - 104.0).max(80.0);
         ui.allocate_ui_with_layout(
-            egui::vec2(text_width, 64.0),
+            egui::vec2(text_width, 76.0),
             egui::Layout::top_down(egui::Align::Min),
             |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(&entry.name).size(11.5)).truncate());
@@ -337,23 +337,22 @@ impl Shell {
         ui.add_space((ui.available_width() - actions).max(0.0));
         let stroke = egui::Stroke::new(1.0, self.theme.panel_stroke());
         ui.allocate_ui_with_layout(
-            egui::vec2(actions, 64.0),
+            egui::vec2(actions, 76.0),
             egui::Layout::top_down(egui::Align::Max),
             |ui| {
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if crate::widgets::bordered_button_sized(
-                        ui,
-                        egui::vec2(18.0, 18.0),
-                        egui::Button::new("×"),
-                        stroke,
-                        4,
-                    )
-                    .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
-                    .clicked()
-                    {
-                        choice.put_aside = true;
-                    }
-                });
+                let aside_label = self.localizer.tr("frame-put-aside-short");
+                if crate::widgets::bordered_button_sized(
+                    ui,
+                    egui::vec2(actions, 22.0),
+                    egui::Button::new(egui::RichText::new(aside_label).size(10.5)),
+                    stroke,
+                    4,
+                )
+                .on_hover_text(self.localizer.tr("frame-put-aside-hint"))
+                .clicked()
+                {
+                    choice.put_aside = true;
+                }
                 let library_label = self.localizer.tr("frame-library-button");
                 if crate::widgets::bordered_button_sized(
                     ui,

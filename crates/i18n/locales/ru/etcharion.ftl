@@ -2029,6 +2029,7 @@ frame-rectangle-entry = прямоугольник · { $width } × { $height } 
 frame-gerber-entry = файл по ссылке · читается на месте · { $segments } сегментов · { $arcs } дуг
 frame-reveal-failed = Не удалось открыть папку: { $error }
 frame-put-aside = Не использовать рамку
+frame-put-aside-short = Убрать
 frame-put-aside-hint = Снять рамку с холста и экспорта; в библиотеке она остаётся.
 frame-put-aside-done = Рамка отложена: { $name } остаётся в библиотеке
 frame-eye-hint = Глаз на строке «Рамка» скрывает её с холста и из экспорта; выбор сохраняется.

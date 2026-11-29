@@ -1022,3 +1022,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.961 | **done** — a chosen frame can be put aside without deleting it: the library footer's `Don't use a frame` and the `×` on the panel card clear `stencil_frame`, so the canvas, `Frame.gbr` and the `Frame` row stop using it while the entry stays in the library; the status line says the entry stays, the card explains that the row's eye hides the frame without forgetting the choice, and `Use` is idempotent |
 | 0.0.961 | **done** — the chosen-frame card keeps its text and actions inside the border: a measured text column with elided lines, fixed-width buttons and the `×` on its own row |
 | 0.0.962 | **done** — the frame card's actions are bordered buttons on the right edge, with the `×` aligned to them |
+| 0.0.963 | **done** — the frame card's `×` became a named `Don't use` button in the same column as `Library…` and `Import…`, with the hint on hover |
