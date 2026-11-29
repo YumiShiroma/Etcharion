@@ -1,0 +1,127 @@
+{
+  "id": "jlcpcb-flex",
+  "name": "JLCPCB · Flexible PCB manufacturing capabilities",
+  "source": "https://jlcpcb.com/capabilities/flex-pcb-capabilities",
+  "retrieved": "2026-11-29",
+  "note": "Transcribed from the published flex capability table only. This is a template, not a profile: nothing is checked until the user creates a profile from it.",
+  "level_note": "JLCPCB publishes no flex service tiers, so the table has one column and basic is the only level. Board type is flex; rigid-flex is not supported by this fabricator.",
+  "board_type": "flex",
+  "notes": "FPC, 1/2/4 layers, polyimide 25 or 50 um or transparent PET. Finished thickness 0.07-0.45 mm excluding stiffeners (white coverlay adds 10 um per side). Stiffeners: PI 0.10/0.15/0.20/0.225/0.25 mm, FR4 0.10-1.60 mm, stainless steel 0.10/0.20/0.30 mm. Bend radius: single layer >= 6x total thickness, multilayer >= 10x; static bending 6-10x, dynamic bending 10-15x with 1-2 adhesive-less PI layers and no vias or pads in the bend area. Coverlay PI 12.5 or 25 um with 15 or 25 um adhesive. Laser outline tolerance +/-0.1 mm (+/-0.05 on request). Impedance is not measured or controlled.",
+  "rows": [
+    {
+      "parameter": "trace_width",
+      "label": "Min. track width",
+      "unit": "mm",
+      "note": "12 um copper (0.33 oz) 3 mil; 18 um (0.5 oz) 3.5 mil; 35 um (1 oz) 4 mil.",
+      "values": [
+        { "foil_um": 12, "levels": [0.0762, null, null] },
+        { "foil_um": 18, "levels": [0.0889, null, null] },
+        { "foil_um": 35, "levels": [0.1016, null, null] }
+      ]
+    },
+    {
+      "parameter": "spacing",
+      "label": "Min. track spacing",
+      "unit": "mm",
+      "note": "12 um copper 3 mil; 18 um 3.5 mil; 35 um 4 mil.",
+      "values": [
+        { "foil_um": 12, "levels": [0.0762, null, null] },
+        { "foil_um": 18, "levels": [0.0889, null, null] },
+        { "foil_um": 35, "levels": [0.1016, null, null] }
+      ]
+    },
+    {
+      "parameter": "pth_min",
+      "label": "Min. hole diameter",
+      "unit": "mm",
+      "values": [{ "levels": [0.100, null, null] }]
+    },
+    {
+      "parameter": "drill_max",
+      "label": "Max. hole diameter",
+      "unit": "mm",
+      "note": "PTH above 5.0 mm is a production risk.",
+      "values": [{ "levels": [6.500, null, null] }]
+    },
+    {
+      "parameter": "via_diameter_min",
+      "label": "Min. via hole",
+      "unit": "mm",
+      "note": "Regular 0.30/0.55; extreme 2-layer 0.10/0.30 and 4-layer 0.15/0.35 at extra cost.",
+      "values": [{ "levels": [0.300, null, null] }]
+    },
+    {
+      "parameter": "annular_pad",
+      "label": "PTH annular ring",
+      "unit": "mm",
+      "note": "0.25 recommended, 0.18 absolute.",
+      "values": [{ "levels": [0.180, null, null] }]
+    },
+    {
+      "parameter": "npth_clearance",
+      "label": "NPTH to copper",
+      "unit": "mm",
+      "note": "Also applies around non-plated slots; the slot width itself is not limited.",
+      "values": [{ "levels": [0.200, null, null] }]
+    },
+    {
+      "parameter": "routed_clearance",
+      "label": "Copper to laser-cut edge and slot",
+      "unit": "mm",
+      "values": [{ "levels": [0.300, null, null] }]
+    },
+    {
+      "parameter": "mask_expansion",
+      "label": "Coverlay opening expansion",
+      "unit": "mm",
+      "note": "One-sided; coverlay opening to trace at least 0.15.",
+      "values": [{ "levels": [0.100, null, null] }]
+    },
+    {
+      "parameter": "mask_trace_clearance",
+      "label": "Coverlay opening to trace",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "mask_web",
+      "label": "Min. solder bridge width",
+      "unit": "mm",
+      "note": "A bridge narrower than 0.50 is removed.",
+      "values": [{ "levels": [0.500, null, null] }]
+    },
+    {
+      "parameter": "mark_line",
+      "label": "Legend character line width",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "mark_height",
+      "label": "Legend character height",
+      "unit": "mm",
+      "values": [{ "levels": [1.000, null, null] }]
+    },
+    {
+      "parameter": "silkscreen_clearance",
+      "label": "Legend to pad",
+      "unit": "mm",
+      "note": "Closer legend is clipped.",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "half_hole_min",
+      "label": "Min. castellated hole",
+      "unit": "mm",
+      "note": "Hole to board edge at least 0.5; hole to hole at least 0.4.",
+      "values": [{ "levels": [0.300, null, null] }]
+    },
+    {
+      "parameter": "board_thickness_min",
+      "label": "Min. finished FPC thickness",
+      "unit": "mm",
+      "note": "1-layer on 25 um dielectric, excluding stiffener.",
+      "values": [{ "levels": [0.070, null, null] }]
+    }
+  ]
+}

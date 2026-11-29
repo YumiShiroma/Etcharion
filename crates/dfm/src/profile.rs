@@ -23,6 +23,9 @@ pub enum ValueSource {
     Template {
         /// Template identifier, such as `rezonit`.
         template: String,
+        /// Board type the template described, when it named one.
+        #[serde(default)]
+        board_type: Option<crate::BoardType>,
         /// Service level, such as `basic`.
         level: String,
         /// Copper foil thickness that was selected, when the row varies by it.
@@ -565,6 +568,7 @@ impl Profile {
                 template,
                 level,
                 foil_um,
+                ..
             } => Some((template.clone(), level.clone(), *foil_um)),
             ValueSource::Ipc { .. } | ValueSource::Manual | ValueSource::Guideline { .. } => None,
         })
@@ -576,11 +580,13 @@ impl Profile {
         match self.sources.get(field) {
             Some(ValueSource::Template {
                 template,
+                board_type,
                 level,
                 foil_um,
             }) => {
+                let board = board_type.map_or_else(String::new, |kind| format!(", {}", kind.id()));
                 let foil = foil_um.map_or_else(String::new, |foil| format!(", foil {foil} µm"));
-                format!("template {template}, level {level}{foil}")
+                format!("template {template}{board}, level {level}{foil}")
             }
             Some(ValueSource::Ipc {
                 standard,

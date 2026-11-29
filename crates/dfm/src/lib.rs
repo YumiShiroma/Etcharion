@@ -39,7 +39,7 @@ pub use d356::{NetlistReport, apply_netlist};
 pub use profile::{ConductorCondition, NotChecked, Profile, ValueSource};
 use rules::*;
 use shape::{ShapeItem, index_layer, shape_distance};
-pub use template::{FoilValues, Level, Template, TemplateRow};
+pub use template::{BoardType, FoilValues, Level, Template, TemplateRow};
 
 /// How bad a finding is.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]

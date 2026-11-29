@@ -302,6 +302,7 @@ fn a_legacy_mirrored_maximum_is_not_a_second_limit() {
         "mask_expansion_max_nm".to_owned(),
         ValueSource::Template {
             template: "rezonit".to_owned(),
+            board_type: None,
             level: "advanced".to_owned(),
             foil_um: Some(18),
         },

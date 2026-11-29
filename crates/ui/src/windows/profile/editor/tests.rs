@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn example_path() -> std::path::PathBuf {
-    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json")
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit-rigid.json")
 }
 
 fn example() -> Template {
@@ -336,7 +336,7 @@ fn choosing_a_template_shows_its_name_and_imports_it() {
         "the stub action did not reach the import row"
     );
     assert!(
-        harness.query_all_by_label("rezonit.json").count() == 1,
+        harness.query_all_by_label("rezonit-rigid.json").count() == 1,
         "the chosen file name is not shown once"
     );
     assert!(
@@ -361,7 +361,7 @@ fn choosing_a_template_shows_its_name_and_imports_it() {
 fn a_private_template_is_named_by_no_path() {
     let mut state = probe();
     state.privacy = crate::privacy::Privacy::new(false, vec!["/private/job".into()]);
-    state.path = "/private/job/rezonit.json".to_owned();
+    state.path = "/private/job/rezonit-rigid.json".to_owned();
     let mut harness = harness([1000.0, 900.0], state);
     harness.run();
     assert!(
@@ -369,7 +369,7 @@ fn a_private_template_is_named_by_no_path() {
         "the private folder was not replaced by the neutral phrase"
     );
     assert!(
-        harness.query_all_by_label("rezonit.json").count() == 0,
+        harness.query_all_by_label("rezonit-rigid.json").count() == 0,
         "a private file name was shown"
     );
 }
@@ -408,7 +408,7 @@ fn the_empty_state_names_no_path_and_keeps_the_example_as_text() {
     );
     assert!(
         harness
-            .query_by_label_contains("docs/templates/rezonit.json")
+            .query_by_label_contains("docs/templates/rezonit-rigid.json")
             .is_some(),
         "the example link is gone"
     );
@@ -526,5 +526,49 @@ fn deleting_a_profile_asks_once_and_then_reports_it() {
     assert!(
         !harness.state().confirm_delete,
         "the question closes when the profile goes"
+    );
+}
+
+#[test]
+fn a_single_level_template_has_no_empty_level_row() {
+    let rigid = Template::read(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/templates/jlcpcb-rigid.json"),
+    )
+    .expect("the rigid example");
+    let mut state = probe();
+    state.templates = vec![rigid];
+    state.template = "jlcpcb".to_owned();
+    let mut harness = harness([1000.0, 900.0], state);
+    harness.run();
+    assert_eq!(harness.query_all_by_label("Basic").count(), 1);
+    assert_eq!(
+        harness.query_all_by_label("Advanced").count(),
+        0,
+        "an unpublished level was drawn as an empty row"
+    );
+    assert_eq!(harness.query_all_by_label("Extreme").count(), 0);
+}
+
+#[test]
+fn the_board_type_is_a_chip_beside_the_level_and_the_values_show() {
+    let flex = Template::read(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../docs/templates/jlcpcb-flex.json"),
+    )
+    .expect("the flex example");
+    let mut state = probe();
+    state.templates = vec![flex];
+    state.template = "jlcpcb-flex".to_owned();
+    state.foil_um = 35;
+    let mut harness = harness([1000.0, 900.0], state);
+    harness.run();
+    assert!(
+        harness.query_by_label("flex").is_some(),
+        "the board type is not shown as a chip"
+    );
+    assert!(
+        harness.query_all_by_label("0.102 mm").next().is_some(),
+        "the 1 oz flex trace width is not in the summary"
     );
 }

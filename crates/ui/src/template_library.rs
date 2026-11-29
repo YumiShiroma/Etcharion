@@ -117,7 +117,11 @@ mod tests {
     use super::*;
 
     fn example() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json")
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit-rigid.json")
+    }
+
+    fn second_example() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/jlcpcb-rigid.json")
     }
 
     fn scratch(name: &str) -> PathBuf {
@@ -147,6 +151,55 @@ mod tests {
         assert!(!library.templates[0].rows.is_empty());
         assert!(library.templates[0].row("trace_width").is_some());
         assert!(dir.join("rezonit.json").exists());
+    }
+
+    #[test]
+    fn importing_the_second_example_lists_it_with_its_board_type() {
+        let dir = scratch("import-jlcpcb");
+        let mut library = TemplateLibrary::default();
+        let id = library
+            .import_into(&second_example(), Some(&dir))
+            .expect("the JLCPCB example imports");
+        assert_eq!(id, "jlcpcb");
+        assert_eq!(library.templates.len(), 1);
+        assert_eq!(library.templates[0].id, "jlcpcb");
+        assert_eq!(
+            library.templates[0].board_type,
+            Some(etcharion_dfm::BoardType::Rigid)
+        );
+        assert!(library.templates[0].row("trace_width").is_some());
+        assert_eq!(library.templates[0].foils(), vec![35, 70]);
+        assert!(dir.join("jlcpcb.json").exists());
+    }
+
+    #[test]
+    fn every_board_type_example_imports_beside_the_others() {
+        let dir = scratch("import-all");
+        let mut library = TemplateLibrary::default();
+        for name in [
+            "rezonit-rigid",
+            "rezonit-flex",
+            "jlcpcb-rigid",
+            "jlcpcb-flex",
+            "jlcpcb-hdi",
+        ] {
+            let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../../docs/templates/{name}.json"));
+            library
+                .import_into(&path, Some(&dir))
+                .unwrap_or_else(|error| panic!("{name}: {error}"));
+        }
+        assert_eq!(library.templates.len(), 5);
+        let mut counts = [0; 3];
+        for template in &library.templates {
+            match template.board_type.expect("a board type") {
+                etcharion_dfm::BoardType::Rigid => counts[0] += 1,
+                etcharion_dfm::BoardType::Flex => counts[1] += 1,
+                etcharion_dfm::BoardType::RigidFlex => panic!("no example is rigid-flex"),
+                etcharion_dfm::BoardType::Hdi => counts[2] += 1,
+            }
+        }
+        assert_eq!(counts, [2, 2, 1]);
     }
 
     #[test]

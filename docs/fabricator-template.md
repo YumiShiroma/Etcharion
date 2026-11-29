@@ -10,18 +10,23 @@ are what matter, and the last section says how to turn them into a profile.
 
 Everything below is the **fabricator's** claim, not ours. Etcharion ships no
 template and no ready profile: a fresh install checks nothing until you create
-a profile from this form or from a template you import. One example is in the
-repository — [Резонит's capability table](templates/rezonit.json), retrieved
-2026-11-26 — and it is a file to import, not something the program compiles in.
-Import it in the profile window with **Import template**, or delete it there
-later; Delete removes the file and never changes a profile already created from
-it. The template format and the import rules are in
-[the DFM guide](dfm.md#template-format).
+a profile from this form or from a template you import. Five examples are in the
+repository, one per fabricator and board type — Резонит rigid and flex, and
+JLCPCB rigid, flex and HDI; [templates/README.md](templates/README.md) lists
+them with their sources, dates and what each leaves unset. They are files to
+import, not something the program compiles in. Import one in the profile window
+with **Import template**, or delete it there later; Delete removes the file and
+never changes a profile already created from it. The template format and the
+import rules are in [the DFM guide](dfm.md#template-format).
 
 ## How to fill it
 
+- Say which **board type** the answers describe: rigid, flex, rigid-flex or
+  HDI. Limits differ between them, and a profile is created for one board type,
+  so do not mix a flex table into a rigid profile.
 - One row per parameter, one column per service level the fabricator sells
-  (common names: standard / advanced / premium — use theirs).
+  (common names: standard / advanced / premium — use theirs). If they sell no
+  tiers, say so and give one column.
 - Where a value depends on copper foil thickness, give the table for 18, 35, 70
   and 105 µm (or the thicknesses they use). If it does not depend on foil, write
   one value and mark the foil column "—".
@@ -97,6 +102,7 @@ it. The template format and the import rules are in
 
 | Parameter | Value |
 |---|---|
+| Board type (rigid / flex / rigid-flex / HDI) | |
 | Minimum board size | |
 | Maximum board size | |
 | Layer count range | |
@@ -115,6 +121,9 @@ it. The template format and the import rules are in
   used? This is usually the most useful answer in the whole form.
 - Is there a published capability page or PDF? Ask for the link and the date —
   the profile should say where the numbers came from.
+- For flex and rigid-flex: minimum coverlay opening and coverlay-to-copper
+  clearance, stiffener materials and thicknesses, bend radius for static and
+  dynamic bending, and finished thickness including adhesive.
 
 ## Turning the answers into a profile
 

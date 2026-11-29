@@ -3,8 +3,8 @@
 use super::*;
 
 fn example() -> Template {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/templates/rezonit-rigid.json");
     Template::read(&path).expect("the example template is valid")
 }
 

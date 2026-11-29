@@ -1,0 +1,80 @@
+{
+  "id": "jlcpcb-hdi",
+  "name": "JLCPCB · HDI PCB manufacturing capabilities",
+  "source": "https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq (capability row also on https://jlcpcb.com/capabilities/pcb-capabilities)",
+  "retrieved": "2026-11-29",
+  "note": "Transcribed from the published HDI process table and FAQ only. This is a template, not a profile: nothing is checked until the user creates a profile from it.",
+  "level_note": "JLCPCB publishes no HDI service tiers, so the table has one column and basic is the only level. Board type is HDI: 4-24 layers, 1st-3rd order blind and buried vias.",
+  "board_type": "hdi",
+  "notes": "HDI only. Laser blind via 0.075-0.15 mm, buried via 0.15-0.55 mm, through-hole >= 0.15 mm, finished thickness 0.5-2.4 mm (0.5 mm only on 4-layer boards). The 2.7 mil (0.0686 mm) trace option is an extreme capability and is not encoded; 3 mil (0.0762 mm) is the published minimum. Blind-via dielectric 0.05-0.127 mm and the blind-via depth-to-diameter ratio <= 1:1 are not modelled by the profile fields.",
+  "rows": [
+    {
+      "parameter": "trace_width",
+      "label": "Min. track width",
+      "unit": "mm",
+      "note": "3 mil; 2.7 mil (0.0686) is an extreme option.",
+      "values": [{ "levels": [0.0762, null, null] }]
+    },
+    {
+      "parameter": "spacing",
+      "label": "Min. track spacing",
+      "unit": "mm",
+      "note": "3 mil; 2.7 mil (0.0686) is an extreme option.",
+      "values": [{ "levels": [0.0762, null, null] }]
+    },
+    {
+      "parameter": "pth_min",
+      "label": "Min. hole",
+      "unit": "mm",
+      "note": "Laser blind via 0.075; through-hole 0.15.",
+      "values": [{ "levels": [0.075, null, null] }]
+    },
+    {
+      "parameter": "via_diameter_min",
+      "label": "Min. via hole",
+      "unit": "mm",
+      "note": "Blind via 0.075; through-hole 0.15.",
+      "values": [{ "levels": [0.075, null, null] }]
+    },
+    {
+      "parameter": "annular_pad",
+      "label": "Blind and buried via annular ring",
+      "unit": "mm",
+      "note": "Pad at least 0.15 larger than the hole.",
+      "values": [{ "levels": [0.075, null, null] }]
+    },
+    {
+      "parameter": "annular_via",
+      "label": "Via annular ring",
+      "unit": "mm",
+      "note": "Through-hole pad at least 0.10 larger than the hole.",
+      "values": [{ "levels": [0.075, null, null] }]
+    },
+    {
+      "parameter": "hole_spacing",
+      "label": "Hole-to-hole spacing",
+      "unit": "mm",
+      "note": "0.13 same net; 0.24 different nets.",
+      "values": [{ "levels": [0.130, null, null] }]
+    },
+    {
+      "parameter": "pth_inner_clearance",
+      "label": "Via edge to trace edge",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "board_thickness_min",
+      "label": "Min. finished board thickness",
+      "unit": "mm",
+      "note": "0.5 mm is limited to 4-layer boards.",
+      "values": [{ "levels": [0.500, null, null] }]
+    },
+    {
+      "parameter": "aspect",
+      "label": "Aspect ratio, mechanical buried and through vias",
+      "unit": "ratio",
+      "values": [{ "levels": [16.0, null, null] }]
+    }
+  ]
+}

@@ -67,6 +67,49 @@ impl Level {
     }
 }
 
+/// The board type a capability table describes.
+///
+/// A fabricator usually publishes one table per type, and the limits differ
+/// between them, so the type is a property of the table rather than a service
+/// level. Older templates leave it absent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum BoardType {
+    /// Rigid FR-4 and similar laminates.
+    Rigid,
+    /// Flexible polyimide or PET.
+    Flex,
+    /// A rigid board with flexible sections.
+    RigidFlex,
+    /// High-density interconnect with laser blind and buried vias.
+    Hdi,
+}
+
+impl BoardType {
+    /// Stable identifier used in a stored source.
+    #[must_use]
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Rigid => "rigid",
+            Self::Flex => "flex",
+            Self::RigidFlex => "rigid-flex",
+            Self::Hdi => "hdi",
+        }
+    }
+
+    /// The type a template id or file name names, when it names one.
+    #[must_use]
+    pub fn from_id(id: &str) -> Option<Self> {
+        match id {
+            "rigid" => Some(Self::Rigid),
+            "flex" => Some(Self::Flex),
+            "rigid-flex" => Some(Self::RigidFlex),
+            "hdi" => Some(Self::Hdi),
+            _ => None,
+        }
+    }
+}
+
 /// One row of a capability table.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct TemplateRow {
@@ -108,6 +151,12 @@ pub struct Template {
     pub note: String,
     /// Conditions that apply to a level, such as the thickness behind an aspect.
     pub level_note: String,
+    /// The board type the table describes, when the fabricator names one.
+    #[serde(default)]
+    pub board_type: Option<BoardType>,
+    /// Free-form caveats a row cannot carry, such as a bend radius.
+    #[serde(default)]
+    pub notes: String,
     /// One row per parameter. A table may leave every row out.
     #[serde(default)]
     pub rows: Vec<TemplateRow>,
@@ -236,7 +285,7 @@ impl Template {
             .any(|row| row.values.iter().any(|values| values.foil_um.is_some()))
     }
 
-    /// The foil thicknesses the table publishes, ascending and unique.
+    /// Copper foil thicknesses published, ascending and unique.
     #[must_use]
     pub fn foils(&self) -> Vec<u16> {
         let mut foils: Vec<u16> = self
@@ -247,6 +296,30 @@ impl Template {
         foils.sort_unstable();
         foils.dedup();
         foils
+    }
+
+    /// The levels this table publishes at least one value for.
+    ///
+    /// A table that sells one service returns one level, so the window shows
+    /// one chip instead of three empty columns. An empty table still offers
+    /// `basic`, because a profile has to start somewhere.
+    #[must_use]
+    pub fn levels(&self) -> Vec<Level> {
+        let levels: Vec<Level> = Level::ALL
+            .into_iter()
+            .filter(|level| {
+                self.rows.iter().any(|row| {
+                    row.values
+                        .iter()
+                        .any(|values| values.levels[level.index()].is_some())
+                })
+            })
+            .collect();
+        if levels.is_empty() {
+            vec![Level::Basic]
+        } else {
+            levels
+        }
     }
 
     /// One row by parameter name.
@@ -294,6 +367,7 @@ impl Template {
         profile.ipc_class = ipc_class;
         let source = ValueSource::Template {
             template: self.id.clone(),
+            board_type: self.board_type,
             level: level.id().to_owned(),
             foil_um: Some(foil_um),
         };
@@ -315,7 +389,7 @@ impl Template {
             value
         }
 
-        let mappings: [(&str, &str, Option<&str>); 17] = [
+        let mappings: [(&str, &str, Option<&str>); 19] = [
             (
                 "trace_width_nm",
                 "trace_width",
@@ -324,6 +398,9 @@ impl Template {
             ("spacing_nm", "spacing", Some("spacing_multilayer_nm")),
             ("drill_min_nm", "pth_min", None),
             ("drill_max_nm", "half_hole_max", None),
+            // A sheet that publishes a largest drill outright wins over the
+            // half-hole maximum, which is only a proxy for it.
+            ("drill_max_nm", "drill_max", None),
             ("annular_nm", "annular_pad", Some("annular_multilayer_nm")),
             ("copper_to_edge_nm", "routed_clearance", None),
             ("scored_edge_clearance_nm", "vscore_clearance", None),
@@ -337,6 +414,8 @@ impl Template {
             ("mask_trace_clearance_nm", "mask_trace_clearance", None),
             ("silkscreen_width_nm", "mark_line", None),
             ("silkscreen_clearance_nm", "text_mask_fr4", None),
+            // A sheet that publishes pad-to-silkscreen clearance directly.
+            ("silkscreen_clearance_nm", "silkscreen_clearance", None),
             ("via_min_nm", "via_diameter_min", None),
             ("via_max_nm", "via_diameter_max", None),
             ("pth_clearance_inner_nm", "pth_inner_clearance", None),

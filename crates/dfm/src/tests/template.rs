@@ -120,6 +120,231 @@ fn the_35_um_basic_profile_has_the_published_values() {
 }
 
 #[test]
+fn every_example_parses_with_a_unit_a_source_and_a_board_type() {
+    use crate::BoardType;
+    let cases = [
+        ("rezonit-rigid", "rezonit", BoardType::Rigid),
+        ("rezonit-flex", "rezonit-flex", BoardType::Flex),
+        ("jlcpcb-rigid", "jlcpcb", BoardType::Rigid),
+        ("jlcpcb-flex", "jlcpcb-flex", BoardType::Flex),
+        ("jlcpcb-hdi", "jlcpcb-hdi", BoardType::Hdi),
+    ];
+    for (file, id, board_type) in cases {
+        let template = crate::tests::named_template(file);
+        assert_eq!(template.id, id, "{file}");
+        assert_eq!(template.board_type, Some(board_type), "{file}");
+        assert!(!template.name.is_empty(), "{file}");
+        assert!(
+            template.source.starts_with("https://"),
+            "{file} has no source"
+        );
+        assert_eq!(template.retrieved.len(), 10, "{file} has no date");
+        assert!(
+            !template.level_note.is_empty(),
+            "{file} does not say what its levels mean"
+        );
+        assert!(!template.rows.is_empty(), "{file} has no rows");
+        for row in &template.rows {
+            assert!(
+                matches!(row.unit.as_str(), "mm" | "µm" | "um" | "ratio"),
+                "{file}: {} has no usable unit",
+                row.parameter
+            );
+            assert!(
+                row.values
+                    .iter()
+                    .any(|values| values.levels.iter().any(Option::is_some)),
+                "{file}: {} carries no value",
+                row.parameter
+            );
+        }
+    }
+}
+
+#[test]
+fn a_table_with_no_tiers_publishes_one_level() {
+    let rigid = crate::tests::jlcpcb_template();
+    assert_eq!(rigid.levels(), vec![crate::Level::Basic]);
+    assert_eq!(
+        crate::tests::named_template("jlcpcb-flex").levels(),
+        vec![crate::Level::Basic]
+    );
+    assert_eq!(
+        crate::tests::named_template("jlcpcb-hdi").levels(),
+        vec![crate::Level::Basic]
+    );
+    // The flex sheet prints a dash for most of the advanced column but does
+    // publish the via diameter there, so all three are offered.
+    assert_eq!(
+        crate::tests::named_template("rezonit-flex").levels(),
+        crate::Level::ALL
+    );
+    // The rigid sheet sells all three.
+    assert_eq!(crate::tests::example_template().levels(), crate::Level::ALL);
+}
+
+#[test]
+fn an_old_template_without_board_type_or_notes_still_loads() {
+    let text = r#"{
+        "id": "old",
+        "name": "Old sheet",
+        "source": "https://example.invalid/table",
+        "retrieved": "2026-01-01",
+        "note": "",
+        "level_note": "",
+        "rows": [
+            {
+                "parameter": "trace_width",
+                "label": "Trace",
+                "unit": "mm",
+                "values": [{ "levels": [0.2, 0.15, 0.1] }]
+            }
+        ]
+    }"#;
+    let template = crate::Template::from_json(text).expect("the old shape loads");
+    assert_eq!(template.board_type, None);
+    assert!(template.notes.is_empty());
+    assert_eq!(template.levels(), crate::Level::ALL);
+}
+
+#[test]
+fn a_board_type_round_trips_and_an_old_source_still_reads() {
+    use crate::{BoardType, ValueSource};
+    let source = ValueSource::Template {
+        template: "jlcpcb-flex".to_owned(),
+        board_type: Some(BoardType::Flex),
+        level: "basic".to_owned(),
+        foil_um: Some(18),
+    };
+    let json = serde_json::to_string(&source).expect("serialise");
+    let read: ValueSource = etcharion_model::json::from_str(&json).expect("read back");
+    assert_eq!(read, source);
+
+    let old: ValueSource = etcharion_model::json::from_str(
+        r#"{"kind":"template","template":"old","level":"basic","foil_um":35}"#,
+    )
+    .expect("an old source has no board type");
+    assert!(matches!(
+        old,
+        ValueSource::Template {
+            board_type: None,
+            ..
+        }
+    ));
+}
+
+#[test]
+fn the_jlcpcb_rigid_profile_has_the_two_layer_values() {
+    let profile =
+        crate::tests::jlcpcb_template().create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
+    assert_eq!(profile.trace_width_nm, 100_000);
+    assert_eq!(profile.trace_width_multilayer_nm, Some(100_000));
+    assert_eq!(profile.spacing_nm, 100_000);
+    assert_eq!(profile.drill_min_nm, 150_000);
+    assert_eq!(profile.drill_max_nm, 6_300_000);
+    assert_eq!(profile.annular_nm, 180_000);
+    assert_eq!(profile.copper_to_edge_nm, 200_000);
+    assert_eq!(profile.scored_edge_clearance_nm, 400_000);
+    assert_eq!(profile.hole_spacing_nm, 200_000);
+    assert_eq!(profile.via_min_nm, 150_000);
+    assert_eq!(
+        profile.via_max_nm, 0,
+        "no maximum via diameter is published"
+    );
+    assert_eq!(profile.pth_clearance_inner_nm, 300_000);
+    assert_eq!(profile.npth_clearance_nm, 200_000);
+    assert_eq!(profile.mask_expansion_min_nm, 0);
+    assert_eq!(profile.mask_web_nm, 100_000);
+    assert_eq!(profile.mask_trace_clearance_nm, 90_000);
+    assert_eq!(profile.silkscreen_width_nm, 150_000);
+    assert_eq!(profile.silkscreen_clearance_nm, 150_000);
+    assert_eq!(
+        profile.aspect_max, 0.0,
+        "the rigid sheet publishes no aspect ratio"
+    );
+    assert_eq!(
+        profile.source_text("drill_max_nm"),
+        "template jlcpcb, rigid, level basic, foil 35 µm"
+    );
+}
+
+#[test]
+fn the_jlcpcb_rigid_two_ounce_column_is_used() {
+    let profile =
+        crate::tests::jlcpcb_template().create_profile("mine", "Mine", crate::Level::Basic, 70, 2);
+    assert_eq!(profile.trace_width_nm, 160_000);
+    assert_eq!(profile.spacing_nm, 160_000);
+    assert_eq!(profile.annular_nm, 254_000);
+    assert_eq!(profile.mask_web_nm, 200_000);
+}
+
+#[test]
+fn the_jlcpcb_hdi_profile_has_the_laser_column() {
+    let template = crate::tests::named_template("jlcpcb-hdi");
+    let profile = template.create_profile("mine", "Mine", crate::Level::Basic, 35, 2);
+    assert_eq!(profile.trace_width_nm, 76_200, "3 mil");
+    assert_eq!(profile.spacing_nm, 76_200);
+    assert_eq!(profile.drill_min_nm, 75_000, "laser blind via");
+    assert_eq!(profile.via_min_nm, 75_000);
+    assert_eq!(profile.annular_nm, 75_000);
+    assert_eq!(profile.hole_spacing_nm, 130_000);
+    assert_eq!(profile.pth_clearance_inner_nm, 150_000);
+    assert!((profile.aspect_max - 16.0).abs() < f32::EPSILON);
+    assert_eq!(
+        profile.mask_web_nm, 0,
+        "the HDI table publishes no mask web"
+    );
+    assert_eq!(
+        profile.source_text("trace_width_nm"),
+        "template jlcpcb-hdi, hdi, level basic, foil 35 µm"
+    );
+}
+
+#[test]
+fn the_jlcpcb_flex_profile_follows_the_copper_weight() {
+    let template = crate::tests::named_template("jlcpcb-flex");
+    for (foil, expected) in [(12, 76_200), (18, 88_900), (35, 101_600)] {
+        let profile = template.create_profile("mine", "Mine", crate::Level::Basic, foil, 2);
+        assert_eq!(profile.trace_width_nm, expected, "{foil} um");
+        assert_eq!(profile.spacing_nm, expected, "{foil} um");
+        assert_eq!(profile.copper_to_edge_nm, 300_000);
+        assert_eq!(profile.mask_expansion_min_nm, 100_000);
+        assert_eq!(profile.mask_trace_clearance_nm, 150_000);
+        assert_eq!(profile.mask_web_nm, 500_000);
+        assert_eq!(profile.drill_max_nm, 6_500_000);
+        assert_eq!(profile.via_min_nm, 300_000);
+        assert_eq!(profile.annular_nm, 180_000);
+    }
+}
+
+#[test]
+fn the_rezonit_flex_profile_has_the_columns_it_publishes() {
+    let template = crate::tests::named_template("rezonit-flex");
+    let basic = template.create_profile("mine", "Mine", crate::Level::Basic, 18, 2);
+    assert_eq!(basic.trace_width_nm, 100_000);
+    assert_eq!(basic.drill_min_nm, 200_000);
+    assert_eq!(basic.via_min_nm, 300_000);
+
+    let extreme = template.create_profile("mine", "Mine", crate::Level::Extreme, 35, 2);
+    assert_eq!(extreme.trace_width_nm, 125_000);
+    assert_eq!(extreme.drill_min_nm, 100_000);
+    assert_eq!(extreme.via_min_nm, 100_000);
+    assert_eq!(extreme.via_max_nm, 500_000);
+    assert!((extreme.aspect_max - 15.0).abs() < f32::EPSILON);
+
+    let empty = template.create_profile("mine", "Mine", crate::Level::Advanced, 18, 2);
+    assert_eq!(
+        empty.trace_width_nm, 0,
+        "the advanced column is a dash, not a value"
+    );
+    assert_eq!(
+        empty.via_min_nm, 200_000,
+        "the advanced via diameter is published"
+    );
+    assert!(!empty.sources.contains_key("trace_width_nm"));
+}
+
+#[test]
 fn the_18_um_advanced_profile_has_the_other_column() {
     let profile = crate::tests::example_template().create_profile(
         "mine",
@@ -159,10 +384,12 @@ fn every_mapped_field_records_its_template_level_and_foil() {
     match source {
         crate::ValueSource::Template {
             template,
+            board_type,
             level,
             foil_um,
         } => {
             assert_eq!(template, "rezonit");
+            assert_eq!(*board_type, Some(crate::BoardType::Rigid));
             assert_eq!(level, "basic");
             assert_eq!(*foil_um, Some(35));
         }
@@ -246,6 +473,8 @@ fn ncab_template() -> crate::Template {
         retrieved: "2026-11-28".to_owned(),
         note: String::new(),
         level_note: String::new(),
+        board_type: None,
+        notes: String::new(),
         rows,
     }
 }

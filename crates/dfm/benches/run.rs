@@ -13,8 +13,8 @@ use etcharion_model::{
 
 /// The repository's example template, read as a user would import it.
 fn example_template() -> etcharion_dfm::Template {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/templates/rezonit-rigid.json");
     etcharion_dfm::Template::read(&path).expect("the example template is valid")
 }
 

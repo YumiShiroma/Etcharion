@@ -1,0 +1,185 @@
+{
+  "id": "jlcpcb",
+  "name": "JLCPCB · Rigid PCB manufacturing capabilities",
+  "source": "https://jlcpcb.com/capabilities/pcb-capabilities (board class pages: https://jlcpcb.com/capabilities/1-2-layer, https://jlcpcb.com/capabilities/4-6-layer)",
+  "retrieved": "2026-11-29",
+  "note": "Transcribed from the published capability tables only. This is a template, not a profile: nothing is checked until the user creates a profile from it. Values the tables do not publish are absent and stay not checked.",
+  "level_note": "JLCPCB publishes no service tiers, so the table has one column and basic is the only level. The board type is rigid; HDI has its own file.",
+  "board_type": "rigid",
+  "notes": "Rigid FR-4, 1-32 layers. Trace width and spacing also vary by layer count: 0.09 mm on 4+ layers and 3 mil in BGA fan-outs, against 0.10 mm on 1-2 layers; this file keeps the 1-2 layer value. 1-layer drill minimum is 0.30 mm, and 0.10 mm holes need board thickness <= 1 mm with ENIG/OSP. The 2.5, 3.5 and 4.5 oz columns (2-layer only, 87.5/122.5/157.5 um) are not encodable because foil is stored in whole micrometres.",
+  "rows": [
+    {
+      "parameter": "trace_width",
+      "label": "Min. track width",
+      "unit": "mm",
+      "note": "1-2 layer 0.10; multilayer 0.09; BGA fan-out 0.0762.",
+      "values": [
+        { "foil_um": 35, "levels": [0.100, null, null] },
+        { "foil_um": 70, "levels": [0.160, null, null] }
+      ]
+    },
+    {
+      "parameter": "spacing",
+      "label": "Min. track spacing",
+      "unit": "mm",
+      "note": "1-2 layer 0.10; multilayer 0.09.",
+      "values": [
+        { "foil_um": 35, "levels": [0.100, null, null] },
+        { "foil_um": 70, "levels": [0.160, null, null] }
+      ]
+    },
+    {
+      "parameter": "spiral_width",
+      "label": "Trace coils, width",
+      "unit": "mm",
+      "note": "0.15 covered by solder mask; 0.25 without mask, ENIG only.",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "spiral_spacing",
+      "label": "Trace coils, spacing",
+      "unit": "mm",
+      "note": "0.15 covered by solder mask; 0.25 without mask, ENIG only.",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "mesh_polygon",
+      "label": "Hatched grid, line/gap",
+      "unit": "mm",
+      "values": [{ "levels": [0.250, null, null] }]
+    },
+    {
+      "parameter": "mask_trace_clearance",
+      "label": "Mask opening to neighbouring trace",
+      "unit": "mm",
+      "note": "Mask opening is 1:1 with the pad; 0.09 to the nearest trace.",
+      "values": [{ "levels": [0.090, null, null] }]
+    },
+    {
+      "parameter": "pth_min",
+      "label": "Min. plated hole",
+      "unit": "mm",
+      "note": "2-layer 0.15; 1-layer 0.30; 0.10 only at board thickness <= 1 mm with ENIG/OSP.",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "drill_max",
+      "label": "Max. drill diameter",
+      "unit": "mm",
+      "note": "Larger holes are CNC routed from a smaller drilled hole.",
+      "values": [{ "levels": [6.300, null, null] }]
+    },
+    {
+      "parameter": "annular_pad",
+      "label": "PTH annular ring",
+      "unit": "mm",
+      "note": "2-layer 1 oz absolute minimum 0.18 (0.25 recommended); multilayer 1 oz 0.15 (0.20 recommended); 2 oz 0.254.",
+      "values": [
+        { "foil_um": 35, "levels": [0.180, null, null] },
+        { "foil_um": 70, "levels": [0.254, null, null] }
+      ]
+    },
+    {
+      "parameter": "annular_via",
+      "label": "Via annular ring",
+      "unit": "mm",
+      "note": "The same PTH annulus applies to a via pad.",
+      "values": [
+        { "foil_um": 35, "levels": [0.180, null, null] },
+        { "foil_um": 70, "levels": [0.254, null, null] }
+      ]
+    },
+    {
+      "parameter": "via_diameter_min",
+      "label": "Min. via hole",
+      "unit": "mm",
+      "note": "2-layer hole 0.15 (0.10 at thickness <= 1 mm with ENIG/OSP); via diameter 0.25.",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "hole_spacing",
+      "label": "Via hole-to-hole spacing",
+      "unit": "mm",
+      "note": "Pad hole-to-hole spacing 0.45.",
+      "values": [{ "levels": [0.200, null, null] }]
+    },
+    {
+      "parameter": "npth_min",
+      "label": "Min. non-plated hole",
+      "unit": "mm",
+      "values": [{ "levels": [0.500, null, null] }]
+    },
+    {
+      "parameter": "npth_clearance",
+      "label": "NPTH to track",
+      "unit": "mm",
+      "values": [{ "levels": [0.200, null, null] }]
+    },
+    {
+      "parameter": "pth_inner_clearance",
+      "label": "Inner-layer PTH pad hole to copper",
+      "unit": "mm",
+      "values": [{ "levels": [0.300, null, null] }]
+    },
+    {
+      "parameter": "routed_clearance",
+      "label": "Copper to routed edge and slot",
+      "unit": "mm",
+      "values": [{ "levels": [0.200, null, null] }]
+    },
+    {
+      "parameter": "vscore_clearance",
+      "label": "Copper to V-cut edge",
+      "unit": "mm",
+      "values": [{ "levels": [0.400, null, null] }]
+    },
+    {
+      "parameter": "mask_expansion",
+      "label": "Soldermask expansion",
+      "unit": "mm",
+      "note": "Pad-size opening 1:1, expansion 0.",
+      "values": [{ "levels": [0.000, null, null] }]
+    },
+    {
+      "parameter": "mask_web",
+      "label": "Soldermask bridge",
+      "unit": "mm",
+      "note": "35 um: 0.10 green/red/yellow/blue/purple, 0.13 black/white; 70 um: 0.20 any colour.",
+      "values": [
+        { "foil_um": 35, "levels": [0.100, null, null] },
+        { "foil_um": 70, "levels": [0.200, null, null] }
+      ]
+    },
+    {
+      "parameter": "mark_line",
+      "label": "Min. legend line width",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "mark_height",
+      "label": "Min. legend text height",
+      "unit": "mm",
+      "values": [{ "levels": [1.000, null, null] }]
+    },
+    {
+      "parameter": "silkscreen_clearance",
+      "label": "Pad to silkscreen",
+      "unit": "mm",
+      "values": [{ "levels": [0.150, null, null] }]
+    },
+    {
+      "parameter": "half_hole_min",
+      "label": "Min. castellated hole",
+      "unit": "mm",
+      "note": "Hole to board edge at least 1.0; hole to hole at least 0.5.",
+      "values": [{ "levels": [0.500, null, null] }]
+    },
+    {
+      "parameter": "board_thickness_min",
+      "label": "Min. finished board thickness",
+      "unit": "mm",
+      "values": [{ "levels": [0.400, null, null] }]
+    }
+  ]
+}

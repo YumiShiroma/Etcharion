@@ -646,7 +646,10 @@ fn chosen_label(
     )
 }
 
-/// The three service levels on one row, with the chosen level's note below.
+/// The levels the selected template publishes, with the chosen level's note.
+///
+/// A table that sells one service shows one chip: an empty column would look
+/// like a missing value rather than a fabricator that does not tier.
 fn level_rows(
     ui: &mut egui::Ui,
     localizer: &etcharion_i18n::Localizer,
@@ -657,8 +660,18 @@ fn level_rows(
         .templates
         .iter()
         .find(|item| item.id == *form.template_id);
+    let levels = template.map_or_else(|| Level::ALL.to_vec(), Template::levels);
+    if !levels.contains(form.level) {
+        *form.level = levels[0];
+    }
     ui.horizontal_wrapped(|ui| {
-        for option in Level::ALL {
+        if let Some(kind) = template.and_then(|template| template.board_type) {
+            let hint = template
+                .map(|template| template.name.clone())
+                .unwrap_or_default();
+            board_type_chip(ui, theme, kind.id(), &hint);
+        }
+        for option in levels {
             let label = super::level_label(localizer, option.id());
             let clicked = ui
                 .add_enabled_ui(form.creating, |ui| {
@@ -683,6 +696,24 @@ fn level_rows(
         .on_hover_text(hint);
     }
     ui.add_space(2.0);
+}
+
+/// The board type as a passive chip, beside the level and foil.
+fn board_type_chip(ui: &mut egui::Ui, theme: Theme, kind: &str, hint: &str) {
+    let chip = egui::Frame::NONE
+        .fill(theme.accent_soft())
+        .stroke(egui::Stroke::new(1.0, theme.accent_line()))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::symmetric(6, 2));
+    chip.show(ui, |ui| {
+        ui.label(
+            egui::RichText::new(kind)
+                .size(10.5)
+                .color(theme.accent_strong()),
+        );
+    })
+    .response
+    .on_hover_text(hint);
 }
 
 /// The one-line note a template prints for a level.

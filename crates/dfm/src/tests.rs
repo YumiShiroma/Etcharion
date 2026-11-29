@@ -21,9 +21,21 @@ mod template;
 /// It is a file under `docs/templates/`, not a compiled-in constant: no test
 /// can create a profile without reading it.
 pub(crate) fn example_template() -> Template {
-    let path =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/templates/rezonit.json");
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../docs/templates/rezonit-rigid.json");
     Template::read(&path).expect("the example template is valid")
+}
+
+/// The second example, whose levels are the tiers of one board type.
+pub(crate) fn jlcpcb_template() -> Template {
+    named_template("jlcpcb-rigid")
+}
+
+/// One example file by stem, loaded as user data.
+pub(crate) fn named_template(name: &str) -> Template {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join(format!("../../docs/templates/{name}.json"));
+    Template::read(&path).unwrap_or_else(|error| panic!("{name}: {error}"))
 }
 
 /// The limits the rule tests were written against, kept explicit now that no

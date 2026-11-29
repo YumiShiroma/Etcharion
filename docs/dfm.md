@@ -442,12 +442,16 @@ file the user imports; the files live beside the profile store in
 `~/.config/etcharion/dfm-templates/<name>.json`, and the profile window lists
 them by name with one Delete action each and an import row. Deleting a template
 removes the file only: a profile is separate data and is never edited by it.
-The repository carries one example,
-[`docs/templates/rezonit.json`](templates/rezonit.json), Rezonit's
-«технологические возможности производства» (retrieved 2026-11-26); importing it
-copies that file into the store. A template is not a profile: nothing is
-selected or checked until a user creates a profile from it, and that profile is
-theirs to edit.
+The repository carries five examples, one per fabricator and board type:
+[`rezonit-rigid.json`](templates/rezonit-rigid.json) and
+[`rezonit-flex.json`](templates/rezonit-flex.json), and
+[`jlcpcb-rigid.json`](templates/jlcpcb-rigid.json),
+[`jlcpcb-flex.json`](templates/jlcpcb-flex.json) and
+[`jlcpcb-hdi.json`](templates/jlcpcb-hdi.json). Importing one copies that file
+into the store. [`docs/templates/README.md`](templates/README.md) lists every
+file with its board type, source, date and what it leaves unset. A template is
+not a profile: nothing is selected or checked until a user creates a profile
+from it, and that profile is theirs to edit.
 
 ### Template format
 
@@ -461,6 +465,8 @@ A template document is the table, not a profile:
   "retrieved": "2026-11-26",
   "note": "what the table is and is not",
   "level_note": "what each service level means",
+  "board_type": "rigid",
+  "notes": "caveats a row cannot carry, such as a bend radius",
   "rows": [
     {
       "parameter": "trace_width",
@@ -477,13 +483,17 @@ A template document is the table, not a profile:
 
 `id`, `name` and `source` are required; a template without a `source` is
 refused, because where the numbers came from is the point. `rows` may be absent
-or empty. A row has a `parameter`, a `label`, a `unit` (`mm`, `µm` or `ratio`)
-and one or more `values`; `foil_um` is optional and, when present, must be a
-positive thickness that appears once per row. `levels` is exactly three entries
-in Basic / Advanced / Extreme order, each a number or `null`. Unknown keys are
-ignored, so a newer sheet can carry an extra column; a missing row simply
-leaves that parameter unset. An import error names the JSON line or the field
-(`rows[2].values[0].foil_um`).
+or empty. `board_type` is optional (`rigid`, `flex`, `rigid-flex` or `hdi`) and
+`notes` is optional free text; a file written before they existed still loads,
+and the window simply shows no board-type chip. A row has a `parameter`, a
+`label`, a `unit` (`mm`, `µm` or `ratio`) and one or more `values`; `foil_um` is
+optional and, when present, must be a positive thickness that appears once per
+row. `levels` is exactly three entries in Basic / Advanced / Extreme order, each
+a number or `null`. The window offers only the levels that carry at least one
+value, so a fabricator that sells no tiers shows one chip instead of three
+empty ones. Unknown keys are ignored, so a newer sheet can carry an extra
+column; a missing row simply leaves that parameter unset. An import error names
+the JSON line or the field (`rows[2].values[0].foil_um`).
 
 A profile created from a template records the template `id`, level and foil in
 its source map, and the template file is never read again. Deleting a template
@@ -501,9 +511,11 @@ board and netlist pickers use, kept to `.json`, the row then shows the file
 name (a file under a private root is named by no path), and **Import** validates
 and copies it. A path can still be pasted behind a small «or paste a path»
 toggle, and a `.json` dropped on the window fills the row. With no templates
-the window says so and keeps `docs/templates/rezonit.json` as plain text. The
-three service-level chips sit on one row, wrapping rather than widening, with
-the chosen level's template note as one line under them; the foil chips do the
+the window says so and keeps `docs/templates/rezonit-rigid.json` as plain text.
+The level chips are the levels the table publishes, so a fabricator with no
+tiers shows one chip; when the table names a board type it appears as a chip
+beside them. They sit on one row, wrapping rather than widening, with the
+chosen level's template note as one line under them; the foil chips do the
 same. The right column says what it will check, grouped by where each value
 comes from. Every scroll area draws its content at
 `scroll_content_width`, so a right-aligned value or count never ends under the
