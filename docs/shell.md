@@ -106,6 +106,13 @@ name, colour swatches and count a CAM row has; a board without paste layers
 shows just its copper rows. Paste rows draw at the position the board order
 gives them, and the mode does not reorder the stack.
 
+A stack row is dragged by its grip, its name or its body: all three answer the
+same gesture. A press starts the lift, the row under the pointer takes the drop
+line, and a release over another row moves it — one `move_layer` undo step for a
+board layer, a layout write for a part row. A press-and-release on the same row
+is a click: it selects the layer (or leaves a part row alone) and moves nothing,
+and a double click still isolates the layer.
+
 Stencil draws no parts at all: no frame, no courtyard, no references, no parts
 row and no parts switch, and a part cannot be put into the selection there. The
 overlay's own switches (centroids, `Top parts`, `Bottom parts`, `Part

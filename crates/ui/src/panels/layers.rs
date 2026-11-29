@@ -90,11 +90,7 @@ impl Shell {
         // a part row only changes the layout.
         if let Some(from) = self.cursor.drag_row {
             let pointer = ui.ctx().pointer_latest_pos();
-            self.cursor.drop_row = pointer.and_then(|position| {
-                rows.iter()
-                    .find(|(_, rect)| rect.contains(position))
-                    .map(|(row, _)| *row)
-            });
+            self.cursor.drop_row = crate::stack_order::drop_target(&rows, pointer);
             if let Some(target) = self.cursor.drop_row
                 && let Some((_, rect)) = rows.iter().find(|(row, _)| *row == target)
             {
@@ -123,7 +119,7 @@ impl Shell {
     /// answer. A failed layer move leaves the layout untouched; a part row
     /// writes the layout alone, because it is a view and never a file layer.
     fn drop_stack_row(&mut self, plan: &[StackRow], from: StackRow, to: Option<StackRow>) {
-        let Some(to) = to.filter(|to| *to != from) else {
+        let Some((from, to)) = crate::stack_order::drag_move(from, to) else {
             return;
         };
         if self.panel_read_only() {
@@ -198,23 +194,14 @@ impl Shell {
         // precision test. The swatches and the type cell are registered after
         // it and keep their own clicks.
         let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
-        let row_sense = ui.interact(
-            row_rect,
-            egui::Id::new(("part-row", top)),
-            egui::Sense::click_and_drag(),
-        );
-        if row_sense.drag_started() {
-            self.cursor.drag_row = Some(if top {
-                StackRow::TopParts
-            } else {
-                StackRow::BottomParts
-            });
-        }
+        let body = layer_row::row_area(ui, egui::Id::new(("part-row", top)), row_rect);
+        let mut grip_rect = egui::Rect::NOTHING;
+        let mut name_rect = egui::Rect::NOTHING;
         let controls =
             layer_row::row_controls(self.layout.layer_colours, self.layout.layer_objects);
         let show_colours = controls.contains(&layer_row::RowControl::DrawColour);
         let show_objects = controls.contains(&layer_row::RowControl::Objects);
-        let row_response = ui.allocate_ui_with_layout(
+        let _row_response = ui.allocate_ui_with_layout(
             egui::vec2(width, 20.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
@@ -229,14 +216,16 @@ impl Shell {
                 if crate::properties::visibility_toggle(ui, accent, visible) {
                     visible = !visible;
                 }
-                ui.add_sized(
-                    [layer_row::GRIP_WIDTH, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(fonts::ICON_GRIP)
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    ),
-                );
+                grip_rect = ui
+                    .add_sized(
+                        [layer_row::GRIP_WIDTH, 18.0],
+                        egui::Label::new(
+                            egui::RichText::new(fonts::ICON_GRIP)
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        ),
+                    )
+                    .rect;
                 // The type column is a combo with one entry: the chevron and
                 // the cell are there because the row is a row, and the single
                 // entry says there is no board type to pick.
@@ -256,7 +245,7 @@ impl Shell {
                 } else {
                     text.color(egui::Color32::from_gray(120))
                 };
-                layer_name_cell(ui, &name, text, columns.name);
+                name_rect = layer_name_cell(ui, &name, text, columns.name).rect;
                 self.part_row_trailing(ui, top, count, show_colours, show_objects);
             },
         );
@@ -273,7 +262,21 @@ impl Shell {
         if was != visible {
             self.refresh_overlay();
         }
-        row_response.response.rect
+        // The grip and the name sit above the row's content and answer the same
+        // drag, so the small grip is not the only way to lift the row.
+        let row = if top {
+            StackRow::TopParts
+        } else {
+            StackRow::BottomParts
+        };
+        let grip = layer_row::row_area(ui, egui::Id::new(("part-grip", top)), grip_rect);
+        let name_area = layer_row::row_area(ui, egui::Id::new(("part-name", top)), name_rect)
+            .on_hover_text(&name);
+        let gestures = layer_row::RowGestures::of([body, grip, name_area]);
+        if gestures.drag_started {
+            self.cursor.drag_row = Some(row);
+        }
+        row_rect
     }
 
     /// The object count and the two swatches at a part row's right edge.
@@ -501,25 +504,14 @@ impl Shell {
         // the whole width had its colour buttons and its frame cut by it.
         let width = layer_row::row_width(ui.available_width());
         let row_rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
-        let row_sense = ui.interact(
-            row_rect,
-            egui::Id::new(("layer-row", index)),
-            egui::Sense::click_and_drag(),
-        );
-        if row_sense.clicked() {
-            self.active_layer = Some(index);
-        }
-        if row_sense.double_clicked() {
-            self.solo_layer(index);
-        }
-        if row_sense.drag_started() {
-            self.cursor.drag_row = Some(StackRow::Layer(index));
-        }
+        let body = layer_row::row_area(ui, egui::Id::new(("layer-row", index)), row_rect);
+        let mut grip_rect = egui::Rect::NOTHING;
+        let mut name_rect = egui::Rect::NOTHING;
         let controls =
             layer_row::row_controls(self.layout.layer_colours, self.layout.layer_objects);
         let show_colours = controls.contains(&layer_row::RowControl::DrawColour);
         let show_objects = controls.contains(&layer_row::RowControl::Objects);
-        let row_response = ui.allocate_ui_with_layout(
+        let _row_response = ui.allocate_ui_with_layout(
             egui::vec2(width, 20.0),
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
@@ -537,14 +529,16 @@ impl Shell {
                     self.cursor.layer_solo = None;
                     self.remember_layer_visibility();
                 }
-                ui.add_sized(
-                    [layer_row::GRIP_WIDTH, 18.0],
-                    egui::Label::new(
-                        egui::RichText::new(fonts::ICON_GRIP)
-                            .size(9.0)
-                            .color(self.theme.text_tertiary()),
-                    ),
-                );
+                grip_rect = ui
+                    .add_sized(
+                        [layer_row::GRIP_WIDTH, 18.0],
+                        egui::Label::new(
+                            egui::RichText::new(fonts::ICON_GRIP)
+                                .size(9.0)
+                                .color(self.theme.text_tertiary()),
+                        ),
+                    )
+                    .rect;
 
                 self.layer_type_picker(ui, index, ty, columns.ty);
 
@@ -558,46 +552,74 @@ impl Shell {
                     // A plain label leaves the clicks to the row interaction; the
                     // active row is framed, not filled, so the colours and the
                     // visibility dot keep their contrast.
-                    layer_name_cell(ui, &name, text, columns.name);
+                    name_rect = layer_name_cell(ui, &name, text, columns.name).rect;
                 }
 
-                // The fixed columns are placed from the right, so whatever
-                // room the name did or did not take cannot move them: the
-                // swatches keep the row's right edge in every panel width.
-                if show_colours || show_objects {
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if show_colours {
-                            self.layer_colour_buttons(ui, index);
-                        }
-                        if show_objects {
-                            let objects = self.layers[index].objects;
-                            let text = format!("{objects}");
-                            let mut cell =
-                                super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
-                            cell.add(
-                                egui::Label::new(
-                                    egui::RichText::new(&text)
-                                        .size(9.5)
-                                        .monospace()
-                                        .color(self.theme.text_tertiary()),
-                                )
-                                .truncate(),
-                            )
-                            .on_hover_text(text);
-                        }
-                    });
-                }
+                self.layer_row_trailing(ui, index, show_colours, show_objects);
             },
         );
+        // The grip and the name answer the same three gestures as the body.
+        // They are registered after the content, so a selectable label cannot
+        // keep the drag for its own text selection.
+        let grip = layer_row::row_area(ui, egui::Id::new(("layer-grip", index)), grip_rect);
+        let name_area = layer_row::row_area(ui, egui::Id::new(("layer-name", index)), name_rect)
+            .on_hover_text(&name);
+        let gestures = layer_row::RowGestures::of([body, grip, name_area]);
+        if gestures.clicked {
+            self.active_layer = Some(index);
+        }
+        if gestures.double_clicked {
+            self.solo_layer(index);
+        }
+        if gestures.drag_started {
+            self.cursor.drag_row = Some(StackRow::Layer(index));
+        }
         if active {
             ui.painter().rect_stroke(
-                row_response.response.rect.shrink(0.5),
+                row_rect.shrink(0.5),
                 egui::CornerRadius::same(4),
                 egui::Stroke::new(1.0, self.theme.accent_line()),
                 egui::StrokeKind::Inside,
             );
         }
-        row_response.response.rect
+        row_rect
+    }
+
+    /// The object count and the two swatches at a layer row's right edge.
+    ///
+    /// The fixed columns are placed from the right, so whatever room the name
+    /// did or did not take cannot move them: the swatches keep the row's right
+    /// edge in every panel width.
+    fn layer_row_trailing(
+        &mut self,
+        ui: &mut egui::Ui,
+        index: usize,
+        show_colours: bool,
+        show_objects: bool,
+    ) {
+        if !show_colours && !show_objects {
+            return;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if show_colours {
+                self.layer_colour_buttons(ui, index);
+            }
+            if show_objects {
+                let objects = self.layers[index].objects;
+                let text = format!("{objects}");
+                let mut cell = super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
+                cell.add(
+                    egui::Label::new(
+                        egui::RichText::new(&text)
+                            .size(9.5)
+                            .monospace()
+                            .color(self.theme.text_tertiary()),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(text);
+            }
+        });
     }
 
     /// The type combo for one row, and the layer-type change it makes.
@@ -731,7 +753,9 @@ pub(crate) fn layer_name_cell(
 ) -> egui::Response {
     let mut cell = super::table_rows::cell(ui, width, 20.0);
     cell.add(egui::Label::new(text).truncate().selectable(false))
-        .on_hover_text(name)
+        .on_hover_text(name);
+    // The whole column, not only the glyphs: the row's drag area is the cell.
+    cell.response()
 }
 
 /// A stored layer colour as an egui colour.

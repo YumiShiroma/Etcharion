@@ -175,6 +175,41 @@ impl LayerRow {
     }
 }
 
+/// Registers one interactive area of a stack row.
+///
+/// The body, the grip and the name answer the same gesture: a click selects the
+/// row, a double click isolates it and a drag lifts it. The areas are separate
+/// widgets because a selectable label on top of the row would otherwise keep
+/// the drag for its text selection; the panel registers the grip and the name
+/// after the row's content, so they sit above those labels and start the drag.
+pub(crate) fn row_area(ui: &mut egui::Ui, id: egui::Id, rect: egui::Rect) -> egui::Response {
+    ui.interact(rect, id, egui::Sense::click_and_drag())
+}
+
+/// The gestures the areas of one row reported this frame.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct RowGestures {
+    /// A click landed on the row, the grip or the name.
+    pub(crate) clicked: bool,
+    /// A double click landed on any of them.
+    pub(crate) double_clicked: bool,
+    /// A drag started on any of them.
+    pub(crate) drag_started: bool,
+}
+
+impl RowGestures {
+    /// Folds the row's areas into one answer, so one gesture has one handler.
+    pub(crate) fn of(areas: impl IntoIterator<Item = egui::Response>) -> Self {
+        let mut gestures = Self::default();
+        for area in areas {
+            gestures.clicked |= area.clicked();
+            gestures.double_clicked |= area.double_clicked();
+            gestures.drag_started |= area.drag_started();
+        }
+        gestures
+    }
+}
+
 /// The rows Stencil lists, in board order.
 ///
 /// The mask is one predicate so the panel, the visibility flags, the picking
@@ -532,5 +567,101 @@ mod tests {
             vec![true, true, false, true, true],
             "CAM keeps every layer but the hidden one"
         );
+    }
+
+    struct Probe {
+        row: egui::Rect,
+        grip: egui::Rect,
+        name: egui::Rect,
+        clicked: bool,
+        drag: bool,
+    }
+
+    impl Default for Probe {
+        fn default() -> Self {
+            Self {
+                row: egui::Rect::ZERO,
+                grip: egui::Rect::ZERO,
+                name: egui::Rect::ZERO,
+                clicked: false,
+                drag: false,
+            }
+        }
+    }
+
+    /// Draws the three areas a real row registers and reports their gestures.
+    fn probe(ui: &mut egui::Ui, probe: &mut Probe) {
+        let row = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(300.0, 20.0));
+        let body = row_area(ui, egui::Id::new("row"), row);
+        ui.allocate_space(egui::vec2(300.0, 20.0));
+        let grip_rect =
+            egui::Rect::from_min_size(row.min + egui::vec2(10.0, 1.0), egui::vec2(9.0, 18.0));
+        let name_rect =
+            egui::Rect::from_min_size(row.min + egui::vec2(60.0, 1.0), egui::vec2(150.0, 18.0));
+        let grip = row_area(ui, egui::Id::new("grip"), grip_rect);
+        let name = row_area(ui, egui::Id::new("name"), name_rect);
+        let gestures = RowGestures::of([body, grip, name]);
+        probe.row = row;
+        probe.grip = grip_rect;
+        probe.name = name_rect;
+        probe.clicked = gestures.clicked;
+        probe.drag = gestures.drag_started;
+    }
+
+    /// Presses `at`, moves 40 points down and leaves the button down.
+    fn drag(harness: &mut egui_kittest::Harness<'_, Probe>, at: egui::Pos2) {
+        harness.hover_at(at);
+        harness.step();
+        harness.drag_at(at);
+        harness.step();
+        harness.hover_at(at + egui::vec2(0.0, 40.0));
+        harness.step();
+    }
+
+    #[test]
+    fn the_grip_and_the_name_start_a_drag_and_a_click_on_the_name_selects() {
+        let mut harness = egui_kittest::Harness::new_ui_state(probe, Probe::default());
+        harness.step();
+        let (grip, name) = (harness.state().grip, harness.state().name);
+
+        drag(&mut harness, grip.center());
+        assert!(harness.state().drag, "the grip did not start a drag");
+        assert!(!harness.state().clicked, "a drag is not a click");
+        harness.drop_at(grip.center() + egui::vec2(0.0, 40.0));
+        harness.step();
+
+        drag(&mut harness, name.center());
+        assert!(harness.state().drag, "the name did not start a drag");
+        assert!(!harness.state().clicked, "a drag is not a click");
+        harness.drop_at(name.center() + egui::vec2(0.0, 40.0));
+        harness.step();
+
+        // The body still works where neither handle is: the row keeps its own
+        // drag, so a press on the empty end lifts it too.
+        let body = harness.state().row.max - egui::vec2(10.0, 10.0);
+        drag(&mut harness, body);
+        assert!(harness.state().drag, "the body did not start a drag");
+        harness.drop_at(body);
+        harness.step();
+
+        // A press and release on the same name is a click: it selects and moves
+        // nothing. The release keeps the cursor, so the click is not turned into
+        // a pointer-gone frame.
+        let mut click = egui_kittest::Harness::new_ui_state(probe, Probe::default());
+        click.step();
+        let name = click.state().name;
+        click.hover_at(name.center());
+        click.step();
+        click.drag_at(name.center());
+        click.step();
+        click.event(egui::Event::PointerButton {
+            pos: name.center(),
+            button: egui::PointerButton::Primary,
+            pressed: false,
+            modifiers: egui::Modifiers::NONE,
+        });
+        click.step();
+        assert!(click.state().clicked, "a click on the name did not select");
+        assert!(!click.state().drag, "a click without a move started a drag");
     }
 }

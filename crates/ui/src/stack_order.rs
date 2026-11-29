@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::LayerRow;
+use crate::*;
 
 /// One row of the layer stack: a board layer or a part overlay.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,9 +145,29 @@ pub(crate) fn move_row(
     Some(StackMove { layer, order })
 }
 
+/// The row under a pointer, for a drop.
+///
+/// The rows are the full rectangles the panel drew, not the content inside
+/// them, so a release anywhere on a row finds it.
+pub(crate) fn drop_target(
+    rows: &[(StackRow, egui::Rect)],
+    pointer: Option<egui::Pos2>,
+) -> Option<StackRow> {
+    let pointer = pointer?;
+    rows.iter()
+        .find(|(_, rect)| rect.contains(pointer))
+        .map(|(row, _)| *row)
+}
+
+/// The move a release makes: a row dropped on itself, or nowhere, moves nothing.
+pub(crate) fn drag_move(from: StackRow, to: Option<StackRow>) -> Option<(StackRow, StackRow)> {
+    to.filter(|to| *to != from).map(|to| (from, to))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use etcharion_model::LayerKind;
 
     fn row(name: &str, ty: etcharion_model::LayerType) -> LayerRow {
         let layer = etcharion_model::Layer::with_type(name, ty, etcharion_model::LayerSide::None);
@@ -259,5 +279,100 @@ mod tests {
                 .count(),
             file_layer_count(&layers)
         );
+    }
+
+    #[test]
+    fn a_press_and_a_release_on_another_row_make_one_move() {
+        let plan = [StackRow::Layer(0), StackRow::Layer(1), StackRow::Layer(2)];
+        let pair = drag_move(StackRow::Layer(0), Some(StackRow::Layer(2))).expect("a move");
+        assert_eq!(pair, (StackRow::Layer(0), StackRow::Layer(2)));
+        let from = plan.iter().position(|row| *row == pair.0).expect("from");
+        let to = plan.iter().position(|row| *row == pair.1).expect("to");
+        assert_eq!(
+            move_row(&plan, from, to, PartsOrder::default())
+                .expect("the row moves")
+                .layer,
+            Some((0, 2))
+        );
+    }
+
+    #[test]
+    fn a_press_and_a_release_on_the_same_row_move_nothing() {
+        assert_eq!(
+            drag_move(StackRow::Layer(1), Some(StackRow::Layer(1))),
+            None
+        );
+        assert_eq!(drag_move(StackRow::Layer(1), None), None);
+    }
+
+    #[test]
+    fn a_release_reorders_the_board_and_one_undo_restores_it() {
+        let mut board = etcharion_model::Board::new();
+        for name in ["top", "border", "bot"] {
+            let kind = if name == "border" {
+                LayerKind::Outline
+            } else {
+                LayerKind::Copper
+            };
+            board.push(etcharion_model::Layer::new(
+                name,
+                kind,
+                etcharion_model::LayerSide::None,
+            ));
+        }
+        let before = board
+            .layers
+            .iter()
+            .map(|layer| layer.name.clone())
+            .collect::<Vec<_>>();
+        let (from_row, to_row) =
+            drag_move(StackRow::Layer(1), Some(StackRow::Layer(2))).expect("a move");
+        assert_eq!((from_row, to_row), (StackRow::Layer(1), StackRow::Layer(2)));
+        let from = before
+            .iter()
+            .position(|name| name == "border")
+            .expect("border");
+        let to = 2;
+        assert!(from != to);
+        let mut history = etcharion_ops::History::new(64);
+        etcharion_ops::move_layer(&mut board, &mut history, from, to).expect("the layer moves");
+        assert_eq!(
+            board
+                .layers
+                .iter()
+                .map(|layer| layer.name.clone())
+                .collect::<Vec<_>>(),
+            ["top", "bot", "border"]
+        );
+        history.undo(&mut board);
+        assert_eq!(
+            board
+                .layers
+                .iter()
+                .map(|layer| layer.name.clone())
+                .collect::<Vec<_>>(),
+            before
+        );
+    }
+
+    #[test]
+    fn the_drop_lands_on_the_row_rect_not_only_its_content() {
+        use egui::pos2;
+        let rows = [
+            (
+                StackRow::Layer(0),
+                egui::Rect::from_min_max(pos2(0.0, 0.0), pos2(300.0, 20.0)),
+            ),
+            (
+                StackRow::Layer(1),
+                egui::Rect::from_min_max(pos2(0.0, 22.0), pos2(300.0, 42.0)),
+            ),
+        ];
+        assert_eq!(
+            drop_target(&rows, Some(pos2(290.0, 32.0))),
+            Some(StackRow::Layer(1))
+        );
+        assert_eq!(drop_target(&rows, Some(pos2(290.0, 21.0))), None);
+        assert_eq!(drop_target(&rows, None), None);
     }
 }
