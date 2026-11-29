@@ -304,8 +304,15 @@ so its text starts at the same indent everywhere. The column stops at 600
 points, so a wide window does not make one page read wider than its neighbour,
 and a long word wraps instead of leaving the pane.
 
-The `EN`/`RU` chips in the header switch the interface language, as the same
-chips do in Preferences.
+The `EN`/`RU` chips in the header choose the guide's reading language, not the
+program's. The interface, the ribbon, the panels and the window title keep the
+language from Preferences; only the prose, the steps, the captions and the topic
+list follow the chips, and the choice is kept for the session, so closing and
+reopening Help returns to the same page in the same language. A label the guide
+quotes in backticks — a command, a menu path, a field name — is a label the
+operator sees in the program, so it is resolved through the interface localiser
+even when the prose around it is in the other language; a key name or a file
+name has no translation and stays as written.
 
 Where the guide has an animated clip, it sits at the end of the section it
 demonstrates: zoom under moving and zooming, layers under the layer table,

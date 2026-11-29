@@ -9,7 +9,7 @@
 //! [`opened_topic`]), so the topic a filter opens can be tested without a
 //! window, and the page is the same code the old list drew.
 
-use super::{PrefTopic, ROW_H, matching_topics, set_row_filter};
+use super::{PrefTopic, ROW_H, footer, matching_topics, set_row_filter};
 use crate::*;
 
 /// The grid's backdrop: the app's panel fill, the one every dock uses.
@@ -249,7 +249,11 @@ impl Shell {
         let chosen = self.chosen_topic();
         let opened = opened_topic(&self.localizer, &query, chosen)
             .filter(|_| !self.preferences.cards_closed || !query.is_empty());
-        let height = ui.available_height().max(180.0);
+        // The footer is drawn after this scroll area in the same bounded
+        // content, so its row is subtracted here: without the reserve the
+        // scroll area filled the whole content and the footer was clipped by
+        // the window's bottom edge.
+        let height = (ui.available_height() - footer::FOOTER_RESERVE).max(120.0);
         let columns = grid_columns(ui.available_width());
         egui::Frame::NONE
             .fill(grid_fill(theme))

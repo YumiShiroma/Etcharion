@@ -5,13 +5,17 @@ use std::collections::BTreeSet;
 use super::*;
 use crate::icons::{Icon, IconPack};
 use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MAX, TOPIC_WINDOW_SIZE, keep_window_rect,
+    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MAX, TOPIC_WINDOW_MIN, TOPIC_WINDOW_SIZE,
+    keep_window_rect,
 };
 
 use super::icon_grid::{IconState, cells as icon_cells, pack_count, visible as visible_icons};
 
 #[path = "tests_tools.rs"]
 mod tools_tests;
+
+#[path = "footer_tests.rs"]
+mod footer_tests;
 
 /// Every label the one-column window drew, in the order it drew them.
 ///

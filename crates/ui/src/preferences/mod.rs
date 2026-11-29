@@ -21,6 +21,7 @@ mod appearance;
 mod cards;
 mod editing;
 mod files;
+mod footer;
 mod icon_grid;
 mod interface;
 mod performance;
@@ -336,6 +337,11 @@ impl ApplyOutcome {
         matches!(self, Self::Saved { .. })
     }
 
+    /// Whether the outcome needs no further write, so closing is safe.
+    pub(crate) fn closes(&self) -> bool {
+        matches!(self, Self::Clean | Self::Saved { .. })
+    }
+
     /// The sentence the window and the status line show, if any.
     pub(crate) fn text(&self, localizer: &Localizer) -> Option<String> {
         match self {
@@ -384,6 +390,23 @@ pub(crate) fn apply_layout(
     }
 }
 
+/// What **Apply & close** does: write when there is a difference, then close.
+///
+/// A clean layout closes without touching the file. A dirty one goes through
+/// [`apply_layout`] and closes only when that write worked; a failure leaves
+/// the window open with its error and the dirty marker, because nothing was
+/// kept. The caller shows the outcome.
+pub(crate) fn apply_and_close(
+    layout: &Layout,
+    applied: &mut Layout,
+    path: &Path,
+    now: u64,
+) -> (ApplyOutcome, bool) {
+    let outcome = apply_layout(layout, applied, path, now);
+    let close = outcome.closes();
+    (outcome, close)
+}
+
 /// The UTC `HH:MM` of a Unix second, for the save confirmation.
 ///
 /// The layout file holds no clock of its own, and the confirmation is a short
@@ -403,13 +426,35 @@ pub(crate) fn reset_settings(layout: &mut Layout) {
     *layout = Layout::default();
 }
 
-/// One line of feedback under the footer.
+/// The last Apply's sentence and when it appeared.
+///
+/// The sentence is short-lived: [`Self::visible`] hides it after
+/// [`footer::NOTE_SECONDS`], and the footer's row reserves no growing space for
+/// it, so its departure never moves the reset action or the Apply buttons.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ApplyNote {
     /// The localised sentence.
     pub(crate) text: String,
     /// Whether it reports a success.
     pub(crate) ok: bool,
+    /// The Unix second the sentence appeared.
+    shown_at: u64,
+}
+
+impl ApplyNote {
+    /// The sentence as it appeared at `now`.
+    pub(crate) fn after(text: String, ok: bool, now: u64) -> Self {
+        Self {
+            text,
+            ok,
+            shown_at: now,
+        }
+    }
+
+    /// Whether the sentence is still inside its few seconds.
+    pub(crate) fn visible(&self, now: u64) -> bool {
+        now.saturating_sub(self.shown_at) < footer::NOTE_SECONDS
+    }
 }
 
 /// The Preferences window: whether it is open, and which binding is recording.
@@ -506,7 +551,10 @@ impl Shell {
         if self.layout.windows.get("preferences") != Some(&keep) {
             self.layout.windows.insert("preferences".to_owned(), keep);
         }
-        self.preferences.open = open;
+        // **Apply & close** clears `open` while the window is drawn; the
+        // title bar's answer arrives through the local copy. Neither may undo
+        // the other, so a close from either side stays closed.
+        self.preferences.open = self.preferences.open && open;
     }
 
     /// The search row, the card grid, the open page and the footer.
@@ -545,83 +593,63 @@ impl Shell {
         ui.add_space(8.0);
         ui.separator();
         self.preferences_load_note(ui);
-        let dirty = apply_enabled(&self.layout, &self.applied);
-        let mut apply = false;
-        let mut close_after = false;
-        let mut reset = false;
-        ui.horizontal(|ui| {
-            if self.preferences.reset_all.armed() {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("prefs-reset-all-confirm"))
-                        .size(10.0)
-                        .color(self.theme.warn()),
-                );
-                if ui.small_button(self.localizer.tr("action-reset")).clicked()
-                    && self.preferences.reset_all.take()
-                {
-                    reset = true;
-                }
-                if ui.small_button(self.localizer.tr("cancel")).clicked() {
-                    self.preferences.reset_all.cancel();
-                }
-            } else if ui.button(self.localizer.tr("prefs-reset-all")).clicked() {
-                self.preferences.reset_all.ask();
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let primary = egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("action-apply")).size(12.0),
-                )
-                .min_size(egui::vec2(92.0, 26.0))
-                .fill(self.theme.accent_soft());
-                if ui
-                    .add_enabled(dirty, primary)
-                    .on_hover_text(self.localizer.tr("prefs-apply-hint"))
-                    .clicked()
-                {
-                    apply = true;
-                }
-                if ui
-                    .add_enabled(
-                        dirty,
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("prefs-apply-close")).size(11.0),
-                        )
-                        .min_size(egui::vec2(104.0, 26.0)),
-                    )
-                    .on_hover_text(self.localizer.tr("prefs-apply-close-hint"))
-                    .clicked()
-                {
-                    apply = true;
-                    close_after = true;
-                }
-            });
-        });
-        if self.preferences.reset_all.armed() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("prefs-reset-all-lost"))
-                    .size(9.5)
-                    .color(self.theme.text_tertiary()),
-            );
+        let now = now_secs();
+        self.expire_apply_note(now);
+        let drawn = footer::footer(
+            ui,
+            &self.localizer,
+            self.theme,
+            footer::FooterState {
+                dirty: apply_enabled(&self.layout, &self.applied),
+                reset_armed: self.preferences.reset_all.armed(),
+                note: self.preferences.apply_note.as_ref(),
+                now,
+            },
+        );
+        let actions = drawn.actions;
+        if actions.cancel_reset {
+            self.preferences.reset_all.cancel();
         }
-        if let Some(note) = &self.preferences.apply_note {
-            ui.label(
-                egui::RichText::new(&note.text)
-                    .size(10.0)
-                    .color(if note.ok {
-                        self.theme.ok()
-                    } else {
-                        self.theme.danger()
-                    }),
-            );
+        if actions.reset {
+            self.reset_action();
         }
-        if reset {
-            self.reset_all_settings();
-        }
-        if apply {
-            let clean = self.apply_preferences();
-            if clean && close_after {
+        if actions.close {
+            // A clean layout closes without a write; a dirty one writes first
+            // and only closes when that write worked.
+            if self.apply_preferences() {
                 self.preferences.open = false;
             }
+        } else if actions.apply {
+            self.apply_preferences();
+        }
+    }
+
+    /// Asks the reset question, or performs it on the confirming click.
+    fn reset_action(&mut self) {
+        if self.preferences.reset_all.armed() {
+            if self.preferences.reset_all.take() {
+                self.reset_all_settings();
+            }
+        } else {
+            self.preferences.reset_all.ask();
+        }
+    }
+
+    /// Drops an Apply sentence after its few seconds, the status line included.
+    ///
+    /// The status line is only cleared while it still holds this sentence: a
+    /// newer message written after Apply stays.
+    fn expire_apply_note(&mut self, now: u64) {
+        let Some(note) = &self.preferences.apply_note else {
+            return;
+        };
+        if note.visible(now) {
+            return;
+        }
+        let text = note.text.clone();
+        self.preferences.apply_note = None;
+        if self.saved.as_deref() == Some(text.as_str()) {
+            self.saved = None;
         }
     }
 
@@ -645,20 +673,23 @@ impl Shell {
         });
     }
 
-    /// Writes the layout now; returns whether the file was written.
+    /// Writes the layout now; returns whether nothing is left unsaved.
+    ///
+    /// A clean layout returns true without touching the file. A write failure,
+    /// or a missing configuration folder, returns false and is reported, so
+    /// **Apply & close** stays open instead of closing over a lost change.
     fn apply_preferences(&mut self) -> bool {
         let Some(path) = crate::layout::config_path() else {
             let error = self.localizer.tr("prefs-apply-no-folder");
             self.report_apply(ApplyOutcome::Failed(error));
             return false;
         };
-        let outcome = apply_layout(&self.layout, &mut self.applied, &path, now_secs());
-        let saved = outcome.ok();
-        if saved {
+        let (outcome, closes) = apply_and_close(&self.layout, &mut self.applied, &path, now_secs());
+        if outcome.ok() {
             self.persisted = self.layout.clone();
         }
         self.report_apply(outcome);
-        saved
+        closes
     }
 
     /// Puts one Apply sentence in the window and on the status line.
@@ -667,10 +698,7 @@ impl Shell {
             return;
         };
         self.saved = Some(text.clone());
-        self.preferences.apply_note = Some(ApplyNote {
-            text,
-            ok: outcome.ok(),
-        });
+        self.preferences.apply_note = Some(ApplyNote::after(text, outcome.ok(), now_secs()));
     }
 
     /// Resets every setting after the confirmation, theme included.
