@@ -1014,3 +1014,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.954 | **done** — every Help clip is drawn from the code again, with six new clips for Stencil paste and its absent parts, the ribbon row drag, the armed stencil aperture, the Preferences footer, the Stencil datum and the DFM filter chip; the shared timeline carries an offset so a resume continues from the paused frame |
 | 0.0.955 | **done** — the Help text and the Russian guide name the Stencil frame card and library, the 44 `LayerType` names against the eight filter buckets, the exact `New aperture` status and the stencil export datum, and the split between the automatic per-change save and the explicit `Apply` |
 
+| 0.0.956 | **done** — the datum marker follows the mode: Stencil draws its own origin once it is set instead of leaving the cross at `Space`, so the command is visible; the empty Stencil frame card offers `Library…` beside `Import…` |
