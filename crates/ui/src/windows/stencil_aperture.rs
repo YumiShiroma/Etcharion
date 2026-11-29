@@ -21,70 +21,48 @@ use etcharion_model::{
 use super::stencil_paste::{PasteCreation, PasteScope, PasteSelect, PasteShape, StencilPasteUi};
 
 impl Shell {
-    /// Opens the paste aperture window on the current selection.
-    pub(crate) fn open_stencil_aperture(&mut self) {
+    /// Opens the paste aperture window on the pads the command collected.
+    ///
+    /// The set is handed over, not looked up: the window keeps its own copy, so
+    /// a selection made before or after the command cannot seed it.
+    pub(crate) fn open_stencil_aperture(&mut self, pads: Vec<(usize, usize)>) {
+        self.ui.stencil_paste.pads = pads;
         self.ui.stencil_paste.open = true;
         self.ui.stencil_paste.seeded = false;
+        // A new set builds a new opening; a previous apply left an edit target
+        // and a shift that describe other pads.
+        self.ui.stencil_paste.editing = None;
+        self.ui.stencil_paste.applied_shift = (0, 0);
     }
 
-    /// The selected copper pad, primary first, then the rest of the set.
+    /// The first collected copper pad, re-checked against the board.
     ///
-    /// A pad can be in the set without being primary: picking a copper pour
-    /// last must not hide the two pads the user actually selected.
+    /// The set was collected from outer copper flashes; a board change while
+    /// the window is open can still invalidate an index, so the first live pad
+    /// answers rather than a stale pair.
     pub(super) fn paste_source(&self) -> Option<(usize, usize)> {
-        self.selection
-            .into_iter()
-            .chain(self.multi_selection.iter().copied())
-            .find(|hit| {
-                let Some(layer) = self.board.layers.get(hit.layer) else {
-                    return false;
-                };
-                if layer.kind() != LayerKind::Copper
-                    || !matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
-                {
-                    return false;
-                }
-                layer
-                    .objects
-                    .get(hit.object)
-                    .is_some_and(|object| object.kind == ObjectKind::Flash)
-            })
-            .map(|hit| (hit.layer, hit.object))
+        let (layer_index, object_index) = self.ui.stencil_paste.pads.first().copied()?;
+        let layer = self.board.layers.get(layer_index)?;
+        if layer.kind() != LayerKind::Copper
+            || !matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
+        {
+            return None;
+        }
+        layer
+            .objects
+            .get(object_index)
+            .is_some_and(|object| object.kind == ObjectKind::Flash)
+            .then_some((layer_index, object_index))
     }
 
-    /// The selected paste opening, primary first, then the rest of the set.
-    pub(super) fn selected_paste(&self) -> Option<(usize, usize)> {
-        self.selection
-            .into_iter()
-            .chain(self.multi_selection.iter().copied())
-            .find(|hit| {
-                let Some(layer) = self.board.layers.get(hit.layer) else {
-                    return false;
-                };
-                if layer.kind() != LayerKind::Paste {
-                    return false;
-                }
-                layer
-                    .objects
-                    .get(hit.object)
-                    .is_some_and(|object| object.kind == ObjectKind::Flash)
-            })
-            .map(|hit| (hit.layer, hit.object))
-    }
-
-    /// The object the editor is built from: a selected paste opening first,
-    /// then a copper pad from the same selection.
+    /// The pad the editor is built from: the primary collected copper pad.
     pub(super) fn source_flash(&self) -> Option<(usize, usize)> {
-        self.selected_paste().or_else(|| self.paste_source())
+        self.paste_source()
     }
 
-    /// Copies the selected pad or opening into the fields, once per opening.
+    /// Copies the primary collected pad into the fields, once per opening.
     fn seed_paste(&mut self) {
         if self.ui.stencil_paste.seeded {
-            return;
-        }
-        if let Some((layer_index, object_index)) = self.selected_paste() {
-            self.seed_from_opening(layer_index, object_index);
             return;
         }
         let Some((layer_index, object_index)) = self.paste_source() else {
@@ -107,28 +85,6 @@ impl Shell {
         paste.height_mm = paste.base_h;
         paste.radius_mm = radius as f32 / 1e6;
         paste.angle_deg = angle as f32;
-        paste.applied_shift = (0, 0);
-        paste.seeded = true;
-        self.ui.stencil_paste = paste;
-    }
-
-    fn seed_from_opening(&mut self, layer_index: usize, object_index: usize) {
-        let layer = &self.board.layers[layer_index];
-        let object = &layer.objects[object_index];
-        let Some(aperture) = layer.apertures.get(&object.aperture) else {
-            return;
-        };
-        let mut paste = self.ui.stencil_paste.clone();
-        paste.target = Some(layer_index);
-        paste.editing = Some((layer_index, object.aperture));
-        let (width, height, radius, angle) = dimensions_of(&aperture.shape);
-        paste.base_w = width as f32 / 1e6;
-        paste.base_h = height as f32 / 1e6;
-        paste.width_mm = paste.base_w;
-        paste.height_mm = paste.base_h;
-        paste.radius_mm = radius as f32 / 1e6;
-        paste.angle_deg = angle as f32;
-        paste.shape = paste_shape_of(&aperture.shape);
         paste.applied_shift = (0, 0);
         paste.seeded = true;
         self.ui.stencil_paste = paste;

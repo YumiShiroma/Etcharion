@@ -84,6 +84,11 @@ impl PasteShape {
 #[derive(Debug, Clone)]
 pub(crate) struct StencilPasteUi {
     pub(crate) open: bool,
+    /// The copper pads the command collected, primary first.
+    ///
+    /// The window owns this set: it is the only source of the opening, so a
+    /// selection made before the command cannot seed it.
+    pub(crate) pads: Vec<(usize, usize)>,
     pub(super) seeded: bool,
     pub(crate) select: PasteSelect,
     pub(crate) show: ShowPads,
@@ -120,6 +125,7 @@ impl Default for StencilPasteUi {
     fn default() -> Self {
         Self {
             open: false,
+            pads: Vec::new(),
             seeded: false,
             select: PasteSelect::Graphic,
             show: ShowPads::Single,
@@ -148,5 +154,20 @@ impl Default for StencilPasteUi {
             editing: None,
             applied_shift: (0, 0),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::StencilPasteUi;
+
+    #[test]
+    fn a_fresh_window_holds_no_pads_and_no_edit_target() {
+        let paste = StencilPasteUi::default();
+        assert!(
+            paste.pads.is_empty(),
+            "a window without a collected set has no source"
+        );
+        assert!(paste.editing.is_none() && paste.applied_shift == (0, 0));
     }
 }

@@ -213,7 +213,13 @@ impl Shell {
             Pending::Via => self.open_via_repair(),
             Pending::Trim(TrimMode::Object) => self.open_cut_repair(),
             Pending::Trim(TrimMode::Line) => self.apply_trim_line(),
-            Pending::StencilAperture => self.open_stencil_aperture(),
+            Pending::StencilAperture => {
+                // The window takes the collected pads with it; the shell's
+                // selection slots play no part in what it shows.
+                let pads = self.picks().seed_order();
+                self.open_stencil_aperture(pads);
+                self.clear_selection();
+            }
         }
     }
 

@@ -12,7 +12,7 @@ impl Shell {
     /// A copper pad has one, and a paste opening carried in from a library or a
     /// previous edit has its own: showing a dash for it read as missing data.
     pub(super) fn source_size_mm(&self) -> Option<(f64, f64)> {
-        let (index, object) = self.paste_source().or_else(|| self.selected_paste())?;
+        let (index, object) = self.paste_source()?;
         let layer = self.board.layers.get(index)?;
         let code = layer.objects.get(object)?.aperture;
         aperture_size_mm(layer, code)
@@ -114,17 +114,15 @@ impl Shell {
 
     /// The source's layer index and name, its D-code and its shape.
     fn stencil_source_info(&self) -> Option<(usize, String, u32, Option<ApertureShape>)> {
-        self.selected_paste()
-            .or_else(|| self.paste_source())
-            .map(|(index, object)| {
-                let layer = &self.board.layers[index];
-                let code = layer.objects[object].aperture;
-                let shape = layer
-                    .apertures
-                    .get(&code)
-                    .map(|aperture| aperture.shape.clone());
-                (index, layer.name.clone(), code, shape)
-            })
+        self.paste_source().map(|(index, object)| {
+            let layer = &self.board.layers[index];
+            let code = layer.objects[object].aperture;
+            let shape = layer
+                .apertures
+                .get(&code)
+                .map(|aperture| aperture.shape.clone());
+            (index, layer.name.clone(), code, shape)
+        })
     }
 
     /// Graphic, Footprint or Library.

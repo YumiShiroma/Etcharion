@@ -186,8 +186,9 @@ flashes on the top or bottom layer, a second click takes a pad back out and a bo
 adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer
 or a paste opening is refused at the click with the command's wording. The right
 button builds the window from the collected pads alone and drops the arm; `Esc`
-drops the tool and the pads with it. The window never reads the selection that
-existed before the command was chosen.
+drops the tool and the pads with it. The window keeps its own copy of that set:
+`paste_source` reads it and never the selection slots, so the opening cannot be
+seeded by whatever was selected before the command or after it.
 
 While a tool waits for objects:
 

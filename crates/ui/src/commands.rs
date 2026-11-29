@@ -185,6 +185,22 @@ impl Picks {
         hits
     }
 
+    /// Every object as `(layer, object)`, primary first.
+    ///
+    /// A window is seeded from the pointer's last pick, then the earlier ones,
+    /// so the pad the operator finished on owns the fields. The route hands the
+    /// window this list; it never reads the shell's selection slots again.
+    pub(crate) fn seed_order(&self) -> Vec<(usize, usize)> {
+        let mut hits = self.hits();
+        if let Some(primary) = self.primary {
+            hits.retain(|other| *other != primary);
+            hits.insert(0, primary);
+        }
+        hits.into_iter()
+            .map(|hit| (hit.layer, hit.object))
+            .collect()
+    }
+
     /// Every object as `(layer, object)`.
     pub(crate) fn targets(&self) -> Vec<(usize, usize)> {
         self.hits()
@@ -454,6 +470,19 @@ mod tests {
         );
         assert_eq!(refusal(Pending::StencilAperture, 1), None);
         assert_eq!(refusal(Pending::StencilAperture, 4), None);
+    }
+
+    #[test]
+    fn the_stencil_window_is_seeded_primary_first_from_the_collected_pads() {
+        let mut picks = Picks::default();
+        assert!(picks.seed_order().is_empty());
+        picks.collect(hit(0, 1));
+        picks.collect(hit(1, 2));
+        assert_eq!(
+            picks.seed_order(),
+            vec![(1, 2), (0, 1)],
+            "the last pick seeds the window, the earlier ones follow"
+        );
     }
 
     #[test]

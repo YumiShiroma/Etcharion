@@ -21,18 +21,18 @@ impl Shell {
             .and_then(|object| layer.object_points(object).first().copied())
     }
 
-    /// The selected copper pads on the source layer, primary first.
-    fn selected_pads(&self) -> Vec<Point> {
+    /// The collected copper pads on the source layer, primary first.
+    fn collected_pads(&self) -> Vec<Point> {
         let Some((layer_index, _)) = self.source_flash() else {
             return Vec::new();
         };
         let layer = &self.board.layers[layer_index];
         let mut pads = self.paste_seed().into_iter().collect::<Vec<_>>();
-        for hit in self.selected_hits() {
-            if hit.layer != layer_index {
+        for (index, object_index) in &self.ui.stencil_paste.pads {
+            if *index != layer_index {
                 continue;
             }
-            let Some(object) = layer.objects.get(hit.object) else {
+            let Some(object) = layer.objects.get(*object_index) else {
                 continue;
             };
             if object.kind != ObjectKind::Flash {
@@ -127,7 +127,7 @@ impl Shell {
             ShowPads::PairX | ShowPads::PairY => 2,
             ShowPads::Quad => 4,
         };
-        let mut candidates = self.selected_pads();
+        let mut candidates = self.collected_pads();
         let mut centre = seed;
         if candidates.len() < wanted {
             let (pads, part) = self.footprint_candidates();
