@@ -1,0 +1,107 @@
+//! The settings file a load could not use; it is kept, never overwritten.
+
+use super::tests::current_ribbons;
+use super::*;
+
+#[test]
+fn a_broken_layout_is_kept_before_the_defaults_are_written() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let broken = "{ this is not a layout";
+    std::fs::write(&path, broken).unwrap();
+
+    let loaded = Layout::load_from(Some(&path), &Privacy::default());
+    let note = loaded
+        .load_note
+        .clone()
+        .expect("the broken file is reported");
+    assert!(note.moved, "the broken file was not set aside");
+    assert!(
+        note.kept
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
+            .starts_with("layout.json.broken-"),
+        "wrong backup name: {}",
+        note.kept.display()
+    );
+    assert!(note.kept.exists(), "the old file is gone");
+    assert_eq!(
+        std::fs::read_to_string(&note.kept).unwrap(),
+        broken,
+        "the old contents changed"
+    );
+    assert!(
+        path.exists(),
+        "the defaults were not written after the old file was safe"
+    );
+    let localizer = crate::Localizer::new("en").unwrap();
+    let text = note.text(&localizer);
+    assert!(text.contains("could not be read"), "{text}");
+    assert!(
+        text.contains(&note.kept.display().to_string()),
+        "the window does not say where the old file went: {text}"
+    );
+
+    let mut cleared = loaded;
+    cleared.load_note = None;
+    assert_eq!(cleared, Layout::default());
+}
+
+#[test]
+fn an_older_layout_is_kept_and_the_defaults_say_so() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let old = Layout {
+        version: 0,
+        theme: "light".to_owned(),
+        ..Layout::default()
+    };
+    let text = serde_json::to_string(&old).unwrap();
+    std::fs::write(&path, &text).unwrap();
+
+    let loaded = Layout::load_from(Some(&path), &Privacy::default());
+    let note = loaded
+        .load_note
+        .clone()
+        .expect("the old version is reported");
+    assert!(note.moved, "the old file was not set aside");
+    assert_eq!(
+        note.reason,
+        crate::layout_io::LayoutLoadReason::OldVersion(0),
+        "the note does not say which version"
+    );
+    assert!(note.kept.exists());
+    assert_eq!(std::fs::read_to_string(&note.kept).unwrap(), text);
+    let mut cleared = loaded;
+    cleared.load_note = None;
+    assert_eq!(cleared, Layout::default());
+}
+
+#[test]
+fn a_hand_arranged_ribbon_survives_a_restart_byte_for_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let mut layout = Layout::default();
+    current_ribbons(&mut layout);
+    assert!(crate::ribbon::move_to(&mut layout, Mode::Dfm, 0, 4));
+    assert!(crate::ribbon::insert_separator(
+        &mut layout,
+        Mode::Dfm,
+        Some(1)
+    ));
+    let hand = crate::ribbon::order(&layout, Mode::Dfm);
+    layout.save_to(&path).unwrap();
+
+    let back = Layout::load_from(Some(&path), &Privacy::default());
+    assert_eq!(
+        crate::ribbon::order(&back, Mode::Dfm),
+        hand,
+        "the hand-arranged order changed across a restart"
+    );
+    assert_eq!(
+        serde_json::to_string(&back.ribbons).unwrap(),
+        serde_json::to_string(&layout.ribbons).unwrap(),
+        "the stored ribbon map changed across a restart"
+    );
+}

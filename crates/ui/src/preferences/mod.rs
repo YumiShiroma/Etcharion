@@ -540,6 +540,7 @@ impl Shell {
     fn preferences_footer(&mut self, ui: &mut egui::Ui) {
         ui.add_space(8.0);
         ui.separator();
+        self.preferences_load_note(ui);
         let dirty = apply_enabled(&self.layout, &self.applied);
         let mut apply = false;
         let mut close_after = false;
@@ -618,6 +619,26 @@ impl Shell {
                 self.preferences.open = false;
             }
         }
+    }
+
+    /// The notice that an unusable settings file was kept rather than lost.
+    fn preferences_load_note(&mut self, ui: &mut egui::Ui) {
+        let Some(note) = self.layout.load_note.clone() else {
+            return;
+        };
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(note.text(&self.localizer))
+                    .size(9.5)
+                    .color(self.theme.warn()),
+            );
+            if ui
+                .small_button(self.localizer.tr("prefs-note-dismiss"))
+                .clicked()
+            {
+                self.layout.load_note = None;
+            }
+        });
     }
 
     /// Writes the layout now; returns whether the file was written.

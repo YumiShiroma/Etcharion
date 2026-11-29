@@ -14,6 +14,7 @@ use std::path::PathBuf;
 use eframe::egui;
 use serde::{Deserialize, Serialize};
 
+use crate::layout_io::{LayoutLoadNote, LayoutLoadReason};
 use crate::privacy::Privacy;
 
 /// Distance from the window edge to the chrome.
@@ -435,6 +436,11 @@ pub struct Layout {
     /// The bottom part overlay's flash and draw colours.
     #[serde(default = "parts_colours")]
     pub bottom_parts_colours: etcharion_model::LayerColors,
+    /// What happened to a settings file this session could not use.
+    ///
+    /// Session-only: never written, and cleared when the window's notice is dismissed.
+    #[serde(skip)]
+    pub(crate) load_note: Option<LayoutLoadNote>,
 }
 
 impl Default for Layout {
@@ -516,6 +522,7 @@ impl Default for Layout {
             parts_order: crate::stack_order::PartsOrder::default(),
             top_parts_colours: parts_colours(),
             bottom_parts_colours: parts_colours(),
+            load_note: None,
         }
     }
 }
@@ -670,47 +677,40 @@ pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
 }
 
 impl Layout {
-    /// Loads the saved layout with `origin` recorded as the newest path.
-    ///
-    /// The board the command line opened belongs in the same list as the ones
-    /// opened from the interface; a private folder is never recorded, and a
-    /// stale entry under one is dropped as the file is read.
-    pub(crate) fn load_for(origin: Option<&std::path::Path>, privacy: &Privacy) -> Self {
-        let mut layout = Self::load_from(config_path().as_deref(), privacy);
-        if let Some(path) = origin
-            && privacy.may_remember(path)
-        {
-            remember(
-                &mut layout.recent,
-                &path.display().to_string(),
-                layout.recent_count,
-            );
-        }
-        layout
-    }
-
-    /// Reads the layout, falling back to defaults for a missing or broken file.
-    #[must_use]
-    pub fn load() -> Self {
-        Self::load_from(config_path().as_deref(), &Privacy::from_env(false))
-    }
-
     /// Reads the layout at `path`, or the defaults when it is absent or
     /// refused.
-    fn load_from(path: Option<&std::path::Path>, privacy: &Privacy) -> Self {
+    pub(crate) fn load_from(path: Option<&std::path::Path>, privacy: &Privacy) -> Self {
         let Some(path) = path else {
             return Self::default();
         };
         if !path.exists() {
             return Self::default();
         }
-        let mut layout = etcharion_model::json::read_text(path)
+        let parsed = etcharion_model::json::read_text(path)
             .ok()
-            .and_then(|text| Self::from_json(&text).ok())
-            .unwrap_or_default();
+            .and_then(|text| Self::from_json(&text).ok());
+        let Some(mut layout) = parsed else {
+            let mut layout = Self::default();
+            let (note, moved) =
+                crate::layout_io::set_aside(path, "broken", LayoutLoadReason::Broken);
+            layout.load_note = Some(note);
+            if moved {
+                let _ = layout.save_to(path);
+            }
+            return layout;
+        };
         if layout.version < LAYOUT_VERSION {
-            layout = Self::default();
-            layout.save();
+            let version = layout.version;
+            let (note, moved) =
+                crate::layout_io::set_aside(path, "old", LayoutLoadReason::OldVersion(version));
+            let defaults = Self {
+                load_note: Some(note),
+                ..Self::default()
+            };
+            if moved {
+                let _ = defaults.save_to(path);
+            }
+            return defaults;
         }
         // A private entry left by an earlier run is dropped before anything
         // reads the list and before a migration can write the file again.
@@ -749,7 +749,7 @@ impl Layout {
             layout.ui_scale = scale;
             layout.panel_ratio_tolerance = ratio;
             layout.preferences_topic = topic;
-            layout.save();
+            let _ = layout.save_to(path);
         }
         layout
     }
@@ -994,3 +994,7 @@ mod base_tests {
 #[cfg(test)]
 #[path = "layout_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "layout_load_tests.rs"]
+mod load_tests;

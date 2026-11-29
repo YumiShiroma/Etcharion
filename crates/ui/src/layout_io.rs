@@ -1,12 +1,93 @@
-//! The filesystem edge of `layout.json`: an explicit save that can report it
-//! failed, with the text written beside the file and renamed over it so a full
-//! disk leaves the previous settings intact.
+//! Reading and writing `layout.json`, and what happens to a file we cannot use.
+//!
+//! The document and its shape stay in [`crate::layout`]; this module owns the
+//! filesystem edge so a broken file can be kept beside the defaults instead of
+//! being overwritten, and so an explicit save can report a failure.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use crate::layout::Layout;
+use crate::layout::{Layout, config_path, remember};
+
+/// Why a saved settings file was set aside instead of read.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum LayoutLoadReason {
+    /// The file could not be parsed or failed validation.
+    Broken,
+    /// The file was written by an older revision and cannot be migrated.
+    OldVersion(u32),
+}
+
+/// What happened to a settings file this session could not use.
+///
+/// It is not part of the document: `serde` skips it, and it exists so the
+/// window can say where the old file went instead of silently starting over.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct LayoutLoadNote {
+    /// Where the unusable file was put, or the original path when it could not
+    /// be moved and was therefore left untouched.
+    pub(crate) kept: PathBuf,
+    /// Whether the file really moved aside. A file that did not move must not
+    /// be overwritten by the defaults.
+    pub(crate) moved: bool,
+    /// Why the file was set aside.
+    pub(crate) reason: LayoutLoadReason,
+}
+
+impl LayoutLoadNote {
+    /// The sentence the status line and the Preferences window show.
+    pub(crate) fn text(&self, localizer: &crate::Localizer) -> String {
+        let path = self.kept.display().to_string();
+        match (self.reason, self.moved) {
+            (LayoutLoadReason::Broken, true) => {
+                localizer.tr_args("prefs-layout-broken", &[("path", path)])
+            }
+            (LayoutLoadReason::Broken, false) => {
+                localizer.tr_args("prefs-layout-keep-failed", &[("path", path)])
+            }
+            (LayoutLoadReason::OldVersion(version), true) => localizer.tr_args(
+                "prefs-layout-old-version",
+                &[("version", version.to_string()), ("path", path)],
+            ),
+            (LayoutLoadReason::OldVersion(version), false) => localizer.tr_args(
+                "prefs-layout-version-keep-failed",
+                &[("version", version.to_string()), ("path", path)],
+            ),
+        }
+    }
+}
 
 impl Layout {
+    /// Loads the saved layout with `origin` recorded as the newest path.
+    ///
+    /// The board the command line opened belongs in the same list as the ones
+    /// opened from the interface; a private folder is never recorded, and a
+    /// stale entry under one is dropped as the file is read.
+    pub(crate) fn load_for(
+        origin: Option<&std::path::Path>,
+        privacy: &crate::privacy::Privacy,
+    ) -> Self {
+        let mut layout = Self::load_from(config_path().as_deref(), privacy);
+        if let Some(path) = origin
+            && privacy.may_remember(path)
+        {
+            remember(
+                &mut layout.recent,
+                &path.display().to_string(),
+                layout.recent_count,
+            );
+        }
+        layout
+    }
+
+    /// Reads the layout, falling back to defaults for a missing or broken file.
+    #[must_use]
+    pub fn load() -> Self {
+        Self::load_from(
+            config_path().as_deref(),
+            &crate::privacy::Privacy::from_env(false),
+        )
+    }
+
     /// Writes the layout to `path` and reports a failure to the caller.
     ///
     /// The text is written beside the file and renamed over it, so a full disk
@@ -29,5 +110,47 @@ impl Layout {
             return Err(format!("{}: {error}", path.display()));
         }
         Ok(())
+    }
+}
+
+/// Moves an unusable settings file aside, never overwriting it.
+///
+/// The first name is `layout.json.<suffix>-<unix-seconds>`; a second file with
+/// the same name in the same second gets `-1`, `-2`, and so on. A failed rename
+/// returns the original path with `moved = false`, and the caller must then
+/// leave the file untouched.
+pub(crate) fn set_aside(
+    path: &Path,
+    suffix: &str,
+    reason: LayoutLoadReason,
+) -> (LayoutLoadNote, bool) {
+    let stamp = crate::now_secs();
+    let name = path.file_name().map_or_else(
+        || "layout.json".to_owned(),
+        |name| name.to_string_lossy().into_owned(),
+    );
+    let mut candidate = path.with_file_name(format!("{name}.{suffix}-{stamp}"));
+    let mut counter = 1;
+    while candidate.exists() {
+        candidate = path.with_file_name(format!("{name}.{suffix}-{stamp}-{counter}"));
+        counter += 1;
+    }
+    match std::fs::rename(path, &candidate) {
+        Ok(()) => (
+            LayoutLoadNote {
+                kept: candidate,
+                moved: true,
+                reason,
+            },
+            true,
+        ),
+        Err(_) => (
+            LayoutLoadNote {
+                kept: path.to_path_buf(),
+                moved: false,
+                reason,
+            },
+            false,
+        ),
     }
 }

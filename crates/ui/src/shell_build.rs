@@ -39,6 +39,13 @@ impl Shell {
         (gpu, scene, lit_pixels, drawn_instances, adapter)
     }
 
+    /// Puts a kept settings file's new path in the status line at startup.
+    fn report_load_note(&mut self) {
+        if let Some(note) = self.layout.load_note.clone() {
+            self.saved = Some(note.text(&self.localizer));
+        }
+    }
+
     /// The layout for this board, with its origins adopted from the saved data.
     pub(crate) fn initial_layout(
         board: &mut Board,
@@ -174,6 +181,7 @@ impl Shell {
             },
         };
         shell.adopt_tool_defaults();
+        shell.report_load_note();
         Ok(shell)
     }
 }
