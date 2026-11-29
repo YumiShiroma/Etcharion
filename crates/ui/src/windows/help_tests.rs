@@ -147,6 +147,44 @@ fn every_help_key_exists_in_both_languages() {
 }
 
 #[test]
+fn every_topic_row_names_present_keys_and_lowercase_keywords() {
+    for (index, topic) in HelpTopic::ALL.into_iter().enumerate() {
+        assert_eq!(
+            topic as usize, index,
+            "{topic:?} must keep its place in the table"
+        );
+        let row = crate::windows::help_topics::facts(topic);
+        assert!(!row.title.is_empty(), "{topic:?}: no title key");
+        assert!(!row.intro.is_empty(), "{topic:?}: no intro key");
+        assert!(!row.keywords.is_empty(), "{topic:?}: no keywords key");
+        assert!(!row.windows.is_empty(), "{topic:?}: no window");
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).unwrap();
+            for key in [row.title, row.intro] {
+                assert!(localizer.has(key), "{locale}: {key} is missing");
+            }
+            for (name, purpose) in row.windows {
+                for key in [name, purpose] {
+                    assert!(localizer.has(key), "{locale}: {key} is missing");
+                }
+            }
+            let keywords = localizer.tr(row.keywords);
+            assert!(
+                !keywords.trim().is_empty(),
+                "{locale}: {} has no words",
+                row.keywords
+            );
+            assert_eq!(
+                keywords,
+                keywords.to_lowercase(),
+                "{locale}: {} must be lowercase for the search",
+                row.keywords
+            );
+        }
+    }
+}
+
+#[test]
 fn every_section_has_a_title_a_body_and_no_empty_step() {
     for topic in HelpTopic::ALL {
         let list = sections(topic);

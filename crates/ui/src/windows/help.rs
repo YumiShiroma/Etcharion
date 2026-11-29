@@ -7,6 +7,7 @@
 
 use crate::windows::help_clips::draw_help_clip;
 use crate::windows::help_sections::{Section, sections};
+use crate::windows::help_topics;
 use crate::windows::help_type::{
     BLOCK_GAP, BODY, CHECK, CHECK_LABEL, Guide, HEADING, MEANING, MEASURE, SECTION_GAP, STEP, TERM,
     TITLE,
@@ -18,6 +19,10 @@ use crate::windows::topic_window::{
 use crate::*;
 
 /// One help page.
+///
+/// The discriminant is the topic's row in `help_topics::TOPICS`, so the table
+/// is looked up without a second `match`.
+#[repr(usize)]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum HelpTopic {
     /// Opening a board and finding your way around.
@@ -77,139 +82,27 @@ impl HelpTopic {
 
     /// The group heading above the topic in the list.
     fn group(self) -> &'static str {
-        match self {
-            Self::Start => "help-group-basics",
-            Self::Window => "help-group-basics",
-            Self::Cam => "help-group-basics",
-            Self::Select => "help-group-basics",
-            Self::Edit => "help-group-basics",
-            Self::Apertures => "help-group-basics",
-            Self::Panel => "help-group-modes",
-            Self::Stencil => "help-group-modes",
-            Self::Dfm => "help-group-modes",
-            Self::Reports => "help-group-modes",
-            Self::Files => "help-group-system",
-            Self::Origins => "help-group-system",
-            Self::Prefs => "help-group-system",
-            Self::Keys => "help-group-system",
-            Self::Limits => "help-group-system",
-            Self::Trouble => "help-group-system",
-        }
+        help_topics::facts(self).group
     }
 
     /// Title key.
     fn title(self) -> &'static str {
-        match self {
-            Self::Start => "help-topic-start",
-            Self::Window => "help-topic-window",
-            Self::Cam => "help-topic-cam",
-            Self::Select => "help-topic-select",
-            Self::Edit => "help-topic-edit",
-            Self::Apertures => "help-topic-apertures",
-            Self::Panel => "help-topic-panel",
-            Self::Stencil => "help-topic-stencil",
-            Self::Dfm => "help-topic-dfm",
-            Self::Reports => "help-topic-reports",
-            Self::Files => "help-topic-files",
-            Self::Origins => "help-topic-origins",
-            Self::Prefs => "help-topic-preferences",
-            Self::Keys => "help-topic-keys",
-            Self::Limits => "help-topic-limits",
-            Self::Trouble => "help-topic-trouble",
-        }
+        help_topics::facts(self).title
     }
 
     /// One line saying what the page is for.
     fn intro(self) -> &'static str {
-        match self {
-            Self::Start => "help-start-intro",
-            Self::Window => "help-window-intro",
-            Self::Cam => "help-cam-intro",
-            Self::Select => "help-select-intro",
-            Self::Edit => "help-edit-intro",
-            Self::Apertures => "help-apertures-intro",
-            Self::Panel => "help-panel-intro",
-            Self::Stencil => "help-stencil-intro",
-            Self::Dfm => "help-dfm-intro",
-            Self::Reports => "help-reports-intro",
-            Self::Files => "help-files-intro",
-            Self::Origins => "help-origins-intro",
-            Self::Prefs => "help-preferences-intro",
-            Self::Keys => "help-keys-intro",
-            Self::Limits => "help-limits-intro",
-            Self::Trouble => "help-trouble-intro",
-        }
+        help_topics::facts(self).intro
     }
 
     /// The words a search should match beyond the title.
     fn keywords(self) -> &'static str {
-        match self {
-            Self::Start => "help-start-keywords",
-            Self::Window => "help-window-keywords",
-            Self::Cam => "help-cam-keywords",
-            Self::Select => "help-select-keywords",
-            Self::Edit => "help-edit-keywords",
-            Self::Apertures => "help-apertures-keywords",
-            Self::Panel => "help-panel-keywords",
-            Self::Stencil => "help-stencil-keywords",
-            Self::Dfm => "help-dfm-keywords",
-            Self::Reports => "help-reports-keywords",
-            Self::Files => "help-files-keywords",
-            Self::Origins => "help-origins-keywords",
-            Self::Prefs => "help-preferences-keywords",
-            Self::Keys => "help-keys-keywords",
-            Self::Limits => "help-limits-keywords",
-            Self::Trouble => "help-trouble-keywords",
-        }
+        help_topics::facts(self).keywords
     }
 
     /// The windows this page talks about, as (name key, purpose key).
     fn windows(self) -> &'static [(&'static str, &'static str)] {
-        match self {
-            Self::Start => &[("help-start-w1n", "help-start-w1p")],
-            Self::Window => &[("help-window-w1n", "help-window-w1p")],
-            Self::Cam => &[
-                ("help-cam-w1n", "help-cam-w1p"),
-                ("help-cam-w2n", "help-cam-w2p"),
-            ],
-            Self::Select => &[
-                ("help-select-w1n", "help-select-w1p"),
-                ("help-select-w2n", "help-select-w2p"),
-            ],
-            Self::Edit => &[
-                ("help-edit-w1n", "help-edit-w1p"),
-                ("help-edit-w2n", "help-edit-w2p"),
-                ("help-edit-w3n", "help-edit-w3p"),
-                ("help-edit-w4n", "help-edit-w4p"),
-            ],
-            Self::Apertures => &[
-                ("help-apertures-w1n", "help-apertures-w1p"),
-                ("help-apertures-w2n", "help-apertures-w2p"),
-                ("help-apertures-w3n", "help-apertures-w3p"),
-            ],
-            Self::Panel => &[("help-panel-w1n", "help-panel-w1p")],
-            Self::Stencil => &[
-                ("help-stencil-w1n", "help-stencil-w1p"),
-                ("help-stencil-w2n", "help-stencil-w2p"),
-            ],
-            Self::Dfm => &[
-                ("help-dfm-w1n", "help-dfm-w1p"),
-                ("help-dfm-w2n", "help-dfm-w2p"),
-            ],
-            Self::Reports => &[
-                ("help-reports-w1n", "help-reports-w1p"),
-                ("help-reports-w2n", "help-reports-w2p"),
-            ],
-            Self::Files => &[
-                ("help-files-w1n", "help-files-w1p"),
-                ("help-files-w2n", "help-files-w2p"),
-            ],
-            Self::Origins => &[("help-origins-w1n", "help-origins-w1p")],
-            Self::Prefs => &[("help-preferences-w1n", "help-preferences-w1p")],
-            Self::Keys => &[("help-keys-w1n", "help-keys-w1p")],
-            Self::Limits => &[("help-limits-w1n", "help-limits-w1p")],
-            Self::Trouble => &[("help-trouble-w1n", "help-trouble-w1p")],
-        }
+        help_topics::facts(self).windows
     }
 }
 
