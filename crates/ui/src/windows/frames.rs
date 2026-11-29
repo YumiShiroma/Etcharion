@@ -124,25 +124,63 @@ impl Shell {
                 .size(9.5)
                 .color(self.theme.text_tertiary()),
         );
-        let Some(entry) = self.current_frame() else {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("frame-no-frame"))
-                        .size(10.0)
-                        .color(self.theme.text_tertiary()),
-                );
-                if ui.button(self.localizer.tr("frame-import")).clicked() {
-                    self.open_frame_import();
-                }
-                if ui
-                    .button(self.localizer.tr("frame-library-button"))
-                    .clicked()
-                {
-                    self.open_frame_library();
-                }
+        match self.current_frame() {
+            Some(entry) => self.stencil_frame_chosen(ui, &entry),
+            None => self.stencil_frame_empty(ui),
+        }
+    }
+
+    /// The card before a frame exists: the invitation, inside the same field.
+    fn stencil_frame_empty(&mut self, ui: &mut egui::Ui) {
+        let mut import = false;
+        let mut library = false;
+        egui::Frame::NONE
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(6.0)
+            .inner_margin(6)
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let (rect, _) =
+                        ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
+                    self.paint_empty_frame_thumbnail(ui.painter(), rect);
+                    ui.vertical(|ui| {
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("frame-no-frame"))
+                                .size(11.0)
+                                .color(self.theme.text_secondary()),
+                        );
+                        ui.label(
+                            egui::RichText::new(self.localizer.tr("frame-origin-centre"))
+                                .size(10.0)
+                                .color(self.theme.text_tertiary()),
+                        );
+                    });
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.vertical(|ui| {
+                            if ui
+                                .button(self.localizer.tr("frame-library-button"))
+                                .clicked()
+                            {
+                                library = true;
+                            }
+                            if ui.button(self.localizer.tr("frame-import")).clicked() {
+                                import = true;
+                            }
+                        });
+                    });
+                });
             });
-            return;
-        };
+        if library {
+            self.open_frame_library();
+        }
+        if import {
+            self.open_frame_import();
+        }
+    }
+
+    /// The card holding the chosen frame.
+    fn stencil_frame_chosen(&mut self, ui: &mut egui::Ui, entry: &FrameEntry) {
         let mut library = false;
         let mut import = false;
         let size = match entry.corner_mm() {
@@ -183,7 +221,7 @@ impl Shell {
                 ui.horizontal(|ui| {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(64.0, 64.0), egui::Sense::hover());
-                    self.paint_frame_thumbnail(ui.painter(), rect, &entry);
+                    self.paint_frame_thumbnail(ui.painter(), rect, entry);
                     ui.vertical(|ui| {
                         ui.label(egui::RichText::new(&entry.name).size(11.5));
                         ui.label(
@@ -222,6 +260,65 @@ impl Shell {
     }
 
     /// The frame's thumbnail: its own contour, scaled, with the centre cross.
+    /// The placeholder contour: a dashed edge, corner ticks and the centre
+    /// cross, so the empty card already shows the shape a frame will take.
+    fn paint_empty_frame_thumbnail(&mut self, painter: &egui::Painter, rect: egui::Rect) {
+        painter.rect_filled(rect, 5.0, self.theme.background());
+        painter.rect_stroke(
+            rect,
+            5.0,
+            egui::Stroke::new(1.0, self.theme.panel_stroke()),
+            egui::StrokeKind::Inside,
+        );
+        let inner = rect.shrink(10.0);
+        let faint = self.theme.text_tertiary();
+        let dash = 3.0;
+        let mut x = inner.left();
+        while x < inner.right() {
+            let end = (x + dash).min(inner.right());
+            painter.line_segment(
+                [egui::pos2(x, inner.top()), egui::pos2(end, inner.top())],
+                egui::Stroke::new(1.0, faint),
+            );
+            painter.line_segment(
+                [
+                    egui::pos2(x, inner.bottom()),
+                    egui::pos2(end, inner.bottom()),
+                ],
+                egui::Stroke::new(1.0, faint),
+            );
+            x += dash * 2.0;
+        }
+        let mut y = inner.top();
+        while y < inner.bottom() {
+            let end = (y + dash).min(inner.bottom());
+            painter.line_segment(
+                [egui::pos2(inner.left(), y), egui::pos2(inner.left(), end)],
+                egui::Stroke::new(1.0, faint),
+            );
+            painter.line_segment(
+                [egui::pos2(inner.right(), y), egui::pos2(inner.right(), end)],
+                egui::Stroke::new(1.0, faint),
+            );
+            y += dash * 2.0;
+        }
+        let centre = inner.center();
+        painter.line_segment(
+            [
+                egui::pos2(centre.x - 6.0, centre.y),
+                egui::pos2(centre.x + 6.0, centre.y),
+            ],
+            egui::Stroke::new(1.0, faint),
+        );
+        painter.line_segment(
+            [
+                egui::pos2(centre.x, centre.y - 6.0),
+                egui::pos2(centre.x, centre.y + 6.0),
+            ],
+            egui::Stroke::new(1.0, faint),
+        );
+    }
+
     fn paint_frame_thumbnail(
         &mut self,
         painter: &egui::Painter,

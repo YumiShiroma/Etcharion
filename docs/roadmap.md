@@ -1015,3 +1015,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.955 | **done** — the Help text and the Russian guide name the Stencil frame card and library, the 44 `LayerType` names against the eight filter buckets, the exact `New aperture` status and the stencil export datum, and the split between the automatic per-change save and the explicit `Apply` |
 
 | 0.0.956 | **done** — the datum marker follows the mode: Stencil draws its own origin once it is set instead of leaving the cross at `Space`, so the command is visible; the empty Stencil frame card offers `Library…` beside `Import…` |
+| 0.0.957 | **done** — the Stencil frame card is drawn before a frame exists: a placeholder contour with a centre cross and the invitation sit in the same card, so the section has one shape from the first launch |
