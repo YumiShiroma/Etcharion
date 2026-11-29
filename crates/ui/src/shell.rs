@@ -253,10 +253,12 @@ impl Shell {
             }
             return;
         };
-        // Rotate and mirror turn around the space origin, the point the user
+        // Rotate and mirror turn around the mode's datum, the point the user
         // sets in Origins, not around the selection: a group keeps its place
-        // relative to the board datum when it is rotated or flipped.
-        let pivot = self.board.origins.space();
+        // relative to the datum when it is rotated or flipped. In Stencil that
+        // is the stencil origin when one is set, so a paste edit turns around
+        // the point the operator aligned the job to.
+        let pivot = crate::origins_ui::transform_pivot(self.mode, self.board.origins);
         let step = (f64::from(amount) * 1_000_000.0) as i64;
 
         let result = match action {

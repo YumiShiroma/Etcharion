@@ -71,6 +71,15 @@ pub(crate) fn datum(mode: Mode, origins: Origins) -> Point {
 
 /// The key naming the datum the coordinates are read from.
 ///
+/// The point an edit turns around: rotate, mirror and the zoom anchor.
+///
+/// It is the datum the mode displays, so a Stencil job turns around its own
+/// origin — the point the operator aligned the paste to — and every other mode
+/// keeps turning around `Space`.
+pub(crate) fn transform_pivot(mode: Mode, origins: Origins) -> Point {
+    datum(mode, origins)
+}
+
 /// In Stencil that is the stencil origin only when one is set; otherwise the
 /// project origin is the datum, and the report says so.
 pub(crate) fn datum_key(mode: Mode, origins: Origins) -> &'static str {
@@ -173,5 +182,20 @@ mod tests {
                 assert!(localizer.has(key), "{locale} is missing {key}");
             }
         }
+    }
+
+    #[test]
+    fn an_edit_turns_around_the_datum_the_mode_shows() {
+        let mut origins = Origins::default();
+        origins.set(OriginKind::Space, Some(point(10, 20)));
+        origins.set(OriginKind::Stencil, Some(point(1, 2)));
+        assert_eq!(transform_pivot(Mode::Cam, origins), point(10, 20));
+        assert_eq!(transform_pivot(Mode::Stencil, origins), point(1, 2));
+        origins.set(OriginKind::Stencil, None);
+        assert_eq!(
+            transform_pivot(Mode::Stencil, origins),
+            point(10, 20),
+            "without its own datum Stencil falls back to Space"
+        );
     }
 }

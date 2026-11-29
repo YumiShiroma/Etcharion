@@ -262,7 +262,7 @@ impl Shell {
 
     /// Applies a scale from the slider, anchored where the user chose.
     pub(crate) fn set_zoom(&mut self, new_scale: f32) {
-        let space = self.board.origins.space();
+        let space = crate::origins_ui::datum(self.mode, self.board.origins);
         let world = match self.layout.zoom_anchor {
             crate::layout::ZoomAnchor::Cursor => self.cursor.world.unwrap_or(self.camera.centre),
             crate::layout::ZoomAnchor::Centre => self.camera.centre,
@@ -289,7 +289,7 @@ impl Shell {
             ],
             crate::layout::ZoomAnchor::Centre => [viewport[0] * 0.5, viewport[1] * 0.5],
             crate::layout::ZoomAnchor::Origin => {
-                let space = self.board.origins.space();
+                let space = crate::origins_ui::datum(self.mode, self.board.origins);
                 let view = View::new(*self.camera, rect, pixels_per_point);
                 view.pixels([space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6])
             }
