@@ -174,19 +174,7 @@ impl FrameBook {
         etcharion_model::json::read::<Self>(path).unwrap_or_default()
     }
 
-    /// Writes the book and reports a failure to the caller.
-    ///
-    /// # Errors
-    ///
-    /// Returns the writer's sentence when the file cannot be written.
-    pub(crate) fn save(&self) -> Result<(), String> {
-        let Some(path) = path() else {
-            return Ok(());
-        };
-        self.save_to(&path)
-    }
-
-    /// The write of [`Self::save`], for a chosen destination.
+    /// Writes the book to `path`.
     fn save_to(&self, path: &Path) -> Result<(), String> {
         crate::layout_io::write_json(path, self)
     }
@@ -216,6 +204,11 @@ impl FrameBook {
     /// Returns the writer's sentence and leaves the book untouched when the
     /// file cannot be written.
     pub(crate) fn put(&mut self, entry: FrameEntry) -> Result<(), String> {
+        self.put_to(entry, path().as_deref())
+    }
+
+    /// The write of [`Self::put`], for a chosen book file.
+    fn put_to(&mut self, entry: FrameEntry, book: Option<&Path>) -> Result<(), String> {
         let before = self.clone();
         match self
             .frames
@@ -225,7 +218,11 @@ impl FrameBook {
             Some(existing) => *existing = entry,
             None => self.frames.push(entry),
         }
-        if let Err(error) = self.save() {
+        let saved = match book {
+            Some(path) => self.save_to(path),
+            None => Ok(()),
+        };
+        if let Err(error) = saved {
             *self = before;
             return Err(error);
         }
@@ -239,9 +236,18 @@ impl FrameBook {
     /// Returns the writer's sentence and leaves the entry in place when the
     /// file cannot be written.
     pub(crate) fn remove(&mut self, id: &str) -> Result<(), String> {
+        self.remove_from(id, path().as_deref())
+    }
+
+    /// The removal of [`Self::remove`], for a chosen book file.
+    pub(crate) fn remove_from(&mut self, id: &str, book: Option<&Path>) -> Result<(), String> {
         let before = self.clone();
         self.frames.retain(|entry| entry.id != id);
-        if let Err(error) = self.save() {
+        let saved = match book {
+            Some(path) => self.save_to(path),
+            None => Ok(()),
+        };
+        if let Err(error) = saved {
             *self = before;
             return Err(error);
         }
@@ -261,7 +267,37 @@ impl FrameBook {
         corner_mm: f64,
         line_mm: f64,
     ) -> Result<FrameEntry, String> {
-        let entry = FrameEntry {
+        let entry = self.rectangle_entry(name, width_mm, height_mm, corner_mm, line_mm);
+        self.put(entry.clone())?;
+        Ok(entry)
+    }
+
+    /// The addition of [`Self::add_rectangle`], for a chosen book file.
+    #[cfg(test)]
+    pub(crate) fn add_rectangle_to(
+        &mut self,
+        name: &str,
+        width_mm: f64,
+        height_mm: f64,
+        corner_mm: f64,
+        line_mm: f64,
+        book: Option<&Path>,
+    ) -> Result<FrameEntry, String> {
+        let entry = self.rectangle_entry(name, width_mm, height_mm, corner_mm, line_mm);
+        self.put_to(entry.clone(), book)?;
+        Ok(entry)
+    }
+
+    /// The entry the rectangle form describes, with the next free identifier.
+    fn rectangle_entry(
+        &self,
+        name: &str,
+        width_mm: f64,
+        height_mm: f64,
+        corner_mm: f64,
+        line_mm: f64,
+    ) -> FrameEntry {
+        FrameEntry {
             id: self.next_id(),
             name: name.to_owned(),
             kind: FrameKind::Rectangle {
@@ -270,9 +306,7 @@ impl FrameBook {
                 corner_mm,
                 line_mm,
             },
-        };
-        self.put(entry.clone())?;
-        Ok(entry)
+        }
     }
 
     /// Imports a Gerber file into the book and reports what it measured.

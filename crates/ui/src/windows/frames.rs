@@ -11,6 +11,8 @@
 //! every entry, says why a referenced file cannot be read, and imports through
 //! [`etcharion_project::read_frame`] without copying the file.
 
+use super::frames_art::{self, ThumbInk};
+use super::frames_view::{FrameRow, RECTANGLE_DEFAULTS};
 use crate::frame_book::FrameEntry;
 use crate::panels::layers::colour32;
 use crate::view::View;
@@ -35,12 +37,12 @@ pub(crate) struct FrameUi {
     pub(crate) rectangular: [f64; 4],
     /// The picker the import window shows.
     pub(crate) picker: crate::browser::Browser,
-    /// The entry whose drawing was read last, and the drawing or the refusal.
+    /// Every entry's drawing, by id, so a row and the card do not reopen a
+    /// referenced file every frame.
     ///
-    /// A frame is read in place, so the cache is keyed by entry: choosing
-    /// another entry reads its file, and choosing it again does not reopen the
-    /// same file every frame. A rectangle is rebuilt, never read.
-    loaded: Option<(String, Result<etcharion_project::FrameArtwork, String>)>,
+    /// Opening the library empties it: an edited file is read again for the next
+    /// cut. A rectangle is rebuilt, never read.
+    loaded: std::collections::BTreeMap<String, Result<etcharion_project::FrameArtwork, String>>,
 }
 
 impl Default for FrameUi {
@@ -52,16 +54,15 @@ impl Default for FrameUi {
             broken: std::collections::BTreeMap::new(),
             status_dirty: false,
             rectangle_form: false,
-            // The owner's sheet: 737 mm square, 4 mm corner and line.
-            rectangular: [737.0, 737.0, 4.0, 4.0],
+            rectangular: RECTANGLE_DEFAULTS,
             picker: crate::browser::Browser::default(),
-            loaded: None,
+            loaded: std::collections::BTreeMap::new(),
         }
     }
 }
 
 impl FrameUi {
-    /// The drawing of `entry`, reading its file only when the entry changes.
+    /// The drawing of `entry`, reading its file only the first time it is shown.
     ///
     /// # Errors
     ///
@@ -71,10 +72,10 @@ impl FrameUi {
         &mut self,
         entry: &FrameEntry,
     ) -> Result<&etcharion_project::FrameArtwork, String> {
-        if self.loaded.as_ref().is_none_or(|(id, _)| id != &entry.id) {
-            self.loaded = Some((entry.id.clone(), entry.artwork()));
+        if !self.loaded.contains_key(&entry.id) {
+            self.loaded.insert(entry.id.clone(), entry.artwork());
         }
-        match self.loaded.as_ref().map(|(_, loaded)| loaded) {
+        match self.loaded.get(&entry.id) {
             Some(Ok(artwork)) => Ok(artwork),
             Some(Err(error)) => Err(error.clone()),
             // Unreachable: the entry was stored just above.
@@ -91,6 +92,14 @@ enum FrameAction {
     Remove(String),
     /// Open the folder of its referenced file.
     Reveal(std::path::PathBuf),
+}
+
+/// The decisions one frame of the library window hands back to the caller.
+struct FrameWindow<'a> {
+    action: &'a mut Option<FrameAction>,
+    add_rectangle: &'a mut bool,
+    import: &'a mut bool,
+    close: &'a mut bool,
 }
 
 impl Shell {
@@ -276,101 +285,45 @@ impl Shell {
         }
     }
 
-    /// The frame's thumbnail: its own contour, scaled, with the centre cross.
-    /// The placeholder contour: a dashed edge, corner ticks and the centre
-    /// cross, so the empty card already shows the shape a frame will take.
-    fn paint_empty_frame_thumbnail(&mut self, painter: &egui::Painter, rect: egui::Rect) {
-        painter.rect_filled(rect, 5.0, self.theme.background());
-        painter.rect_stroke(
-            rect,
-            5.0,
-            egui::Stroke::new(1.0, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
-        );
-        let inner = rect.shrink(10.0);
-        let faint = self.theme.text_tertiary();
-        let dash = 3.0;
-        let mut x = inner.left();
-        while x < inner.right() {
-            let end = (x + dash).min(inner.right());
-            painter.line_segment(
-                [egui::pos2(x, inner.top()), egui::pos2(end, inner.top())],
-                egui::Stroke::new(1.0, faint),
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(x, inner.bottom()),
-                    egui::pos2(end, inner.bottom()),
-                ],
-                egui::Stroke::new(1.0, faint),
-            );
-            x += dash * 2.0;
+    /// The colours a thumbnail uses, with the accent border of a chosen entry.
+    fn frame_ink(&self, chosen: bool, broken: bool) -> ThumbInk {
+        let contour = if broken {
+            self.theme.danger()
+        } else {
+            colour32(self.layout.stencil_frame_colours.draw)
+        };
+        let border = if broken {
+            self.theme.danger()
+        } else if chosen {
+            self.theme.accent()
+        } else {
+            self.theme.panel_stroke()
+        };
+        ThumbInk {
+            field: self.theme.field(),
+            border,
+            contour,
+            cross: self.theme.text_secondary(),
+            accent: colour32(self.layout.stencil_frame_colours.flash),
         }
-        let mut y = inner.top();
-        while y < inner.bottom() {
-            let end = (y + dash).min(inner.bottom());
-            painter.line_segment(
-                [egui::pos2(inner.left(), y), egui::pos2(inner.left(), end)],
-                egui::Stroke::new(1.0, faint),
-            );
-            painter.line_segment(
-                [egui::pos2(inner.right(), y), egui::pos2(inner.right(), end)],
-                egui::Stroke::new(1.0, faint),
-            );
-            y += dash * 2.0;
-        }
-        let centre = inner.center();
-        painter.line_segment(
-            [
-                egui::pos2(centre.x - 6.0, centre.y),
-                egui::pos2(centre.x + 6.0, centre.y),
-            ],
-            egui::Stroke::new(1.0, faint),
-        );
-        painter.line_segment(
-            [
-                egui::pos2(centre.x, centre.y - 6.0),
-                egui::pos2(centre.x, centre.y + 6.0),
-            ],
-            egui::Stroke::new(1.0, faint),
-        );
     }
 
+    /// The empty card's placeholder: the shape a frame will take.
+    fn paint_empty_frame_thumbnail(&mut self, painter: &egui::Painter, rect: egui::Rect) {
+        let ink = self.frame_ink(false, false);
+        frames_art::paint_placeholder(painter, rect, &ink);
+    }
+
+    /// The chosen frame's thumbnail: the card's own artwork, scaled.
     fn paint_frame_thumbnail(
         &mut self,
         painter: &egui::Painter,
         rect: egui::Rect,
         entry: &FrameEntry,
     ) {
-        painter.rect_filled(rect, 5.0, self.theme.background());
-        painter.rect_stroke(
-            rect,
-            5.0,
-            egui::Stroke::new(1.0, self.theme.panel_stroke()),
-            egui::StrokeKind::Inside,
-        );
-        let inner = rect.shrink(6.0);
-        let colour = colour32(self.layout.stencil_frame_colours.draw);
-        if let Ok(artwork) = self.ui.frames.artwork(entry) {
-            paint_scaled(painter, inner, &artwork.layer, colour);
-        }
-        let accent = colour32(self.layout.stencil_frame_colours.flash);
-        let centre = inner.center();
-        painter.line_segment(
-            [
-                centre + egui::vec2(-6.0, 0.0),
-                centre + egui::vec2(6.0, 0.0),
-            ],
-            egui::Stroke::new(1.0, self.theme.text_secondary()),
-        );
-        painter.line_segment(
-            [
-                centre + egui::vec2(0.0, -6.0),
-                centre + egui::vec2(0.0, 6.0),
-            ],
-            egui::Stroke::new(1.0, self.theme.text_secondary()),
-        );
-        painter.circle_filled(centre, 1.6, accent);
+        let ink = self.frame_ink(true, false);
+        let artwork = self.ui.frames.artwork(entry).ok();
+        frames_art::paint_thumbnail(painter, rect, artwork.map(|artwork| &artwork.layer), &ink);
     }
 
     /// Draws the frame over the canvas, in Stencil mode only.
@@ -385,7 +338,7 @@ impl Shell {
         let colour = colour32(self.layout.stencil_frame_colours.draw);
         let view = View::new(*self.camera, rect, self.editors.ppp);
         if let Ok(artwork) = self.ui.frames.artwork(&entry) {
-            paint_placed(painter, view, &artwork.layer, datum, colour);
+            frames_art::paint_placed(painter, view, &artwork.layer, datum, colour);
         }
         // The origin marker says which point the frame is centred on.
         let centre = view.screen([datum.x.get() as f32 / 1e6, datum.y.get() as f32 / 1e6]);
@@ -411,7 +364,7 @@ impl Shell {
         self.ui.frames.status_dirty = true;
         // Opening the library reads the referenced files again, so an edited
         // frame is the one the next cut uses.
-        self.ui.frames.loaded = None;
+        self.ui.frames.loaded.clear();
     }
 
     /// Opens the Gerber picker for an import.
@@ -438,7 +391,7 @@ impl Shell {
                 self.layout.show_stencil_frame = true;
                 self.ui.frames.note = Some(note.clone());
                 self.ui.frames.status_dirty = true;
-                self.ui.frames.loaded = None;
+                self.ui.frames.loaded.clear();
                 self.saved = Some(note);
                 self.save_layout_now();
             }
@@ -468,6 +421,9 @@ impl Shell {
         if self.ui.frames.status_dirty {
             self.refresh_frame_statuses();
         }
+        // A row is marked from the frame the panel shows, not from the raw
+        // layout field, so the first entry is marked while it is in use.
+        let chosen = self.current_frame().map(|entry| entry.id);
         let mut open = true;
         let mut action = None;
         let mut add_rectangle = false;
@@ -481,83 +437,16 @@ impl Shell {
             .collapsible(false)
             .resizable(false)
             .show(ctx, |ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("frame-library-hint"))
-                        .size(9.5)
-                        .monospace()
-                        .color(self.theme.text_tertiary()),
-                );
-                ui.separator();
-                let entries = self.ui.frame_book.frames.clone();
-                if entries.is_empty() {
-                    ui.label(
-                        egui::RichText::new(self.localizer.tr("frame-library-empty"))
-                            .size(11.0)
-                            .color(self.theme.text_tertiary()),
-                    );
-                }
-                egui::ScrollArea::vertical()
-                    .id_salt("frame-library-rows")
-                    .max_height(270.0)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        for entry in &entries {
-                            if let Some(chosen) = self.frame_library_row(ui, entry) {
-                                action = Some(chosen);
-                            }
-                            ui.separator();
-                        }
-                    });
-                if self.ui.frames.rectangle_form {
-                    ui.horizontal(|ui| {
-                        for (index, key) in [
-                            (0, "frame-width"),
-                            (1, "frame-height"),
-                            (2, "frame-corner"),
-                            (3, "frame-line"),
-                        ] {
-                            ui.label(egui::RichText::new(self.localizer.tr(key)).size(9.5));
-                            ui.add(
-                                egui::DragValue::new(&mut self.ui.frames.rectangular[index])
-                                    .speed(0.5)
-                                    .range(0.0..=5_000.0)
-                                    .max_decimals(2)
-                                    .suffix(" mm"),
-                            );
-                        }
-                        if ui.button(self.localizer.tr("frame-add")).clicked() {
-                            add_rectangle = true;
-                        }
-                    });
-                }
-                ui.separator();
-                ui.horizontal(|ui| {
-                    let status = self.ui.frames.note.clone().unwrap_or_else(|| {
-                        self.localizer.tr_args(
-                            "frame-library-count",
-                            &[("count", self.ui.frame_book.frames.len().to_string())],
-                        )
-                    });
-                    ui.label(
-                        egui::RichText::new(status)
-                            .size(10.0)
-                            .color(self.theme.text_secondary()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.button(self.localizer.tr("frame-close")).clicked() {
-                            close = true;
-                        }
-                        if ui.button(self.localizer.tr("frame-import")).clicked() {
-                            import = true;
-                        }
-                        if ui
-                            .button(self.localizer.tr("frame-new-rectangle"))
-                            .clicked()
-                        {
-                            self.ui.frames.rectangle_form = !self.ui.frames.rectangle_form;
-                        }
-                    });
-                });
+                self.frame_library_body(
+                    ui,
+                    chosen.as_deref(),
+                    &mut FrameWindow {
+                        action: &mut action,
+                        add_rectangle: &mut add_rectangle,
+                        import: &mut import,
+                        close: &mut close,
+                    },
+                )
             });
         self.ui.frames.open &= open && !close;
         if let Some(action) = action {
@@ -571,17 +460,181 @@ impl Shell {
         }
     }
 
-    /// One library entry: icon, name, description, and its own actions.
-    fn frame_library_row(&mut self, ui: &mut egui::Ui, entry: &FrameEntry) -> Option<FrameAction> {
-        let broken = self.ui.frames.broken.get(&entry.id).cloned();
+    /// The window's body, so the window function stays one screen long.
+    fn frame_library_body(
+        &mut self,
+        ui: &mut egui::Ui,
+        chosen: Option<&str>,
+        out: &mut FrameWindow<'_>,
+    ) {
+        ui.label(
+            egui::RichText::new(self.localizer.tr("frame-library-hint"))
+                .size(9.5)
+                .monospace()
+                .color(self.theme.text_tertiary()),
+        );
+        ui.separator();
+        let entries = self.ui.frame_book.frames.clone();
+        if entries.is_empty() {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("frame-library-empty"))
+                    .size(11.0)
+                    .color(self.theme.text_tertiary()),
+            );
+        }
+        let rows_height = if self.ui.frames.rectangle_form {
+            160.0
+        } else {
+            270.0
+        };
+        egui::ScrollArea::vertical()
+            .id_salt("frame-library-rows")
+            .max_height(rows_height)
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                for entry in &entries {
+                    let row = FrameRow::of(entry, chosen, &self.ui.frames.broken);
+                    if let Some(chosen) = self.frame_library_row(ui, entry, &row) {
+                        *out.action = Some(chosen);
+                    }
+                    ui.separator();
+                }
+            });
+        if self.ui.frames.rectangle_form {
+            let (add, cancel) = self.rectangle_form_card(ui);
+            *out.add_rectangle |= add;
+            if cancel {
+                self.ui.frames.rectangle_form = false;
+            }
+        }
+        ui.separator();
+        self.frame_library_footer(ui, out);
+    }
+
+    /// The rectangle form as a card: four labelled millimetre fields and the
+    /// two buttons that close it.
+    fn rectangle_form_card(&mut self, ui: &mut egui::Ui) -> (bool, bool) {
+        let mut add = false;
+        let mut cancel = false;
+        egui::Frame::NONE
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(6.0)
+            .inner_margin(8)
+            .show(ui, |ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("frame-new-rectangle").to_uppercase())
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
+                );
+                egui::Grid::new("frame-rectangle-fields")
+                    .num_columns(2)
+                    .spacing([18.0, 4.0])
+                    .show(ui, |ui| {
+                        for (index, key) in [
+                            (0, "frame-width"),
+                            (1, "frame-height"),
+                            (2, "frame-corner"),
+                            (3, "frame-line"),
+                        ] {
+                            ui.horizontal(|ui| {
+                                ui.label(
+                                    egui::RichText::new(self.localizer.tr(key))
+                                        .size(10.0)
+                                        .color(self.theme.text_secondary()),
+                                );
+                                ui.add(
+                                    egui::DragValue::new(&mut self.ui.frames.rectangular[index])
+                                        .speed(0.5)
+                                        .range(0.0..=5_000.0)
+                                        .max_decimals(2)
+                                        .suffix(" mm"),
+                                );
+                            });
+                            if index % 2 == 1 {
+                                ui.end_row();
+                            }
+                        }
+                    });
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_sized(
+                            egui::vec2(72.0, 24.0),
+                            egui::Button::new(self.localizer.tr("frame-add")),
+                        )
+                        .clicked()
+                    {
+                        add = true;
+                    }
+                    if ui
+                        .add_sized(
+                            egui::vec2(72.0, 24.0),
+                            egui::Button::new(self.localizer.tr("cancel")),
+                        )
+                        .clicked()
+                    {
+                        cancel = true;
+                    }
+                });
+            });
+        (add, cancel)
+    }
+
+    /// The status sentence and the library's actions.
+    fn frame_library_footer(&mut self, ui: &mut egui::Ui, out: &mut FrameWindow<'_>) {
+        ui.horizontal(|ui| {
+            let status = self.ui.frames.note.clone().unwrap_or_else(|| {
+                self.localizer.tr_args(
+                    "frame-library-count",
+                    &[("count", self.ui.frame_book.frames.len().to_string())],
+                )
+            });
+            ui.add(
+                egui::Label::new(
+                    egui::RichText::new(status)
+                        .size(10.0)
+                        .color(self.theme.text_secondary()),
+                )
+                .truncate(),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if ui.button(self.localizer.tr("frame-close")).clicked() {
+                    *out.close = true;
+                }
+                if ui.button(self.localizer.tr("frame-import")).clicked() {
+                    *out.import = true;
+                }
+                if ui
+                    .button(self.localizer.tr("frame-new-rectangle"))
+                    .clicked()
+                {
+                    self.ui.frames.rectangle_form = true;
+                    self.ui.frames.rectangular = RECTANGLE_DEFAULTS;
+                }
+            });
+        });
+    }
+
+    /// One library entry: its own preview, name, description and actions.
+    fn frame_library_row(
+        &mut self,
+        ui: &mut egui::Ui,
+        entry: &FrameEntry,
+        row: &FrameRow,
+    ) -> Option<FrameAction> {
         let mut action = None;
         ui.horizontal(|ui| {
-            let icon = match &entry.kind {
-                crate::frame_book::FrameKind::Rectangle { .. } => "▭",
-                crate::frame_book::FrameKind::Gerber { .. } if broken.is_some() => "!",
-                crate::frame_book::FrameKind::Gerber { .. } => "⌗",
-            };
-            ui.label(egui::RichText::new(icon).size(12.0).monospace());
+            let (rect, _) = ui.allocate_exact_size(egui::vec2(40.0, 40.0), egui::Sense::hover());
+            let ink = self.frame_ink(row.chosen, row.broken.is_some());
+            let artwork = self.ui.frames.artwork(entry).ok();
+            match artwork {
+                Some(artwork) => {
+                    frames_art::paint_thumbnail(ui.painter(), rect, Some(&artwork.layer), &ink);
+                }
+                None => {
+                    frames_art::paint_placeholder(ui.painter(), rect, &ink);
+                }
+            }
             ui.vertical(|ui| {
                 let title = match &entry.kind {
                     crate::frame_book::FrameKind::Rectangle { .. } => entry.name.clone(),
@@ -592,35 +645,50 @@ impl Shell {
                         entry.height_mm()
                     ),
                 };
-                let ink = if broken.is_some() {
+                let ink = if row.broken.is_some() {
                     self.theme.danger()
                 } else {
                     self.theme.text()
                 };
-                ui.label(egui::RichText::new(title).size(11.0).color(ink));
-                let detail = match &broken {
+                ui.horizontal(|ui| {
+                    if row.chosen {
+                        let (dot, _) =
+                            ui.allocate_exact_size(egui::vec2(6.0, 6.0), egui::Sense::hover());
+                        ui.painter()
+                            .circle_filled(dot.center(), 3.0, self.theme.accent());
+                    }
+                    ui.label(egui::RichText::new(title).size(11.0).color(ink));
+                });
+                let detail = match &row.broken {
                     Some(error) => error.clone(),
                     None => frame_detail(&self.localizer, entry),
                 };
-                ui.label(
-                    egui::RichText::new(detail)
-                        .size(9.5)
-                        .monospace()
-                        .color(self.theme.text_tertiary()),
-                );
+                ui.label(egui::RichText::new(detail).size(9.5).monospace().color(
+                    if row.broken.is_some() {
+                        self.theme.danger()
+                    } else {
+                        self.theme.text_tertiary()
+                    },
+                ));
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(self.localizer.tr("frame-remove")).clicked() {
                     action = Some(FrameAction::Remove(entry.id.clone()));
                 }
-                if broken.is_none()
+                if row.can_use()
                     && entry.path().is_some()
                     && ui.button(self.localizer.tr("frame-reveal")).clicked()
                     && let Some(path) = entry.path()
                 {
                     action = Some(FrameAction::Reveal(path.to_path_buf()));
                 }
-                if broken.is_none() && ui.button(self.localizer.tr("frame-use")).clicked() {
+                if ui
+                    .add_enabled(
+                        row.can_use(),
+                        egui::Button::new(self.localizer.tr("frame-use")),
+                    )
+                    .clicked()
+                {
                     action = Some(FrameAction::Use(entry.id.clone()));
                 }
             });
@@ -634,7 +702,7 @@ impl Shell {
             FrameAction::Use(id) => {
                 self.layout.stencil_frame = Some(id);
                 self.layout.show_stencil_frame = true;
-                self.ui.frames.loaded = None;
+                self.ui.frames.loaded.clear();
                 self.save_layout_now();
             }
             FrameAction::Remove(id) => match self.ui.frame_book.remove(&id) {
@@ -642,7 +710,7 @@ impl Shell {
                     if self.layout.stencil_frame.as_deref() == Some(id.as_str()) {
                         self.layout.stencil_frame = None;
                     }
-                    self.ui.frames.loaded = None;
+                    self.ui.frames.loaded.clear();
                     self.ui.frames.status_dirty = true;
                     self.save_layout_now();
                 }
@@ -676,7 +744,8 @@ impl Shell {
             Ok(entry) => {
                 self.layout.stencil_frame = Some(entry.id.clone());
                 self.layout.show_stencil_frame = true;
-                self.ui.frames.loaded = None;
+                self.ui.frames.rectangle_form = false;
+                self.ui.frames.loaded.clear();
                 self.save_layout_now();
             }
             Err(error) => self.saved = Some(error),
@@ -748,67 +817,6 @@ fn frame_detail(localizer: &Localizer, entry: &FrameEntry) -> String {
     }
 }
 
-/// Draws a layer's centrelines scaled into `rect`, centred on the layer origin.
-fn paint_scaled(
-    painter: &egui::Painter,
-    rect: egui::Rect,
-    layer: &etcharion_model::Layer,
-    ink: egui::Color32,
-) {
-    let Some(bounds) = layer.bounds() else {
-        return;
-    };
-    let width = bounds.width().get().max(1) as f32;
-    let height = bounds.height().get().max(1) as f32;
-    let scale = (rect.width() / width).min(rect.height() / height);
-    let to_screen = |point: etcharion_model::Point| {
-        egui::pos2(
-            rect.center().x + point.x.get() as f32 * scale,
-            rect.center().y - point.y.get() as f32 * scale,
-        )
-    };
-    let stroke = egui::Stroke::new(1.2, ink);
-    for object in &layer.objects {
-        for pair in layer.object_points(object).windows(2) {
-            painter.line_segment([to_screen(pair[0]), to_screen(pair[1])], stroke);
-        }
-    }
-}
-
-/// Draws a frame layer centred on `datum`, in millimetres of world space.
-fn paint_placed(
-    painter: &egui::Painter,
-    view: View,
-    layer: &etcharion_model::Layer,
-    datum: Point,
-    ink: egui::Color32,
-) {
-    let offset = [
-        datum.x.get() as f64 / 1_000_000.0,
-        datum.y.get() as f64 / 1_000_000.0,
-    ];
-    let world = |point: etcharion_model::Point| {
-        [
-            offset[0] + point.x.get() as f64 / 1_000_000.0,
-            offset[1] + point.y.get() as f64 / 1_000_000.0,
-        ]
-    };
-    let stroke = egui::Stroke::new(1.2, ink);
-    for object in &layer.objects {
-        for pair in layer.object_points(object).windows(2) {
-            let from = world(pair[0]);
-            let to = world(pair[1]);
-            painter.line_segment(
-                [
-                    view.screen([from[0] as f32, from[1] as f32]),
-                    view.screen([to[0] as f32, to[1] as f32]),
-                ],
-                stroke,
-            );
-        }
-    }
-}
-
 /// Opens the folder that holds a referenced frame file.
 fn reveal(path: &std::path::Path) -> Result<(), String> {
     let folder = path.parent().unwrap_or(path);
@@ -861,5 +869,27 @@ mod tests {
         assert!(!production.contains("translate"));
         assert!(!production.contains("rotate"));
         assert!(!production.contains("rotation"));
+    }
+
+    #[test]
+    fn the_rectangle_form_starts_at_the_owners_sheet() {
+        let frame_ui = FrameUi::default();
+        assert_eq!(frame_ui.rectangular, RECTANGLE_DEFAULTS);
+        assert_eq!(frame_ui.rectangular, [737.0, 737.0, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn a_rectangle_added_from_the_form_validates() {
+        let form = FrameUi::default();
+        let [width, height, corner, line] = form.rectangular;
+        let mut book = crate::frame_book::FrameBook::default();
+        let entry = book
+            .add_rectangle_to("737 square", width, height, corner, line, None)
+            .expect("a book with no file has no write to refuse");
+        assert_eq!(book.frames.len(), 1);
+        let artwork = entry.artwork().expect("the rectangle validates");
+        assert!((artwork.width_mm - 737.0).abs() < 1e-9);
+        assert!((artwork.height_mm - 737.0).abs() < 1e-9);
+        assert_eq!(artwork.arcs, 4, "a 1 mm corner is four arcs");
     }
 }

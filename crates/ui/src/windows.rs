@@ -62,6 +62,8 @@ mod dfm;
 mod film;
 mod footprint_editor;
 mod frames;
+mod frames_art;
+mod frames_view;
 mod help;
 mod help_clips;
 mod help_sections;

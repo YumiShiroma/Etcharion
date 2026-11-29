@@ -62,8 +62,13 @@ corner 4.00 mm`), and `origin centre · in the export on`, with `Library…` and
 The layer list gains one `Frame` row with the same dot, grip, name cell and two
 colour swatches as every other row. The dot takes the frame off the canvas and
 out of the stencil export together. The `Stencil frames` window lists every
-entry with `Use`, `Reveal` and `Remove`, the last import's result or refusal,
-and the reason a broken reference cannot be read.
+entry with a 40 × 40 thumbnail of its own contour, scaled from the same
+`FrameArtwork` the card draws and marked with the centre cross: a rectangle and
+a referenced Gerber look like the frame, and a broken reference keeps a dashed
+placeholder with its reason. The chosen entry carries an accent dot and an
+accent border. `New rectangle…` unfolds a card inside the window with labelled
+`Width`, `Height`, `Corner` and `Line` fields in millimetres, starting at
+737 × 737 × 1 × 1, and `Add` / `Cancel`; a broken reference cannot be chosen.
 
 ## The export
 
