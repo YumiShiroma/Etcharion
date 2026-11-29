@@ -1,16 +1,14 @@
 //! Tests for the DFM dock: the two states, Setup and the two widths.
 
 use super::before::hero_meta_text;
-use super::view::{dfm_panel_view, stale_note};
+use super::view::dfm_panel_view;
 use super::*;
-use crate::panels::{TopRule, TopRules};
+use crate::panels::TopRule;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use etcharion_dfm::{Finding, Level, Report, Severity, Template, WaivedFinding};
-use etcharion_model::{Layer, LayerKind, LayerSide};
-use std::sync::Arc;
 
-fn localizer() -> Localizer {
+pub(super) fn localizer() -> Localizer {
     Localizer::new("en").expect("the test locale loads")
 }
 
@@ -20,11 +18,11 @@ fn template() -> Template {
     Template::read(&path).expect("the example template is valid")
 }
 
-fn template_profile() -> etcharion_dfm::Profile {
+pub(super) fn template_profile() -> etcharion_dfm::Profile {
     template().create_profile("custom-1", "Custom 1", Level::Advanced, 35, 2)
 }
 
-fn chips() -> Vec<String> {
+pub(super) fn chips() -> Vec<String> {
     profile_chips(&template_profile(), &[template()], &localizer())
 }
 
@@ -32,7 +30,7 @@ fn finding(rule: &str, severity: Severity, count: usize) -> Finding {
     finding_at(rule, severity, count, "F.Cu")
 }
 
-fn finding_at(rule: &str, severity: Severity, count: usize, layer: &str) -> Finding {
+pub(super) fn finding_at(rule: &str, severity: Severity, count: usize, layer: &str) -> Finding {
     Finding {
         rule: rule.to_owned(),
         severity,
@@ -47,7 +45,7 @@ fn finding_at(rule: &str, severity: Severity, count: usize, layer: &str) -> Find
     }
 }
 
-fn report(findings: Vec<Finding>) -> Report {
+pub(super) fn report(findings: Vec<Finding>) -> Report {
     Report {
         profile: "Custom 1".to_owned(),
         ipc_class: 2,
@@ -73,7 +71,7 @@ fn waived(finding: &Finding) -> WaivedFinding {
     }
 }
 
-fn netlist_report(nets: usize, propagated: usize) -> etcharion_dfm::NetlistReport {
+pub(super) fn netlist_report(nets: usize, propagated: usize) -> etcharion_dfm::NetlistReport {
     etcharion_dfm::NetlistReport {
         label: "board.ipc".to_owned(),
         nets,
@@ -145,160 +143,6 @@ fn the_hero_meta_lists_only_the_parts_that_are_known() {
         hero_meta_text(&without_profile.view(), &localizer),
         "",
         "no profile and no nets is no sentence at all"
-    );
-}
-
-#[test]
-fn the_limits_table_counts_match_the_profile_window() {
-    let profile = template_profile();
-    let rows = crate::windows::limit_rows(&profile, &localizer());
-    let counts = crate::windows::limit_counts(&profile);
-    assert_eq!(rows.len(), counts.total(), "every editor row is listed");
-    assert_eq!(rows.len(), 29);
-    let sources = |source: LimitSource| rows.iter().filter(|row| row.source == source).count();
-    assert_eq!(sources(LimitSource::Template), counts.template);
-    assert_eq!(sources(LimitSource::Ipc), counts.ipc);
-    assert_eq!(sources(LimitSource::Manual), counts.manual);
-    assert_eq!(sources(LimitSource::Unchecked), counts.unset);
-    assert_eq!(
-        limits_total(counts, &localizer()),
-        "17 template · 1 IPC · 0 manual · 11 not checked"
-    );
-    let ipc = rows
-        .iter()
-        .find(|row| row.source == LimitSource::Ipc)
-        .expect("the template leaves one IPC row");
-    assert_eq!(source_text(ipc, &localizer()), "IPC-6012F");
-}
-
-#[test]
-fn the_netlist_row_names_extracted_imported_and_attached() {
-    let mut extracted = report(Vec::new());
-    extracted.nets = 368;
-    extracted.net_source = Some(etcharion_model::NetSource::Extracted);
-    assert_eq!(
-        netlist_line(Some(&extracted), None, None, &localizer()),
-        "368 extracted"
-    );
-
-    let mut imported = report(Vec::new());
-    imported.nets = 634;
-    imported.net_source = Some(etcharion_model::NetSource::Imported);
-    imported.netlist = Some(Box::new(netlist_report(634, 5010)));
-    assert_eq!(
-        netlist_line(Some(&imported), Some("board.ipc"), None, &localizer()),
-        "634 imported (netlist, propagated)"
-    );
-
-    imported.netlist = Some(Box::new(netlist_report(634, 0)));
-    assert_eq!(
-        netlist_line(Some(&imported), Some("board.ipc"), None, &localizer()),
-        "634 imported"
-    );
-
-    assert_eq!(
-        netlist_line(None, Some("board.ipc"), None, &localizer()),
-        "board.ipc attached"
-    );
-    assert_eq!(
-        netlist_line(None, None, Some(368), &localizer()),
-        "368 extracted"
-    );
-}
-
-#[test]
-fn the_top_rules_are_ordered_by_count_and_capped_at_three() {
-    let report = report(vec![
-        finding_at("copper.spacing", Severity::Warning, 96, "F.Cu"),
-        finding_at("copper.spacing", Severity::Warning, 10, "In1.Cu"),
-        finding_at("mask.expansion", Severity::Warning, 61, "F.Mask"),
-        finding_at(
-            "silkscreen.pad_clearance",
-            Severity::Warning,
-            43,
-            "B.Silkscreen",
-        ),
-        finding_at("drill.annular_ring", Severity::Warning, 10, "F.Cu"),
-    ]);
-    let mut cache = TopRules::default();
-    let top = cache.top(4, &report);
-    assert_eq!(cache.folded, 4, "the first call folds every rule");
-    assert_eq!(
-        top.iter()
-            .map(|rule| (rule.rule.as_str(), rule.count))
-            .collect::<Vec<_>>(),
-        [
-            ("copper.spacing", 106),
-            ("mask.expansion", 61),
-            ("silkscreen.pad_clearance", 43),
-        ]
-    );
-    assert_eq!(
-        top[0].layers,
-        ["F.Cu", "In1.Cu"],
-        "a rule keeps every layer it names"
-    );
-    assert_eq!(top[0].severity, Severity::Warning);
-    let again = cache.top(4, &report);
-    assert_eq!(cache.folded, 0, "a redraw reuses the ranking");
-    assert!(Arc::ptr_eq(&top, &again));
-}
-
-#[test]
-fn clicking_a_rule_filters_the_checklist() {
-    let mut filter = Some(Severity::Info);
-    let mut dfm = DfmUi {
-        search: "mask".to_owned(),
-        ..DfmUi::default()
-    };
-    filter_by_rule(&mut filter, &mut dfm, "copper.spacing");
-    assert_eq!(filter, None, "a rule search is not a severity filter");
-    assert_eq!(dfm.search, "copper.spacing");
-    assert_eq!(dfm.open_rule.as_deref(), Some("copper.spacing"));
-
-    filter_by_severity(&mut filter, &mut dfm, Severity::Warning);
-    assert_eq!(filter, Some(Severity::Warning));
-    assert!(
-        dfm.search.is_empty(),
-        "the old rule no longer hides the rows"
-    );
-}
-
-#[test]
-fn the_footer_names_the_board_and_notes_a_stale_report() {
-    assert_eq!(
-        footer_line(38_063, 11, &localizer()),
-        "38063 objects · 11 layers"
-    );
-    assert_eq!(stale_note(false, &localizer()), None);
-    assert_eq!(
-        stale_note(true, &localizer()).as_deref(),
-        Some("The board changed after this run")
-    );
-}
-
-#[test]
-fn an_edit_after_the_run_reaches_the_stale_note() {
-    let mut board = crate::shared::SharedBoard::new(Board::new());
-    let dfm = DfmUi {
-        report_key: Some(board.key()),
-        ..DfmUi::default()
-    };
-    assert_eq!(stale_note(dfm.is_stale(&board), &localizer()), None);
-    board.push(Layer::new("B.Cu", LayerKind::Copper, LayerSide::Bottom));
-    assert_eq!(
-        stale_note(dfm.is_stale(&board), &localizer()).as_deref(),
-        Some("The board changed after this run")
-    );
-}
-
-#[test]
-fn the_profile_chips_name_the_origin_and_the_class() {
-    assert_eq!(chips()[1..], ["Advanced", "35 µm", "IPC class 2"]);
-    assert!(
-        chips()[0].starts_with("Резонит"),
-        "the template chip names the short template: {:?}",
-        chips()
     );
 }
 
@@ -714,14 +558,61 @@ fn the_waived_line_appears_only_with_waivers_and_names_its_scope() {
         probe(true, Some(narrow_report), three_rules()),
     );
     frames(&mut narrow);
+    let count = narrow.get_by_label("12 waived").rect().center().y;
+    let scope = narrow.get_by_label("1 rules · F.CU").rect().center().y;
     assert!(
-        narrow.query_by_label("1 rules · F.CU").is_some(),
-        "the scope drops under the count at 300 instead of widening the dock"
+        (count - scope).abs() < 2.0,
+        "a short scope keeps the mockup's right-hand line at 300: {count}, {scope}"
     );
     assert!(
         narrow.state().used <= 300.5,
         "the waived line stays inside 300: {}",
         narrow.state().used
+    );
+}
+
+#[test]
+fn a_scope_too_wide_for_the_row_drops_under_the_count() {
+    let layers = [
+        "F.Silkscreen.Courtyard",
+        "B.Silkscreen.Courtyard",
+        "F.Mask.Courtyard.Top",
+        "B.Mask.Courtyard.Bottom",
+    ];
+    let mut findings = Vec::new();
+    let mut waived_rows = Vec::new();
+    for layer in layers {
+        let index = findings.len();
+        findings.push(finding_at(
+            "silkscreen.pad_clearance",
+            Severity::Warning,
+            1,
+            layer,
+        ));
+        waived_rows.push(WaivedFinding {
+            index,
+            rule: "silkscreen.pad_clearance".to_owned(),
+            layer: layer.to_owned(),
+            position_nm: [0, 0],
+            reason: None,
+        });
+    }
+    let mut long_report = report(findings);
+    long_report.waived = waived_rows;
+    let mut harness = dock(
+        [300.0, 900.0],
+        probe(true, Some(long_report), three_rules()),
+    );
+    frames(&mut harness);
+    let count = harness.get_by_label("4 waived").rect().center().y;
+    let scope = harness
+        .get_by_label_contains("1 rules · ")
+        .rect()
+        .center()
+        .y;
+    assert!(
+        scope > count + 4.0,
+        "a scope that cannot fit shares no row: {count}, {scope}"
     );
 }
 
@@ -880,6 +771,54 @@ fn the_before_dock_keeps_the_run_full_width_at_430_and_300() {
             "the run keeps its width at {width}: {run}"
         );
     }
+}
+
+#[test]
+fn the_before_block_centres_and_a_result_stays_under_the_header() {
+    for width in [430.0, 300.0] {
+        let mut short = dock([width, 430.0], probe(true, None, Vec::new()));
+        frames(&mut short);
+        let short_y = short.get_by_label("DESIGN FOR MANUFACTURING").rect().min.y;
+        let mut tall = dock([width, 900.0], probe(true, None, Vec::new()));
+        frames(&mut tall);
+        let tall_y = tall.get_by_label("DESIGN FOR MANUFACTURING").rect().min.y;
+        assert!(
+            tall_y - short_y > 60.0,
+            "a tall body centres the before block at {width}: {short_y}, {tall_y}"
+        );
+        let setup = tall.get_by_label("Setup").rect();
+        assert!(
+            setup.bottom() < 900.0 - 30.0,
+            "the spacer keeps Setup inside the body: {}",
+            setup.bottom()
+        );
+    }
+
+    let ages = |width| {
+        let mut probe = probe(
+            true,
+            Some(report(vec![finding(
+                "copper.spacing",
+                Severity::Warning,
+                96,
+            )])),
+            three_rules(),
+        );
+        probe.age = Some(std::time::Duration::from_secs(120));
+        (width, probe)
+    };
+    let (_, short_probe) = ages(430.0);
+    let mut short = dock([430.0, 430.0], short_probe);
+    frames(&mut short);
+    let short_y = short.get_by_label("LAST RUN · 2 MIN AGO").rect().min.y;
+    let (_, tall_probe) = ages(430.0);
+    let mut tall = dock([430.0, 900.0], tall_probe);
+    frames(&mut tall);
+    let tall_y = tall.get_by_label("LAST RUN · 2 MIN AGO").rect().min.y;
+    assert!(
+        (short_y - tall_y).abs() < 2.0,
+        "a result stays top-aligned in any body: {short_y}, {tall_y}"
+    );
 }
 
 #[test]

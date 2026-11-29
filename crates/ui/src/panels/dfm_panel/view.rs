@@ -27,6 +27,7 @@ pub(super) fn dfm_panel_view(
     egui::Panel::bottom("dfm-panel-footer")
         .frame(egui::Frame::NONE)
         .show(ui, |ui| footer(ui, theme, localizer, view));
+    let body_height = ui.available_height();
     egui::ScrollArea::vertical()
         .id_salt("dfm-left")
         .auto_shrink([false, false])
@@ -34,11 +35,24 @@ pub(super) fn dfm_panel_view(
             if view.report.is_some() {
                 result_state(ui, theme, localizer, view, narrow, &mut actions);
             } else {
+                // The mockup centres the whole before-run block in the body,
+                // Setup included; a run's result stays pinned under the header.
+                ui.add_space(before_lead(body_height));
                 before_state(ui, theme, localizer, view, &mut actions);
             }
             setup_section(ui, theme, localizer, view, narrow, &mut actions);
         });
     actions
+}
+
+/// The empty space above the before-run block: the mockup's
+/// `justify-content: center` for the one state that has spare height.
+///
+/// The block is about 210 points tall. The spacer keeps 45 % of the spare
+/// height above it, capped so a tall body leaves the block near the middle and
+/// a short one keeps Setup above the footer instead of chasing the centre.
+fn before_lead(body_height: f32) -> f32 {
+    ((body_height - 210.0) * 0.45).clamp(0.0, 260.0)
 }
 
 /// The dock header: the word mark, the state pill and the help button.
@@ -155,7 +169,7 @@ fn result_state(
         count_grid(ui, theme, localizer, counts, actions);
     }
     if let Some(report) = view.report {
-        waived_scope(ui, theme, localizer, report, narrow);
+        waived_scope(ui, theme, localizer, report);
     }
     top_rules_list(ui, theme, localizer, view, actions);
     // `add_space` is followed by the layout's own item spacing; 8 here keeps
@@ -278,13 +292,13 @@ fn severity_count_colour(
 }
 
 /// `● 12 waived` on the left, `3 rules · F.CU, In1.CU` on the right; absent
-/// when nothing is waived.
+/// when nothing is waived. The scope drops under the count only when the two
+/// really cannot share the row, not merely because the dock is narrow.
 fn waived_scope(
     ui: &mut egui::Ui,
     theme: Theme,
     localizer: &Localizer,
     report: &etcharion_dfm::Report,
-    narrow: bool,
 ) {
     let waived = report.waived_instances();
     if waived == 0 {
@@ -307,25 +321,32 @@ fn waived_scope(
                 .color(theme.text_tertiary()),
         );
     };
+    let count = localizer.tr_args("dfm-panel-waived-count", &[("count", waived.to_string())]);
+    let gap = ui.spacing().item_spacing.x;
+    let text_width = |text: &str, font: egui::FontId| {
+        ui.painter()
+            .layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE)
+            .size()
+            .x
+    };
+    let fits = 7.0
+        + gap
+        + text_width(&count, egui::FontId::proportional(9.5))
+        + gap
+        + text_width(&scope, egui::FontId::monospace(8.5))
+        <= ui.available_width();
     ui.horizontal(|ui| {
         let (dot, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
         ui.painter().circle_filled(dot.center(), 3.0, theme.ok());
-        ui.label(
-            egui::RichText::new(
-                localizer.tr_args("dfm-panel-waived-count", &[("count", waived.to_string())]),
-            )
-            .size(9.5)
-            .color(theme.ok()),
-        );
-        if !narrow {
+        ui.label(egui::RichText::new(&count).size(9.5).color(theme.ok()));
+        if fits {
             ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
                 scope_label,
             );
         }
     });
-    if narrow {
-        // At 300 the scope drops under the count instead of widening the dock.
+    if !fits {
         scope_label(ui);
     }
 }

@@ -387,6 +387,8 @@ fn filter_by_rule(filter: &mut Option<etcharion_dfm::Severity>, dfm: &mut DfmUi,
 }
 
 mod before;
+#[cfg(test)]
+mod grammar;
 mod limits;
 #[cfg(test)]
 mod tests;
