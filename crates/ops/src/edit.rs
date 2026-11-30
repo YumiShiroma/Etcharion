@@ -129,6 +129,7 @@ mod shapes;
 mod trim;
 mod via;
 mod voltage;
+mod width;
 
 pub use align::{AlignShift, align_layer};
 pub use cut::{cut_region, cut_trace};
@@ -141,6 +142,7 @@ pub use shapes::{add_arc, add_circle, add_ellipse, add_polygon, add_regions, add
 pub use trim::{TrimReport, trim_line, trim_line_on};
 pub use via::place_via;
 pub use voltage::{NetVoltagesEdit, set_net_voltage};
+pub use width::widen_many;
 
 use replay::{Direction, replay};
 
@@ -986,9 +988,6 @@ pub fn set_width(
     Ok(count)
 }
 
-#[cfg(test)]
-#[cfg(test)]
-#[cfg(test)]
 #[cfg(test)]
 mod tests;
 

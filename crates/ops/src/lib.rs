@@ -29,7 +29,7 @@ pub use edit::{
     draw_to_flash, duplicate, mirror, mirror_many, move_layer, oversize, oversize_to_new_layer,
     place_flash, place_via, quick_part, rotate, rotate_many, set_aperture_shape, set_layer_colors,
     set_layer_properties, set_layer_type, set_net, set_net_voltage, set_object_aperture,
-    set_object_polarity, set_width, translate, translate_many, trim_line, trim_line_on,
+    set_object_polarity, set_width, translate, translate_many, trim_line, trim_line_on, widen_many,
 };
 pub use film::{Datum, FilmError, FilmNote, FilmSpec, FilmSummary, compensate, film_growth};
 pub use library::{

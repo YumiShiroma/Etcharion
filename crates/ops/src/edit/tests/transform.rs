@@ -310,3 +310,35 @@ fn duplicate_appends_an_identical_object_and_undo_removes_it() {
     history.redo(&mut board).unwrap();
     assert_eq!(board.layers[0].objects.len(), 2);
 }
+
+#[test]
+fn widen_changes_every_collected_object_in_one_step() {
+    let mut board = Board::new();
+    for (name, width) in [("top", 200_000), ("bottom", 300_000)] {
+        let mut layer = Layer::new(name, LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(width),
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(1_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        board.push(layer);
+    }
+    let mut history = History::new(4);
+
+    assert_eq!(
+        widen_many(&mut board, &mut history, &[(0, 0), (1, 0)], 50_000).unwrap(),
+        2
+    );
+    assert_eq!(board.layers[0].objects[0].width, Nm::new(250_000));
+    assert_eq!(board.layers[1].objects[0].width, Nm::new(350_000));
+    assert_eq!(history.depth(), 1, "the whole set is one undo step");
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[0].width, Nm::new(200_000));
+    assert_eq!(board.layers[1].objects[0].width, Nm::new(300_000));
+}

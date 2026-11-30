@@ -1481,6 +1481,7 @@ action-select-none = None
 panel-grid-scale-hint = Grid scale: the grid is drawn and snapped at this step
 panel-grid-step = Grid step
 status-nothing-selected = Nothing selected
+status-nothing-to-adjust = Nothing collected to nudge or widen
 
 action-more = More
 panel-uses = Uses

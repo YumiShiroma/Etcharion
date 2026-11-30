@@ -221,6 +221,9 @@ A confirmation reports its count: a tab Rotate or Delete says how many tabs
 changed, generated bridges included in the delete, and a board Delete says how
 many objects it removed.
 
+Clicking a panel tab selects the tab and leaves the board's own picks alone; a
+tab belongs to the panel, so only an armed tab tool collects tabs.
+
 `Open stencil aperture` in Stencil follows the same order: it collects copper
 flashes on the top or bottom layer, a second click takes a pad back out and a box
 adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer
@@ -303,7 +306,7 @@ the final window.
 | `Ctrl+R` / `Shift+Ctrl+R` | rotate the selection clockwise / anticlockwise |
 | `Ctrl+T` / `Shift+Ctrl+T` | mirror the selection in X / Y |
 | `Delete` | delete the selection (the built panel arms its tab tool; the source board its Delete tool) |
-| arrows, `+`/`-` | nudge by 0.1 mm (1 mm with `Shift`), widen or narrow |
+| arrows, `+`/`-` | nudge or widen the whole collected set by 0.1 mm (1 mm with `Shift`); an empty set says so |
 
 ## Help
 

@@ -1481,6 +1481,7 @@ action-select-none = Ничего
 panel-grid-scale-hint = Масштаб сетки: по этому шагу рисуется сетка и работает привязка
 panel-grid-step = Шаг сетки
 status-nothing-selected = Нет выделения
+status-nothing-to-adjust = Нечего сдвигать или расширять: сначала выберите объекты
 
 action-more = Ещё
 panel-uses = Использовано

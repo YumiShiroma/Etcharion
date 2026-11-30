@@ -245,19 +245,25 @@ impl Shell {
             return;
         }
         let targets = self.selection_list();
-        let Some(&(layer, object)) = targets.first() else {
+        if targets.is_empty() {
             // Command first, objects second: remember it for the next pick.
             let pending = match action {
                 EditAction::Rotate(degrees) => Some(Pending::Rotate(degrees)),
                 EditAction::MirrorX => Some(Pending::MirrorX),
                 EditAction::MirrorY => Some(Pending::MirrorY),
-                EditAction::Nudge(..) | EditAction::Widen(_) => None,
+                EditAction::Nudge(..) | EditAction::Widen(_) => {
+                    // These adjust what is already collected; an empty set is
+                    // a miss, not a reason to arm, so say so instead of
+                    // swallowing the key.
+                    self.saved = Some(self.localizer.tr("status-nothing-to-adjust"));
+                    None
+                }
             };
             if let Some(pending) = pending {
                 self.arm_pending(pending);
             }
             return;
-        };
+        }
         // Rotate and mirror turn around the mode's datum, the point the user
         // sets in Origins, not around the selection: a group keeps its place
         // relative to the datum when it is rotated or flipped. In Stencil that
@@ -295,12 +301,12 @@ impl Shell {
                 etcharion_model::Nm::new((f64::from(dx) * 1_000_000.0) as i64),
                 etcharion_model::Nm::new((f64::from(dy) * 1_000_000.0) as i64),
             ),
-            EditAction::Widen(sign) => {
-                let width = self.board.layers[layer].objects[object].width;
-                let next =
-                    etcharion_model::Nm::new((width.get() + i64::from(sign) * step).max(1_000));
-                etcharion_ops::set_width(&mut self.board, &mut self.history, layer, &[object], next)
-            }
+            EditAction::Widen(sign) => etcharion_ops::widen_many(
+                &mut self.board,
+                &mut self.history,
+                &targets,
+                i64::from(sign) * step,
+            ),
         };
 
         if result.is_ok() {

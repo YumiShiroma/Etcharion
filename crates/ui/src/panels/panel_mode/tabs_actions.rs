@@ -250,8 +250,7 @@ impl Shell {
         let at = [f64::from(point[0]), f64::from(point[1])];
         let generated = self.generated_tabs();
         if self.ui.tab.pick(&self.editors.panel_spec, &generated, at) {
-            self.selection = None;
-            self.multi_selection.clear();
+            // A tab click is not a board click: the board's own picks stay.
             self.refresh_overlay();
             return true;
         }
@@ -359,16 +358,14 @@ impl Shell {
             let at = view.world(press);
             let at = [f64::from(at[0]), f64::from(at[1])];
             // The press picks the tab and arms its drag in one gesture, so the
-            // first motion moves a tab that was not selected yet. Picking also
-            // drops the board's own selection, as a plain tab click does.
+            // first motion moves a tab that was not selected yet. The board's
+            // own picks stay: a tab belongs to the panel, not to that set.
             let generated = self.generated_tabs();
             if self
                 .ui
                 .tab
                 .begin_drag_at(&self.editors.panel_spec, &generated, at)
             {
-                self.selection = None;
-                self.multi_selection.clear();
                 self.refresh_overlay();
                 // The tab is painted before this gesture is applied, so the
                 // first ghost needs one frame of its own even without motion.
@@ -541,6 +538,21 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::arc_segments;
+
+    #[test]
+    fn picking_a_tab_stays_in_the_tab_tool() {
+        // The board's own set lives on the shell and a tab lives in the panel
+        // specification: the tab picker has no handle on the former, which is
+        // what keeps a tab click from wiping it.
+        let spec = etcharion_ops::PanelSpec {
+            placed_tabs: vec![etcharion_ops::Tab::default_at([10.0, 10.0])],
+            ..etcharion_ops::PanelSpec::default()
+        };
+        let mut tool = super::super::TabTool::default();
+        assert!(tool.pick(&spec, &[], [10.1, 10.0]));
+        assert_eq!(tool.selected, Some(super::super::TabSelection::Placed(0)));
+        assert_eq!(tool.pick_count(), 0, "a plain selection is not a tool pick");
+    }
 
     #[test]
     fn the_adaptive_sampler_uses_more_segments_at_a_higher_zoom() {
