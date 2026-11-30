@@ -160,7 +160,7 @@ fn every_clip_key_exists_in_both_languages() {
 
 #[test]
 fn every_clip_has_exactly_one_section() {
-    let clips = crate::windows::help_sections::clips();
+    let clips = crate::windows::help_blocks::clips();
     assert_eq!(clips.len(), HelpClip::ALL.len(), "every clip is reachable");
     for clip in HelpClip::ALL {
         assert_eq!(

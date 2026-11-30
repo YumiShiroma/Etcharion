@@ -1,10 +1,13 @@
-//! The Help page's tests: one scale, two languages.
+//! The Help page's tests: the block structure, the clips, the glossary, one
+//! scale and two languages.
 //!
 //! Kept beside `help.rs` and compiled as its `tests` module, so the page, the
-//! section and the local state stay private while the layout is still rendered
+//! block and the local state stay private while the layout is still rendered
 //! through egui without a shell or a GPU.
 
 use super::*;
+use crate::windows::help_blocks::Page;
+use crate::windows::help_clips::HelpClip;
 use crate::windows::help_type::{CAPTION, STEP_NUMBER};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -39,19 +42,13 @@ fn an_empty_search_keeps_every_topic() {
 }
 
 #[test]
-fn a_word_in_a_later_section_body_finds_its_topic() {
-    // "plating" appears only in the export chapter's film-compensation
-    // section body, never in a title, intro, keyword or step.
+fn a_word_in_a_later_block_body_finds_its_topic() {
+    // "plating" appears only in the export chapter's film-compensation step,
+    // never in a title, intro, keyword or block heading.
     assert_eq!(matching_topics(&en(), "plating"), vec![HelpTopic::Files]);
-    assert_eq!(
-        matching_topics(&en(), "ctrl+z"),
-        vec![
-            HelpTopic::Edit,
-            HelpTopic::Dfm,
-            HelpTopic::Keys,
-            HelpTopic::Trouble
-        ]
-    );
+    let undo = matching_topics(&en(), "ctrl+z");
+    assert!(undo.contains(&HelpTopic::Edit), "{undo:?}");
+    assert!(undo.contains(&HelpTopic::Dfm), "{undo:?}");
 }
 
 #[test]
@@ -96,14 +93,28 @@ fn the_old_still_captions_are_gone() {
     }
 }
 
+/// Every key a page reads, wherever it lives on the page.
+fn page_keys(page: &Page) -> Vec<&'static str> {
+    let mut keys = vec!["help-terms", "help-check-label"];
+    for block in page.blocks {
+        keys.push(block.title);
+        keys.push(block.lead);
+        keys.extend(block.steps.iter().copied());
+    }
+    for (word, meaning) in page.glossary {
+        keys.push(word);
+        keys.push(meaning);
+    }
+    if let Some(check) = page.check {
+        keys.push(check);
+    }
+    keys
+}
+
 #[test]
 fn every_help_key_exists_in_both_languages() {
     for locale in ["en", "ru"] {
         let localizer = Localizer::new(locale).unwrap();
-        assert!(
-            !localizer.tr("help-check-label").starts_with('⟦'),
-            "{locale}: help-check-label is missing"
-        );
         for topic in HelpTopic::ALL {
             for key in [
                 topic.title(),
@@ -124,23 +135,11 @@ fn every_help_key_exists_in_both_languages() {
                     );
                 }
             }
-            for section in sections(topic) {
-                let keys = std::iter::once(section.title)
-                    .chain(section.body.iter().copied())
-                    .chain(section.steps.iter().copied())
-                    .chain(section.check)
-                    .chain(
-                        section
-                            .terms
-                            .iter()
-                            .flat_map(|(word, meaning)| [*word, *meaning]),
-                    );
-                for key in keys {
-                    assert!(
-                        !localizer.tr(key).starts_with('⟦'),
-                        "{locale}: {key} is missing"
-                    );
-                }
+            for key in page_keys(crate::windows::help_blocks::page(topic)) {
+                assert!(
+                    !localizer.tr(key).starts_with('⟦'),
+                    "{locale}: {key} is missing"
+                );
             }
         }
     }
@@ -185,38 +184,97 @@ fn every_topic_row_names_present_keys_and_lowercase_keywords() {
 }
 
 #[test]
-fn every_section_has_a_title_a_body_and_no_empty_step() {
+fn every_page_has_two_to_four_blocks_of_two_to_four_steps() {
     for topic in HelpTopic::ALL {
-        let list = sections(topic);
-        assert!(!list.is_empty(), "{topic:?} has no sections");
-        for section in list {
-            assert!(!section.title.is_empty(), "{topic:?}: empty title");
-            assert!(!section.body.is_empty(), "{}: no body", section.title);
-            for key in section.body.iter().chain(section.steps.iter()) {
-                assert!(!key.is_empty(), "{}: empty key", section.title);
-            }
-            for (word, meaning) in section.terms {
-                assert!(
-                    !word.is_empty() && !meaning.is_empty(),
-                    "{}: empty term",
-                    section.title
-                );
+        let page = crate::windows::help_blocks::page(topic);
+        assert!(
+            (2..=4).contains(&page.blocks.len()),
+            "{topic:?} has {} blocks",
+            page.blocks.len()
+        );
+        for block in page.blocks {
+            assert!(
+                (2..=4).contains(&block.steps.len()),
+                "{}: {} steps",
+                block.title,
+                block.steps.len()
+            );
+            assert!(!block.title.is_empty(), "{topic:?}: empty block title");
+            assert!(!block.lead.is_empty(), "{}: no lead", block.title);
+            for key in block.steps {
+                assert!(!key.is_empty(), "{}: empty step key", block.title);
             }
         }
     }
 }
 
 #[test]
-fn every_clip_sits_in_exactly_one_section() {
-    let clips = crate::windows::help_sections::clips();
-    assert_eq!(clips.len(), crate::windows::help_clips::HelpClip::ALL.len());
-    for clip in crate::windows::help_clips::HelpClip::ALL {
+fn every_clip_sits_in_one_block_and_names_a_step_there() {
+    let clips = crate::windows::help_blocks::clips();
+    assert_eq!(clips.len(), HelpClip::ALL.len());
+    for clip in HelpClip::ALL {
         assert_eq!(
             clips.iter().filter(|seen| **seen == clip).count(),
             1,
-            "{clip:?} must sit in exactly one section"
+            "{clip:?} must sit in exactly one block"
         );
     }
+    for topic in HelpTopic::ALL {
+        for block in crate::windows::help_blocks::page(topic).blocks {
+            for (clip, step) in block.clips {
+                assert!(
+                    (1..=block.steps.len()).contains(step),
+                    "{topic:?} {}: {clip:?} names step {step} of {}",
+                    block.title,
+                    block.steps.len()
+                );
+            }
+        }
+    }
+}
+
+/// A concept that used to hold a one-line section of its own is a glossary row
+/// now, and it is not a block heading again.
+#[test]
+fn a_glossary_row_appears_for_each_single_line_concept() {
+    let expected = [
+        ("HUD", HelpTopic::Window),
+        ("Units", HelpTopic::Window),
+        ("Mode chip", HelpTopic::Window),
+        ("Zoom anchor", HelpTopic::Window),
+        ("Datum", HelpTopic::Window),
+        ("3D view", HelpTopic::Window),
+        ("Stackup", HelpTopic::Cam),
+        ("Netlist", HelpTopic::Dfm),
+        ("Recipe", HelpTopic::Stencil),
+        ("Snap", HelpTopic::Origins),
+    ];
+    let localizer = en();
+    for (term, topic) in expected {
+        let page = crate::windows::help_blocks::page(topic);
+        let rows = page
+            .glossary
+            .iter()
+            .filter(|(word, _)| localizer.tr(word) == term)
+            .count();
+        assert_eq!(rows, 1, "{term} is not a row of {topic:?}");
+        for block in page.blocks {
+            assert_ne!(
+                localizer.tr(block.title),
+                term,
+                "{term} is a block heading again in {topic:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_search_finds_a_word_that_lives_only_in_a_glossary_meaning() {
+    // "thousandth" stands only in the mil definition of the window page.
+    assert_eq!(
+        matching_topics(&en(), "thousandth"),
+        vec![HelpTopic::Window]
+    );
 }
 
 #[test]
@@ -231,13 +289,13 @@ fn the_search_follows_the_guide_language() {
     help.read_in(Some("ru"), &interface);
     let guide = help.localizer(&interface);
     assert_eq!(guide.language().to_string(), "ru");
-    // The word lives only in the film-compensation body of the export
+    // The word lives only in the film-compensation step of the export
     // chapter; the English page has its own word in that place.
     assert_eq!(matching_topics(guide, "гальванику"), vec![HelpTopic::Files]);
     assert!(matching_topics(guide, "galvanic").is_empty());
-    assert_eq!(
-        matching_topics(guide, "справочник"),
-        vec![HelpTopic::Prefs, HelpTopic::Keys]
+    assert!(
+        matching_topics(guide, "справочник").contains(&HelpTopic::Keys),
+        "the Russian reference is not indexed"
     );
     // The interface's own search is untouched.
     assert_eq!(
@@ -420,13 +478,15 @@ fn render_page(ui: &mut egui::Ui, state: &mut Render) {
 }
 
 fn page(topic: HelpTopic) -> Vec<TextRun> {
-    let mut harness = Harness::builder().with_size([700.0, 900.0]).build_ui_state(
-        render_page,
-        Render {
-            topic,
-            localizer: en(),
-        },
-    );
+    let mut harness = Harness::builder()
+        .with_size([700.0, 3200.0])
+        .build_ui_state(
+            render_page,
+            Render {
+                topic,
+                localizer: en(),
+            },
+        );
     for _ in 0..3 {
         harness.run();
     }

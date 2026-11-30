@@ -5,8 +5,8 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
+use crate::windows::help_blocks::{Block, page};
 use crate::windows::help_clips::draw_help_clip;
-use crate::windows::help_sections::{Section, sections};
 use crate::windows::help_topics;
 use crate::windows::help_type::{
     BLOCK_GAP, BODY, CHECK, CHECK_LABEL, Guide, HEADING, MEANING, MEASURE, SECTION_GAP, STEP, TERM,
@@ -321,10 +321,10 @@ impl Shell {
     }
 }
 
-/// One page of the guide: the heading, every section and the windows list.
+/// One page of the guide: the heading, the blocks, the check line and the terms.
 ///
 /// A free function so the layout is testable at a chosen width without a shell
-/// or a GPU. A clip is drawn where its section ends, so the picture and the
+/// or a GPU. A clip is drawn under the block it explains, so the picture and the
 /// words that describe it are never separated. Every block takes its role from
 /// [`help_type`], so two pages with different amounts of text still share one
 /// column, one line height and one rhythm.
@@ -346,33 +346,37 @@ pub(crate) fn help_page(
     ui.add_space(BLOCK_GAP);
     let intro = guide.help.tr(topic.intro());
     guide.block(ui, &intro, BODY, theme.text_secondary(), theme.accent());
-    for section in sections(topic) {
-        help_section(ui, guide, theme, section);
-        if let Some(clip) = section.clip {
-            draw_help_clip(
-                ui,
-                clip,
-                now,
-                &mut clips.paused,
-                clips.time,
-                theme,
-                guide.help,
-            );
-        }
+    let page = page(topic);
+    for block in page.blocks {
+        help_block(ui, guide, theme, block, clips, now);
     }
+    if let Some(check) = page.check {
+        ui.add_space(SECTION_GAP);
+        let label = guide.help.tr("help-check-label");
+        guide.block(ui, &label, CHECK_LABEL, theme.ok(), theme.accent());
+        let text = guide.help.tr(check);
+        guide.block(ui, &text, CHECK, theme.text_secondary(), theme.accent());
+    }
+    help_glossary(ui, guide, theme, page.glossary);
     help_windows(ui, topic, guide, theme);
 }
 
-/// A section heading, its paragraphs, steps, check line and terms.
-fn help_section(ui: &mut egui::Ui, guide: Guide<'_>, theme: Theme, section: &Section) {
+/// One block: its heading, the lead paragraph, the numbered steps and the
+/// clips of the gestures those steps describe, each under the list.
+fn help_block(
+    ui: &mut egui::Ui,
+    guide: Guide<'_>,
+    theme: Theme,
+    block: &Block,
+    clips: &mut HelpClips,
+    now: f32,
+) {
     ui.add_space(SECTION_GAP);
-    let title = guide.help.tr(section.title);
+    let title = guide.help.tr(block.title);
     guide.block(ui, &title, HEADING, theme.accent(), theme.accent());
-    for key in section.body {
-        let text = guide.help.tr(key);
-        guide.block(ui, &text, BODY, theme.text_secondary(), theme.accent());
-    }
-    for (index, key) in section.steps.iter().enumerate() {
+    let lead = guide.help.tr(block.lead);
+    guide.block(ui, &lead, BODY, theme.text_secondary(), theme.accent());
+    for (index, key) in block.steps.iter().enumerate() {
         ui.horizontal_top(|ui| {
             guide.step_number(ui, index, theme.accent());
             let text = guide.help.tr(key);
@@ -380,24 +384,63 @@ fn help_section(ui: &mut egui::Ui, guide: Guide<'_>, theme: Theme, section: &Sec
         });
         ui.add_space(BLOCK_GAP);
     }
-    if let Some(check) = section.check {
-        let label = guide.help.tr("help-check-label");
-        guide.block(ui, &label, CHECK_LABEL, theme.ok(), theme.accent());
-        let text = guide.help.tr(check);
-        guide.block(ui, &text, CHECK, theme.text_secondary(), theme.accent());
-    }
-    for (word, meaning) in section.terms {
-        let word = guide.help.tr(word);
-        guide.paint(ui, &word, TERM, theme.text(), theme.accent());
-        let meaning = guide.help.tr(meaning);
-        guide.block(
+    for (clip, _step) in block.clips {
+        ui.add_space(BLOCK_GAP);
+        draw_help_clip(
             ui,
-            &meaning,
-            MEANING,
-            theme.text_secondary(),
-            theme.accent(),
+            *clip,
+            now,
+            &mut clips.paused,
+            clips.time,
+            theme,
+            guide.help,
         );
     }
+}
+
+/// The terms a page carries, as a compact two-column list at its foot.
+///
+/// A concept that is one line in the program is one row here, not a heading
+/// with a paragraph under it.
+fn help_glossary(
+    ui: &mut egui::Ui,
+    guide: Guide<'_>,
+    theme: Theme,
+    glossary: &[(&'static str, &'static str)],
+) {
+    if glossary.is_empty() {
+        return;
+    }
+    ui.add_space(SECTION_GAP);
+    ui.separator();
+    ui.add_space(BLOCK_GAP);
+    let heading = guide.help.tr("help-terms").to_uppercase();
+    guide.block(
+        ui,
+        &heading,
+        CHECK_LABEL,
+        theme.text_tertiary(),
+        theme.accent(),
+    );
+    egui::Grid::new("help-glossary")
+        .num_columns(2)
+        .min_col_width(132.0)
+        .spacing([10.0, 4.0])
+        .show(ui, |ui| {
+            for (word, meaning) in glossary {
+                let word = guide.help.tr(word);
+                guide.paint(ui, &word, TERM, theme.text(), theme.accent());
+                let meaning = guide.help.tr(meaning);
+                guide.paint(
+                    ui,
+                    &meaning,
+                    MEANING,
+                    theme.text_secondary(),
+                    theme.accent(),
+                );
+                ui.end_row();
+            }
+        });
 }
 
 /// The windows a page talks about, as name and purpose.
@@ -478,21 +521,25 @@ fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
             text.push(' ');
         }
     }
-    for section in sections(topic) {
-        let keys = std::iter::once(section.title)
-            .chain(section.body.iter().copied())
-            .chain(section.steps.iter().copied())
-            .chain(section.check)
-            .chain(
-                section
-                    .terms
-                    .iter()
-                    .flat_map(|(word, meaning)| [*word, *meaning]),
-            );
+    let page = page(topic);
+    for block in page.blocks {
+        let keys = std::iter::once(block.title)
+            .chain(std::iter::once(block.lead))
+            .chain(block.steps.iter().copied());
         for key in keys {
             text.push_str(&localizer.tr(key));
             text.push(' ');
         }
+    }
+    for (word, meaning) in page.glossary {
+        for key in [*word, *meaning] {
+            text.push_str(&localizer.tr(key));
+            text.push(' ');
+        }
+    }
+    if let Some(check) = page.check {
+        text.push_str(&localizer.tr(check));
+        text.push(' ');
     }
     text.to_lowercase()
 }
