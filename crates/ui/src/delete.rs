@@ -56,6 +56,27 @@ pub(crate) fn delete_picks(
     etcharion_ops::delete_many(board, history, &picks.targets())
 }
 
+/// The marks that still name an object, and how many no longer do.
+///
+/// A mark outlives its object when the board is rebuilt under the selection or
+/// the target switches between the panel and the source; those marks must not
+/// fail the batch, because then Delete does nothing at all.
+fn live_targets(board: &Board, picks: &Picks) -> (Vec<(usize, usize)>, usize) {
+    let all = picks.targets();
+    let live: Vec<(usize, usize)> = all
+        .iter()
+        .copied()
+        .filter(|(layer, object)| {
+            board
+                .layers
+                .get(*layer)
+                .is_some_and(|layer| *object < layer.objects.len())
+        })
+        .collect();
+    let skipped = all.len().saturating_sub(live.len());
+    (live, skipped)
+}
+
 impl Shell {
     /// Deletes the selected objects, as one undo step.
     ///
@@ -69,9 +90,40 @@ impl Shell {
         if picks.count() == 0 {
             return false;
         }
-        let deleted = delete_picks(&mut self.board, &mut self.history, &picks).unwrap_or(0);
+        // A mark can outlive the object it names: the board may have been
+        // rebuilt under the selection, or the target may have switched from the
+        // panel back to the source. Deleting the live marks and saying how many
+        // were skipped beats failing the whole batch, and a refusal is reported
+        // instead of swallowed: a Delete that does nothing and says nothing is
+        // indistinguishable from a broken key.
+        let (live, skipped) = live_targets(&self.board, &picks);
+        let live = Picks::from_selection(
+            None,
+            live.iter()
+                .map(|(layer, object)| Hit {
+                    layer: *layer,
+                    object: *object,
+                })
+                .collect(),
+        );
+        let deleted = match delete_picks(&mut self.board, &mut self.history, &live) {
+            Ok(deleted) => deleted,
+            Err(error) => {
+                self.saved = Some(error.to_string());
+                return false;
+            }
+        };
         if deleted == 0 {
             return false;
+        }
+        if skipped > 0 {
+            self.saved = Some(self.localizer.tr_args(
+                "status-delete-stale",
+                &[
+                    ("deleted", deleted.to_string()),
+                    ("skipped", skipped.to_string()),
+                ],
+            ));
         }
         self.clear_selection();
         self.rebuild();
@@ -302,5 +354,41 @@ mod tests {
         assert_eq!(key_target(1, false), DeleteTarget::Objects);
         assert_eq!(key_target(0, true), DeleteTarget::Part);
         assert_eq!(key_target(0, false), DeleteTarget::None);
+    }
+
+    #[test]
+    fn a_mark_that_names_nothing_is_skipped_not_fatal() {
+        let mut board = Board::new();
+        let mut layer = trace();
+        layer.add_object(
+            etcharion_model::ObjectKind::Trace,
+            0,
+            Nm::new(250_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(1_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        board.layers.push(layer);
+        let picks = Picks::from_selection(
+            Some(Hit {
+                layer: 0,
+                object: 0,
+            }),
+            vec![
+                Hit {
+                    layer: 0,
+                    object: 9,
+                },
+                Hit {
+                    layer: 7,
+                    object: 0,
+                },
+            ],
+        );
+        let (live, skipped) = live_targets(&board, &picks);
+        assert_eq!(live, vec![(0, 0)]);
+        assert_eq!(skipped, 2, "the two marks that name nothing are counted");
     }
 }

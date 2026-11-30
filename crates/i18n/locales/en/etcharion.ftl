@@ -1538,6 +1538,7 @@ panel-holes = Holes
 panel-net = Net
 panel-index = Index
 panel-selected = Selected
+status-delete-stale = Deleted { $deleted } objects; { $skipped } marks no longer matched anything
 panel-selected-list = Selection
 action-clear-selection = Clear selection
 snap-vertex = vertex

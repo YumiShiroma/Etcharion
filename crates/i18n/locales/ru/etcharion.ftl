@@ -1538,6 +1538,7 @@ panel-holes = Отверстия
 panel-net = Цепь
 panel-index = Индекс
 panel-selected = Выбрано
+status-delete-stale = Удалено { $deleted } объектов; { $skipped } отметок больше ни с чем не совпали
 panel-selected-list = Состав выделения
 action-clear-selection = Снять выделение
 snap-vertex = вершина

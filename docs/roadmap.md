@@ -1024,3 +1024,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.962 | **done** — the frame card's actions are bordered buttons on the right edge, with the `×` aligned to them |
 | 0.0.963 | **done** — the frame card's `×` became a named `Don't use` button in the same column as `Library…` and `Import…`, with the hint on hover |
 | 0.0.964 | **done** — the keyboard is not captured by a field: a press on the board releases focus and `Esc` leaves a focused field first, so Stencil's shortcuts work after typing a recipe name |
+| 0.0.965 | **done** — Delete deletes the marks that still name an object, counts the stale ones in the status line and reports a refusal instead of failing silently |
