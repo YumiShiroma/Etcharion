@@ -1381,6 +1381,7 @@ aperture-points = points
 aperture-parts = shapes
 aperture-unsupported = unsupported
 aperture-delete = Delete
+aperture-delete-confirm = Delete "{ $name }" from the library?
 aperture-deleted = Item deleted
 aperture-added = added
 aperture-replaced = replaced

@@ -15,6 +15,8 @@ pub(crate) struct ApertureLibraryUi {
     pub(crate) note: Option<String>,
     pub(crate) selection: Option<String>,
     pub(crate) filter: String,
+    /// The item the Delete button asked to remove, waiting for its answer.
+    pub(crate) delete_confirm: Option<String>,
 }
 
 impl Default for ApertureLibraryUi {
@@ -24,8 +26,14 @@ impl Default for ApertureLibraryUi {
             note: None,
             selection: None,
             filter: String::new(),
+            delete_confirm: None,
         }
     }
+}
+
+/// The question the library's Delete button asks before a row goes.
+pub(crate) fn aperture_delete_question(localizer: &Localizer, row: &str) -> String {
+    localizer.tr_args("aperture-delete-confirm", &[("name", row.to_owned())])
 }
 
 impl Shell {
@@ -141,6 +149,16 @@ impl Shell {
                 }
             });
         if let Some(id) = chosen {
+            if self
+                .editors
+                .aperture_state
+                .manager
+                .delete_confirm
+                .as_deref()
+                != Some(id.as_str())
+            {
+                self.editors.aperture_state.manager.delete_confirm = None;
+            }
             self.editors.aperture_state.manager.selection = Some(id);
         }
     }
@@ -287,11 +305,8 @@ impl Shell {
                 )
                 .clicked()
                 && let Some(id) = selected
-                && etcharion_ops::delete_library_item(&mut self.board, &mut self.history, &id)
             {
-                self.editors.aperture_state.manager.selection = None;
-                self.editors.aperture_state.manager.note =
-                    Some(self.localizer.tr("aperture-deleted").to_owned());
+                self.editors.aperture_state.manager.delete_confirm = Some(id);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
@@ -307,6 +322,57 @@ impl Shell {
                 }
             });
         });
+        self.aperture_delete_row(ui);
+    }
+
+    /// The Delete button's question: the row's name and shape.
+    ///
+    /// The row says which item it is; `Delete` removes it as the same one-step
+    /// library edit, `Cancel` leaves the library as it was.
+    fn aperture_delete_row(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.editors.aperture_state.manager.delete_confirm.clone() else {
+            return;
+        };
+        let Some(item) = self.board.library.get(&id) else {
+            self.editors.aperture_state.manager.delete_confirm = None;
+            return;
+        };
+        let name = item.name.clone();
+        let summary = etcharion_ops::aperture_shape_of(item)
+            .map(|shape| shape_summary(&self.localizer, &shape))
+            .unwrap_or_default();
+        let row = format!("{name} {summary}");
+        let question = aperture_delete_question(&self.localizer, row.trim());
+        let mut confirmed = false;
+        let mut cancelled = false;
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(question)
+                    .size(10.0)
+                    .color(self.theme.warn()),
+            );
+            if ui
+                .small_button(self.localizer.tr("action-delete"))
+                .clicked()
+            {
+                confirmed = true;
+            }
+            if ui.small_button(self.localizer.tr("cancel")).clicked() {
+                cancelled = true;
+            }
+        });
+        let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
+        if confirmed
+            && !read_only
+            && etcharion_ops::delete_library_item(&mut self.board, &mut self.history, &id)
+        {
+            self.editors.aperture_state.manager.selection = None;
+            self.editors.aperture_state.manager.note =
+                Some(self.localizer.tr("aperture-deleted").to_owned());
+        }
+        if confirmed || cancelled {
+            self.editors.aperture_state.manager.delete_confirm = None;
+        }
     }
 }
 
@@ -390,5 +456,24 @@ pub(crate) fn shape_summary(
             format!("{word} {:.3} × {:.3} mm", mm(*width), mm(*height))
         }
         ApertureShape::Unsupported => word,
+    }
+}
+
+#[cfg(test)]
+mod delete_tests {
+    use super::*;
+
+    #[test]
+    fn the_library_delete_question_names_the_row() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        let question = aperture_delete_question(&en, "D14 0.25 mm");
+        assert_eq!(question, "Delete \"D14 0.25 mm\" from the library?");
+    }
+
+    #[test]
+    fn the_russian_library_delete_question_names_the_row() {
+        let ru = Localizer::new("ru").expect("the test locale loads");
+        let question = aperture_delete_question(&ru, "D14 0.25 mm");
+        assert!(question.contains("D14 0.25 mm"), "{question}");
     }
 }

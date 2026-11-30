@@ -1381,6 +1381,7 @@ aperture-points = точек
 aperture-parts = фигур
 aperture-unsupported = не поддерживается
 aperture-delete = Удалить
+aperture-delete-confirm = Удалить «{ $name }» из библиотеки?
 aperture-deleted = Элемент удалён
 aperture-added = добавлено
 aperture-replaced = заменено
