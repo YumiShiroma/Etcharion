@@ -4,10 +4,16 @@ use super::*;
 use crate::windows::help::HelpTopic;
 
 /// The locale keys the painter reads besides the ones a frame carries.
-const PAINT_KEYS: [&str; 10] = [
+const PAINT_KEYS: [&str; 16] = [
     "help-clip-trace-click",
+    "help-clip-trace-place",
     "help-clip-trim-apply",
     "help-clip-quick-part-pick",
+    "help-clip-select-add",
+    "help-clip-select-shift",
+    "help-clip-zoom-wheel",
+    "help-clip-layers-dot",
+    "help-clip-layers-grip",
     "help-clip-rmb",
     "help-clip-pause",
     "help-clip-play",
@@ -26,7 +32,7 @@ fn every_clip_moves_from_start_to_end() {
         assert_eq!(start.progress, 0.0, "{clip:?}");
         assert_eq!(end.progress, 1.0, "{clip:?}");
         assert!(
-            (4.0..=6.0).contains(&clip.duration()),
+            (1.5..=3.3).contains(&clip.duration()),
             "{clip:?} lasts {} s",
             clip.duration()
         );
@@ -64,13 +70,14 @@ fn the_same_progress_gives_the_same_frame() {
 }
 
 #[test]
-fn trim_leaves_four_pieces() {
-    let clip = HelpClip::Trim;
-    assert_eq!(clip.state(0.0).count, 0);
-    // The solid line at 0.5 is still a preview; the pieces exist only after
-    // the right button applies the cut.
-    assert_eq!(clip.state(0.5).count, 0);
-    assert_eq!(clip.state(1.0).count, 4);
+fn the_trim_cut_leaves_four_pieces_and_the_line_alone_does_not() {
+    assert_eq!(
+        HelpClip::TrimLine.state(1.0).count,
+        0,
+        "the line is a preview"
+    );
+    assert_eq!(HelpClip::TrimCut.state(0.0).count, 0);
+    assert_eq!(HelpClip::TrimCut.state(1.0).count, 4);
 }
 
 #[test]
@@ -209,18 +216,32 @@ macro_rules! motion_tests {
 }
 
 motion_tests! {
-    zoom_moves_between_thirty_and_sixty => HelpClip::Zoom,
-    layers_move_between_thirty_and_sixty => HelpClip::Layers,
-    select_moves_between_thirty_and_sixty => HelpClip::Select,
+    pan_moves_between_thirty_and_sixty => HelpClip::Pan,
+    zoom_at_moves_between_thirty_and_sixty => HelpClip::ZoomAt,
+    fit_moves_between_thirty_and_sixty => HelpClip::Fit,
+    layers_hide_moves_between_thirty_and_sixty => HelpClip::LayersHide,
+    layers_reorder_moves_between_thirty_and_sixty => HelpClip::LayersReorder,
+    pick_moves_between_thirty_and_sixty => HelpClip::Pick,
+    box_moves_between_thirty_and_sixty => HelpClip::Box,
     measure_moves_between_thirty_and_sixty => HelpClip::Measure,
-    trace_moves_between_thirty_and_sixty => HelpClip::Trace,
-    trim_moves_between_thirty_and_sixty => HelpClip::Trim,
+    trace_draw_moves_between_thirty_and_sixty => HelpClip::TraceDraw,
+    trace_place_moves_between_thirty_and_sixty => HelpClip::TracePlace,
+    trim_line_moves_between_thirty_and_sixty => HelpClip::TrimLine,
+    trim_cut_moves_between_thirty_and_sixty => HelpClip::TrimCut,
     panel_moves_between_thirty_and_sixty => HelpClip::Panel,
     dfm_moves_between_thirty_and_sixty => HelpClip::Dfm,
+    dfm_filter_moves_between_thirty_and_sixty => HelpClip::DfmFilter,
     move_moves_between_thirty_and_sixty => HelpClip::Move,
-    quick_part_moves_between_thirty_and_sixty => HelpClip::QuickPart,
-    aperture_moves_between_thirty_and_sixty => HelpClip::Aperture,
+    quick_part_pick_moves_between_thirty_and_sixty => HelpClip::QuickPartPick,
+    quick_part_apply_moves_between_thirty_and_sixty => HelpClip::QuickPartApply,
+    aperture_edit_moves_between_thirty_and_sixty => HelpClip::ApertureEdit,
+    aperture_apply_moves_between_thirty_and_sixty => HelpClip::ApertureApply,
     export_moves_between_thirty_and_sixty => HelpClip::Export,
+    stencil_paste_moves_between_thirty_and_sixty => HelpClip::StencilPaste,
+    stencil_aperture_moves_between_thirty_and_sixty => HelpClip::StencilAperture,
+    ribbon_drag_moves_between_thirty_and_sixty => HelpClip::RibbonDrag,
+    preferences_apply_moves_between_thirty_and_sixty => HelpClip::PreferencesApply,
+    datum_stencil_moves_between_thirty_and_sixty => HelpClip::DatumStencil,
 }
 
 #[test]
@@ -230,8 +251,10 @@ fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
         |ui, paused: &mut bool| {
             draw_help_clip(
                 ui,
-                HelpClip::Zoom,
-                1.0,
+                HelpClip::Pan,
+                2,
+                3,
+                0.0,
                 paused,
                 0.0,
                 Theme::Dark,

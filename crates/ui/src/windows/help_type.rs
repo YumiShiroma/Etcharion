@@ -204,18 +204,22 @@ impl Guide<'_> {
     }
 }
 
-/// The numbered caption under a clip, in the same scale as the page.
-pub(crate) fn clip_caption(ui: &mut egui::Ui, number: usize, caption: &str, theme: Theme) {
+/// The caption under a clip: the gesture, the step it explains and the length
+/// of one loop, in the page's own caption scale.
+pub(crate) fn clip_caption(
+    ui: &mut egui::Ui,
+    step: usize,
+    steps: usize,
+    caption: &str,
+    duration: f32,
+    theme: Theme,
+) {
     let mut job = egui::text::LayoutJob::default();
+    job.append(caption, 0.0, CAPTION.format(theme.text_secondary()));
     job.append(
-        &number.to_string(),
+        &format!("   {step} / {steps} · {duration:.1} s"),
         0.0,
-        CAPTION.monospace().format(theme.accent()),
-    );
-    job.append(
-        &format!(" — {caption}"),
-        0.0,
-        CAPTION.format(theme.text_secondary()),
+        CAPTION.monospace().format(theme.text_tertiary()),
     );
     ui.label(egui::WidgetText::LayoutJob(std::sync::Arc::new(job)));
 }

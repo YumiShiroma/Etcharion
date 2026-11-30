@@ -384,11 +384,13 @@ fn help_block(
         });
         ui.add_space(BLOCK_GAP);
     }
-    for (clip, _step) in block.clips {
+    for (clip, step) in block.clips {
         ui.add_space(BLOCK_GAP);
         draw_help_clip(
             ui,
             *clip,
+            *step,
+            block.steps.len(),
             now,
             &mut clips.paused,
             clips.time,

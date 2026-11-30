@@ -269,6 +269,43 @@ fn a_glossary_row_appears_for_each_single_line_concept() {
 }
 
 #[test]
+fn three_camera_gestures_produce_three_separately_captioned_clips() {
+    let window_page = crate::windows::help_blocks::page(HelpTopic::Window);
+    let clips = window_page
+        .blocks
+        .iter()
+        .flat_map(|block| block.clips.iter().map(|(clip, _)| *clip))
+        .collect::<Vec<_>>();
+    assert_eq!(
+        clips,
+        vec![HelpClip::Pan, HelpClip::ZoomAt, HelpClip::Fit],
+        "the camera block lost or fused a gesture"
+    );
+    let captions = page(HelpTopic::Window)
+        .into_iter()
+        .filter(|run| run.text.contains(" / 3 · ") && run.text.ends_with(" s"))
+        .collect::<Vec<_>>();
+    assert_eq!(captions.len(), 3, "one caption per gesture");
+    let mut texts = captions
+        .iter()
+        .map(|run| run.text.clone())
+        .collect::<Vec<_>>();
+    texts.sort();
+    texts.dedup();
+    assert_eq!(texts.len(), 3, "two gestures share a caption");
+    for run in &captions {
+        assert!(
+            run.sizes.iter().any(|(size, height)| {
+                (size - CAPTION.size).abs() < 0.01
+                    && height.is_some_and(|height| (height - CAPTION.line_height).abs() < 0.01)
+            }),
+            "{:?} is not on the caption scale",
+            run.text
+        );
+    }
+}
+
+#[test]
 fn the_search_finds_a_word_that_lives_only_in_a_glossary_meaning() {
     // "thousandth" stands only in the mil definition of the window page.
     assert_eq!(

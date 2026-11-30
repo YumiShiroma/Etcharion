@@ -1,7 +1,7 @@
-//! Painting for the twelve Help clips. Every label is looked up, every number is
+//! Painting for the Help clips. Every label is looked up, every number is
 //! formatted here; the frames themselves come from `HelpClip::state`.
 //!
-//! All twelve share one grammar: a board canvas with a faint grid, a status
+//! All of them share one grammar: a board canvas with a faint grid, a status
 //! strip in the application's style, a pointer with a halo, a ring pulse for
 //! every click and a two-finger mark for a right click. Nothing smaller than
 //! [`TEXT`] is printed, and every card keeps its content eight points inside
@@ -27,19 +27,29 @@ pub(super) fn draw(
     localizer: &Localizer,
 ) {
     match clip {
-        HelpClip::Zoom => zoom(painter, rect, frame, theme, localizer),
-        HelpClip::Layers => layers(painter, rect, frame, theme, localizer),
-        HelpClip::Select => select(painter, rect, frame, theme, localizer),
+        HelpClip::Pan | HelpClip::ZoomAt | HelpClip::Fit => {
+            zoom(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::LayersHide | HelpClip::LayersReorder => {
+            layers(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::Pick | HelpClip::Box => select(painter, rect, frame, theme, localizer),
         HelpClip::Measure => measure(painter, rect, frame, theme, localizer),
-        HelpClip::Trace => super::draw_wires::trace(painter, rect, frame, theme, localizer),
-        HelpClip::Trim => super::draw_wires::trim(painter, rect, frame, theme, localizer),
+        HelpClip::TraceDraw | HelpClip::TracePlace => {
+            super::draw_wires::trace(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::TrimLine | HelpClip::TrimCut => {
+            super::draw_wires::trim(painter, rect, frame, theme, localizer)
+        }
         HelpClip::Panel => super::draw_tools::panel(painter, rect, frame, theme, localizer),
         HelpClip::Dfm => super::draw_tools::dfm(painter, rect, frame, theme, localizer),
         HelpClip::Move => super::draw_tools::movement(painter, rect, frame, theme, localizer),
-        HelpClip::QuickPart => {
+        HelpClip::QuickPartPick | HelpClip::QuickPartApply => {
             super::draw_tools::quick_part(painter, rect, frame, theme, localizer)
         }
-        HelpClip::Aperture => super::draw_tools::aperture(painter, rect, frame, theme, localizer),
+        HelpClip::ApertureEdit | HelpClip::ApertureApply => {
+            super::draw_tools::aperture(painter, rect, frame, theme, localizer)
+        }
         HelpClip::Export => super::draw_tools::export(painter, rect, frame, theme, localizer),
         HelpClip::StencilPaste => {
             super::draw_extra::stencil_paste(painter, rect, frame, theme, localizer)

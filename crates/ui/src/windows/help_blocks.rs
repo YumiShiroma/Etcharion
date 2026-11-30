@@ -119,7 +119,11 @@ const WINDOW: Page = p(
                 "help-window-move-step-2",
                 "help-window-move-step-3",
             ],
-            &[(HelpClip::Zoom, 2)],
+            &[
+                (HelpClip::Pan, 2),
+                (HelpClip::ZoomAt, 2),
+                (HelpClip::Fit, 3),
+            ],
         ),
         b(
             "help-window-datum-title",
@@ -152,7 +156,7 @@ const CAM: Page = p(
                 "help-cam-rows-step-2",
                 "help-cam-rows-step-3",
             ],
-            &[(HelpClip::Layers, 1)],
+            &[(HelpClip::LayersHide, 1), (HelpClip::LayersReorder, 3)],
         ),
         b(
             "help-cam-order-title",
@@ -190,7 +194,7 @@ const SELECT: Page = p(
                 "help-select-pick-step-2",
                 "help-select-pick-step-3",
             ],
-            &[(HelpClip::Select, 1)],
+            &[(HelpClip::Pick, 1), (HelpClip::Box, 2)],
         ),
         b(
             "help-select-info-title",
@@ -231,7 +235,7 @@ const EDIT: Page = p(
                 "help-edit-trim-step-1",
                 "help-edit-trim-step-2",
             ],
-            &[(HelpClip::Trim, 4)],
+            &[(HelpClip::TrimLine, 4), (HelpClip::TrimCut, 4)],
         ),
         b(
             "help-edit-transform-title",
@@ -253,7 +257,7 @@ const EDIT: Page = p(
                 "help-edit-draw-step-4",
                 "help-edit-draw-step-other",
             ],
-            &[(HelpClip::Trace, 3)],
+            &[(HelpClip::TraceDraw, 3), (HelpClip::TracePlace, 3)],
         ),
         b(
             "help-edit-parts-title",
@@ -264,7 +268,7 @@ const EDIT: Page = p(
                 "help-edit-parts-step-3",
                 "help-edit-parts-step-4",
             ],
-            &[(HelpClip::QuickPart, 2)],
+            &[(HelpClip::QuickPartPick, 2), (HelpClip::QuickPartApply, 2)],
         ),
     ],
     &[
@@ -286,7 +290,7 @@ const APERTURES: Page = p(
                 "help-apertures-editor-step-1",
                 "help-apertures-editor-step-2",
             ],
-            &[(HelpClip::Aperture, 2)],
+            &[(HelpClip::ApertureEdit, 2)],
         ),
         b(
             "help-apertures-library-title",
@@ -303,7 +307,7 @@ const APERTURES: Page = p(
             "help-apertures-apply-title",
             "help-apertures-apply-body",
             &["help-apertures-apply-step-1", "help-apertures-apply-step-2"],
-            &[],
+            &[(HelpClip::ApertureApply, 1)],
         ),
     ],
     &[
