@@ -204,9 +204,10 @@ board.
 
 `Delete` follows the same order as every other command: the key and the
 `Edit → Delete` item arm the tool and its marks are collected by clicks or a
-box, confirmed with the right button. Panel mode is the one exception, because
-there the command removes the tab the panel has selected and a tab is not a
-board object.
+box, confirmed with the right button. Only the built panel is an exception: on
+that document the command removes the tab the panel has selected, because a tab
+is not a board object. Before the first Build the document is still the source,
+so `Delete` and `R` arm the board tools there.
 
 `Open stencil aperture` in Stencil follows the same order: it collects copper
 flashes on the top or bottom layer, a second click takes a pad back out and a box
@@ -289,7 +290,7 @@ the final window.
 | `R` | rotate the selected panel tab (Panel mode) |
 | `Ctrl+R` / `Shift+Ctrl+R` | rotate the selection clockwise / anticlockwise |
 | `Ctrl+T` / `Shift+Ctrl+T` | mirror the selection in X / Y |
-| `Delete` | delete the selection (Panel mode arms its tab tool) |
+| `Delete` | delete the selection (the built panel arms its tab tool; the source board its Delete tool) |
 | arrows, `+`/`-` | nudge by 0.1 mm (1 mm with `Shift`), widen or narrow |
 
 ## Help

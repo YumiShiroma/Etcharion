@@ -146,7 +146,21 @@ fn push_dashed(lines: &mut Vec<([f32; 2], [f32; 2])>, a: [f32; 2], b: [f32; 2]) 
     }
 }
 
+/// Whether a tab tool owns the keys and the menu.
+///
+/// A tab belongs to the built panel, so the tab tools exist only while that
+/// document is in front. On the source board the same keys arm the board tool.
+#[must_use]
+pub(crate) fn tab_tools_own_document(active: DocumentId, has_panel: bool) -> bool {
+    active == DocumentId::Panel && has_panel
+}
+
 impl Shell {
+    /// Whether the tab tools own the keys and the menu right now.
+    pub(crate) fn tab_tools_in_front(&self) -> bool {
+        tab_tools_own_document(self.ui.documents.active, self.has_panel())
+    }
+
     /// Arms a panel editing tool on the panel in front.
     ///
     /// A tab lives in the panel specification and is drawn on the derived
@@ -154,7 +168,7 @@ impl Shell {
     /// rather than arming a tool no document would show. Arming drops the old
     /// selection first, so a tool can never apply to what was picked before it.
     pub(crate) fn arm_panel_tool(&mut self, tool: super::PanelTool) {
-        if self.ui.documents.active != DocumentId::Panel || !self.has_panel() {
+        if !self.tab_tools_in_front() {
             self.saved = Some(self.localizer.tr("tab-needs-panel"));
             return;
         }

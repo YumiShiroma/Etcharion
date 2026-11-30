@@ -663,9 +663,9 @@ impl Shell {
         if keys.has(Shortcut::Delete) {
             // The key follows the same rule as the menu item: a command stands
             // before the objects, so Delete arms its tool and collects the
-            // marks. Panel mode is the exception: there Delete removes the tab
-            // the panel has selected, and a tab is not a board object.
-            if self.mode == Mode::Panelize {
+            // marks. Only the built panel owns its tab tool; on the source
+            // board the same key arms the board tool.
+            if self.tab_tools_in_front() {
                 self.delete_current();
             } else {
                 self.arm_command(crate::commands::Command::Delete);
@@ -678,7 +678,7 @@ impl Shell {
         if keys.has(Shortcut::CycleBackward) {
             self.cycle_selection(false);
         }
-        if self.mode == Mode::Panelize
+        if self.tab_tools_in_front()
             && (keys.has(Shortcut::RotateTab)
                 || keys.has(Shortcut::RotateClockwise)
                 || keys.has(Shortcut::RotateAnticlockwise))

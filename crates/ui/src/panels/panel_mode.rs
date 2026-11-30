@@ -96,6 +96,8 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::documents::DocumentId;
+    use crate::panels::panel_mode::tabs_actions::tab_tools_own_document;
 
     #[test]
     fn the_array_step_starts_open() {
@@ -104,5 +106,15 @@ mod tests {
         let steps = PanelSteps::default();
         assert!(!steps.0[0], "the array step opens collapsed");
         assert!(!steps.0[1] && !steps.0[2]);
+    }
+
+    #[test]
+    fn panel_keys_arm_the_board_tool_on_the_source_board() {
+        // Before the first Build the document is the source, so the tab tools
+        // must not own R or Delete even though the mode is Panel.
+        assert!(!tab_tools_own_document(DocumentId::Source, false));
+        assert!(!tab_tools_own_document(DocumentId::Source, true));
+        assert!(!tab_tools_own_document(DocumentId::Panel, false));
+        assert!(tab_tools_own_document(DocumentId::Panel, true));
     }
 }

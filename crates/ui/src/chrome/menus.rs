@@ -280,8 +280,8 @@ impl Shell {
                 // The menu item and the key are one command, and a command
                 // stands before the objects: both arm the Delete tool and its
                 // marks are collected by clicks, confirmed with the right
-                // button. Panel mode deletes the selected tab instead.
-                if self.mode == Mode::Panelize {
+                // button. Only the built panel owns its tab tool.
+                if self.tab_tools_in_front() {
                     self.delete_current();
                 } else {
                     self.arm_command(Command::Delete);
