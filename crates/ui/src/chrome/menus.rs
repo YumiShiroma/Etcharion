@@ -277,9 +277,15 @@ impl Shell {
                 )
                 .clicked()
             {
-                // The key and the menu item are one command: both delete the
-                // selection now, and both arm the Panel tab tool in Panel mode.
-                self.delete_current();
+                // The menu item and the key are one command, and a command
+                // stands before the objects: both arm the Delete tool and its
+                // marks are collected by clicks, confirmed with the right
+                // button. Panel mode deletes the selected tab instead.
+                if self.mode == Mode::Panelize {
+                    self.delete_current();
+                } else {
+                    self.arm_command(Command::Delete);
+                }
                 ui.close();
             }
             if self

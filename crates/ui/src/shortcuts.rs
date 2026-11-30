@@ -661,7 +661,15 @@ impl Shell {
             self.redo_last();
         }
         if keys.has(Shortcut::Delete) {
-            self.delete_current();
+            // The key follows the same rule as the menu item: a command stands
+            // before the objects, so Delete arms its tool and collects the
+            // marks. Panel mode is the exception: there Delete removes the tab
+            // the panel has selected, and a tab is not a board object.
+            if self.mode == Mode::Panelize {
+                self.delete_current();
+            } else {
+                self.arm_command(crate::commands::Command::Delete);
+            }
         }
         self.apply_selection_shortcuts(keys);
         if keys.has(Shortcut::CycleForward) {

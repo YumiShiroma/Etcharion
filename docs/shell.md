@@ -202,6 +202,12 @@ in `Object`, CAM, Panel and Stencil in `Line`; switching modes drops the clicks
 and the picked object, and `Esc` leaves either gesture without changing the
 board.
 
+`Delete` follows the same order as every other command: the key and the
+`Edit → Delete` item arm the tool and its marks are collected by clicks or a
+box, confirmed with the right button. Panel mode is the one exception, because
+there the command removes the tab the panel has selected and a tab is not a
+board object.
+
 `Open stencil aperture` in Stencil follows the same order: it collects copper
 flashes on the top or bottom layer, a second click takes a pad back out and a box
 adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer
