@@ -198,7 +198,17 @@ impl Shell {
             })
         };
 
-        self.apply_shortcuts(keys, modifiers);
+        // Escape leaves a field before it does anything else: with the pointer
+        // in a text box every shortcut is suppressed, and a key that cannot
+        // leave the box leaves the operator with no keyboard at all.
+        let focused = ui.ctx().memory(|memory| memory.focused());
+        if focused.is_some() && keys.has(crate::shortcuts::Shortcut::CloseWindows) {
+            if let Some(id) = focused {
+                ui.ctx().memory_mut(|memory| memory.surrender_focus(id));
+            }
+        } else {
+            self.apply_shortcuts(keys, modifiers);
+        }
         if std::mem::take(&mut self.rebuild_request) {
             self.rebuild_gpu(ui.ctx(), "shortcut");
         }

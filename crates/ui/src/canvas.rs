@@ -8,6 +8,22 @@ mod pick;
 
 pub(crate) use pick::{Cursor, PickCycle, next_pick_index};
 
+/// A press on the board takes the keyboard back from a field.
+///
+/// egui reports "a widget wants the keyboard" for as long as any text field
+/// holds focus, and that suppresses every shortcut: after one click into the
+/// recipe field in Stencil no key worked anywhere until another widget was
+/// clicked. The board is where the operator works, so a press there wins.
+fn surrender_typing_focus(ui: &egui::Ui, over_canvas: bool) {
+    if !over_canvas || !ui.input(|input| input.pointer.primary_pressed()) {
+        return;
+    }
+    if let Some(focused) = ui.ctx().memory(|memory| memory.focused()) {
+        ui.ctx()
+            .memory_mut(|memory| memory.surrender_focus(focused));
+    }
+}
+
 impl Shell {
     /// Whether the dock hid this tool.
     pub(crate) fn tool_hidden(&self, layer: &str, code: u32) -> bool {
@@ -91,6 +107,7 @@ impl Shell {
                 // the canvas would claim the wheel over every panel. The layer
                 // stack itself is the answer to "what is under the pointer".
                 let over_canvas = ui.rect_contains_pointer(rect);
+                surrender_typing_focus(ui, over_canvas);
                 let (confirm, released) = confirm_gesture(ui, over_canvas);
                 // `dragged_by` reads the context; asking it inside `input`
                 // would take the context lock again and deadlock on the first

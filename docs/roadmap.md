@@ -1023,3 +1023,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.961 | **done** — the chosen-frame card keeps its text and actions inside the border: a measured text column with elided lines, fixed-width buttons and the `×` on its own row |
 | 0.0.962 | **done** — the frame card's actions are bordered buttons on the right edge, with the `×` aligned to them |
 | 0.0.963 | **done** — the frame card's `×` became a named `Don't use` button in the same column as `Library…` and `Import…`, with the hint on hover |
+| 0.0.964 | **done** — the keyboard is not captured by a field: a press on the board releases focus and `Esc` leaves a focused field first, so Stencil's shortcuts work after typing a recipe name |
