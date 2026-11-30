@@ -1045,3 +1045,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.984 | **done** — the aperture library shows the real shape of each aperture in a 34-point preview and gives the selected one a large card with its size, layers and first use |
 | 0.0.985 | **done** — the library filters by shape family, with live counts, together with the search |
 | 0.0.986 | **done** — the stackup preview is a board cut into layers: dielectric plates with side walls between the foils, one-point edges, a fixed explosion per row with proportional elevations, and a height bar |
+| 0.0.987 | **done** — the logo ships the new origin: a left arc and an axis that stop at the E's stem, no corner datum, the canvas 1740 × 400 and every icon re-rasterised |
