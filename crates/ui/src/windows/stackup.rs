@@ -13,15 +13,17 @@
 //! the shell — the sizes, the drill rows, the aperture rows, the net answers —
 //! rebuilt on every one of those frames.
 
-use super::stackup_preview::{self, Slab};
+use super::stackup_preview::{self, Slab, StackView};
 use crate::shared::SharedBoard;
 use crate::*;
 
+#[path = "stackup_render.rs"]
+mod render;
+
+use render::preview;
+
 /// Height of the edit list, in points.
 const ROWS_HEIGHT: f32 = 220.0;
-
-/// Height of the preview diagram, in points.
-const PREVIEW_HEIGHT: f32 = 240.0;
 
 /// Column widths, shared by the caption and every row so the grid's x
 /// positions do not move with the text inside a cell.
@@ -93,6 +95,8 @@ pub(crate) struct StackupView {
     lift: f32,
     /// Screen height of the exploded stack, gaps included.
     stack: f32,
+    /// Which of the two candidate views the diagram draws.
+    mode: StackView,
     /// Slabs and holes the last refresh built; zero on a cache hit.
     built: usize,
     built_holes: usize,
@@ -499,306 +503,6 @@ fn issues(ui: &mut egui::Ui, view: &StackupView) {
             ui.colored_label(egui::Color32::from_rgb(0xf6, 0xc4, 0x53), line.as_str());
         }
     }
-}
-
-/// The isometric diagram, drawn from the cached slabs.
-fn preview(ui: &mut egui::Ui, view: &StackupView) {
-    ui.label(
-        egui::RichText::new(view.preview_label.as_str())
-            .size(9.0)
-            .color(egui::Color32::from_gray(140)),
-    );
-
-    let available = ui.available_width();
-    let horizontal = view.plan[0].max(1.0);
-    let depth = view.plan[1].max(1.0);
-    // The diagram takes the window's width; its height follows that scale so a
-    // narrow window does not leave the preview swimming in empty space. The
-    // left margin holds the height bar and its labels. The plan is scaled, the
-    // stack's screen-point height is added as it stands.
-    let paper = (available - 16.0 - BAR_SPACE).max(40.0);
-    let by_width = paper / horizontal;
-    let natural = depth * by_width + view.stack + BAR_MARGIN;
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(available, natural.clamp(150.0, PREVIEW_HEIGHT)),
-        egui::Sense::hover(),
-    );
-    let painter = ui.painter_at(rect);
-    let room = (rect.height() - BAR_MARGIN - view.stack).max(20.0);
-    let scale = by_width.min(room / depth).max(0.001);
-    let middle = rect.center().y;
-    let centre_x = rect.center().x + BAR_SPACE * 0.5;
-    let screen = |point: [f32; 2], down: f32| {
-        egui::pos2(
-            centre_x + point[0] * scale,
-            middle + point[1] * scale + down - view.stack * 0.5,
-        )
-    };
-    // Bottom row first: the nearest slab paints over the one behind it.
-    for slab in view.slabs.iter().rev() {
-        paint_slab(&painter, slab, &screen);
-    }
-    // Small vias stay marks on the top face, at the top of the exploded stack.
-    for ring in &view.holes {
-        painter.add(egui::Shape::convex_polygon(
-            ring.iter().map(|point| screen(*point, 0.0)).collect(),
-            HOLE_FILL,
-            egui::Stroke::NONE,
-        ));
-    }
-    // The bar measures the cut, not the material's projection: a true-scale
-    // 0.74 mm rule is too short to read, so it is a separate rule in the left
-    // margin, at least [`BAR_MIN`] points tall, with a tick per row boundary.
-    let mut ticks: Vec<f32> = view
-        .slabs
-        .iter()
-        .flat_map(|slab| [slab.elevation, slab.elevation + slab.drop])
-        .collect();
-    ticks.sort_by(f32::total_cmp);
-    ticks.dedup_by(|a, b| (*a - *b).abs() < 0.5);
-    let span = view.stack.max(1.0);
-    let height = span.max(BAR_MIN);
-    height_bar(
-        &painter,
-        rect.left() + BAR_SPACE - 12.0,
-        middle - height * 0.5,
-        height,
-        span,
-        &ticks,
-        &format!("{}\n{}", view.total_label, view.rows_label),
-    );
-
-    ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(view.total_label.as_str())
-                .size(9.0)
-                .color(egui::Color32::from_gray(150)),
-        );
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.label(
-                egui::RichText::new(view.outline_label.as_str())
-                    .size(9.0)
-                    .color(egui::Color32::from_gray(150)),
-            );
-        });
-    });
-}
-
-/// Width reserved at the diagram's left for the height bar and its labels.
-const BAR_SPACE: f32 = 92.0;
-
-/// Shortest height bar that is still readable, in points.
-const BAR_MIN: f32 = 44.0;
-
-/// Breathing room above and below the diagram, in points.
-const BAR_MARGIN: f32 = 24.0;
-
-/// Draws the stack's height ruler in the left margin.
-///
-/// `span` is the diagram's own stack height and `height` is the rule's height:
-/// the two differ when the projection is shorter than [`BAR_MIN`], and the tick
-/// positions stay proportional in that shorter rule. The total millimetres and
-/// the row count sit beside the top of the rule.
-fn height_bar(
-    painter: &egui::Painter,
-    x: f32,
-    top: f32,
-    height: f32,
-    span: f32,
-    ticks: &[f32],
-    label: &str,
-) {
-    let colour = egui::Color32::from_rgb(150, 158, 150);
-    let rule = egui::Stroke::new(1.0, colour);
-    let bottom = top + height;
-    painter.line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], rule);
-    let mapped = |depth: f32| top + (depth / span).clamp(0.0, 1.0) * height;
-    for depth in ticks {
-        let y = mapped(*depth);
-        painter.line_segment([egui::pos2(x - 5.0, y), egui::pos2(x + 3.0, y)], rule);
-    }
-    painter.text(
-        egui::pos2(x - 10.0, top - 2.0),
-        egui::Align2::RIGHT_TOP,
-        label,
-        egui::FontId::proportional(10.5),
-        colour,
-    );
-}
-
-/// The hole and cutout fill.
-const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
-
-/// One point: wide enough that the cut line of every layer reads against the
-/// window's dark background on its own.
-const EDGE: f32 = 1.0;
-
-/// Draws one solid plate: its side wall, its top face and its drill cuts.
-fn paint_slab(
-    painter: &egui::Painter,
-    slab: &stackup_preview::Slab,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-) {
-    paint_wall(
-        painter,
-        &slab.body,
-        screen,
-        slab.elevation,
-        slab.drop,
-        slab.side,
-    );
-    // The foot's edge draws the layer's cut line below the wall; the top's edge
-    // closes the plate. Both share the material's darker shade.
-    ring_edge(
-        painter,
-        &slab.body.outer,
-        screen,
-        slab.elevation + slab.drop,
-        slab.edge,
-    );
-    paint_face(
-        painter,
-        &slab.body,
-        screen,
-        slab.elevation,
-        slab.top,
-        slab.edge,
-    );
-    for inlay in &slab.inlays {
-        paint_face(
-            painter,
-            inlay,
-            screen,
-            slab.elevation,
-            slab.inlay,
-            slab.edge,
-        );
-    }
-    // Drills are painted last so their dark rings cut the inlays too.
-    for hole in &slab.holes {
-        hole_wall(painter, &hole.ring, screen, slab.elevation, slab.drop);
-        painter.add(egui::Shape::convex_polygon(
-            hole.ring
-                .iter()
-                .map(|point| screen(*point, slab.elevation))
-                .collect(),
-            HOLE_FILL,
-            egui::Stroke::NONE,
-        ));
-    }
-}
-
-/// Builds the wall of one drill cut as a ring of quads.
-///
-/// The wall is a mesh rather than one 24-point convex polygon: the band between
-/// the top ring and the foot is not convex, and a convex fill fans across it,
-/// leaving spikes outside the hole.
-fn hole_wall(
-    painter: &egui::Painter,
-    ring: &[[f32; 2]],
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    drop: f32,
-) {
-    let mut mesh = egui::Mesh::default();
-    for index in 0..ring.len() {
-        let a = ring[index];
-        let b = ring[(index + 1) % ring.len()];
-        let base = mesh.vertices.len() as u32;
-        mesh.colored_vertex(screen(a, depth), HOLE_FILL);
-        mesh.colored_vertex(screen(b, depth), HOLE_FILL);
-        mesh.colored_vertex(screen(b, depth + drop), HOLE_FILL);
-        mesh.colored_vertex(screen(a, depth + drop), HOLE_FILL);
-        mesh.add_triangle(base, base + 1, base + 2);
-        mesh.add_triangle(base, base + 2, base + 3);
-    }
-    painter.add(egui::Shape::mesh(mesh));
-}
-
-/// Fills the wall quads between a plate's top edge and its foot.
-fn paint_wall(
-    painter: &egui::Painter,
-    face: &stackup_preview::Face,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    drop: f32,
-    fill: egui::Color32,
-) {
-    for (a, b) in &face.walls {
-        let a = face.outer[*a as usize];
-        let b = face.outer[*b as usize];
-        painter.add(egui::Shape::convex_polygon(
-            vec![
-                screen(a, depth),
-                screen(b, depth),
-                screen(b, depth + drop),
-                screen(a, depth + drop),
-            ],
-            fill,
-            egui::Stroke::NONE,
-        ));
-    }
-}
-
-/// Fills one silhouette and cuts its stored holes out of the fill.
-fn paint_face(
-    painter: &egui::Painter,
-    face: &stackup_preview::Face,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    fill: egui::Color32,
-    edge: egui::Color32,
-) {
-    let point = |index: u32| {
-        let point = face.outer[index as usize];
-        screen(point, depth)
-    };
-    if face.triangles.is_empty() {
-        painter.add(egui::Shape::convex_polygon(
-            face.outer
-                .iter()
-                .map(|point| screen(*point, depth))
-                .collect(),
-            fill,
-            egui::Stroke::new(EDGE, edge),
-        ));
-        return;
-    }
-    let mut mesh = egui::Mesh::default();
-    for triangle in &face.triangles {
-        let base = mesh.vertices.len() as u32;
-        for index in triangle {
-            mesh.colored_vertex(point(*index), fill);
-        }
-        mesh.add_triangle(base, base + 1, base + 2);
-    }
-    painter.add(egui::Shape::mesh(mesh));
-    ring_edge(painter, &face.outer, screen, depth, edge);
-    for hole in &face.holes {
-        painter.add(egui::Shape::convex_polygon(
-            hole.iter().map(|point| screen(*point, depth)).collect(),
-            HOLE_FILL,
-            egui::Stroke::NONE,
-        ));
-        ring_edge(painter, hole, screen, depth, edge);
-    }
-}
-
-/// Draws a one-point closed line around a ring at `depth`.
-fn ring_edge(
-    painter: &egui::Painter,
-    ring: &[[f32; 2]],
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    edge: egui::Color32,
-) {
-    if ring.len() < 2 {
-        return;
-    }
-    painter.add(egui::Shape::closed_line(
-        ring.iter().map(|point| screen(*point, depth)).collect(),
-        egui::Stroke::new(EDGE, edge),
-    ));
 }
 
 impl Shell {

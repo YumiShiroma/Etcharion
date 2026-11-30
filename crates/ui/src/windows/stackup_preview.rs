@@ -20,10 +20,11 @@
 //! visible whatever the board's size is. The plan outline is projected in board
 //! millimetres and scaled by the painter; the height is added after that scale.
 //!
-//! The stack is drawn exploded: every row keeps its proportional height, and a
-//! fixed screen gap is inserted below it, so the cut shows copper, laminate,
-//! copper … with a visible seam. The gaps never enter the thickness: the height
-//! bar and the total label still read the board's own millimetres.
+//! The rows are built with a fixed screen gap below each one, so both views
+//! have a seam to work with: the fan uses it as the stride of a spread deck,
+//! the cutaway removes a screen-space quadrant so the rows are read in section.
+//! The gaps never enter the thickness: the height bar and the total label still
+//! read the board's own millimetres.
 
 use crate::*;
 use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, StackupKind};
@@ -87,6 +88,27 @@ const SKIN_MM: f64 = 0.05;
 /// board or vanish in a small window: every layer is pulled apart by the same
 /// readable distance.
 pub(super) const EXPLODE: f64 = 12.0;
+
+/// Horizontal fan step between successive rows, in points.
+///
+/// The fan adds this to every row below the one above it, so the deck reads as
+/// a spread hand of cards and the top face of every layer stays visible beside
+/// its neighbour.
+pub(super) const FAN_RIGHT: f32 = 10.0;
+
+/// The two candidate stack views.
+///
+/// [`Cutaway`](StackView::Cutaway) is the default: the near-right quadrant of
+/// the stack is taken off so the laminate faces and copper rows are read in
+/// section. [`Exploded`](StackView::Exploded) fans the rows apart instead.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(super) enum StackView {
+    /// The exploded deck, fanned horizontally and in depth.
+    Exploded,
+    /// The stack with its near-right quadrant cut away.
+    #[default]
+    Cutaway,
+}
 
 /// Thinnest projected plate, in points.
 ///

@@ -817,7 +817,7 @@ fn drawing_the_window_leaves_the_board_revision_alone() {
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                 actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                 issues(ui, &probe.view);
-                preview(ui, &probe.view);
+                preview(ui, &mut probe.view);
             });
         },
         Probe::new(10),
@@ -846,7 +846,7 @@ fn the_title_bar_closes_the_window_on_the_first_frames() {
                 .show(ui.ctx(), |ui| {
                     header(ui, &mut probe.board, &probe.view, &probe.localizer);
                     rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
-                    preview(ui, &probe.view);
+                    preview(ui, &mut probe.view);
                 });
         },
         Probe::new(10),
@@ -896,7 +896,7 @@ fn the_stackup_window_measures_its_frames() {
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                 actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                 issues(ui, &probe.view);
-                preview(ui, &probe.view);
+                preview(ui, &mut probe.view);
             });
         });
         output.textures_delta.clear();
@@ -913,7 +913,7 @@ fn the_stackup_window_measures_its_frames() {
     for frame in 0..30 {
         let started = std::time::Instant::now();
         let mut output = ctx.run_ui(input(frame), |ui| {
-            egui::CentralPanel::default().show(ui, |ui| preview(ui, &probe.view));
+            egui::CentralPanel::default().show(ui, |ui| preview(ui, &mut probe.view));
         });
         output.textures_delta.clear();
         draws.push(started.elapsed().as_secs_f64() * 1000.0);
@@ -927,5 +927,57 @@ fn the_stackup_window_measures_its_frames() {
         probe.view.holes.len(),
         warm_draws[warm_draws.len() / 2],
         probe.board.revision()
+    );
+}
+
+#[test]
+fn the_cutaway_is_the_default_view() {
+    let view = StackupView::default();
+    assert_eq!(view.mode, StackView::Cutaway);
+    let view = StackupView {
+        mode: StackView::Exploded,
+        ..StackupView::default()
+    };
+    assert_eq!(
+        view.mode,
+        StackView::Exploded,
+        "both candidates are offered"
+    );
+}
+
+#[test]
+fn the_fan_slides_each_row_right_and_stays_centred() {
+    let mut previous = f32::NEG_INFINITY;
+    for index in 0..7 {
+        let shift = super::render::fan_offset(index, 7);
+        assert!(
+            shift.x > previous,
+            "row {index} sits right of the one above"
+        );
+        assert_eq!(shift.y, 0.0, "the fan leaves the height to the explosion");
+        previous = shift.x;
+    }
+    let first = super::render::fan_offset(0, 7).x;
+    let last = super::render::fan_offset(6, 7).x;
+    assert!(
+        (first + last).abs() < 1e-3,
+        "the fan is centred on the plate"
+    );
+}
+
+#[test]
+fn a_cut_face_spans_the_whole_silhouette() {
+    let hull = vec![
+        egui::pos2(0.0, 0.0),
+        egui::pos2(10.0, 0.0),
+        egui::pos2(12.0, 6.0),
+        egui::pos2(0.0, 6.0),
+    ];
+    let (left, right) = super::render::span_at(&hull, 3.0).expect("the middle row crosses");
+    assert!(left.abs() < 1e-3, "the span starts at the left wall");
+    assert!((right - 11.0).abs() < 0.6, "and ends on the slanted wall");
+    assert!(
+        super::render::span_at(&hull, 7.0).is_none(),
+        "above the cap"
     );
 }
