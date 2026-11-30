@@ -1,4 +1,4 @@
-//! The library list's rows and the selected item's card.
+//! The library list's rows, its shape chips and the selected item's card.
 //!
 //! A row and the card both draw the aperture's own contour through the same
 //! `outline`/`paint_shape` path the selection overlay uses, so a donut has a
@@ -11,6 +11,80 @@ use crate::windows::aperture_preview::paint_shape;
 use crate::*;
 use etcharion_model::{ApertureShape, LibraryItem, Nm, ObjectKind, Point};
 use std::collections::HashMap;
+
+/// The shape families the chips filter by.
+///
+/// Every aperture belongs to exactly one family, so the four counts add up to
+/// `All`. A macro or an unreadable definition is listed under polygons: it is
+/// still a contour, and leaving it in no chip would hide it from every filter.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum ShapeFamily {
+    /// Every row.
+    #[default]
+    All,
+    /// Circles, donuts and thermals.
+    Circles,
+    /// Rectangles, rounded rectangles, D-packs and home plates.
+    Rects,
+    /// Stadiums.
+    Obround,
+    /// Polygons, outlines, macros and definitions this build cannot read.
+    Polygons,
+}
+
+impl ShapeFamily {
+    /// The chips, in the order they are drawn.
+    pub(crate) const CHIPS: [Self; 5] = [
+        Self::All,
+        Self::Circles,
+        Self::Rects,
+        Self::Obround,
+        Self::Polygons,
+    ];
+
+    /// The family a shape is listed under.
+    pub(crate) fn of(shape: Option<&ApertureShape>) -> Self {
+        match shape {
+            Some(ApertureShape::Circle { .. })
+            | Some(ApertureShape::Donut { .. })
+            | Some(ApertureShape::Thermal { .. }) => Self::Circles,
+            Some(ApertureShape::Rectangle { .. })
+            | Some(ApertureShape::RoundedRectangle { .. })
+            | Some(ApertureShape::DPack { .. })
+            | Some(ApertureShape::HomePlate { .. }) => Self::Rects,
+            Some(ApertureShape::Obround { .. }) => Self::Obround,
+            Some(
+                ApertureShape::Polygon { .. }
+                | ApertureShape::Outline { .. }
+                | ApertureShape::Macro { .. }
+                | ApertureShape::Unsupported,
+            )
+            | None => Self::Polygons,
+        }
+    }
+
+    /// The locale key of the chip's label.
+    pub(crate) fn label_key(self) -> &'static str {
+        match self {
+            Self::All => "aperture-family-all",
+            Self::Circles => "aperture-family-circles",
+            Self::Rects => "aperture-family-rects",
+            Self::Obround => "aperture-family-obround",
+            Self::Polygons => "aperture-family-polygons",
+        }
+    }
+
+    /// Position in [`Self::CHIPS`], which is how counts are indexed.
+    fn slot(self) -> usize {
+        match self {
+            Self::All => 0,
+            Self::Circles => 1,
+            Self::Rects => 2,
+            Self::Obround => 3,
+            Self::Polygons => 4,
+        }
+    }
+}
 
 /// The layer and D-code an item id names, when it names one.
 ///
@@ -95,6 +169,8 @@ pub(crate) struct LibraryRow {
     pub(crate) dcode: Option<String>,
     /// The decoded shape.
     pub(crate) shape: Option<ApertureShape>,
+    /// Which chip lists it.
+    pub(crate) family: ShapeFamily,
     /// Objects on the layer that use the code.
     pub(crate) count: usize,
     /// The first object that uses the code.
@@ -119,6 +195,7 @@ impl LibraryRow {
             name: item.name.clone(),
             layer,
             dcode: code.map(|code| format!("D{code}")),
+            family: ShapeFamily::of(shape.as_ref()),
             shape,
             count: entry.map_or(0, |entry| entry.count),
             first: entry.and_then(|entry| entry.first.clone()),
@@ -146,14 +223,27 @@ pub(crate) fn preview_rings(shape: &ApertureShape) -> Option<Vec<Vec<Point>>> {
     shape.outline()
 }
 
-/// Indices of the rows the search keeps.
-pub(crate) fn search_rows(rows: &[LibraryRow], needle: &str) -> Vec<usize> {
+/// Indices of the rows the search and the active chip both keep.
+pub(crate) fn visible_rows(rows: &[LibraryRow], family: ShapeFamily, needle: &str) -> Vec<usize> {
     let needle = needle.to_lowercase();
     rows.iter()
         .enumerate()
-        .filter(|(_, row)| row.matches(&needle))
+        .filter(|(_, row)| {
+            row.matches(&needle) && (family == ShapeFamily::All || row.family == family)
+        })
         .map(|(index, _)| index)
         .collect()
+}
+
+/// Chip counts under the current search, indexed like [`ShapeFamily::CHIPS`].
+pub(crate) fn family_counts(rows: &[LibraryRow], needle: &str) -> [usize; 5] {
+    let needle = needle.to_lowercase();
+    let mut counts = [0; 5];
+    for row in rows.iter().filter(|row| row.matches(&needle)) {
+        counts[0] += 1;
+        counts[row.family.slot()] += 1;
+    }
+    counts
 }
 
 /// The card's key/value lines, or `None` when nothing is selected.
@@ -210,6 +300,30 @@ fn first_line(localizer: &Localizer, row: &LibraryRow, first: &FirstUse) -> Stri
     } else {
         format!("{layer} · {kind}")
     }
+}
+
+/// One chip: the active family carries the accent, the rest stay quiet.
+pub(crate) fn chip(ui: &mut egui::Ui, label: &str, active: bool, theme: Theme) -> egui::Response {
+    let button = egui::Button::new(egui::RichText::new(label).size(10.0).color(if active {
+        theme.accent()
+    } else {
+        theme.text_secondary()
+    }))
+    .fill(if active {
+        theme.accent_soft()
+    } else {
+        egui::Color32::TRANSPARENT
+    })
+    .stroke(egui::Stroke::new(
+        1.0,
+        if active {
+            theme.accent_line()
+        } else {
+            theme.panel_stroke()
+        },
+    ))
+    .corner_radius(255);
+    ui.add(button)
 }
 
 /// Draws the aperture square: a field, an optional grid, then the contour.

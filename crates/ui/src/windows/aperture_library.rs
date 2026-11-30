@@ -2,11 +2,13 @@
 //!
 //! The project library is the store the editor writes into; this window is the
 //! only place that shows it whole. A row carries the shape's own outline in
-//! scale beside its D-code, name and size, and the selected item keeps a large
-//! card. Delete is one undo step and the file import says how many items it
-//! added and replaced.
+//! scale beside its D-code, name and size; shape chips narrow the list and the
+//! selected item keeps a large card. Delete is one undo step and the file
+//! import says how many items it added and replaced.
 
-use self::view::{LibraryRow, LibraryUsage, paint_card, paint_row, search_rows};
+use self::view::{
+    LibraryRow, LibraryUsage, ShapeFamily, chip, family_counts, paint_card, paint_row, visible_rows,
+};
 use crate::*;
 use etcharion_model::{ApertureShape, LibraryKind};
 
@@ -18,6 +20,8 @@ pub(crate) struct ApertureLibraryUi {
     pub(crate) note: Option<String>,
     pub(crate) selection: Option<String>,
     pub(crate) filter: String,
+    /// The shape family the chips keep; `All` is every row.
+    pub(crate) family: ShapeFamily,
     /// The item the Delete button asked to remove, waiting for its answer.
     pub(crate) delete_confirm: Option<String>,
 }
@@ -29,6 +33,7 @@ impl Default for ApertureLibraryUi {
             note: None,
             selection: None,
             filter: String::new(),
+            family: ShapeFamily::All,
             delete_confirm: None,
         }
     }
@@ -68,7 +73,8 @@ impl Shell {
                 let rows = self.library_data();
                 let total = self.board.library.by_kind(LibraryKind::Aperture).len();
                 let needle = self.editors.aperture_state.manager.filter.clone();
-                let visible = search_rows(&rows, &needle);
+                let family = self.editors.aperture_state.manager.family;
+                let visible = visible_rows(&rows, family, &needle);
                 self.library_head(ui, visible.len(), total);
                 ui.add_space(4.0);
                 ui.scope(|ui| {
@@ -129,6 +135,8 @@ impl Shell {
                 egui::vec2(330.0, body),
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
+                    self.library_chips(ui, rows);
+                    ui.add_space(4.0);
                     self.library_list(ui, (body - 30.0).max(60.0), rows, visible);
                 },
             );
@@ -150,6 +158,21 @@ impl Shell {
                     paint_card(ui, body, selected, self.theme, &self.localizer);
                 },
             );
+        });
+    }
+
+    /// The shape chips above the list, each with its count in the search.
+    fn library_chips(&mut self, ui: &mut egui::Ui, rows: &[LibraryRow]) {
+        let needle = self.editors.aperture_state.manager.filter.clone();
+        let counts = family_counts(rows, &needle);
+        ui.horizontal_wrapped(|ui| {
+            for (slot, family) in ShapeFamily::CHIPS.into_iter().enumerate() {
+                let active = self.editors.aperture_state.manager.family == family;
+                let label = format!("{} {}", self.localizer.tr(family.label_key()), counts[slot]);
+                if chip(ui, &label, active, self.theme).clicked() {
+                    self.editors.aperture_state.manager.family = family;
+                }
+            }
         });
     }
 
@@ -465,6 +488,32 @@ mod tests {
         }
     }
 
+    fn rounded(width: i64, height: i64, radius: i64) -> ApertureShape {
+        ApertureShape::RoundedRectangle {
+            width: Nm::new(width),
+            height: Nm::new(height),
+            radius: Nm::new(radius),
+            rotation: Deg::ZERO,
+        }
+    }
+
+    fn polygon(diameter: i64) -> ApertureShape {
+        ApertureShape::Polygon {
+            diameter: Nm::new(diameter),
+            vertices: 6,
+            rotation: Deg::ZERO,
+        }
+    }
+
+    fn donut() -> ApertureShape {
+        ApertureShape::Donut {
+            width: Nm::new(1_800_000),
+            height: Nm::new(1_800_000),
+            thickness: Nm::new(350_000),
+            rotation: Deg::ZERO,
+        }
+    }
+
     fn row(id: &str, name: &str, shape: ApertureShape, count: usize) -> LibraryRow {
         let item = LibraryItem::new(id, LibraryKind::Aperture, name, serde_json::json!({}));
         let mut row = LibraryRow::new(&item, Some(shape), &LibraryUsage::default());
@@ -487,15 +536,43 @@ mod tests {
     }
 
     #[test]
-    fn a_search_narrows_the_list() {
+    fn the_chips_count_each_shape_family() {
+        let rows = vec![
+            row("aperture/Mtop/10", "Mtop D10", circle(500_000), 2),
+            row("aperture/Mtop/11", "Mtop D11", donut(), 1),
+            row("aperture/Mtop/12", "Mtop D12", rectangle(1, 2), 1),
+            row("aperture/Mtop/13", "Mtop D13", rounded(1, 2, 1), 1),
+            row("aperture/Mtop/14", "Mtop D14", obround(1, 2), 1),
+            row("aperture/Mtop/15", "Mtop D15", polygon(1), 1),
+        ];
+        assert_eq!(family_counts(&rows, ""), [6, 2, 2, 1, 1]);
+        assert_eq!(
+            visible_rows(&rows, ShapeFamily::Circles, "").len(),
+            2,
+            "the Circle chip keeps the circle and the donut"
+        );
+    }
+
+    #[test]
+    fn a_search_and_a_chip_narrow_each_other() {
         let rows = vec![
             row("aperture/Mtop/10", "Mtop D10", circle(500_000), 2),
             row("aperture/Mtop/11", "Mtop D11", rectangle(1, 2), 1),
             row("aperture/Mbot/12", "Mbot D12", rectangle(1, 2), 1),
+            row("aperture/Mbot/13", "Mbot D13", obround(1, 2), 1),
         ];
-        assert_eq!(search_rows(&rows, "mtop").len(), 2);
-        assert_eq!(search_rows(&rows, "mbot").len(), 1);
-        assert_eq!(search_rows(&rows, "").len(), 3);
+        let both = visible_rows(&rows, ShapeFamily::Rects, "mtop");
+        assert_eq!(both.len(), 1, "the search and the chip both apply");
+        assert_eq!(rows[both[0]].name, "Mtop D11");
+        let by_chip = visible_rows(&rows, ShapeFamily::Rects, "");
+        assert_eq!(by_chip.len(), 2);
+        let by_search = visible_rows(&rows, ShapeFamily::All, "mbot");
+        assert_eq!(by_search.len(), 2);
+        assert_eq!(
+            visible_rows(&rows, ShapeFamily::Rects, "mbot").len(),
+            1,
+            "the other direction narrows too"
+        );
     }
 
     #[test]
@@ -524,6 +601,11 @@ mod tests {
         for locale in ["en", "ru"] {
             let localizer = Localizer::new(locale).expect("the locale loads");
             for key in [
+                "aperture-family-all",
+                "aperture-family-circles",
+                "aperture-family-rects",
+                "aperture-family-obround",
+                "aperture-family-polygons",
                 "aperture-library-layers",
                 "aperture-library-first-used",
                 "aperture-library-no-selection",
@@ -567,6 +649,7 @@ mod tests {
         let rings = preview_rings(&shape).expect("an outline has rings");
         assert_eq!(rings.len(), 1);
         assert_eq!(rings[0], points);
+        assert_eq!(ShapeFamily::of(Some(&shape)), ShapeFamily::Polygons);
     }
 
     #[test]
