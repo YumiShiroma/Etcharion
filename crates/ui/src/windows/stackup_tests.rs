@@ -1,5 +1,5 @@
 use super::stackup_preview::{
-    EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind, VERTICAL_SCALE,
+    EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind, THICKNESS_SCALE,
 };
 use super::*;
 use egui_kittest::Harness;
@@ -229,7 +229,7 @@ fn a_board_edit_rebuilds_the_copy_and_moves_the_revision() {
     assert!(
         view.slabs
             .iter()
-            .any(|slab| slab.kind == SlabKind::Copper && !slab.faces.is_empty()),
+            .any(|slab| slab.kind == SlabKind::Copper && !slab.inlays.is_empty()),
         "the new trace reaches the copper plate"
     );
 }
@@ -377,7 +377,7 @@ fn a_board_without_an_outline_keeps_the_rectangle_plates() {
     assert!(
         plates
             .iter()
-            .all(|slab| { slab.faces.len() == 1 && slab.faces[0].outer.len() == 4 }),
+            .all(|slab| { slab.body.outer.len() == 4 && slab.inlays.is_empty() }),
         "the fallback plate is the bounds rectangle"
     );
 }
@@ -390,7 +390,7 @@ fn a_ten_thousand_point_outline_is_sampled_to_the_cap() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .and_then(|slab| slab.faces.first())
+        .map(|slab| &slab.body)
         .expect("the dielectric plate is the outline");
     assert_eq!(
         plate.outer.len(),
@@ -406,7 +406,7 @@ fn a_notched_outline_is_not_its_bounding_rectangle() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .and_then(|slab| slab.faces.first())
+        .map(|slab| &slab.body)
         .expect("the dielectric plate is the outline");
     assert_eq!(plate.outer.len(), 6, "every notch corner survives");
     let area = plate
@@ -453,10 +453,22 @@ fn two_copper_rows_make_two_copper_faces_and_one_dielectric_plate() {
     assert_eq!(copper.len(), 2, "one copper face per copper row");
     assert_eq!(dielectric.len(), 1, "one dielectric plate");
     assert!(
-        copper.iter().all(|slab| !slab.faces.is_empty()),
+        copper.iter().all(|slab| !slab.inlays.is_empty()),
         "each copper row draws its own trace"
     );
-    assert_eq!(dielectric[0].faces.len(), 1);
+    assert!(
+        copper.iter().all(|slab| slab.body.outer.len() == 4),
+        "the copper row is a slice of the board body, not a flying trace"
+    );
+    assert!(
+        dielectric[0].inlays.is_empty(),
+        "laminate carries no artwork"
+    );
+    assert_eq!(
+        dielectric[0].body.walls.len(),
+        4,
+        "the plate has four walls"
+    );
 }
 
 #[test]
@@ -478,26 +490,29 @@ fn four_copper_rows_sit_at_the_stackup_elevations() {
         4,
         "four copper foils survive the art pass"
     );
-    let mut elevation = view.lift as f64;
+    let mut above = 0.0;
     let mut offset = 0.0;
     for (slab, row) in view.slabs.iter().zip(&view.rows) {
-        let expected = Nm::new(row.row.thickness_nm).to_mm() * VERTICAL_SCALE;
+        let expected = Nm::new(row.row.thickness_nm).to_mm() * THICKNESS_SCALE;
         assert!(
             (slab.drop as f64 - expected).abs() < 1e-3,
             "the slab follows its row thickness"
         );
         assert!(
-            (slab.elevation as f64 - (elevation - offset)).abs() < 1e-2,
-            "the face sits at the row's elevation, pushed down by the explosion"
+            (slab.elevation as f64 - (above + offset)).abs() < 1e-2,
+            "the face sits below the material above it and the explosion"
         );
         assert!(
             (slab.offset as f64 - offset).abs() < 1e-3,
             "the row carries its own explosion offset"
         );
-        elevation -= slab.drop as f64;
+        above += slab.drop as f64;
         offset += EXPLODE;
     }
-    assert!(elevation.abs() < 1e-2, "the rows cover the whole stack");
+    assert!(
+        (view.lift - above as f32).abs() < 1e-2,
+        "the rows cover the whole stack"
+    );
 }
 
 #[test]
@@ -514,7 +529,7 @@ fn the_explosion_is_monotonic_and_keeps_the_rows_proportional() {
         previous = slab.offset;
     }
     for (slab, row) in view.slabs.iter().zip(&view.rows) {
-        let expected = Nm::new(row.row.thickness_nm).to_mm() * VERTICAL_SCALE;
+        let expected = Nm::new(row.row.thickness_nm).to_mm() * THICKNESS_SCALE;
         assert!(
             (slab.drop as f64 - expected).abs() < 1e-3,
             "the explosion adds air, not thickness"
@@ -571,13 +586,13 @@ fn the_dielectric_face_is_the_board_outline_not_the_copper() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .and_then(|slab| slab.faces.first())
+        .map(|slab| &slab.body)
         .expect("the dielectric plate is the outline");
     let copper = view
         .slabs
         .iter()
-        .find(|slab| slab.kind == SlabKind::Copper && !slab.faces.is_empty())
-        .and_then(|slab| slab.faces.first())
+        .find(|slab| slab.kind == SlabKind::Copper && !slab.inlays.is_empty())
+        .and_then(|slab| slab.inlays.first())
         .expect("the top foil draws its trace");
     assert_eq!(dielectric.outer.len(), 4, "the plate is the outline ring");
     assert!(
@@ -603,6 +618,16 @@ fn a_copper_plate_edge_differs_from_the_laminate_edge() {
         copper.edge, dielectric.edge,
         "each material's cut line has its own colour"
     );
+    let [r, g, b, _] = copper.edge.to_array();
+    assert!(
+        r > g && g > b,
+        "the copper cut line is a dark amber, not white"
+    );
+    let [r, g, b, _] = dielectric.edge.to_array();
+    assert!(
+        g >= r && g >= b && r < 60,
+        "the laminate cut line is a near-black green"
+    );
     for slab in &view.slabs {
         assert_ne!(slab.edge, slab.top, "the edge is not the face fill");
         assert_ne!(slab.edge, slab.side, "the edge is not the wall fill");
@@ -611,7 +636,43 @@ fn a_copper_plate_edge_differs_from_the_laminate_edge() {
             !(r > 200 && g < 80 && b < 80),
             "no plate is outlined in bright red"
         );
+        assert!(
+            !(r > 200 && g > 200 && b > 200),
+            "no plate is outlined in white"
+        );
     }
+}
+
+#[test]
+fn the_body_and_its_inlays_use_the_laminate_and_copper_table() {
+    let view = refreshed(outlined(board(2)));
+    let copper = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Copper)
+        .expect("a copper row");
+    let dielectric = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Dielectric)
+        .expect("a dielectric row");
+    for slab in [copper, dielectric] {
+        assert_eq!(
+            slab.top.to_array(),
+            [70, 78, 68, 255],
+            "every slice of the body is laminate"
+        );
+        assert_eq!(
+            slab.side.to_array(),
+            [44, 50, 42, 255],
+            "the wall is the darker shade"
+        );
+    }
+    assert_eq!(
+        copper.inlay.to_array(),
+        [214, 148, 58, 255],
+        "the top copper is the amber of the table"
+    );
 }
 
 #[test]
@@ -623,7 +684,7 @@ fn the_height_bar_reads_the_stackup_total() {
         .map(|row| Nm::new(row.row.thickness_nm).to_mm())
         .sum();
     assert!(
-        (f64::from(view.lift) - total * VERTICAL_SCALE).abs() < 1e-2,
+        (f64::from(view.lift) - total * THICKNESS_SCALE).abs() < 1e-2,
         "the bar is the material's proportional height"
     );
     assert_eq!(view.total_label, format!("{total:.3} mm"));
@@ -670,7 +731,7 @@ fn an_internal_outline_cutout_is_a_hole_in_the_plate() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .and_then(|slab| slab.faces.first())
+        .map(|slab| &slab.body)
         .expect("the dielectric plate is the outline");
     assert_eq!(plate.outer.len(), 4, "the outer ring keeps its rectangle");
     assert_eq!(plate.holes.len(), 1, "the routed cutout is one hole");
@@ -684,11 +745,11 @@ fn a_drill_hit_appears_in_every_plate_and_its_side_walls() {
     for slab in &view.slabs {
         assert_eq!(slab.holes.len(), 1, "the hole reaches every plate");
         let hole = &slab.holes[0];
-        assert_eq!(
-            hole.wall.len(),
-            hole.ring.len() * 2,
-            "the wall joins the top ring to the foot"
+        assert!(
+            hole.ring.len() >= 3,
+            "the hole keeps a plan ring to extrude a wall from"
         );
+        assert!(slab.drop > 0.0, "the wall descends through the plate");
     }
 }
 
@@ -705,10 +766,10 @@ fn a_copper_face_follows_its_layer_not_the_outline_rectangle() {
     let top = view
         .slabs
         .iter()
-        .find(|slab| slab.kind == SlabKind::Copper && !slab.faces.is_empty())
+        .find(|slab| slab.kind == SlabKind::Copper && !slab.inlays.is_empty())
         .expect("the top copper row draws its trace");
-    assert_eq!(top.faces.len(), 1, "one trace segment is one silhouette");
-    let face = &top.faces[0];
+    assert_eq!(top.inlays.len(), 1, "one trace segment is one silhouette");
+    let face = &top.inlays[0];
     assert_eq!(face.outer.len(), 4, "the trace is a band, not the plate");
     let (min, max) = face
         .outer
