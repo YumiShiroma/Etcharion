@@ -15,6 +15,11 @@
 //!
 //! Each slab is raised in a cabinet projection and drawn from pre-projected
 //! points and precomputed triangle indices, so a frame only scales vertices.
+//!
+//! The stack is drawn exploded: every row keeps its proportional height, and a
+//! fixed pre-scale gap is inserted below it, so the cut shows copper, laminate,
+//! copper … with a visible seam. The gaps never enter the thickness: the height
+//! bar and the total label still read the board's own millimetres.
 
 use crate::*;
 use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, StackupKind};
@@ -63,10 +68,20 @@ const ROTATION: f64 = 0.18;
 
 /// Vertical exaggeration: a 1.6 mm board is a readable slab, but every row
 /// still sits at its own depth in proportion to its thickness.
-const VERTICAL_SCALE: f64 = 12.0;
+pub(super) const VERTICAL_SCALE: f64 = 12.0;
 
 /// A mask or silk row is a skin, never a full-thickness plate.
 const SKIN_MM: f64 = 0.05;
+
+/// Screen-space gap the explosion inserts below each row but the last.
+///
+/// It lives in pre-scale units, like every height on a slab, so scaling the
+/// diagram scales the seam with it and the millimetre label stays true.
+pub(super) const EXPLODE: f64 = 3.0;
+
+/// The laminate fill of a dielectric row: a warm grey-green that no copper
+/// tone reaches, so the body reads as one material and the foils as another.
+const LAMINATE: [u8; 3] = [70, 78, 68];
 
 /// What a slab represents, which decides its fill and its face source.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -111,6 +126,8 @@ pub(super) struct Slab {
     pub(super) drop: f32,
     /// Top-face height above the board's bottom, in screen units.
     pub(super) elevation: f32,
+    /// How far the explosion pushed this row down, in screen units.
+    pub(super) offset: f32,
     /// Whether this is copper, dielectric or a mask/silk skin.
     pub(super) kind: SlabKind,
     /// Fill of the top face.
@@ -129,8 +146,10 @@ pub(super) struct Preview {
     pub(super) holes: Vec<Vec<[f32; 2]>>,
     /// Projected plan extent, before the height is added.
     pub(super) plan: [f32; 2],
-    /// Screen-space height of the whole stack.
+    /// Screen-space height of the stacked material, without the gaps.
     pub(super) lift: f32,
+    /// Screen-space height of the exploded stack, gaps included.
+    pub(super) stack: f32,
 }
 
 /// Builds the slabs, the hole rings and the diagram's extents.
@@ -146,6 +165,8 @@ pub(super) fn build(
         .map(|row| slab_height(&row.row, board))
         .collect();
     let lift = heights.iter().sum::<f64>();
+    let gaps = EXPLODE * rows.len().saturating_sub(1) as f64;
+    let stack = lift + gaps;
     let (sin, cos) = ROTATION.sin_cos();
     let project = |point: [f64; 2]| {
         let x = point[0];
@@ -163,7 +184,12 @@ pub(super) fn build(
         max[0] = max[0].max(plan[0]);
         max[1] = max[1].max(plan[1]);
     }
-    let centre = [(min[0] + max[0]) * 0.5, (min[1] + max[1] - lift) * 0.5];
+    // The top row keeps its proportional elevation; each row below sits a gap
+    // lower than its stored thickness alone would place it.
+    let centre = [
+        (min[0] + max[0]) * 0.5,
+        (min[1] + max[1] - lift + gaps) * 0.5,
+    ];
     let screen = |point: [f64; 2], z: f64| {
         let plan = project(point);
         [
@@ -180,6 +206,7 @@ pub(super) fn build(
         .collect();
     let mut slabs = Vec::with_capacity(rows.len());
     let mut elevation = lift;
+    let mut offset = 0.0;
     let mut budget = MAX_FACES;
     let mut copper = 0usize;
     for (row, height) in rows.iter().zip(&heights) {
@@ -194,25 +221,32 @@ pub(super) fn build(
             if faces.len() >= budget {
                 break;
             }
-            faces.push(project_face(&shape, plate.origin, &screen, elevation));
+            faces.push(project_face(
+                &shape,
+                plate.origin,
+                &screen,
+                elevation - offset,
+            ));
         }
         budget = budget.saturating_sub(faces.len());
         let holes = drills
             .iter()
             .filter(|drill| drill.cut)
-            .map(|drill| cut_hole(drill, &screen, elevation, *height))
+            .map(|drill| cut_hole(drill, &screen, elevation - offset, *height))
             .collect();
         slabs.push(Slab {
             faces,
             holes,
             drop: *height as f32,
-            elevation: elevation as f32,
+            elevation: (elevation - offset) as f32,
+            offset: offset as f32,
             kind,
             top: shades.0,
             side: shades.1,
             edge: shades.2,
         });
         elevation -= height;
+        offset += EXPLODE;
     }
 
     Preview {
@@ -220,6 +254,7 @@ pub(super) fn build(
         holes: marks,
         plan: [(max[0] - min[0]) as f32, (max[1] - min[1]) as f32],
         lift: lift as f32,
+        stack: stack as f32,
     }
 }
 
@@ -402,18 +437,27 @@ fn cut_hole(
     Hole { ring, wall }
 }
 
-/// The three precomputed shades of one slab.
+/// The three precomputed shades of one slab: face, side wall and edge.
 fn shades(
     row: &etcharion_model::StackupLayer,
     board: &Board,
     kind: SlabKind,
     copper_depth: usize,
 ) -> (egui::Color32, egui::Color32, egui::Color32) {
-    match kind {
-        SlabKind::Copper => tint(copper_colour(row, board, copper_depth), 1.1, 0.66, 0.44),
-        SlabKind::Dielectric => tint([74, 78, 86], 1.16, 0.82, 0.58),
-        SlabKind::Skin => tint(skin_colour(row, board), 1.04, 0.70, 0.50),
-    }
+    let base = match kind {
+        SlabKind::Copper => copper_colour(row, board, copper_depth),
+        SlabKind::Dielectric => LAMINATE,
+        SlabKind::Skin => skin_colour(row, board),
+    };
+    // Copper keeps its two depth tones and brightens at the cut; the laminate
+    // takes a darker wall and a lighter green-grey edge, so the two material
+    // edges never read as the same line.
+    let (wall, edge) = match kind {
+        SlabKind::Copper => (0.55, 1.45),
+        SlabKind::Dielectric => (0.52, 1.78),
+        SlabKind::Skin => (0.60, 1.40),
+    };
+    (shade(base, 1.0), shade(base, wall), shade(base, edge))
 }
 
 /// A metal fill: top copper forward, each inner layer a little darker.
@@ -443,21 +487,10 @@ fn skin_colour(row: &etcharion_model::StackupLayer, board: &Board) -> [u8; 3] {
     [(r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8]
 }
 
-/// Multiplies a base colour by the top, side and edge factors.
-fn tint(
-    base: [u8; 3],
-    top: f32,
-    side: f32,
-    edge: f32,
-) -> (egui::Color32, egui::Color32, egui::Color32) {
-    let shade = |factor: f32| {
-        egui::Color32::from_rgb(
-            (f32::from(base[0]) * factor) as u8,
-            (f32::from(base[1]) * factor) as u8,
-            (f32::from(base[2]) * factor) as u8,
-        )
-    };
-    (shade(top), shade(side), shade(edge))
+/// Multiplies a base colour by `factor`, clamped to the channel range.
+fn shade(base: [u8; 3], factor: f32) -> egui::Color32 {
+    let channel = |value: u8| (f32::from(value) * factor).clamp(0.0, 255.0) as u8;
+    egui::Color32::from_rgb(channel(base[0]), channel(base[1]), channel(base[2]))
 }
 
 /// The kind of plate a row makes.

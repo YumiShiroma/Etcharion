@@ -87,7 +87,10 @@ pub(crate) struct StackupView {
     holes: Vec<Vec<[f32; 2]>>,
     /// Projected plan extent and the stack's screen height.
     plan: [f32; 2],
+    /// Screen height of the material, without the explosion gaps.
     lift: f32,
+    /// Screen height of the exploded stack, gaps included.
+    stack: f32,
     /// Slabs and holes the last refresh built; zero on a cache hit.
     built: usize,
     built_holes: usize,
@@ -184,6 +187,7 @@ impl StackupView {
         self.holes = preview.holes;
         self.plan = preview.plan;
         self.lift = preview.lift;
+        self.stack = preview.stack;
         self.rows = rows;
 
         self.language.clear();
@@ -504,10 +508,12 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
 
     let available = ui.available_width();
     let horizontal = view.plan[0].max(1.0);
-    let vertical_extent = (view.plan[1] + view.lift).max(1.0);
+    let vertical_extent = (view.plan[1] + view.stack).max(1.0);
     // The diagram takes the window's width; its height follows that scale so a
-    // narrow window does not leave the preview swimming in empty space.
-    let by_width = (available - 16.0).max(40.0) / horizontal;
+    // narrow window does not leave the preview swimming in empty space. The
+    // left margin holds the height bar and its label.
+    let paper = (available - 16.0 - BAR_SPACE).max(40.0);
+    let by_width = paper / horizontal;
     let natural = vertical_extent * by_width + 18.0;
     let (rect, _) = ui.allocate_exact_size(
         egui::vec2(available, natural.clamp(120.0, PREVIEW_HEIGHT)),
@@ -517,7 +523,7 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
     let scale = by_width
         .min((rect.height() - 18.0).max(20.0) / vertical_extent)
         .max(0.001);
-    let centre = rect.center();
+    let centre = egui::pos2(rect.center().x + BAR_SPACE * 0.5, rect.center().y);
     let screen =
         |point: [f32; 2]| egui::pos2(centre.x + point[0] * scale, centre.y + point[1] * scale);
     // Bottom row first: each foot shows through below its top face as the side
@@ -548,6 +554,16 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
             egui::Stroke::NONE,
         ));
     }
+    // The bar measures the material alone: the explosion's gaps are an
+    // exaggeration, not board, so the bar spans only the proportional height
+    // the total label states, centred on the cut.
+    height_bar(
+        &painter,
+        rect,
+        centre.y - view.stack * scale * 0.5,
+        view.lift * scale,
+        view.total_label.as_str(),
+    );
 
     ui.horizontal(|ui| {
         ui.label(
@@ -565,8 +581,39 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
     });
 }
 
+/// Width reserved at the diagram's left for the height bar and its label.
+const BAR_SPACE: f32 = 30.0;
+
+/// Draws the stack's height bar from `top` over `height`, with end ticks and
+/// the total thickness rotated beside it.
+fn height_bar(painter: &egui::Painter, rect: egui::Rect, top: f32, height: f32, label: &str) {
+    let x = rect.left() + BAR_SPACE - 8.0;
+    let bottom = top + height;
+    let stroke = egui::Stroke::new(1.0, egui::Color32::from_gray(150));
+    painter.line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], stroke);
+    for y in [top, bottom] {
+        painter.line_segment([egui::pos2(x - 4.0, y), egui::pos2(x + 4.0, y)], stroke);
+    }
+    let galley = painter.layout_no_wrap(
+        label.to_owned(),
+        egui::FontId::proportional(8.0),
+        egui::Color32::from_gray(150),
+    );
+    let shape = egui::epaint::TextShape::new(
+        egui::pos2(x - 10.0, top + height * 0.5),
+        galley,
+        egui::Color32::from_gray(150),
+    )
+    .with_angle_and_anchor(-std::f32::consts::FRAC_PI_2, egui::Align2::CENTER_CENTER);
+    painter.add(shape);
+}
+
 /// The hole and cutout fill.
 const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(18, 20, 24);
+
+/// One point: wide enough that the cut line of every layer reads against the
+/// window's dark background on its own.
+const EDGE: f32 = 1.0;
 
 /// Fills one silhouette at `drop` below its stored points and cuts its stored
 /// holes out of the fill.
@@ -589,7 +636,7 @@ fn paint_face(
                 .map(|point| screen([point[0], point[1] + drop]))
                 .collect(),
             fill,
-            egui::Stroke::new(0.5, edge),
+            egui::Stroke::new(EDGE, edge),
         ));
         return;
     }
@@ -607,7 +654,7 @@ fn paint_face(
             .iter()
             .map(|point| screen([point[0], point[1] + drop]))
             .collect(),
-        egui::Stroke::new(0.5, edge),
+        egui::Stroke::new(EDGE, edge),
     ));
     for hole in &face.holes {
         painter.add(egui::Shape::convex_polygon(

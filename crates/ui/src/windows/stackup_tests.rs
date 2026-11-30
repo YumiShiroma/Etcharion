@@ -1,4 +1,6 @@
-use super::stackup_preview::{HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind};
+use super::stackup_preview::{
+    EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind, VERTICAL_SCALE,
+};
 use super::*;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -477,19 +479,188 @@ fn four_copper_rows_sit_at_the_stackup_elevations() {
         "four copper foils survive the art pass"
     );
     let mut elevation = view.lift as f64;
+    let mut offset = 0.0;
     for (slab, row) in view.slabs.iter().zip(&view.rows) {
-        let expected = Nm::new(row.row.thickness_nm).to_mm() * 12.0;
+        let expected = Nm::new(row.row.thickness_nm).to_mm() * VERTICAL_SCALE;
         assert!(
             (slab.drop as f64 - expected).abs() < 1e-3,
             "the slab follows its row thickness"
         );
         assert!(
-            (slab.elevation as f64 - elevation).abs() < 1e-2,
-            "the face sits at the row's elevation"
+            (slab.elevation as f64 - (elevation - offset)).abs() < 1e-2,
+            "the face sits at the row's elevation, pushed down by the explosion"
+        );
+        assert!(
+            (slab.offset as f64 - offset).abs() < 1e-3,
+            "the row carries its own explosion offset"
         );
         elevation -= slab.drop as f64;
+        offset += EXPLODE;
     }
     assert!(elevation.abs() < 1e-2, "the rows cover the whole stack");
+}
+
+#[test]
+fn the_explosion_is_monotonic_and_keeps_the_rows_proportional() {
+    let view = refreshed(outlined(board(4)));
+    let mut previous = f32::NEG_INFINITY;
+    for (index, slab) in view.slabs.iter().enumerate() {
+        let expected = index as f32 * EXPLODE as f32;
+        assert!(
+            (slab.offset - expected).abs() < 1e-3,
+            "row {index} is offset by one fixed gap per row above it"
+        );
+        assert!(slab.offset > previous, "the gaps never collapse or reverse");
+        previous = slab.offset;
+    }
+    for (slab, row) in view.slabs.iter().zip(&view.rows) {
+        let expected = Nm::new(row.row.thickness_nm).to_mm() * VERTICAL_SCALE;
+        assert!(
+            (slab.drop as f64 - expected).abs() < 1e-3,
+            "the explosion adds air, not thickness"
+        );
+    }
+    let stacked: f32 = view.slabs.iter().map(|slab| slab.drop).sum();
+    assert!(
+        (view.lift - stacked).abs() < 1e-3,
+        "the material total is untouched"
+    );
+    assert!(
+        view.stack > view.lift,
+        "the diagram is taller than the material by the seams"
+    );
+}
+
+#[test]
+fn a_two_copper_board_puts_a_dielectric_plate_between_the_foils() {
+    let view = refreshed(outlined(board(2)));
+    let kinds: Vec<_> = view.slabs.iter().map(|slab| slab.kind).collect();
+    assert_eq!(
+        kinds,
+        [SlabKind::Copper, SlabKind::Dielectric, SlabKind::Copper],
+        "the laminate sits inside the two foils, not beside them"
+    );
+}
+
+/// The horizontal span of a projected face, in pre-scale units.
+fn span(face: &stackup_preview::Face) -> f32 {
+    let min = face
+        .outer
+        .iter()
+        .map(|point| point[0])
+        .fold(f32::INFINITY, f32::min);
+    let max = face
+        .outer
+        .iter()
+        .map(|point| point[0])
+        .fold(f32::NEG_INFINITY, f32::max);
+    max - min
+}
+
+#[test]
+fn the_dielectric_face_is_the_board_outline_not_the_copper() {
+    let board = traced(
+        outlined(board(2)),
+        0,
+        Point::new(Nm::new(90_000_000), Nm::new(70_000_000)),
+        Point::new(Nm::new(110_000_000), Nm::new(70_000_000)),
+        200_000,
+    );
+    let view = refreshed(board);
+    let dielectric = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Dielectric)
+        .and_then(|slab| slab.faces.first())
+        .expect("the dielectric plate is the outline");
+    let copper = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Copper && !slab.faces.is_empty())
+        .and_then(|slab| slab.faces.first())
+        .expect("the top foil draws its trace");
+    assert_eq!(dielectric.outer.len(), 4, "the plate is the outline ring");
+    assert!(
+        span(dielectric) > span(copper) * 3.0,
+        "the body spans the board, the foil only its artwork"
+    );
+}
+
+#[test]
+fn a_copper_plate_edge_differs_from_the_laminate_edge() {
+    let view = refreshed(outlined(board(2)));
+    let copper = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Copper)
+        .expect("a copper row");
+    let dielectric = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Dielectric)
+        .expect("a dielectric row");
+    assert_ne!(
+        copper.edge, dielectric.edge,
+        "each material's cut line has its own colour"
+    );
+    for slab in &view.slabs {
+        assert_ne!(slab.edge, slab.top, "the edge is not the face fill");
+        assert_ne!(slab.edge, slab.side, "the edge is not the wall fill");
+        let [r, g, b, _] = slab.edge.to_array();
+        assert!(
+            !(r > 200 && g < 80 && b < 80),
+            "no plate is outlined in bright red"
+        );
+    }
+}
+
+#[test]
+fn the_height_bar_reads_the_stackup_total() {
+    let view = refreshed(outlined(board(4)));
+    let total: f64 = view
+        .rows
+        .iter()
+        .map(|row| Nm::new(row.row.thickness_nm).to_mm())
+        .sum();
+    assert!(
+        (f64::from(view.lift) - total * VERTICAL_SCALE).abs() < 1e-2,
+        "the bar is the material's proportional height"
+    );
+    assert_eq!(view.total_label, format!("{total:.3} mm"));
+    assert!(
+        view.stack > view.lift,
+        "the seams are not counted into the bar"
+    );
+}
+
+#[test]
+fn the_cache_key_still_covers_the_stackup_and_the_board() {
+    let mut board = SharedBoard::new(outlined(board(2)));
+    let localizer = locale();
+    let mut view = StackupView::default();
+    view.refresh(&board, BOUNDS, &localizer, "en");
+    let slabs = view.built;
+    assert!(slabs > 0, "the first frame built the diagram");
+
+    view.refresh(&board, BOUNDS, &localizer, "en");
+    assert_eq!(view.built, 0, "the stackup and the board are unchanged");
+
+    board.edit_stackup(|stackup| stackup.layers[1].thickness_nm += 10_000);
+    view.refresh(&board, BOUNDS, &localizer, "en");
+    assert_eq!(view.built, slabs, "a row edit still rebuilds the diagram");
+
+    board.layers[0].add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[
+            Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+            Point::new(Nm::new(20_000_000), Nm::new(10_000_000)),
+        ],
+        &[],
+    );
+    view.refresh(&board, BOUNDS, &localizer, "en");
+    assert_eq!(view.built, slabs, "a board edit still rebuilds the diagram");
 }
 
 #[test]
