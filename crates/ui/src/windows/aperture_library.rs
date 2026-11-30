@@ -1,13 +1,16 @@
 //! The aperture library manager.
 //!
 //! The project library is the store the editor writes into; this window is the
-//! only place that shows it whole: one row per aperture with the shape's own
-//! outline drawn beside it, a delete that is one undo step, and a file import
-//! that says how many items it added and how many it replaced.
+//! only place that shows it whole. A row carries the shape's own outline in
+//! scale beside its D-code, name and size, and the selected item keeps a large
+//! card. Delete is one undo step and the file import says how many items it
+//! added and replaced.
 
-use super::aperture_preview::paint_shape;
+use self::view::{LibraryRow, LibraryUsage, paint_card, paint_row, search_rows};
 use crate::*;
 use etcharion_model::{ApertureShape, LibraryKind};
+
+mod view;
 
 /// State of the library window.
 pub(crate) struct ApertureLibraryUi {
@@ -36,6 +39,11 @@ pub(crate) fn aperture_delete_question(localizer: &Localizer, row: &str) -> Stri
     localizer.tr_args("aperture-delete-confirm", &[("name", row.to_owned())])
 }
 
+/// Whether the footer's Delete arm is live: a selection and a writable board.
+fn delete_enabled(selected: Option<&str>, read_only: bool) -> bool {
+    selected.is_some() && !read_only
+}
+
 impl Shell {
     /// Draws the manager while it is open.
     pub(crate) fn aperture_library_window(&mut self, ctx: &egui::Context) {
@@ -55,15 +63,17 @@ impl Shell {
                 let content = (height - 40.0).max(300.0);
                 let body = (content - 78.0).max(140.0);
                 ui.set_min_size(egui::vec2(760.0, content));
-                // One read of the library per frame: the head and the rows share
-                // it, and a shape is not decoded twice for the same row.
-                let items = self.library_items();
+                // One read of the library per frame: the head, the rows and the
+                // card share it, and a shape is not decoded twice for one row.
+                let rows = self.library_data();
                 let total = self.board.library.by_kind(LibraryKind::Aperture).len();
-                self.library_head(ui, items.len(), total);
+                let needle = self.editors.aperture_state.manager.filter.clone();
+                let visible = search_rows(&rows, &needle);
+                self.library_head(ui, visible.len(), total);
                 ui.add_space(4.0);
                 ui.scope(|ui| {
                     ui.set_min_height(body);
-                    self.library_rows(ui, body, &items);
+                    self.library_body(ui, body, &rows, &visible);
                 });
                 ui.add_space(4.0);
                 self.library_actions(ui);
@@ -73,28 +83,21 @@ impl Shell {
         self.editors.aperture_state.manager_open &= open;
     }
 
-    /// The aperture items of the library, filtered by the search field.
-    fn library_items(&self) -> Vec<(String, String, Option<ApertureShape>)> {
-        let needle = self.editors.aperture_state.manager.filter.to_lowercase();
+    /// The aperture items with their shape, count and first use.
+    fn library_data(&self) -> Vec<LibraryRow> {
+        let usage = LibraryUsage::read(&self.board);
         self.board
             .library
             .by_kind(LibraryKind::Aperture)
             .into_iter()
-            .filter(|item| {
-                needle.is_empty()
-                    || item.name.to_lowercase().contains(&needle)
-                    || item.id.to_lowercase().contains(&needle)
-            })
             .map(|item| {
-                (
-                    item.id.clone(),
-                    item.name.clone(),
-                    etcharion_ops::aperture_shape_of(item),
-                )
+                let shape = etcharion_ops::aperture_shape_of(item);
+                LibraryRow::new(item, shape, &usage)
             })
             .collect()
     }
 
+    /// The count, the search field and the active chip's tally.
     fn library_head(&mut self, ui: &mut egui::Ui, shown: usize, total: usize) {
         ui.horizontal(|ui| {
             ui.label(
@@ -113,14 +116,52 @@ impl Shell {
         });
     }
 
-    /// One row per item, in a scrolling column.
-    fn library_rows(
+    /// The 330-point list with its chips, and the selected item's card.
+    fn library_body(
+        &mut self,
+        ui: &mut egui::Ui,
+        body: f32,
+        rows: &[LibraryRow],
+        visible: &[usize],
+    ) {
+        ui.horizontal_top(|ui| {
+            ui.allocate_ui_with_layout(
+                egui::vec2(330.0, body),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    self.library_list(ui, (body - 30.0).max(60.0), rows, visible);
+                },
+            );
+            ui.add_space(6.0);
+            ui.separator();
+            ui.add_space(6.0);
+            let width = ui.available_width().max(120.0);
+            ui.allocate_ui_with_layout(
+                egui::vec2(width, body),
+                egui::Layout::top_down(egui::Align::Min),
+                |ui| {
+                    let selected = self
+                        .editors
+                        .aperture_state
+                        .manager
+                        .selection
+                        .as_deref()
+                        .and_then(|id| rows.iter().find(|row| row.id == id));
+                    paint_card(ui, body, selected, self.theme, &self.localizer);
+                },
+            );
+        });
+    }
+
+    /// One row per visible item, in a scrolling column.
+    fn library_list(
         &mut self,
         ui: &mut egui::Ui,
         height: f32,
-        items: &[(String, String, Option<ApertureShape>)],
+        rows: &[LibraryRow],
+        visible: &[usize],
     ) {
-        if items.is_empty() {
+        if visible.is_empty() {
             ui.add_space(12.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("aperture-library-empty"))
@@ -135,17 +176,18 @@ impl Shell {
             .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for (id, name, shape) in items {
+                for &index in visible {
+                    let row = &rows[index];
                     let selected = self.editors.aperture_state.manager.selection.as_deref()
-                        == Some(id.as_str());
+                        == Some(row.id.as_str());
                     let (rect, response) = ui.allocate_exact_size(
                         egui::vec2(ui.available_width(), 44.0),
                         egui::Sense::click(),
                     );
                     if response.clicked() {
-                        chosen = Some(id.clone());
+                        chosen = Some(row.id.clone());
                     }
-                    self.paint_library_row(ui, rect, name, shape.as_ref(), selected);
+                    paint_row(ui, rect, row, selected, self.theme, &self.localizer);
                 }
             });
         if let Some(id) = chosen {
@@ -161,69 +203,6 @@ impl Shell {
             }
             self.editors.aperture_state.manager.selection = Some(id);
         }
-    }
-
-    /// The row's preview, name and size, drawn by hand so the picture is the
-    /// shape's own outline rather than a glyph.
-    fn paint_library_row(
-        &self,
-        ui: &egui::Ui,
-        rect: egui::Rect,
-        name: &str,
-        shape: Option<&ApertureShape>,
-        selected: bool,
-    ) {
-        let painter = ui.painter().with_clip_rect(rect);
-        if selected {
-            painter.rect_filled(rect, egui::CornerRadius::same(4), self.theme.row_alt());
-        }
-        let preview = egui::Rect::from_min_size(
-            egui::pos2(rect.left() + 6.0, rect.top() + 6.0),
-            egui::vec2(38.0, 32.0),
-        );
-        painter.rect_filled(preview, egui::CornerRadius::same(3), self.theme.field());
-        if let Some(shape) = shape
-            && let Some(rings) = shape.outline()
-        {
-            paint_shape(
-                &painter,
-                preview.shrink(4.0),
-                &rings,
-                if selected {
-                    self.theme.accent()
-                } else {
-                    self.theme.text_secondary()
-                },
-            );
-        }
-        painter.text(
-            egui::pos2(rect.left() + 54.0, rect.top() + 15.0),
-            egui::Align2::LEFT_CENTER,
-            name,
-            egui::FontId::proportional(11.5),
-            if selected {
-                self.theme.text()
-            } else {
-                self.theme.text_secondary()
-            },
-        );
-        painter.text(
-            egui::pos2(rect.left() + 54.0, rect.top() + 30.0),
-            egui::Align2::LEFT_CENTER,
-            shape.map_or_else(
-                || self.localizer.tr("aperture-unreadable"),
-                |shape| shape_summary(&self.localizer, shape),
-            ),
-            egui::FontId::monospace(9.5),
-            self.theme.text_tertiary(),
-        );
-        painter.line_segment(
-            [
-                egui::pos2(rect.left(), rect.bottom()),
-                egui::pos2(rect.right(), rect.bottom()),
-            ],
-            egui::Stroke::new(1.0, self.theme.panel_stroke().linear_multiply(0.5)),
-        );
     }
 
     /// Import, export, delete and the path they work on.
@@ -296,7 +275,7 @@ impl Shell {
             }
             if ui
                 .add_enabled(
-                    selected.is_some() && !read_only,
+                    delete_enabled(selected.as_deref(), read_only),
                     egui::Button::new(self.localizer.tr("aperture-delete")),
                 )
                 .clicked()
@@ -456,8 +435,110 @@ pub(crate) fn shape_summary(
 }
 
 #[cfg(test)]
-mod delete_tests {
+mod tests {
+    use super::view::{FirstUse, detail_content, empty_label, preview_rings};
     use super::*;
+    use etcharion_model::{ApertureShape, Deg, LibraryItem, Nm, ObjectKind, Point};
+
+    fn circle(diameter: i64) -> ApertureShape {
+        ApertureShape::Circle {
+            diameter: Nm::new(diameter),
+        }
+    }
+
+    fn rectangle(width: i64, height: i64) -> ApertureShape {
+        ApertureShape::Rectangle {
+            width: Nm::new(width),
+            height: Nm::new(height),
+            rotation: Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        }
+    }
+
+    fn obround(width: i64, height: i64) -> ApertureShape {
+        ApertureShape::Obround {
+            width: Nm::new(width),
+            height: Nm::new(height),
+            rotation: Deg::ZERO,
+        }
+    }
+
+    fn row(id: &str, name: &str, shape: ApertureShape, count: usize) -> LibraryRow {
+        let item = LibraryItem::new(id, LibraryKind::Aperture, name, serde_json::json!({}));
+        let mut row = LibraryRow::new(&item, Some(shape), &LibraryUsage::default());
+        row.count = count;
+        row
+    }
+
+    #[test]
+    fn a_circle_a_rectangle_and_an_obround_preview_differently() {
+        let circle = preview_rings(&circle(500_000)).expect("circle rings");
+        let rectangle = preview_rings(&rectangle(750_000, 1_300_000)).expect("rect rings");
+        let obround = preview_rings(&obround(1_900_000, 900_000)).expect("obround rings");
+        assert_ne!(circle, rectangle, "a circle is not a rectangle");
+        assert_ne!(rectangle, obround, "a rectangle is not an obround");
+        assert_ne!(circle, obround, "a circle is not an obround");
+        assert!(
+            circle[0].len() > 8,
+            "the circle is sampled, not four points"
+        );
+    }
+
+    #[test]
+    fn a_search_narrows_the_list() {
+        let rows = vec![
+            row("aperture/Mtop/10", "Mtop D10", circle(500_000), 2),
+            row("aperture/Mtop/11", "Mtop D11", rectangle(1, 2), 1),
+            row("aperture/Mbot/12", "Mbot D12", rectangle(1, 2), 1),
+        ];
+        assert_eq!(search_rows(&rows, "mtop").len(), 2);
+        assert_eq!(search_rows(&rows, "mbot").len(), 1);
+        assert_eq!(search_rows(&rows, "").len(), 3);
+    }
+
+    #[test]
+    fn the_card_shows_the_selected_size_and_count() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        let row = row("aperture/Mtop/10", "Mtop D10", circle(250_000), 3);
+        let lines = detail_content(&en, Some(&row)).expect("a selected row has a card");
+        assert!(
+            lines
+                .iter()
+                .any(|(key, value)| key == "Shape" && value.contains("Ø 0.250 mm")),
+            "{lines:?}"
+        );
+        assert!(
+            lines
+                .iter()
+                .any(|(key, value)| key == "Layers" && value.contains("3 objects")),
+            "{lines:?}"
+        );
+        assert!(detail_content(&en, None).is_none(), "no selection, no card");
+        assert!(!empty_label(&en).is_empty());
+    }
+
+    #[test]
+    fn the_empty_state_is_localized_in_both_locales() {
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the locale loads");
+            for key in [
+                "aperture-library-layers",
+                "aperture-library-first-used",
+                "aperture-library-no-selection",
+            ] {
+                assert_ne!(localizer.tr(key), key, "{locale} misses {key}");
+            }
+        }
+    }
+
+    #[test]
+    fn the_footer_delete_needs_a_selected_writable_row() {
+        assert!(!delete_enabled(None, false));
+        assert!(!delete_enabled(Some("aperture/Mtop/10"), true));
+        assert!(delete_enabled(Some("aperture/Mtop/10"), false));
+    }
 
     #[test]
     fn the_library_delete_question_names_the_row() {
@@ -471,5 +552,38 @@ mod delete_tests {
         let ru = Localizer::new("ru").expect("the test locale loads");
         let question = aperture_delete_question(&ru, "D14 0.25 mm");
         assert!(question.contains("D14 0.25 mm"), "{question}");
+    }
+
+    #[test]
+    fn an_outline_preview_is_the_stored_ring() {
+        let points = vec![
+            Point::new(Nm::new(-1_000_000), Nm::new(-1_000_000)),
+            Point::new(Nm::new(1_000_000), Nm::new(-1_000_000)),
+            Point::new(Nm::new(0), Nm::new(1_000_000)),
+        ];
+        let shape = ApertureShape::Outline {
+            points: points.clone(),
+        };
+        let rings = preview_rings(&shape).expect("an outline has rings");
+        assert_eq!(rings.len(), 1);
+        assert_eq!(rings[0], points);
+    }
+
+    #[test]
+    fn the_card_carries_the_first_use_when_the_board_has_one() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        let mut row = row("aperture/Mtop/10", "Mtop D10", circle(250_000), 4);
+        row.first = Some(FirstUse {
+            kind: ObjectKind::Trace,
+            width: Nm::new(250_000),
+        });
+        let lines = detail_content(&en, Some(&row)).expect("a selected row has a card");
+        assert!(
+            lines.iter().any(|(key, value)| key == "First used"
+                && value.contains("Mtop")
+                && value.contains("Trace")
+                && value.contains("0.250 mm")),
+            "{lines:?}"
+        );
     }
 }
