@@ -452,9 +452,41 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.reset_panel();
+                self.ui.panel_reset.ask();
             }
         });
+        self.panel_reset_row(ui);
+    }
+
+    /// The Reset question: the layer delete's row idiom, for the panel.
+    ///
+    /// `Reset` discards the specification, the built panel and both views and
+    /// says so afterwards; `Cancel` leaves all of them exactly as they were.
+    fn panel_reset_row(&mut self, ui: &mut egui::Ui) {
+        if !self.ui.panel_reset.pending() {
+            return;
+        }
+        let mut confirmed = false;
+        let mut cancelled = false;
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(self.localizer.tr("panel-reset-confirm"))
+                    .size(10.0)
+                    .color(self.theme.warn()),
+            );
+            if ui.small_button(self.localizer.tr("action-reset")).clicked() {
+                confirmed = true;
+            }
+            if ui.small_button(self.localizer.tr("cancel")).clicked() {
+                cancelled = true;
+            }
+        });
+        if confirmed && self.ui.panel_reset.confirm() {
+            self.reset_panel();
+            self.saved = Some(self.localizer.tr("panel-reset-done"));
+        } else if cancelled {
+            self.ui.panel_reset.cancel();
+        }
     }
 }
 
@@ -917,5 +949,21 @@ mod tests {
             2,
             "the key press is its own step"
         );
+    }
+
+    #[test]
+    fn the_panel_reset_question_and_report_name_what_is_discarded() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        assert_eq!(
+            en.tr("panel-reset-confirm"),
+            "Reset the panel? The specification, the built panel and both views are discarded."
+        );
+        let done = en.tr("panel-reset-done");
+        for word in ["specification", "built panel", "both views"] {
+            assert!(done.contains(word), "{done}");
+        }
+        let ru = Localizer::new("ru").expect("the test locale loads");
+        assert!(ru.tr("panel-reset-confirm").contains("панель"));
+        assert!(ru.tr("panel-reset-done").contains("панель"));
     }
 }

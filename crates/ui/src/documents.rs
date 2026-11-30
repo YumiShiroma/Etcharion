@@ -415,9 +415,70 @@ impl Shell {
     }
 }
 
+/// The panel Reset question: arming it changes nothing until `confirm`.
+///
+/// The footer says the same sentence the layer delete uses: a one-click reset
+/// would discard the specification, the built panel and both views with no way
+/// to read what went.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub(crate) struct PanelReset {
+    pending: bool,
+}
+
+impl PanelReset {
+    /// Asks the question; the panel stays as it was.
+    pub(crate) fn ask(&mut self) {
+        self.pending = true;
+    }
+
+    /// Whether a question is waiting for its answer.
+    pub(crate) fn pending(&self) -> bool {
+        self.pending
+    }
+
+    /// Drops the question without touching the panel.
+    pub(crate) fn cancel(&mut self) {
+        self.pending = false;
+    }
+
+    /// Answers the question: true when the reset may run, false after Cancel.
+    pub(crate) fn confirm(&mut self) -> bool {
+        std::mem::take(&mut self.pending)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_reset_asks_before_anything_changes() {
+        let mut reset = PanelReset::default();
+        assert!(!reset.pending(), "nothing was asked before the button");
+        reset.ask();
+        assert!(reset.pending(), "Reset asks before it discards anything");
+    }
+
+    #[test]
+    fn cancelling_the_panel_reset_runs_no_reset() {
+        let mut reset = PanelReset::default();
+        reset.ask();
+        reset.cancel();
+        assert!(!reset.pending());
+        assert!(
+            !reset.confirm(),
+            "Cancel answers no, so the caller runs no reset"
+        );
+    }
+
+    #[test]
+    fn confirming_the_panel_reset_answers_once() {
+        let mut reset = PanelReset::default();
+        reset.ask();
+        assert!(reset.confirm(), "Reset runs on the confirmed answer");
+        assert!(!reset.pending(), "the question is spent");
+        assert!(!reset.confirm(), "one question, one answer");
+    }
 
     #[test]
     fn a_panel_preference_waits_for_a_panel() {

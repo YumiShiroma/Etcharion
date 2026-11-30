@@ -696,6 +696,8 @@ struct ShellUi {
     pub(crate) frames: windows::FrameUi,
     /// The trace being drawn click by click.
     trace: draw_trace::TraceUi,
+    /// The panel Reset question, waiting for its answer.
+    pub(crate) panel_reset: documents::PanelReset,
     /// The source and panel boards, and which one is in front.
     pub(crate) documents: documents::Documents,
     /// The document Stencil generates paste into.
