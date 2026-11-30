@@ -704,6 +704,8 @@ struct ShellUi {
     /// A picker reports a change on every frame it is dragged; the frames of
     /// one press belong to one step, and releasing the pointer closes it.
     pub(crate) colour_step_open: bool,
+    /// The layer the Layers minus button asked to delete, waiting for its answer.
+    pub(crate) layer_delete: Option<usize>,
 }
 
 impl ShellUi {

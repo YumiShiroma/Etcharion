@@ -114,7 +114,9 @@ is a click: it selects the layer (or leaves a part row alone) and moves nothing,
 and a double click still isolates the layer. The board outline — the `Border`
 layer, `LayerKind::Outline` — is a row like any other with its own visibility,
 type, colours and count, and it keeps that row while a name filter narrows the
-stack.
+stack. The minus button asks before it deletes: the row names the active layer
+and its object count and offers `Delete` / `Cancel`, and the status line says
+what was removed.
 
 Stencil draws no parts at all: no frame, no courtyard, no references, no parts
 row and no parts switch, and a part cannot be put into the selection there. The

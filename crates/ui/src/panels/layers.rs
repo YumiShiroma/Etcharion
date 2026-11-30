@@ -9,6 +9,25 @@ use crate::stack_order::stack_rows;
 
 use crate::*;
 
+/// The question the minus button asks before a layer goes.
+///
+/// It names the layer and how many objects go with it: a one-point glyph is not
+/// a place for a delete that takes a whole layer and its artwork on one click.
+pub(crate) fn layer_delete_question(localizer: &Localizer, name: &str, count: usize) -> String {
+    localizer.tr_args(
+        "layer-delete-confirm",
+        &[("name", name.to_owned()), ("count", count.to_string())],
+    )
+}
+
+/// What the status line says after a confirmed layer delete.
+pub(crate) fn layer_delete_report(localizer: &Localizer, name: &str, count: usize) -> String {
+    localizer.tr_args(
+        "layer-delete-done",
+        &[("name", name.to_owned()), ("count", count.to_string())],
+    )
+}
+
 impl Shell {
     pub(crate) fn layer_panel(&mut self, ui: &mut egui::Ui) {
         self.layer_header(ui);
@@ -416,6 +435,10 @@ impl Shell {
 
     /// The panel header: the name, the count and the row actions.
     fn layer_header(&mut self, ui: &mut egui::Ui) {
+        if let Some(index) = self.ui.layer_delete {
+            self.layer_delete_row(ui, index);
+            return;
+        }
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-data-layers").to_uppercase())
@@ -449,11 +472,8 @@ impl Shell {
                     .clicked()
                     && let Some(index) = self.active_layer
                     && !self.panel_read_only()
-                    && etcharion_ops::delete_layer(&mut self.board, &mut self.history, index)
-                        .is_ok()
                 {
-                    self.active_layer = None;
-                    self.rebuild();
+                    self.ui.layer_delete = Some(index);
                 }
                 if ui
                     .small_button(fonts::ICON_PLUS)
@@ -505,6 +525,51 @@ impl Shell {
                 self.help_link(ui, windows::HelpTopic::Cam);
             });
         });
+    }
+
+    /// The minus button's question: the layer's name and its object count.
+    ///
+    /// The answer is a row, not a window: `Delete` removes the layer and every
+    /// object on it as one undo step, `Cancel` leaves the board alone.
+    fn layer_delete_row(&mut self, ui: &mut egui::Ui, index: usize) {
+        let Some(row) = self.layers.get(index) else {
+            self.ui.layer_delete = None;
+            return;
+        };
+        let name = row.name.clone();
+        let count = row.objects;
+        let question = layer_delete_question(&self.localizer, &name, count);
+        let mut confirmed = false;
+        let mut cancelled = false;
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(question)
+                    .size(10.0)
+                    .color(self.theme.warn()),
+            );
+            if ui
+                .small_button(self.localizer.tr("action-delete"))
+                .clicked()
+            {
+                confirmed = true;
+            }
+            if ui.small_button(self.localizer.tr("cancel")).clicked() {
+                cancelled = true;
+            }
+        });
+        if confirmed && !self.panel_read_only() {
+            match etcharion_ops::delete_layer(&mut self.board, &mut self.history, index) {
+                Ok(()) => {
+                    self.active_layer = None;
+                    self.saved = Some(layer_delete_report(&self.localizer, &name, count));
+                    self.rebuild();
+                }
+                Err(error) => self.saved = Some(error.to_string()),
+            }
+        }
+        if confirmed || cancelled {
+            self.ui.layer_delete = None;
+        }
     }
 
     /// The list Stencil shows, without reordering: the copper sides and the
@@ -889,6 +954,33 @@ mod tests {
         assert!(
             widths[1] > widths[0],
             "the long name drew the full column and the empty one no box: {widths:?}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod delete_tests {
+    use super::*;
+
+    #[test]
+    fn the_layer_delete_question_names_the_layer_and_its_objects() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        let question = layer_delete_question(&en, "top", 11_763);
+        assert!(question.contains("\"top\""), "{question}");
+        assert!(question.contains("11763"), "{question}");
+        assert!(question.ends_with('?'), "{question}");
+
+        let done = layer_delete_report(&en, "top", 11_763);
+        assert!(done.contains("\"top\"") && done.contains("11763"), "{done}");
+    }
+
+    #[test]
+    fn the_russian_question_also_names_the_layer_and_its_objects() {
+        let ru = Localizer::new("ru").expect("the test locale loads");
+        let question = layer_delete_question(&ru, "top", 11_763);
+        assert!(
+            question.contains("top") && question.contains("11763"),
+            "{question}"
         );
     }
 }
