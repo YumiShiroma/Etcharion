@@ -1,4 +1,4 @@
-use super::stackup_preview::{MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind};
+use super::stackup_preview::{HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind};
 use super::*;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -135,14 +135,16 @@ fn the_cached_copy_is_built_once_per_stackup() {
     let slabs = view.slabs.len();
     assert_eq!(slabs, 19, "ten copper layers make nineteen rows");
     assert_eq!(view.built, slabs, "the first frame built the diagram");
+    assert_eq!(view.holes.len(), 0, "a 0.3 mm hit is cut, not marked");
     assert_eq!(
-        view.holes.len(),
+        view.slabs[0].holes.len(),
         MAX_HOLES,
         "the drill sample reached its cap"
     );
     assert_eq!(
-        view.built_holes, MAX_HOLES,
-        "the first frame built the drill marks"
+        view.built_holes,
+        MAX_HOLES * slabs,
+        "a cut hit meets every plate"
     );
 
     view.refresh(&board, BOUNDS, &localizer, "en");
@@ -331,11 +333,33 @@ fn the_hole_sample_is_bounded_and_deterministic() {
     first.refresh(&board, BOUNDS, &locale(), "en");
     let mut second = StackupView::default();
     second.refresh(&board, BOUNDS, &locale(), "en");
-    assert_eq!(first.holes.len(), MAX_HOLES, "the sample stops at the cap");
-    assert_eq!(first.holes, second.holes, "the stride is deterministic");
+    assert_eq!(
+        first.slabs[0].holes.len(),
+        MAX_HOLES,
+        "the sample stops at the cap"
+    );
+    assert_eq!(first.slabs, second.slabs, "the stride is deterministic");
 
     first.refresh(&board, BOUNDS, &locale(), "en");
     assert_eq!(first.built_holes, 0, "the cached holes are not rebuilt");
+}
+
+#[test]
+fn a_via_below_the_cut_threshold_stays_a_top_face_mark() {
+    let diameter = (HOLE_CUT_MIN_MM * 1_000_000.0 * 0.5) as i64;
+    let view = refreshed(drilled_with(outlined(board(2)), 1, diameter));
+    assert_eq!(view.holes.len(), 1, "the small via is a mark");
+    assert!(
+        view.slabs.iter().all(|slab| slab.holes.is_empty()),
+        "a small via is not cut through the plates"
+    );
+
+    let cut = refreshed(drilled(outlined(board(2)), 1));
+    assert_eq!(cut.holes.len(), 0, "a 0.3 mm hit is cut");
+    assert!(
+        cut.slabs.iter().all(|slab| slab.holes.len() == 1),
+        "a cut hit meets every plate"
+    );
 }
 
 #[test]
@@ -480,6 +504,21 @@ fn an_internal_outline_cutout_is_a_hole_in_the_plate() {
     assert_eq!(plate.outer.len(), 4, "the outer ring keeps its rectangle");
     assert_eq!(plate.holes.len(), 1, "the routed cutout is one hole");
     assert_eq!(plate.holes[0].len(), 4, "the hole keeps its own ring");
+}
+
+#[test]
+fn a_drill_hit_appears_in_every_plate_and_its_side_walls() {
+    let view = refreshed(drilled(outlined(board(2)), 1));
+    assert_eq!(view.slabs.len(), 3);
+    for slab in &view.slabs {
+        assert_eq!(slab.holes.len(), 1, "the hole reaches every plate");
+        let hole = &slab.holes[0];
+        assert_eq!(
+            hole.wall.len(),
+            hole.ring.len() * 2,
+            "the wall joins the top ring to the foot"
+        );
+    }
 }
 
 #[test]

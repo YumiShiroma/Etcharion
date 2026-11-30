@@ -116,7 +116,12 @@ impl StackupView {
         self.build(board, bounds, localizer, language);
         self.key = Some(key);
         self.built = self.slabs.len();
-        self.built_holes = self.holes.len();
+        self.built_holes = self.holes.len()
+            + self
+                .slabs
+                .iter()
+                .map(|slab| slab.holes.len())
+                .sum::<usize>();
     }
 
     /// Puts today's stackup into the cache.
@@ -522,9 +527,20 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
             paint_face(&painter, face, &screen, slab.drop, slab.side, slab.edge);
             paint_face(&painter, face, &screen, 0.0, slab.top, slab.edge);
         }
+        for hole in &slab.holes {
+            painter.add(egui::Shape::convex_polygon(
+                hole.wall.iter().map(|point| screen(*point)).collect(),
+                HOLE_FILL,
+                egui::Stroke::NONE,
+            ));
+            painter.add(egui::Shape::convex_polygon(
+                hole.ring.iter().map(|point| screen(*point)).collect(),
+                HOLE_FILL,
+                egui::Stroke::NONE,
+            ));
+        }
     }
-    // The drill layer's sampled hits sit on the top face, which is the last
-    // slab drawn.
+    // Small vias stay marks on the top face, which is the last slab drawn.
     for ring in &view.holes {
         painter.add(egui::Shape::convex_polygon(
             ring.iter().map(|point| screen(*point)).collect(),

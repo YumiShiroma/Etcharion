@@ -7,7 +7,11 @@
 //! or a bounding box; the fallback rectangle is used only when no outline layer
 //! has a contour.
 //!
-//! Drill hits are sampled once and drawn as ellipses on the top face.
+//! Drill hits cut every plate. A hit at or above [`HOLE_CUT_MIN_MM`] gets a
+//! cylindrical wall and a hole in each slab; a smaller via stays a mark on the
+//! top face, because cutting hundreds of 0.1 mm hits through every plate costs
+//! more faces than the diagram is worth. All limits are constants below: plates,
+//! outline points per contour, cutouts, drill hits and total faces.
 //!
 //! Each slab is raised in a cabinet projection and drawn from pre-projected
 //! points and precomputed triangle indices, so a frame only scales vertices.
@@ -45,6 +49,12 @@ pub(super) const MAX_HOLES: usize = 400;
 /// all rows, not per row.
 pub(super) const MAX_FACES: usize = 6_000;
 
+/// Smallest drill diameter that is cut through the plates, in millimetres.
+///
+/// Below it a hit is a top-face mark: cutting 0.1 mm vias through every plate
+/// multiplies the hole walls without changing what the diagram says.
+pub(super) const HOLE_CUT_MIN_MM: f64 = 0.25;
+
 /// Points in one projected hole ring.
 const HOLE_POINTS: usize = 12;
 
@@ -80,11 +90,23 @@ pub(super) struct Face {
     pub(super) triangles: Vec<[u32; 3]>,
 }
 
+/// One cut drill hit as it meets a slab: the ring on the top face and the
+/// projected wall through the slab's own height.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Hole {
+    /// The hole on this slab's top face.
+    pub(super) ring: Vec<[f32; 2]>,
+    /// The cylindrical wall, a ring around the top and the foot.
+    pub(super) wall: Vec<[f32; 2]>,
+}
+
 /// One extruded slab, in pre-scale units.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Slab {
     /// The silhouettes that make the plate's face.
     pub(super) faces: Vec<Face>,
+    /// Drill hits cut through this plate.
+    pub(super) holes: Vec<Hole>,
     /// Screen-space drop from the top face to the foot.
     pub(super) drop: f32,
     /// Top-face height above the board's bottom, in screen units.
@@ -103,7 +125,7 @@ pub(super) struct Slab {
 pub(super) struct Preview {
     /// Slabs, top to bottom.
     pub(super) slabs: Vec<Slab>,
-    /// Projected drill ellipses on the top face.
+    /// Projected small-via marks on the top face.
     pub(super) holes: Vec<Vec<[f32; 2]>>,
     /// Projected plan extent, before the height is added.
     pub(super) plan: [f32; 2],
@@ -153,6 +175,7 @@ pub(super) fn build(
     let drills = drill_holes(board, &plate);
     let marks = drills
         .iter()
+        .filter(|drill| !drill.cut)
         .map(|drill| hole_ring(drill, &screen, lift))
         .collect();
     let mut slabs = Vec::with_capacity(rows.len());
@@ -174,8 +197,14 @@ pub(super) fn build(
             faces.push(project_face(&shape, plate.origin, &screen, elevation));
         }
         budget = budget.saturating_sub(faces.len());
+        let holes = drills
+            .iter()
+            .filter(|drill| drill.cut)
+            .map(|drill| cut_hole(drill, &screen, elevation, *height))
+            .collect();
         slabs.push(Slab {
             faces,
+            holes,
             drop: *height as f32,
             elevation: elevation as f32,
             kind,
@@ -280,6 +309,8 @@ pub(super) fn signed_area(ring: &[[f64; 2]]) -> f64 {
 struct Drill {
     point: [f64; 2],
     radius: f64,
+    /// Whether it is large enough to cut through every plate.
+    cut: bool,
 }
 
 /// Samples the drill layer's round hits inside the plate.
@@ -325,6 +356,7 @@ fn drill_holes(board: &Board, plate: &Plate) -> Vec<Drill> {
             drills.push(Drill {
                 point,
                 radius: diameter * 0.5,
+                cut: diameter >= HOLE_CUT_MIN_MM,
             });
             if drills.len() == MAX_HOLES {
                 break 'layers;
@@ -351,6 +383,23 @@ fn hole_ring(drill: &Drill, screen: &impl Fn([f64; 2], f64) -> [f32; 2], z: f64)
             ]
         })
         .collect()
+}
+
+/// A cut hole's ring and wall through one slab's height.
+fn cut_hole(
+    drill: &Drill,
+    screen: &impl Fn([f64; 2], f64) -> [f32; 2],
+    z: f64,
+    height: f64,
+) -> Hole {
+    let ring = hole_ring(drill, screen, z);
+    let mut wall = ring.clone();
+    wall.extend(
+        ring.iter()
+            .rev()
+            .map(|point| [point[0], point[1] + height as f32]),
+    );
+    Hole { ring, wall }
 }
 
 /// The three precomputed shades of one slab.
