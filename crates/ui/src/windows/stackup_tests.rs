@@ -966,6 +966,20 @@ fn the_fan_slides_each_row_right_and_stays_centred() {
 }
 
 #[test]
+fn the_cut_face_is_the_plate_clipped_at_the_cut_lines() {
+    let ring =
+        [(0.0, 0.0), (100.0, 0.0), (120.0, 60.0), (0.0, 60.0)].map(|(x, y)| egui::pos2(x, y));
+    let piece = super::render::quadrant_piece(&ring, 70.0, 20.0);
+    for point in &piece {
+        let (x, y) = (point.x, point.y);
+        let inside = (70.0..=120.0).contains(&x) && (20.0..=60.0).contains(&y);
+        assert!(inside, "the face stays inside the cut");
+    }
+    let slanted = piece.iter().any(|point| point.x > 110.0);
+    assert!(slanted, "the plate edge closes the cut");
+}
+
+#[test]
 fn a_cut_face_spans_the_whole_silhouette() {
     let hull = vec![
         egui::pos2(0.0, 0.0),

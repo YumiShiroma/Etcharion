@@ -22,9 +22,9 @@
 //!
 //! The rows are built with a fixed screen gap below each one, so both views
 //! have a seam to work with: the fan uses it as the stride of a spread deck,
-//! the cutaway removes a screen-space quadrant so the rows are read in section.
-//! The gaps never enter the thickness: the height bar and the total label still
-//! read the board's own millimetres.
+//! the cutaway removes the near-right quadrant from the plate's own outline and
+//! reads the stack in section. The gaps never enter the thickness: the height
+//! bar and the total label still read the board's own millimetres.
 
 use crate::*;
 use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, StackupKind};
@@ -68,8 +68,17 @@ pub(super) const HOLE_CUT_MIN_MM: f64 = 0.25;
 /// Points in one projected hole ring.
 const HOLE_POINTS: usize = 12;
 
-/// Cabinet projection: a slight plan rotation and a flattened depth axis.
+/// Cabinet projection: a slight plan rotation.
 const ROTATION: f64 = 0.18;
+
+/// The depth axis of the cabinet projection: one board millimetre of depth
+/// moves this far right and this far down, as a fraction of a millimetre.
+///
+/// The first component is the shear that turns the depth axis away from
+/// edge-on: at the old `0.5` the near-right cut face was almost a line, and
+/// `0.78` gives the section enough width to read. The second flattens the
+/// plan so the stack stays taller than it is deep.
+const DEPTH: [f64; 2] = [0.78, 0.58];
 
 /// Screen points per millimetre of stackup thickness.
 ///
@@ -294,8 +303,8 @@ fn project(point: [f64; 2], centre: [f64; 2]) -> [f32; 2] {
     let rx = x * cos - y * sin;
     let ry = x * sin + y * cos;
     [
-        (rx + ry * 0.5 - centre[0]) as f32,
-        (ry * 0.45 - centre[1]) as f32,
+        (rx + ry * DEPTH[0] - centre[0]) as f32,
+        (ry * DEPTH[1] - centre[1]) as f32,
     ]
 }
 
@@ -307,10 +316,10 @@ fn plan_extent(outer: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
     for point in outer {
         let rx = point[0] * cos - point[1] * sin;
         let ry = point[0] * sin + point[1] * cos;
-        min[0] = min[0].min(rx + ry * 0.5);
-        min[1] = min[1].min(ry * 0.45);
-        max[0] = max[0].max(rx + ry * 0.5);
-        max[1] = max[1].max(ry * 0.45);
+        min[0] = min[0].min(rx + ry * DEPTH[0]);
+        min[1] = min[1].min(ry * DEPTH[1]);
+        max[0] = max[0].max(rx + ry * DEPTH[0]);
+        max[1] = max[1].max(ry * DEPTH[1]);
     }
     (min, max)
 }
@@ -470,8 +479,8 @@ fn hole_ring(drill: &Drill, plan: &impl Fn([f64; 2]) -> [f32; 2]) -> Vec<[f32; 2
             let ry = local[0] * sin + local[1] * cos;
             let point = plan(drill.point);
             [
-                point[0] + (rx + ry * 0.5) as f32,
-                point[1] + (ry * 0.45) as f32,
+                point[0] + (rx + ry * DEPTH[0]) as f32,
+                point[1] + (ry * DEPTH[1]) as f32,
             ]
         })
         .collect()
@@ -584,7 +593,7 @@ fn slab_height(row: &etcharion_model::StackupLayer, board: &Board) -> f64 {
 /// `egui::Shape::convex_polygon` fills across a notch, and the artwork carries
 /// concave flashes, so the indices are computed once here rather than every
 /// frame. The ring itself keeps every point in order.
-fn triangulate(points: &[[f32; 2]]) -> Vec<[u32; 3]> {
+pub(super) fn triangulate(points: &[[f32; 2]]) -> Vec<[u32; 3]> {
     if points.len() < 3 {
         return Vec::new();
     }
