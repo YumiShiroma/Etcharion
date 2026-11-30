@@ -74,6 +74,8 @@ pub(crate) struct StackupView {
     reason: Option<String>,
     /// The diagram's caption.
     preview_label: String,
+    /// The stack's row count, for the height bar.
+    rows_label: String,
     /// Copper layers and their names, for the link lists.
     copper: Vec<(usize, String)>,
     /// One validation line per problem.
@@ -158,6 +160,7 @@ impl StackupView {
         // stored rows are the material and thickness source; every label,
         // total, issue and slab below reads the arranged stack.
         let rows = stackup.arranged(board);
+        self.rows_label = format!("{} {}", rows.len(), localizer.tr("panel-rows"));
         let arranged = etcharion_model::Stackup {
             layers: rows.iter().map(|row| row.row.clone()).collect(),
         };
@@ -543,15 +546,26 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
             egui::Stroke::NONE,
         ));
     }
-    // The bar measures the material alone: the explosion's gaps are an
-    // exaggeration, not board, so the bar spans only the proportional height
-    // the total label states, centred on the cut.
+    // The bar measures the cut, not the material's projection: a true-scale
+    // 0.74 mm rule is too short to read, so it is a separate rule in the left
+    // margin, at least [`BAR_MIN`] points tall, with a tick per row boundary.
+    let mut ticks: Vec<f32> = view
+        .slabs
+        .iter()
+        .flat_map(|slab| [slab.elevation, slab.elevation + slab.drop])
+        .collect();
+    ticks.sort_by(f32::total_cmp);
+    ticks.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    let span = view.stack.max(1.0);
+    let height = span.max(BAR_MIN);
     height_bar(
         &painter,
-        rect,
-        middle - view.stack * 0.5,
-        view.stack,
-        view.total_label.as_str(),
+        rect.left() + BAR_SPACE - 12.0,
+        middle - height * 0.5,
+        height,
+        span,
+        &ticks,
+        &format!("{}\n{}", view.total_label, view.rows_label),
     );
 
     ui.horizontal(|ui| {
@@ -573,24 +587,41 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
 /// Width reserved at the diagram's left for the height bar and its labels.
 const BAR_SPACE: f32 = 92.0;
 
+/// Shortest height bar that is still readable, in points.
+const BAR_MIN: f32 = 44.0;
+
 /// Breathing room above and below the diagram, in points.
 const BAR_MARGIN: f32 = 24.0;
 
-/// Draws the stack's height bar with end ticks and the total beside it.
-fn height_bar(painter: &egui::Painter, rect: egui::Rect, top: f32, height: f32, label: &str) {
-    let x = rect.left() + BAR_SPACE - 12.0;
-    let bottom = top + height;
+/// Draws the stack's height ruler in the left margin.
+///
+/// `span` is the diagram's own stack height and `height` is the rule's height:
+/// the two differ when the projection is shorter than [`BAR_MIN`], and the tick
+/// positions stay proportional in that shorter rule. The total millimetres and
+/// the row count sit beside the top of the rule.
+fn height_bar(
+    painter: &egui::Painter,
+    x: f32,
+    top: f32,
+    height: f32,
+    span: f32,
+    ticks: &[f32],
+    label: &str,
+) {
     let colour = egui::Color32::from_rgb(150, 158, 150);
-    let stroke = egui::Stroke::new(1.0, colour);
-    painter.line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], stroke);
-    for y in [top, bottom] {
-        painter.line_segment([egui::pos2(x - 5.0, y), egui::pos2(x + 3.0, y)], stroke);
+    let rule = egui::Stroke::new(1.0, colour);
+    let bottom = top + height;
+    painter.line_segment([egui::pos2(x, top), egui::pos2(x, bottom)], rule);
+    let mapped = |depth: f32| top + (depth / span).clamp(0.0, 1.0) * height;
+    for depth in ticks {
+        let y = mapped(*depth);
+        painter.line_segment([egui::pos2(x - 5.0, y), egui::pos2(x + 3.0, y)], rule);
     }
     painter.text(
-        egui::pos2(x - 10.0, top),
+        egui::pos2(x - 10.0, top - 2.0),
         egui::Align2::RIGHT_TOP,
         label,
-        egui::FontId::proportional(9.0),
+        egui::FontId::proportional(10.5),
         colour,
     );
 }

@@ -82,7 +82,11 @@ pub(super) const THICKNESS_SCALE: f64 = 36.0;
 const SKIN_MM: f64 = 0.05;
 
 /// Screen-space gap the explosion inserts below each row but the last.
-pub(super) const EXPLODE: f64 = 3.0;
+///
+/// It is applied after the plan projection, so it does not shrink with a large
+/// board or vanish in a small window: every layer is pulled apart by the same
+/// readable distance.
+pub(super) const EXPLODE: f64 = 12.0;
 
 /// Thinnest projected plate, in points.
 ///
