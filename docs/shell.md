@@ -217,6 +217,10 @@ parts to remove are the ones clicked in the Parts table or on a pad that names
 them, a second click takes one back out, and the right button removes the set as
 one undo step and says how many went.
 
+A confirmation reports its count: a tab Rotate or Delete says how many tabs
+changed, generated bridges included in the delete, and a board Delete says how
+many objects it removed.
+
 `Open stencil aperture` in Stencil follows the same order: it collects copper
 flashes on the top or bottom layer, a second click takes a pad back out and a box
 adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer

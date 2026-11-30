@@ -86,6 +86,8 @@ pub(crate) struct TabTool {
     ghost: Option<Tab>,
     /// A rebuild is owed to the stage; taken once per edit.
     rebuild: bool,
+    /// How many tabs the last confirmation changed.
+    changed: usize,
 }
 
 impl TabTool {
@@ -98,6 +100,7 @@ impl TabTool {
         self.drag = None;
         self.field_before = None;
         self.ghost = None;
+        self.changed = 0;
     }
 
     /// The tool that owns the next stage click.
@@ -114,6 +117,12 @@ impl TabTool {
         } else {
             self.picked.len()
         }
+    }
+
+    /// How many tabs the last confirmation changed.
+    #[must_use]
+    pub(crate) fn changed_count(&self) -> usize {
+        self.changed
     }
 
     /// The staged tabs the Place tool will add on confirmation.
@@ -320,6 +329,7 @@ impl TabTool {
         };
         self.drag = None;
         self.ghost = None;
+        self.changed = 0;
         let changed = match tool {
             PanelTool::Place => self.commit_staged(spec, history),
             PanelTool::Select => false,
@@ -340,7 +350,9 @@ impl TabTool {
             return false;
         }
         let before = spec.clone();
+        let placed = self.staged.len();
         spec.placed_tabs.append(&mut self.staged);
+        self.changed = placed;
         history.push(etcharion_ops::Commit::tabs(
             "place tab",
             before,
@@ -363,14 +375,17 @@ impl TabTool {
         targets.sort_unstable();
         targets.dedup();
         let before = spec.clone();
+        let mut turned = 0;
         for index in targets {
             if let Some(tab) = spec.placed_tabs.get_mut(index) {
                 tab.angle_deg = (tab.angle_deg + 90.0).rem_euclid(360.0);
+                turned += 1;
             }
         }
         if before == *spec {
             return false;
         }
+        self.changed = turned;
         history.push(etcharion_ops::Commit::tabs(
             "rotate tabs",
             before,
@@ -393,21 +408,26 @@ impl TabTool {
             .collect();
         placed.sort_unstable_by(|a, b| b.cmp(a));
         placed.dedup();
+        let mut removed = 0;
         for index in placed {
             if index < spec.placed_tabs.len() {
                 spec.placed_tabs.remove(index);
+                removed += 1;
             }
         }
+        let mut suppressed = 0;
         for selection in &self.picked {
             if let TabSelection::Generated(key) = selection
                 && !spec.suppressed_tabs.contains(key)
             {
                 spec.suppressed_tabs.push(*key);
+                suppressed += 1;
             }
         }
         if before == *spec {
             return false;
         }
+        self.changed = removed + suppressed;
         history.push(etcharion_ops::Commit::tabs(
             "delete tabs",
             before,
@@ -722,6 +742,7 @@ mod tests {
         assert_eq!(spec.placed_tabs[1].angle_deg, 90.0);
         assert_eq!(spec.placed_tabs[2].angle_deg, 0.0, "an unpicked tab stays");
         assert_eq!(history.depth(), 1, "both turns are one undo step");
+        assert_eq!(tool.changed_count(), 2, "the report counts both tabs");
         assert!(tool.take_rebuild(), "the whole set rebuilds once");
         assert!(!tool.take_rebuild(), "and not twice");
         assert_eq!(
@@ -755,6 +776,11 @@ mod tests {
         assert!(spec.placed_tabs.is_empty(), "both placed tabs went");
         assert_eq!(spec.suppressed_tabs, vec![key]);
         assert_eq!(history.depth(), 1, "one undo step for the whole set");
+        assert_eq!(
+            tool.changed_count(),
+            3,
+            "two placed tabs and one suppressed bridge were changed"
+        );
         assert!(tool.take_rebuild(), "the whole set rebuilds once");
         assert!(!tool.take_rebuild(), "and not twice");
         assert_eq!(

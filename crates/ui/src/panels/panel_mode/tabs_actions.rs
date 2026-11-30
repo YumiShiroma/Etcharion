@@ -292,11 +292,28 @@ impl Shell {
 
     /// Confirms the armed panel tool: its set lands as one undo step.
     pub(crate) fn confirm_panel_tool(&mut self) {
+        let tool = self.ui.tab.armed_tool();
         let changed = self
             .ui
             .tab
             .confirm(&mut self.editors.panel_spec, &mut self.history);
         if changed {
+            let count = self.ui.tab.changed_count();
+            match tool {
+                Some(super::PanelTool::Rotate) => {
+                    self.saved = Some(
+                        self.localizer
+                            .tr_args("status-tabs-rotated", &[("count", count.to_string())]),
+                    );
+                }
+                Some(super::PanelTool::Delete) => {
+                    self.saved = Some(
+                        self.localizer
+                            .tr_args("status-tabs-deleted", &[("count", count.to_string())]),
+                    );
+                }
+                _ => {}
+            }
             self.finish_tab_edit();
         } else {
             self.refresh_overlay();

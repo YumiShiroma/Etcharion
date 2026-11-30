@@ -77,6 +77,11 @@ fn live_targets(board: &Board, picks: &Picks) -> (Vec<(usize, usize)>, usize) {
     (live, skipped)
 }
 
+/// The status line after a confirmed delete of `deleted` board objects.
+pub(crate) fn delete_report(localizer: &Localizer, deleted: usize) -> String {
+    localizer.tr_args("status-delete-count", &[("count", deleted.to_string())])
+}
+
 impl Shell {
     /// Arms Delete for the context the key was pressed in.
     ///
@@ -138,6 +143,8 @@ impl Shell {
                     ("skipped", skipped.to_string()),
                 ],
             ));
+        } else {
+            self.saved = Some(delete_report(&self.localizer, deleted));
         }
         self.clear_selection();
         self.rebuild();
@@ -360,6 +367,14 @@ mod tests {
         let history = History::new(10);
         assert_eq!(history.depth(), 0);
         assert_eq!(points(&board, 0, 0), geometry);
+    }
+
+    #[test]
+    fn the_delete_report_counts_the_objects_it_removed() {
+        let en = Localizer::new("en").expect("the test locale loads");
+        assert_eq!(delete_report(&en, 7), "Deleted 7 objects");
+        let ru = Localizer::new("ru").expect("the test locale loads");
+        assert!(delete_report(&ru, 7).contains('7'));
     }
 
     #[test]
