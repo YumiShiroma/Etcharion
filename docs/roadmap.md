@@ -1042,3 +1042,6 @@ they map onto; the stages themselves are in Status above.
 | 0.0.981 | **done** — About names Viktor Kunavin and links to the GitHub profile |
 | 0.0.982 | **done** — the stackup preview is the real board: copper faces come from each layer's objects, dielectric rows stay plates, the outline keeps its cutouts and a trace in the middle of the board is a trace, not a plate |
 | 0.0.983 | **done** — drill hits cut through every plate, with walls in the side faces; vias under 0.25 mm stay marks on the top |
+| 0.0.984 | **done** — the aperture library shows the real shape of each aperture in a 34-point preview and gives the selected one a large card with its size, layers and first use |
+| 0.0.985 | **done** — the library filters by shape family, with live counts, together with the search |
+| 0.0.986 | **done** — the stackup preview is a board cut into layers: dielectric plates with side walls between the foils, one-point edges, a fixed explosion per row with proportional elevations, and a height bar |
