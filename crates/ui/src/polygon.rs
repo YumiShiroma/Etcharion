@@ -108,6 +108,7 @@ impl Shell {
         self.leave_trace();
         self.leave_round();
         self.leave_flash_place();
+        self.leave_library_place();
         self.pending = None;
         self.cancel_move();
         self.ui.polygon = PolygonUi {

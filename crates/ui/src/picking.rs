@@ -285,6 +285,12 @@ impl Shell {
             // Waiting for a box: a click is not a pick and not a box.
             return true;
         }
+        if self.ui.library_place.armed() {
+            // Left drops another copy and keeps the tool; the right button is
+            // the confirmation, so it places at the pointer and leaves.
+            self.place_library_at(world, secondary);
+            return true;
+        }
         if !secondary && self.ui.flash.armed() {
             if self.ui.flash.code.is_some() {
                 self.place_flash(Point::new(

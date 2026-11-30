@@ -288,15 +288,11 @@ impl Shell {
             }
             let selected = self.editors.aperture_state.manager.selection.clone();
             if ui
-                .add_enabled(
-                    selected.is_some() && !read_only,
-                    egui::Button::new(self.localizer.tr("action-apply")),
-                )
+                .button(self.localizer.tr("action-place"))
                 .on_hover_text(self.localizer.tr("aperture-apply-layer-hint"))
                 .clicked()
-                && selected.is_some()
             {
-                self.run_tool(Tool::Apply);
+                self.arm_library_place(selected.clone(), "library-place-needs-item");
             }
             if ui
                 .add_enabled(

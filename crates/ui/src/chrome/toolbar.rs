@@ -269,7 +269,6 @@ impl Shell {
         match tool {
             Tool::Undo => self.history.depth() > 0,
             Tool::Redo => self.history.redo_depth() > 0,
-            Tool::Apply => self.editors.library_selection.is_some(),
             // A command that needs objects is not disabled without them: it
             // arms and collects them click by click, like every other command.
             _ => true,
@@ -292,6 +291,7 @@ impl Shell {
             Tool::Connect => self.pending == Some(Pending::Connect),
             Tool::NewAperture => self.pending == Some(Pending::StencilAperture),
             Tool::DrawTrace => self.trace_armed(),
+            Tool::Apply => self.ui.library_place.armed(),
             Tool::PlaceTab => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Place),
             Tool::SelectTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Select),
             Tool::RotateTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Rotate),

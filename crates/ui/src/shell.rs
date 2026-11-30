@@ -122,6 +122,7 @@ impl Shell {
         self.leave_polygon();
         self.leave_round();
         self.leave_flash_place();
+        self.leave_library_place();
         self.leave_trim();
         if let Pending::Trim(mode) = command {
             // Arming stores the mode the tool will run and drops any line end
@@ -168,6 +169,7 @@ impl Shell {
         self.leave_trace();
         self.leave_polygon();
         self.leave_round();
+        self.leave_library_place();
         self.clear_selection();
         self.cursor.move_mode = true;
         self.tool_mode = ToolMode::Select;

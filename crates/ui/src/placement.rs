@@ -93,6 +93,7 @@ impl Shell {
         self.leave_trace();
         self.leave_polygon();
         self.leave_round();
+        self.leave_library_place();
         // The D-code list is the fourth panel's Apertures tab: show it, and the
         // right stack if the user had collapsed it.
         self.menus.table_tab = 1;

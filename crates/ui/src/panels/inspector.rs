@@ -172,8 +172,14 @@ impl Shell {
                     }
                 });
             ui.add_space(4.0);
-            if ui.button(self.localizer.tr("action-apply")).clicked() {
-                self.apply_library_item();
+            let label = if item.kind == etcharion_model::LibraryKind::Part {
+                self.localizer.tr("action-place-part")
+            } else {
+                self.localizer.tr("action-place")
+            };
+            if ui.button(label).clicked() {
+                let choice = self.editors.library_selection.clone();
+                self.arm_library_place(choice, "library-place-needs-item");
             }
         }
     }

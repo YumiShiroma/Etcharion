@@ -54,6 +54,7 @@ mod language;
 mod layer_row;
 mod layout;
 mod layout_io;
+mod library_place;
 mod object_info;
 mod options;
 mod oriented;
@@ -423,7 +424,7 @@ impl Tool {
             Self::NewAperture => "action-new-aperture",
             Self::ApertureLibrary => "action-aperture-library",
             Self::NewFootprint => "action-new-footprint",
-            Self::Apply => "action-apply",
+            Self::Apply => "action-place",
             Self::GeneratePaste => "action-generate-paste",
             Self::SaveRecipe => "action-save-recipe",
             Self::ExtractNets => "action-extract-netlist",
@@ -631,6 +632,8 @@ struct ShellUi {
     measure_ui: windows::MeasureUi,
     /// The armed Add flash tool.
     flash: placement::FlashPlace,
+    /// The armed library placement: the next board click drops the row.
+    library_place: library_place::LibraryPlace,
     /// The Add text tool, its box and its dialog.
     text: windows::TextUi,
     /// The Add polygon tool and the rings being drawn.

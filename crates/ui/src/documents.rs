@@ -229,6 +229,9 @@ impl Shell {
         if self.ui.flash.armed() {
             self.leave_flash_place();
         }
+        if self.ui.library_place.armed() {
+            self.leave_library_place();
+        }
         if self.ui.text.layer.is_some() {
             self.leave_text_tool();
         }

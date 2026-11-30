@@ -176,6 +176,7 @@ impl Shell {
         self.leave_polygon();
         self.leave_round();
         self.leave_flash_place();
+        self.leave_library_place();
         if self.text_armed() {
             self.leave_text_tool();
         }

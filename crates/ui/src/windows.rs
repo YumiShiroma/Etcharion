@@ -55,6 +55,7 @@ pub(crate) use text::TextUi;
 pub(crate) use via::ViaUi;
 mod oversize;
 mod parts;
+pub(crate) use aperture_library::shape_summary;
 pub(crate) use aperture_state::ApertureState;
 pub(crate) use oversize::OversizeUi;
 mod datum;

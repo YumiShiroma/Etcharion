@@ -95,7 +95,10 @@ impl Shell {
             }
             Tool::ApertureLibrary => self.editors.aperture_state.manager_open = true,
             Tool::NewFootprint => self.editors.show_footprint_editor = true,
-            Tool::Apply => self.apply_library_item(),
+            Tool::Apply => {
+                let choice = self.library_choice();
+                self.arm_library_place(choice, "library-place-needs-item");
+            }
             Tool::GeneratePaste => self.build_paste(),
             Tool::SaveRecipe => self.save_stencil_recipe(),
             Tool::ExtractNets => self.extract_nets(),
@@ -113,39 +116,6 @@ impl Shell {
             Tool::FocusSilk => self.focus_layer_kind(LayerKind::Silkscreen),
             Tool::FocusMask => self.focus_layer_kind(LayerKind::SolderMask),
             Tool::DrawTrace => self.arm_trace(),
-        }
-    }
-
-    pub(crate) fn apply_library_item(&mut self) {
-        if self.panel_read_only() {
-            return;
-        }
-        let Some(id) = self.editors.library_selection.clone() else {
-            return;
-        };
-        let Some(layer) = self.target_layer() else {
-            return;
-        };
-        let before = self.snapshot_layer(layer);
-        // What the item is decides what placing it means; the mode used to, but
-        // the library windows are not modes any more.
-        let kind = self.board.library.get(&id).map(|item| item.kind);
-        let changed = match kind {
-            Some(etcharion_model::LibraryKind::Aperture) => {
-                etcharion_ops::apply_aperture(&mut self.board, layer, &id).is_ok()
-            }
-            Some(etcharion_model::LibraryKind::Part) => {
-                let centre = self
-                    .board
-                    .bounds()
-                    .map_or(Point::ORIGIN, |bounds| bounds.centre());
-                etcharion_ops::place_footprint(&mut self.board, layer, &id, centre).is_ok()
-            }
-            _ => false,
-        };
-        if changed {
-            self.record_layer("place", before);
-            self.rebuild();
         }
     }
 

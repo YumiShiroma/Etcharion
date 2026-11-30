@@ -546,6 +546,10 @@ impl Shell {
         } else if self.ui.tab.selected.take().is_some() {
             // The tab selection is its own; Esc drops it before the board's.
             self.refresh_overlay();
+        } else if self.ui.library_place.armed() {
+            // The tool has changed nothing yet; Esc drops it and the next
+            // click picks objects again.
+            self.leave_library_place();
         } else if self.ui.flash.armed() {
             self.leave_flash_place();
         } else if self.ui.text.layer.is_some() {

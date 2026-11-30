@@ -54,6 +54,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr("text-needs-layer"));
             return;
         };
+        self.leave_library_place();
         self.ui.text = TextUi {
             layer: Some(layer),
             ..TextUi::default()

@@ -229,18 +229,16 @@ impl Shell {
                 .map(|item| item.name.clone());
             let label = format!(
                 "{} {}",
-                self.localizer.tr("action-apply"),
+                self.localizer.tr("action-place-part"),
                 item.as_deref().unwrap_or("")
             );
             if ui
-                .add_enabled(
-                    item.is_some(),
-                    egui::Button::new(label.trim_end().to_owned()),
-                )
+                .button(label.trim_end().to_owned())
                 .on_hover_text(self.localizer.tr("parts-place-hint"))
                 .clicked()
             {
-                self.apply_library_item();
+                let choice = self.editors.library_selection.clone();
+                self.arm_library_place(choice, "parts-place-needs-item");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(self.localizer.tr("aperture-close")).clicked() {

@@ -60,6 +60,7 @@ impl Shell {
         self.leave_polygon();
         self.leave_round();
         self.leave_flash_place();
+        self.leave_library_place();
         self.pending = None;
         self.ui.trace.width_mm = armed.width_mm;
         self.ui.trace.aperture = armed.aperture;

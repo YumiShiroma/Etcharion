@@ -133,6 +133,7 @@ impl Shell {
         self.leave_trace();
         self.leave_polygon();
         self.leave_flash_place();
+        self.leave_library_place();
         self.pending = None;
         self.cancel_move();
         self.ui.round = RoundUi {
