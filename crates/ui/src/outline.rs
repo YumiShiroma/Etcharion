@@ -1,0 +1,249 @@
+//! The contour of one board object, in millimetres.
+//!
+//! The selection and the finding marks draw an object's own geometry, not the
+//! box around it: a box turns an obround pad into a rectangle and a bent trace
+//! into a frame that the trace never touches. A flash keeps its aperture's
+//! contour, a region and a polygon keep their ring, and a trace or an arc keeps
+//! its polyline.
+//!
+//! Duplicate vertices are dropped here rather than in the model. An obround's
+//! two cap arcs meet at the same apex point, and a zero-length segment between
+//! the pair draws as a dot at the end of the pad, which reads as a dotted
+//! remnant of an outline that is not there.
+
+use etcharion_model::{GraphicObject, Layer, ObjectKind, Point};
+
+/// Whether a ring is stroked back to its first point.
+///
+/// A trace and an arc are open: their last point is the end of the copper, not
+/// a corner to close. Everything else is a closed aperture or region.
+pub(crate) fn closed(kind: ObjectKind) -> bool {
+    !matches!(kind, ObjectKind::Trace | ObjectKind::Arc)
+}
+
+/// The rings of one object in board millimetres, without repeated vertices.
+///
+/// A flash is placed by its centre, so its rings already carry the absolute
+/// position. An empty ring is dropped; a single point is kept because a trace
+/// can be a dot, which the mark draws as one.
+pub(crate) fn rings(layer: &Layer, object: &GraphicObject) -> Vec<Vec<[f32; 2]>> {
+    layer
+        .object_rings(object)
+        .iter()
+        .filter_map(|ring| clean(ring))
+        .collect()
+}
+
+/// Drops repeated and closing vertices, then converts to millimetres.
+fn clean(ring: &[Point]) -> Option<Vec<[f32; 2]>> {
+    let mut points: Vec<Point> = Vec::with_capacity(ring.len());
+    for point in ring {
+        if points.last() != Some(point) {
+            points.push(*point);
+        }
+    }
+    while points.len() > 1 && points.first() == points.last() {
+        points.pop();
+    }
+    (!points.is_empty()).then(|| {
+        points
+            .iter()
+            .map(|point| [point.x.to_mm() as f32, point.y.to_mm() as f32])
+            .collect()
+    })
+}
+
+/// The outline of one object as line segments, moved by `shift`.
+///
+/// The segments are what the overlay uploads; the highlight strokes the same
+/// rings with the same closure rule, so the two never disagree about where an
+/// object's edge is.
+pub(crate) fn segments(
+    layer: &Layer,
+    object: &GraphicObject,
+    shift: [f32; 2],
+) -> Vec<([f32; 2], [f32; 2])> {
+    let close = closed(object.kind);
+    let mut lines = Vec::new();
+    for ring in rings(layer, object) {
+        let at = |point: [f32; 2]| [point[0] + shift[0], point[1] + shift[1]];
+        for pair in ring.windows(2) {
+            lines.push((at(pair[0]), at(pair[1])));
+        }
+        if close && ring.len() > 2 {
+            lines.push((at(ring[ring.len() - 1]), at(ring[0])));
+        }
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{
+        Aperture, ApertureShape, Board, Deg, LayerKind, LayerSide, Nm, ObjectKind,
+    };
+
+    fn point(x_mm: f64, y_mm: f64) -> Point {
+        Point::new(
+            Nm::new((x_mm * 1_000_000.0) as i64),
+            Nm::new((y_mm * 1_000_000.0) as i64),
+        )
+    }
+
+    fn flash_board(shape: ApertureShape) -> Board {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(10, Aperture { code: 10, shape });
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[point(0.0, 0.0)], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        board
+    }
+
+    /// Every vertex of the stroked outline, in millimetres.
+    fn vertices(lines: &[([f32; 2], [f32; 2])]) -> Vec<[f32; 2]> {
+        let mut all = Vec::new();
+        for (a, b) in lines {
+            all.push(*a);
+            all.push(*b);
+        }
+        all
+    }
+
+    fn on_contour(lines: &[([f32; 2], [f32; 2])], shape: &ApertureShape) {
+        let contour = shape.outline().expect("the aperture has a contour");
+        for vertex in vertices(lines) {
+            let point = Point::new(
+                Nm::new((f64::from(vertex[0]) * 1_000_000.0).round() as i64),
+                Nm::new((f64::from(vertex[1]) * 1_000_000.0).round() as i64),
+            );
+            assert!(
+                contour
+                    .iter()
+                    .flatten()
+                    .any(|candidate| *candidate == point),
+                "{vertex:?} is not a vertex of the aperture contour"
+            );
+        }
+    }
+
+    fn no_zero_length(lines: &[([f32; 2], [f32; 2])]) {
+        for (a, b) in lines {
+            assert_ne!(a, b, "a repeated vertex would stroke as a dot");
+        }
+    }
+
+    #[test]
+    fn an_obround_flash_is_outlined_by_its_caps_not_by_its_box() {
+        let shape = ApertureShape::Obround {
+            width: Nm::new(3_000_000),
+            height: Nm::new(1_500_000),
+            rotation: Deg::ZERO,
+        };
+        let board = flash_board(shape.clone());
+        let lines = segments(&board.layers[0], &board.layers[0].objects[0], [0.0, 0.0]);
+        assert!(!lines.is_empty());
+        on_contour(&lines, &shape);
+        no_zero_length(&lines);
+        for corner in [[-1.5, -0.75], [1.5, -0.75], [1.5, 0.75], [-1.5, 0.75]] {
+            assert!(
+                !vertices(&lines).contains(&corner),
+                "the bounding-box corner {corner:?} is not on the pad"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rounded_rectangle_flash_is_outlined_by_its_contour() {
+        let shape = ApertureShape::RoundedRectangle {
+            width: Nm::new(2_000_000),
+            height: Nm::new(1_000_000),
+            radius: Nm::new(200_000),
+            rotation: Deg::ZERO,
+        };
+        let board = flash_board(shape.clone());
+        let lines = segments(&board.layers[0], &board.layers[0].objects[0], [0.0, 0.0]);
+        on_contour(&lines, &shape);
+        no_zero_length(&lines);
+        assert!(
+            !vertices(&lines).contains(&[1.0, 0.5]),
+            "the bounding-box corner is not on the rounded pad"
+        );
+    }
+
+    #[test]
+    fn a_circle_flashes_a_closed_contour() {
+        let shape = ApertureShape::Circle {
+            diameter: Nm::new(2_000_000),
+        };
+        let board = flash_board(shape.clone());
+        let lines = segments(&board.layers[0], &board.layers[0].objects[0], [0.0, 0.0]);
+        on_contour(&lines, &shape);
+        no_zero_length(&lines);
+        let contour = shape.outline().unwrap()[0].len();
+        assert_eq!(
+            lines.len(),
+            contour,
+            "one segment per edge, including the edge back to the first point"
+        );
+        assert_eq!(lines.last().unwrap().1, lines[0].0, "the ring closes");
+    }
+
+    #[test]
+    fn a_polygon_keeps_its_own_shape() {
+        let shape = ApertureShape::Polygon {
+            diameter: Nm::new(2_000_000),
+            vertices: 6,
+            rotation: Deg::ZERO,
+        };
+        let board = flash_board(shape.clone());
+        let lines = segments(&board.layers[0], &board.layers[0].objects[0], [0.0, 0.0]);
+        on_contour(&lines, &shape);
+        no_zero_length(&lines);
+        assert_eq!(lines.len(), 6, "six edges, six vertices");
+        assert_eq!(lines.last().unwrap().1, lines[0].0, "the ring closes");
+    }
+
+    #[test]
+    fn a_donut_keeps_its_ring_of_quads() {
+        let shape = ApertureShape::Donut {
+            width: Nm::new(2_000_000),
+            height: Nm::new(2_000_000),
+            thickness: Nm::new(400_000),
+            rotation: Deg::ZERO,
+        };
+        let board = flash_board(shape.clone());
+        let lines = segments(&board.layers[0], &board.layers[0].objects[0], [0.0, 0.0]);
+        on_contour(&lines, &shape);
+        no_zero_length(&lines);
+        let quads = shape.outline().unwrap();
+        assert!(
+            lines.len() > 4 * 4,
+            "the ring is many quads, not one frame: {} edges",
+            lines.len()
+        );
+        assert_eq!(
+            rings(&board.layers[0], &board.layers[0].objects[0]).len(),
+            quads.len(),
+            "every quad of the ring is kept"
+        );
+    }
+
+    #[test]
+    fn a_trace_is_outlined_by_its_polyline() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(0.0, 0.0), point(2.0, 0.0), point(2.0, 1.0)],
+            &[],
+        );
+        let lines = segments(&layer, &layer.objects[0], [0.5, 0.0]);
+        assert_eq!(
+            lines,
+            vec![([0.5, 0.0], [2.5, 0.0]), ([2.5, 0.0], [2.5, 1.0]),],
+            "the move preview shifts the same polyline"
+        );
+    }
+}

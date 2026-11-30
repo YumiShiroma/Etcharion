@@ -183,27 +183,14 @@ impl Shell {
                 let Some(object) = layer.objects.get(hit.object) else {
                     continue;
                 };
-                let Some(bounds) = layer.object_bounds_geometry(object) else {
-                    continue;
-                };
-                let min = [
-                    bounds.min().x.get() as f32 / 1_000_000.0,
-                    bounds.min().y.get() as f32 / 1_000_000.0,
-                ];
                 let offset = if self.cursor.move_from.is_some() {
                     shift
                 } else {
                     [0.0, 0.0]
                 };
-                let max = [
-                    bounds.max().x.get() as f32 / 1_000_000.0 + offset[0],
-                    bounds.max().y.get() as f32 / 1_000_000.0 + offset[1],
-                ];
-                let min = [min[0] + offset[0], min[1] + offset[1]];
-                lines.push(([min[0], min[1]], [max[0], min[1]]));
-                lines.push(([max[0], min[1]], [max[0], max[1]]));
-                lines.push(([max[0], max[1]], [min[0], max[1]]));
-                lines.push(([min[0], max[1]], [min[0], min[1]]));
+                lines.extend(crate::object_marks::outline::segments(
+                    layer, object, offset,
+                ));
             }
         }
 

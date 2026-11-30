@@ -16,6 +16,10 @@ use crate::*;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
 use etcharion_render::{Hit, PickIndex};
 
+/// The contour an object is outlined by, shared with the overlay in `canvas`.
+#[path = "outline.rs"]
+pub(crate) mod outline;
+
 /// Longest radius searched around a site, in nanometres.
 const MAX_RADIUS_NM: i64 = 1_000_000;
 /// Shortest radius: a site sits on the objects it names, so this is a guard.
@@ -384,39 +388,41 @@ pub(crate) fn highlight_shapes(
         let Some(object) = layer.objects.get(hit.object) else {
             continue;
         };
-        let to_screen =
-            |point: Point| view.screen([point.x.to_mm() as f32, point.y.to_mm() as f32]);
+        let rings = outline::rings(layer, object);
         match object.kind {
             ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => {
-                let points = layer
-                    .object_points(object)
-                    .iter()
-                    .map(|point| to_screen(*point))
-                    .collect::<Vec<_>>();
-                if points.len() == 1 {
-                    shapes.push(egui::Shape::circle_filled(points[0], 3.0, tint(colour)));
-                    shapes.push(egui::Shape::circle_stroke(
-                        points[0],
-                        4.0,
-                        egui::Stroke::new(2.0, colour),
-                    ));
-                    continue;
-                }
+                let close = outline::closed(object.kind);
                 let ink = (object.width.get() as f32 / 1e6 * view.points_per_mm()).max(2.0);
-                shapes.push(egui::Shape::line(
-                    points.clone(),
-                    egui::Stroke::new((ink + 3.0).max(4.0), colour),
-                ));
-                shapes.push(egui::Shape::line(
-                    points,
-                    egui::Stroke::new(ink, tint(colour)),
-                ));
-            }
-            ObjectKind::Region | ObjectKind::Flash => {
-                for ring in layer.object_rings(object) {
+                for ring in rings {
                     let points = ring
                         .iter()
-                        .map(|point| to_screen(*point))
+                        .map(|point| view.screen(*point))
+                        .collect::<Vec<_>>();
+                    if points.len() == 1 {
+                        shapes.push(egui::Shape::circle_filled(points[0], 3.0, tint(colour)));
+                        shapes.push(egui::Shape::circle_stroke(
+                            points[0],
+                            4.0,
+                            egui::Stroke::new(2.0, colour),
+                        ));
+                        continue;
+                    }
+                    let stroke = egui::Stroke::new((ink + 3.0).max(4.0), colour);
+                    let body = egui::Stroke::new(ink, tint(colour));
+                    if close && points.len() > 2 {
+                        shapes.push(egui::Shape::closed_line(points.clone(), stroke));
+                        shapes.push(egui::Shape::closed_line(points, body));
+                    } else {
+                        shapes.push(egui::Shape::line(points.clone(), stroke));
+                        shapes.push(egui::Shape::line(points, body));
+                    }
+                }
+            }
+            ObjectKind::Region | ObjectKind::Flash => {
+                for ring in rings {
+                    let points = ring
+                        .iter()
+                        .map(|point| view.screen(*point))
                         .collect::<Vec<_>>();
                     if points.len() < 3 {
                         continue;
