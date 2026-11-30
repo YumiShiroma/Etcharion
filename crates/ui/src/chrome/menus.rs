@@ -236,6 +236,7 @@ impl Shell {
                     self.localizer.tr("action-move"),
                     self.shortcut_hint(Shortcut::Move).as_deref(),
                 )
+                .on_hover_text(self.localizer.tr("tool-hint-move"))
                 .clicked()
             {
                 self.arm_move();
@@ -275,6 +276,7 @@ impl Shell {
                     self.localizer.tr("action-delete"),
                     self.shortcut_hint(Shortcut::Delete).as_deref(),
                 )
+                .on_hover_text(self.localizer.tr("tool-hint-delete"))
                 .clicked()
             {
                 // The menu item and the key are one command, and a command
