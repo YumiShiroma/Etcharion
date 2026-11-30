@@ -24,8 +24,14 @@ pub(crate) const GITHUB_URL: &str = "https://github.com/yumi_shiroma/etcharion";
 /// Where the author takes support, the one line the owner changes here.
 pub(crate) const SPONSORS_URL: &str = "https://github.com/sponsors/yumi_shiroma";
 
+/// The author's profile, which the name in [`author_row`] links to.
+const AUTHOR_URL: &str = "https://github.com/YumiShiroma";
+
+/// The author's handle, drawn beside the real name.
+const AUTHOR_HANDLE: &str = "YumiShiroma";
+
 /// The tile's letters: the author's initials, not copy.
-const MONOGRAM: &str = "YS";
+const MONOGRAM: &str = "VK";
 /// The copy affordance's glyph.
 const COPY_GLYPH: &str = crate::fonts::ICON_COPY;
 /// How long the copy button says the URL was copied.
@@ -324,7 +330,7 @@ fn version_line(model: &AboutModel, theme: Theme, width: f32) -> egui::text::Lay
 /// keep equal margins instead of an offset computed from the block.
 fn author_row(ui: &mut egui::Ui, model: &AboutModel, theme: Theme) {
     let spacing = ui.spacing().item_spacing.x;
-    let handle = format!("@{}", model.author);
+    let handle = format!("@{AUTHOR_HANDLE}");
     let (line, role) = {
         let measure = |text: &str, font: egui::FontId| {
             ui.painter()
@@ -350,7 +356,10 @@ fn author_row(ui: &mut egui::Ui, model: &AboutModel, theme: Theme) {
                 egui::Layout::top_down(egui::Align::Min),
                 |ui| {
                     ui.horizontal(|ui| {
-                        ui.label(egui::RichText::new(&model.author).size(NAME_SIZE).strong());
+                        ui.hyperlink_to(
+                            egui::RichText::new(&model.author).size(NAME_SIZE).strong(),
+                            AUTHOR_URL,
+                        );
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(&handle)
@@ -675,6 +684,34 @@ mod tests {
         harness.get_by_label(SPONSORS_URL);
     }
 
+    #[test]
+    fn the_author_name_is_a_link_to_the_profile() {
+        let about = model("test adapter");
+        let name = about.author.clone();
+        assert_eq!(name, "Viktor Kunavin");
+        let mut harness = Harness::builder().with_size([420.0, 360.0]).build_ui_state(
+            move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
+                Theme::Dark.apply(ui.ctx());
+                let height = ui.available_height();
+                about_body(ui, &about, Theme::Dark, &mut state.0, &mut state.1, height);
+            },
+            (brand::WordmarkCache::default(), CopyState::default()),
+        );
+        harness.run();
+        harness.get_by_label(&name).click();
+        harness.step();
+        let opened = harness
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                egui::OutputCommand::OpenUrl(url) => Some(url.url.clone()),
+                _ => None,
+            });
+        assert_eq!(opened.as_deref(), Some(AUTHOR_URL));
+    }
+
     /// Every rect of the About body that carries its horizontal axis, as the
     /// accessibility tree reports it.
     struct Axis {
@@ -704,7 +741,7 @@ mod tests {
         harness.run();
         let probe = model("test adapter");
         let last = harness
-            .get_by_label(&format!("@{}", probe.author))
+            .get_by_label(&format!("@{AUTHOR_HANDLE}"))
             .rect()
             .union(harness.get_by_label(&probe.role).rect());
         Axis {
