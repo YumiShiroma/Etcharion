@@ -3,6 +3,7 @@
 use super::*;
 use crate::view::View;
 
+mod origin_marks;
 mod paint;
 mod pick;
 

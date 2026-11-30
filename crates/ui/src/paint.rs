@@ -20,7 +20,7 @@ pub(crate) struct BoardPaint {
     pub(crate) camera: Camera,
     pub(crate) size_points: [f32; 2],
     pub(crate) visible: Vec<bool>,
-    /// Grid origin, step and the space origin.
+    /// Grid origin and step.
     pub(crate) grid: GridSpec,
     /// Crosshair and snap glyph, in the same pass as the board.
     pub(crate) cursor: Option<CursorMark>,

@@ -5,9 +5,7 @@
 //! call itself stays in `board_gpu.rs`, the scene uploads in `buffers.rs`.
 
 use super::{BoardGpu, Camera, CursorKey, GridKey, overlay_half_width, upload};
-use crate::grid::{
-    CursorMark, GridSpec, cursor_instances, push_grid, push_origin, upload_segments,
-};
+use crate::grid::{CursorMark, GridSpec, cursor_instances, push_grid, upload_segments};
 use crate::labels::{LabelAnchor, label_segments};
 use crate::scene::{OverlayLine, SegmentInstance};
 
@@ -91,7 +89,7 @@ impl BoardGpu {
         }
     }
 
-    /// Rebuilds the grid and the origin markers for this camera.
+    /// Rebuilds the grid lines for this camera.
     ///
     /// They are wgpu lines, not an interface overlay, so they are written and
     /// drawn in the same pass as the board. A separate 2D layer could be one
@@ -117,7 +115,6 @@ impl BoardGpu {
         if spec.show {
             push_grid(&mut instances, camera, viewport, spec);
         }
-        push_origin(&mut instances, camera, spec);
         match upload_segments(device, queue, "grid", &instances) {
             Some((buffer, count)) => {
                 self.grid_buffer = Some(buffer);

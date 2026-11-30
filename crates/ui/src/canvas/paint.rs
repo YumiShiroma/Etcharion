@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::paint::BoardPaint;
+use crate::view::View;
 use eframe::egui_wgpu;
 use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, OverlayLine, SnapKind};
 
@@ -277,10 +278,21 @@ viewport {:.0} x {:.0}
         );
     }
 
+    /// Draws the origin markers over the board.
+    ///
+    /// The board pass used to carry them, so a flash or a pour drawn over the
+    /// datum hid it. They are egui shapes now: always above the copper, and
+    /// their size is in points, so the zoom does not change them.
+    pub(super) fn paint_origins(&self, painter: &egui::Painter, rect: egui::Rect) {
+        let view = View::new(*self.camera, rect, self.editors.ppp);
+        let marks = super::origin_marks::marks(self.mode, self.board.origins);
+        super::origin_marks::paint(painter, view, &marks);
+    }
+
     /// Records the board callback for this canvas rectangle.
     ///
-    /// The callback carries the grid and space origin too: they are drawn in
-    /// the same wgpu pass as the board, so they cannot lag a frame behind it.
+    /// The callback carries the grid too: it is drawn in the same wgpu pass as
+    /// the board, so it cannot lag a frame behind it.
     pub(super) fn paint_board(&mut self, ui: &mut egui::Ui, rect: egui::Rect) {
         // With a lost device every buffer write and draw is a no-op that wgpu
         // reports as an error. The recovery panel owns the stage until the
@@ -289,10 +301,6 @@ viewport {:.0} x {:.0}
             return;
         }
         let grid = self.board.origins.grid();
-        // The marker follows the datum the mode measures from: Stencil has an
-        // origin of its own, and a datum that cannot be seen on the canvas is a
-        // datum the operator believes was never set.
-        let space = crate::origins_ui::datum(self.mode, self.board.origins);
         let [r, g, b, a] = self.theme.accent_line().to_array();
         let (labels_key, labels) = if self.layout.show_labels {
             self.label_anchors()
@@ -323,10 +331,8 @@ viewport {:.0} x {:.0}
                 visible: self.visible_flags(),
                 grid: GridSpec {
                     origin: [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
-                    space: [space.x.get() as f32 / 1e6, space.y.get() as f32 / 1e6],
                     step: self.layout.snap_step_mm,
                     show: true,
-                    pixels_per_point: self.editors.ppp,
                 },
                 cursor,
                 overlay: self.overlay.clone(),
@@ -350,6 +356,7 @@ viewport {:.0} x {:.0}
         self.paint_finding_marks(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_trace_preview(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_trim_preview(&ui.painter_at(rect), rect, self.editors.ppp);
+        self.paint_origins(&ui.painter_at(rect), rect);
         self.paint_view_labels(&ui.painter_at(rect), rect, self.editors.ppp);
     }
 }
