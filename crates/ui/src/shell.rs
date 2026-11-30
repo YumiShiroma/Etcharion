@@ -135,6 +135,8 @@ impl Shell {
         self.origins_ui.pending = None;
         self.cancel_move();
         self.tool_mode = ToolMode::Select;
+        // A part set belongs to the part tool, and every arm starts empty.
+        self.editors.part_picks.clear();
         // The command comes before its objects: whatever was selected before
         // the command was chosen belongs to the previous task, not this one.
         // The route is the one decision every entry point shares, and it hands
@@ -203,6 +205,9 @@ impl Shell {
             Pending::MirrorY => self.edit_selected(EditAction::MirrorY, 0.0),
             Pending::Delete => {
                 self.delete_selected_objects();
+            }
+            Pending::DeletePart => {
+                self.delete_selected_parts();
             }
             Pending::DrawFlash => self.draw_selection_to_flash(),
             Pending::Oversize => self.apply_oversize(),

@@ -249,6 +249,8 @@ pub(crate) enum Pending {
     MirrorY,
     /// Delete the selection.
     Delete,
+    /// Delete the collected parts.
+    DeletePart,
     /// Turn the picked polygons and pads into flashes.
     DrawFlash,
     /// Apply the oversize dialog's numbers to the picked objects.

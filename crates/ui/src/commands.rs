@@ -26,6 +26,8 @@ pub(crate) enum Command {
     MirrorY,
     /// Delete the collected objects.
     Delete,
+    /// Delete the collected parts.
+    DeletePart,
     /// Turn the collected regions and pads into flashes.
     DrawFlash,
     /// Grow or shrink the collected objects by the dialog's numbers.
@@ -56,6 +58,7 @@ impl Command {
         Self::MirrorX,
         Self::MirrorY,
         Self::Delete,
+        Self::DeletePart,
         Self::DrawFlash,
         Self::Oversize,
         Self::Align,
@@ -76,6 +79,7 @@ impl Command {
             Self::MirrorX => Pending::MirrorX,
             Self::MirrorY => Pending::MirrorY,
             Self::Delete => Pending::Delete,
+            Self::DeletePart => Pending::DeletePart,
             Self::DrawFlash => Pending::DrawFlash,
             Self::Oversize => Pending::Oversize,
             Self::Align => Pending::Align,
@@ -97,6 +101,7 @@ impl From<Pending> for Command {
             Pending::MirrorX => Self::MirrorX,
             Pending::MirrorY => Self::MirrorY,
             Pending::Delete => Self::Delete,
+            Pending::DeletePart => Self::DeletePart,
             Pending::DrawFlash => Self::DrawFlash,
             Pending::Oversize => Self::Oversize,
             Pending::Align => Self::Align,
@@ -239,6 +244,7 @@ pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
         Pending::Connect if count != 2 => Some("connect-two"),
         Pending::Trim(TrimMode::Object) if count != 1 => Some("cut-needs-trace"),
         Pending::Net if count == 0 => Some("net-needs-selection"),
+        Pending::DeletePart if count == 0 => Some("part-delete-needs-part"),
         _ if count == 0 => Some("status-pending"),
         _ => None,
     }
@@ -263,6 +269,9 @@ pub(crate) fn accepts(command: Pending, kind: ObjectKind, layer: LayerClass) -> 
             kind,
             ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
         ),
+        // A part is not a board object: the table and a pad click collect it
+        // by its own index, so no object kind joins this set.
+        Pending::DeletePart => false,
         // Delete marks whatever the operator clicks. Every drawn kind is
         // deletable, not only the pads a flash is made from.
         Pending::Delete => matches!(
@@ -284,6 +293,7 @@ pub(crate) const fn refusal_key(command: Pending) -> &'static str {
         Pending::QuickPart => "quick-needs-flash",
         Pending::Via => "via-needs-selection",
         Pending::Trim(TrimMode::Object) => "cut-needs-trace",
+        Pending::DeletePart => "part-delete-needs-part",
         _ => "status-pending",
     }
 }
@@ -511,6 +521,7 @@ mod tests {
             Pending::MirrorX,
             Pending::MirrorY,
             Pending::Delete,
+            Pending::DeletePart,
             Pending::DrawFlash,
             Pending::Oversize,
             Pending::Align,
@@ -529,6 +540,7 @@ mod tests {
                 | Pending::MirrorX
                 | Pending::MirrorY
                 | Pending::Delete
+                | Pending::DeletePart
                 | Pending::DrawFlash
                 | Pending::Oversize
                 | Pending::Align

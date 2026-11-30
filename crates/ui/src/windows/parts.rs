@@ -14,6 +14,7 @@ use etcharion_model::LibraryKind;
 /// artwork, so the pads, the traces, the scene and the net answers are the same
 /// before and after. Returns whether the list changed; an index past the end is
 /// a no-op.
+#[cfg(test)]
 pub(crate) fn delete_part(
     board: &mut crate::shared::SharedBoard,
     history: &mut etcharion_ops::History,
@@ -22,32 +23,85 @@ pub(crate) fn delete_part(
     board.edit_components(|board| etcharion_ops::delete_component(board, history, index))
 }
 
+/// Removes every named component in one undo step and returns how many went.
+pub(crate) fn delete_parts(
+    board: &mut crate::shared::SharedBoard,
+    history: &mut etcharion_ops::History,
+    indices: &[usize],
+) -> usize {
+    board.edit_components(|board| etcharion_ops::delete_components(board, history, indices))
+}
+
+/// Adds a part index to the set, or takes it back out.
+///
+/// The set is kept sorted and without duplicates, so the confirm order and the
+/// status count do not depend on the click order.
+pub(crate) fn toggle_part_pick(picks: &mut Vec<usize>, index: usize) {
+    match picks.binary_search(&index) {
+        Ok(position) => {
+            picks.remove(position);
+        }
+        Err(position) => picks.insert(position, index),
+    }
+}
+
 /// The label of one placed part in the window's list.
 fn part_label(component: &etcharion_model::Component) -> String {
     format!("{}  {}", component.reference, component.value)
 }
 
 impl Shell {
-    /// Deletes the selected part, clears the selection and leaves layers alone.
+    /// The component a picked pad belongs to, if the pin sits on it.
     ///
-    /// The deletion goes through [`delete_part`], so it adds no geometry
-    /// revision and no cache is rebuilt; only the Parts row and the overlay the
-    /// selection framed go away. Undo reinserts the same component through the
-    /// ordinary history path.
-    pub(crate) fn delete_selected_part(&mut self) -> bool {
-        let Some(index) = self.editors.component_selection else {
-            return false;
-        };
+    /// A part is not in the board's pick index, so a canvas click arrives as a
+    /// flash. Its centre is the pin a quick part recorded; matching that point
+    /// and the layer's side names the part without a second pick index.
+    pub(crate) fn part_at_hit(&self, hit: Hit) -> Option<usize> {
+        let layer = self.board.layers.get(hit.layer)?;
+        let object = layer.objects.get(hit.object)?;
+        let point = layer.object_points(object).first().copied()?;
+        self.board.components.iter().position(|component| {
+            component.side == layer.side && component.pins.iter().any(|pin| pin.position == point)
+        })
+    }
+
+    /// Adds a part to the armed DeletePart set, or takes it back out.
+    pub(crate) fn toggle_part_pick(&mut self, index: usize) {
+        toggle_part_pick(&mut self.editors.part_picks, index);
+        self.refresh_overlay();
+    }
+
+    /// Deletes the collected parts as one undo step.
+    ///
+    /// The revision and the scene stay put: a part is not artwork, so the pads
+    /// it was built from keep their flashes. Undo reinserts every component at
+    /// its original index through the ordinary history path.
+    pub(crate) fn delete_selected_parts(&mut self) -> bool {
         if self.panel_read_only() {
             return false;
         }
-        let deleted = delete_part(&mut self.board, &mut self.history, index);
-        if deleted {
+        let picks = std::mem::take(&mut self.editors.part_picks);
+        if picks.is_empty() {
+            return false;
+        }
+        let deleted = delete_parts(&mut self.board, &mut self.history, &picks);
+        if deleted == 0 {
+            return false;
+        }
+        if self
+            .editors
+            .component_selection
+            .is_some_and(|index| picks.contains(&index))
+        {
             self.editors.component_selection = None;
             self.editors.selected_pin = None;
-            self.refresh_overlay();
         }
-        deleted
+        self.saved = Some(
+            self.localizer
+                .tr_args("status-parts-deleted", &[("count", deleted.to_string())]),
+        );
+        self.refresh_overlay();
+        true
     }
 
     /// Draws the window while it is open.
@@ -126,13 +180,17 @@ impl Shell {
                     let range = crate::panels::list_band(ui, pitch, rows);
                     ui.add_space(range.start as f32 * pitch);
                     for index in range.clone() {
-                        let component = &self.board.components[index];
-                        let selected = self.editors.component_selection == Some(index);
-                        let label = part_label(component);
+                        let selected = self.editors.component_selection == Some(index)
+                            || self.editors.part_picks.contains(&index);
+                        let label = part_label(&self.board.components[index]);
                         if ui.selectable_label(selected, label).clicked() {
-                            self.editors.component_selection = Some(index);
-                            self.editors.selected_pin = None;
-                            self.editors.library_selection = None;
+                            if self.pending == Some(Pending::DeletePart) {
+                                self.toggle_part_pick(index);
+                            } else {
+                                self.editors.component_selection = Some(index);
+                                self.editors.selected_pin = None;
+                                self.editors.library_selection = None;
+                            }
                         }
                     }
                     ui.add_space((rows - range.end) as f32 * pitch);
@@ -329,6 +387,42 @@ mod tests {
         assert_eq!(board.components[0].reference, "R1");
         history.redo(&mut board);
         assert!(board.components.is_empty(), "redo removes it again");
+    }
+
+    #[test]
+    fn the_part_tool_collects_a_part_and_a_second_click_takes_it_back() {
+        let mut picks = Vec::new();
+        toggle_part_pick(&mut picks, 2);
+        toggle_part_pick(&mut picks, 0);
+        assert_eq!(picks, vec![0, 2], "the set is sorted, not clicked order");
+        toggle_part_pick(&mut picks, 2);
+        assert_eq!(picks, vec![0], "the second click removed the part");
+    }
+
+    #[test]
+    fn confirming_the_part_tool_deletes_the_set_as_one_step() {
+        let mut board = crate::shared::SharedBoard::new(padded_board());
+        let mut history = etcharion_ops::History::new(8);
+        for (reference, pads) in [("R1", &[(0, 0)][..]), ("R2", &[(0, 0)][..])] {
+            create_quick_part(&mut board, &mut history, pads, LayerSide::Top, reference)
+                .expect("one pad makes a part");
+        }
+        let depth = history.depth();
+
+        assert_eq!(delete_parts(&mut board, &mut history, &[0, 1]), 2);
+        assert!(board.components.is_empty(), "both rows go together");
+        assert_eq!(history.depth(), depth + 1, "one undo step for the set");
+
+        history.undo(&mut board);
+        assert_eq!(
+            board
+                .components
+                .iter()
+                .map(|component| component.reference.as_str())
+                .collect::<Vec<_>>(),
+            vec!["R1", "R2"],
+            "undo restores both at their original order"
+        );
     }
 
     #[test]

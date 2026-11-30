@@ -335,3 +335,36 @@ fn deleting_an_index_past_the_end_changes_nothing() {
     );
     assert_eq!(history.depth(), 1);
 }
+
+#[test]
+fn deleting_several_parts_is_one_step_and_undo_restores_their_order() {
+    let mut board = padded_board();
+    let mut history = History::new(10);
+    for (pads, reference) in [
+        (&[(0, 1)][..], "R1"),
+        (&[(0, 2)][..], "R2"),
+        (&[(0, 1), (0, 2)][..], "R3"),
+    ] {
+        quick_part(&mut board, &mut history, pads, LayerSide::Top, reference).unwrap();
+    }
+    let before = board.components.clone();
+    let depth = history.depth();
+
+    assert_eq!(
+        delete_components(&mut board, &mut history, &[0, 2, 2, 9]),
+        2,
+        "duplicates and an index past the end are ignored"
+    );
+    assert_eq!(
+        board.components,
+        vec![before[1].clone()],
+        "the middle part keeps its place"
+    );
+    assert_eq!(history.depth(), depth + 1, "both removals are one step");
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(
+        board.components, before,
+        "undo puts every part back at its original index"
+    );
+}

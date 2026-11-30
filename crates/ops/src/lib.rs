@@ -25,9 +25,9 @@ pub use edit::{
     Added, AlignShift, Change, Commit, EditError, History, LayerColourEdit, LayerEdit, LayerMeta,
     LayerMetaState, NetVoltagesEdit, Snapshot, TrimReport, add_aperture_definition, add_arc,
     add_circle, add_ellipse, add_layer, add_polygon, add_regions, add_trace, align_layer,
-    cut_region, cut_trace, delete, delete_component, delete_layer, delete_many, draw_to_flash,
-    duplicate, mirror, mirror_many, move_layer, oversize, oversize_to_new_layer, place_flash,
-    place_via, quick_part, rotate, rotate_many, set_aperture_shape, set_layer_colors,
+    cut_region, cut_trace, delete, delete_component, delete_components, delete_layer, delete_many,
+    draw_to_flash, duplicate, mirror, mirror_many, move_layer, oversize, oversize_to_new_layer,
+    place_flash, place_via, quick_part, rotate, rotate_many, set_aperture_shape, set_layer_colors,
     set_layer_properties, set_layer_type, set_net, set_net_voltage, set_object_aperture,
     set_object_polarity, set_width, translate, translate_many, trim_line, trim_line_on,
 };

@@ -115,7 +115,11 @@ impl Shell {
         if pending == Pending::Trim(TrimMode::Line) {
             return self.trim_prompt();
         }
-        let count = self.selection_count();
+        let count = if pending == Pending::DeletePart {
+            self.editors.part_picks.len()
+        } else {
+            self.selection_count()
+        };
         if count == 0 {
             self.localizer.tr("status-pending")
         } else {
@@ -236,6 +240,7 @@ impl Shell {
             Pending::MirrorX => "action-mirror-x",
             Pending::MirrorY => "action-mirror-y",
             Pending::Delete => "action-delete",
+            Pending::DeletePart => "part-delete",
             Pending::DrawFlash => "action-draw-flash",
             Pending::Oversize => "action-oversize",
             Pending::Align => "action-align",

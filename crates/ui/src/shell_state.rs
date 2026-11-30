@@ -248,8 +248,8 @@ pub(crate) struct EditorState {
     pub(crate) selected_pin: Option<usize>,
     /// The part whose pin list is open under its `Pins` row.
     pub(crate) pins_open: Option<usize>,
-    /// A part the Parts table's context menu asked to delete after the rows.
-    pub(crate) part_delete: Option<usize>,
+    /// The parts the DeletePart tool has collected, in board order.
+    pub(crate) part_picks: Vec<usize>,
 }
 
 impl Default for EditorState {
@@ -277,7 +277,7 @@ impl Default for EditorState {
             component_selection: None,
             selected_pin: None,
             pins_open: None,
-            part_delete: None,
+            part_picks: Vec::new(),
         }
     }
 }

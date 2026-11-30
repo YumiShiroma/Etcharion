@@ -115,11 +115,6 @@ impl Shell {
             ui.push_id(("part", index), |ui| self.part_row(ui, index));
         }
         ui.add_space(trailing);
-        // A context-menu delete waits until every row is drawn: removing an
-        // entry mid-loop would shift the indices the remaining rows read.
-        if self.editors.part_delete.take().is_some() {
-            self.delete_selected_part();
-        }
     }
 
     /// The Parts table's caption row.
@@ -175,14 +170,21 @@ impl Shell {
         // A selected row is marked across its whole box: the row is what the
         // click picked, and the same selection comes from the board, so the band
         // is where the table shows which row that is.
-        let selected = self.editors.component_selection == Some(index);
+        let selected = self.editors.component_selection == Some(index)
+            || self.editors.part_picks.contains(&index);
         if selected {
             row_band(ui, rect, self.theme);
         }
         if response.clicked() {
-            self.editors.component_selection = Some(index);
-            self.focus_part(index);
-            self.refresh_overlay();
+            if self.pending == Some(Pending::DeletePart) {
+                // The command collects parts; the click neither focuses the
+                // part nor moves the camera, and a second one takes it back.
+                self.toggle_part_pick(index);
+            } else {
+                self.editors.component_selection = Some(index);
+                self.focus_part(index);
+                self.refresh_overlay();
+            }
         }
         ui.scope_builder(
             egui::UiBuilder::new()
@@ -209,8 +211,11 @@ impl Shell {
         );
         response.context_menu(|ui| {
             if ui.button(self.localizer.tr("part-delete")).clicked() {
+                // The menu chooses the command, not the target: it arms the
+                // part tool over an empty set, and the parts to remove are the
+                // ones clicked after it.
                 self.editors.component_selection = Some(index);
-                self.editors.part_delete = Some(index);
+                self.arm_command(Command::DeletePart);
                 ui.close();
             }
         });

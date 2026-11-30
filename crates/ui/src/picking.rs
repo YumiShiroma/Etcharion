@@ -308,6 +308,19 @@ impl Shell {
         self.pick_cycle.index = index;
         self.pick_cycle.len = hits.len();
         let picked = hits.get(index).copied();
+        if self.pending == Some(Pending::DeletePart) {
+            // A part has no board object of its own: a click on one of its pads
+            // names the component by the pin that pad sits on.
+            if let Some(hit) = picked {
+                if let Some(part) = self.part_at_hit(hit) {
+                    self.toggle_part_pick(part);
+                } else {
+                    self.saved = Some(self.localizer.tr("part-delete-needs-part"));
+                }
+            }
+            self.refresh_overlay();
+            return;
+        }
         if self.pending.is_some() {
             // A waiting command collects objects instead of replacing them:
             // the picks may sit in different corners of the board, and a second

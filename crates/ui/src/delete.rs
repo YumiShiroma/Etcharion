@@ -78,6 +78,20 @@ fn live_targets(board: &Board, picks: &Picks) -> (Vec<(usize, usize)>, usize) {
 }
 
 impl Shell {
+    /// Arms Delete for the context the key was pressed in.
+    ///
+    /// The command always comes before its objects: a selected part only names
+    /// which delete tool to arm, and that tool then starts over an empty set.
+    /// Objects win over a part, because a part is made of pads.
+    pub(crate) fn arm_delete(&mut self) {
+        let part = self.selection_count() == 0 && self.editors.component_selection.is_some();
+        self.arm_command(if part {
+            crate::commands::Command::DeletePart
+        } else {
+            crate::commands::Command::Delete
+        });
+    }
+
     /// Deletes the selected objects, as one undo step.
     ///
     /// Returns whether anything was removed. An empty selection is a no-op,

@@ -668,7 +668,7 @@ impl Shell {
             if self.tab_tools_in_front() {
                 self.delete_current();
             } else {
-                self.arm_command(crate::commands::Command::Delete);
+                self.arm_delete();
             }
         }
         self.apply_selection_shortcuts(keys);
@@ -724,7 +724,7 @@ impl Shell {
                 self.delete_selected_objects();
             }
             delete::DeleteTarget::Part => {
-                self.delete_selected_part();
+                self.arm_command(crate::commands::Command::DeletePart);
             }
             delete::DeleteTarget::None => {}
         }

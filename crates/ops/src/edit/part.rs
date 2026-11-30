@@ -120,3 +120,38 @@ pub fn delete_component(board: &mut Board, history: &mut History, index: usize) 
     history.push(Commit::component_removed("delete part", index, component));
     true
 }
+
+/// Removes every named component as one undo step and returns how many went.
+///
+/// The indices are read as the operator picked them. They are de-duplicated and
+/// removed from the highest down, so each removal leaves the lower indices it
+/// still has to use untouched; the commit records them in that same order, and
+/// undo inserts them back smallest first at their original positions. An index
+/// past the end is skipped, like [`delete_component`].
+pub fn delete_components(board: &mut Board, history: &mut History, indices: &[usize]) -> usize {
+    let mut targets: Vec<usize> = indices
+        .iter()
+        .copied()
+        .filter(|index| *index < board.components.len())
+        .collect();
+    targets.sort_unstable();
+    targets.dedup();
+    if targets.is_empty() {
+        return 0;
+    }
+    let mut edits = Vec::with_capacity(targets.len());
+    for index in targets.iter().rev() {
+        let component = board.components.remove(*index);
+        edits.push(ComponentEdit::Removed {
+            index: *index,
+            component,
+        });
+    }
+    let removed = edits.len();
+    history.push(Commit {
+        label: "delete parts".to_owned(),
+        components: edits,
+        ..Commit::default()
+    });
+    removed
+}

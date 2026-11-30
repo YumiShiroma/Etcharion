@@ -284,7 +284,7 @@ impl Shell {
                 if self.tab_tools_in_front() {
                     self.delete_current();
                 } else {
-                    self.arm_command(Command::Delete);
+                    self.arm_delete();
                 }
                 ui.close();
             }

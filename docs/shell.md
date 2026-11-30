@@ -211,6 +211,12 @@ that document the command removes the tab the panel has selected, because a tab
 is not a board object. Before the first Build the document is still the source,
 so `Delete` and `R` arm the board tools there.
 
+Parts follow the same order. `Delete part` in a Parts row's menu, and `Delete`
+while a part is the only thing selected, arm `DeletePart` over an empty set: the
+parts to remove are the ones clicked in the Parts table or on a pad that names
+them, a second click takes one back out, and the right button removes the set as
+one undo step and says how many went.
+
 `Open stencil aperture` in Stencil follows the same order: it collects copper
 flashes on the top or bottom layer, a second click takes a pad back out and a box
 adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer
