@@ -15,6 +15,219 @@ fn stored(layout: &Layout, mode: Mode) -> Vec<String> {
         .unwrap_or_default()
 }
 
+/// The owner's arrangement, which every fresh install must start from.
+const CAM_ORDER: &[&str] = &[
+    "new",
+    "save",
+    "open",
+    "import",
+    "undo",
+    "redo",
+    "separator",
+    "move",
+    "copy",
+    "rotate",
+    "mirror",
+    "delete",
+    "separator",
+    "origins",
+    "measure",
+    "trim_line",
+    "align",
+    "oversize",
+    "quick_part",
+    "separator",
+    "report",
+    "stackup",
+    "pour",
+];
+const CAM_HIDDEN: &[&str] = &["fit", "fit_window"];
+const DFM_ORDER: &[&str] = &[
+    "dfm",
+    "checklist",
+    "extract_nets",
+    "net",
+    "connect",
+    "draw_trace",
+    "trim_line",
+    "via",
+    "focus_copper",
+    "focus_silk",
+    "focus_mask",
+];
+const DFM_HIDDEN: &[&str] = &[
+    "new",
+    "save",
+    "open",
+    "import",
+    "origins",
+    "undo",
+    "redo",
+    "move",
+    "copy",
+    "rotate",
+    "mirror",
+    "delete",
+    "measure",
+    "align",
+    "fit",
+    "fit_window",
+    "pour",
+];
+const PANEL_ORDER: &[&str] = &[
+    "undo",
+    "redo",
+    "move",
+    "copy",
+    "rotate",
+    "mirror",
+    "delete",
+    "separator",
+    "origins",
+    "measure",
+    "align",
+    "separator",
+    "build_panel",
+    "place_tab",
+    "trim_line",
+    "rotate_tabs",
+    "delete_tabs",
+];
+const PANEL_HIDDEN: &[&str] = &[
+    "new",
+    "save",
+    "open",
+    "import",
+    "fit",
+    "fit_window",
+    "dfm",
+    "select_tabs",
+];
+const STENCIL_ORDER: &[&str] = &[
+    "undo",
+    "redo",
+    "separator",
+    "move",
+    "copy",
+    "rotate",
+    "mirror",
+    "delete",
+    "separator",
+    "origins",
+    "measure",
+    "align",
+    "trim_line",
+    "separator",
+    "generate_paste",
+    "new_aperture",
+    "aperture_library",
+    "collect",
+    "apply",
+    "save_recipe",
+    "labels",
+];
+const STENCIL_HIDDEN: &[&str] = &["new", "save", "open", "import", "fit", "fit_window"];
+
+const FACTORIES: [(Mode, &[&str], &[&str]); 4] = [
+    (Mode::Cam, CAM_ORDER, CAM_HIDDEN),
+    (Mode::Dfm, DFM_ORDER, DFM_HIDDEN),
+    (Mode::Panelize, PANEL_ORDER, PANEL_HIDDEN),
+    (Mode::Stencil, STENCIL_ORDER, STENCIL_HIDDEN),
+];
+
+fn owned(keys: &[&str]) -> Vec<String> {
+    keys.iter().map(|key| (*key).to_owned()).collect()
+}
+
+#[test]
+fn every_mode_starts_from_the_owners_arrangement() {
+    for (mode, order, hidden) in FACTORIES {
+        let arrangement = factory(mode);
+        assert_eq!(
+            arrangement.order,
+            owned(order),
+            "{mode:?} stores the owner's factory order"
+        );
+        assert_eq!(
+            arrangement.hidden,
+            owned(hidden),
+            "{mode:?} stores the owner's factory hidden set"
+        );
+        let listed: Vec<String> = default_order(mode)
+            .iter()
+            .map(|entry| entry.key().to_owned())
+            .collect();
+        assert_eq!(
+            listed,
+            owned(order),
+            "{mode:?} draws the owner's factory order"
+        );
+    }
+}
+
+#[test]
+fn the_factory_hidden_set_is_switched_off_on_a_fresh_install() {
+    let layout = Layout::default();
+    for (mode, order, hidden_keys) in FACTORIES {
+        let drawn: Vec<String> = actions(&actions_for(&layout, mode))
+            .iter()
+            .map(|entry| entry.key().to_owned())
+            .collect();
+        let expected: Vec<String> = order
+            .iter()
+            .filter(|key| **key != "separator" && !hidden_keys.contains(*key))
+            .map(|key| (*key).to_owned())
+            .collect();
+        assert_eq!(drawn, expected, "{mode:?} draws the owner's visible set");
+        for key in hidden_keys {
+            let action = RibbonAction::from_key(key).expect("the hidden key is a command");
+            assert!(hidden(&layout, mode, action), "{mode:?} draws {key}");
+        }
+        assert!(!is_customised(&layout), "{mode:?} looks hand-arranged");
+    }
+}
+
+#[test]
+fn a_stored_ribbon_written_before_the_factory_change_still_draws_itself() {
+    // A file from before this change stored every applicable command, in the
+    // old catalogue order, with nothing switched off.
+    let before: Vec<RibbonEntry> = RibbonAction::ALL
+        .into_iter()
+        .filter(|action| action.applies(Mode::Cam))
+        .map(RibbonEntry::Action)
+        .collect();
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Cam,
+        RibbonArrangement {
+            order: before.iter().map(|entry| entry.key().to_owned()).collect(),
+            hidden: Vec::new(),
+        },
+    );
+    layout.ribbon_seen = catalogue()
+        .iter()
+        .map(|action| action.key().to_owned())
+        .collect();
+
+    assert_ne!(before, default_order(Mode::Cam), "the factory moved on");
+    assert!(!adopt(&mut layout), "a stored ribbon had nothing to adopt");
+    assert_eq!(
+        order(&layout, Mode::Cam),
+        before,
+        "the stored order was rewritten"
+    );
+    assert_eq!(
+        actions(&actions_for(&layout, Mode::Cam)),
+        actions(&before),
+        "the stored ribbon no longer draws its own arrangement"
+    );
+    assert_ne!(
+        actions(&actions_for(&Layout::default(), Mode::Cam)),
+        actions(&before),
+        "the fresh factory was not meant to match the old one"
+    );
+}
+
 /// A layout whose four modes were saved before `missing` existed.
 fn saved_without(missing: &[RibbonAction]) -> Layout {
     let mut layout = Layout::default();
@@ -29,7 +242,7 @@ fn saved_without(missing: &[RibbonAction]) -> Layout {
             mode,
             RibbonArrangement {
                 order,
-                hidden: Vec::new(),
+                hidden: factory(mode).hidden,
             },
         );
     }
@@ -112,11 +325,16 @@ fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
         &[
             RibbonAction::Tool(Tool::BuildPanel),
             RibbonAction::Tool(Tool::PlaceTab),
-            RibbonAction::Tool(Tool::SelectTabs),
+            RibbonAction::Tool(Tool::Trim),
             RibbonAction::Tool(Tool::RotateTabs),
             RibbonAction::Tool(Tool::DeleteTabs),
         ]
     );
+    assert!(hidden(
+        &layout,
+        Mode::Panelize,
+        RibbonAction::Tool(Tool::SelectTabs)
+    ));
     assert_eq!(panel, actions(&default_order(Mode::Panelize)));
 }
 
@@ -361,17 +579,17 @@ fn a_mode_without_an_arrangement_gets_its_own_factory_list() {
 #[test]
 fn changing_one_mode_leaves_the_other_three_alone() {
     let mut layout = Layout::default();
-    remove(&mut layout, Mode::Cam, RibbonAction::Tool(Tool::Delete));
+    remove(&mut layout, Mode::Cam, RibbonAction::Tool(Tool::Trim));
     add(&mut layout, Mode::Cam, RibbonAction::QuickPart);
     move_entry(&mut layout, Mode::Cam, RibbonAction::New, 3);
     let dfm = actions(&actions_for(&layout, Mode::Dfm));
-    assert!(dfm.contains(&RibbonAction::Tool(Tool::Delete)));
+    assert!(dfm.contains(&RibbonAction::Tool(Tool::Trim)));
     assert_eq!(
         order(&layout, Mode::Dfm),
         default_order(Mode::Dfm),
         "DFM followed CAM's edits"
     );
-    assert!(!actions(&order(&layout, Mode::Cam)).contains(&RibbonAction::Tool(Tool::Delete)));
+    assert!(!actions(&order(&layout, Mode::Cam)).contains(&RibbonAction::Tool(Tool::Trim)));
     assert_eq!(
         stored(&layout, Mode::Cam).len(),
         order(&layout, Mode::Cam).len()
@@ -402,7 +620,11 @@ fn a_legacy_shared_list_migrates_into_every_mode_once() {
 #[test]
 fn adding_an_entry_twice_is_refused() {
     let mut layout = Layout::default();
-    assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Undo)));
+    assert!(!add(
+        &mut layout,
+        Mode::Dfm,
+        RibbonAction::Tool(Tool::Checklist)
+    ));
     assert!(add(&mut layout, Mode::Dfm, RibbonAction::Oversize));
     assert!(!add(&mut layout, Mode::Dfm, RibbonAction::Oversize));
     assert_eq!(
@@ -427,9 +649,12 @@ fn the_catalogue_is_the_union_and_every_list_is_a_subset() {
     assert_eq!(listed, RibbonAction::ALL.to_vec());
     for action in &listed {
         assert!(
-            Mode::ALL
-                .into_iter()
-                .any(|mode| actions(&actions_for(&layout, mode)).contains(action)),
+            Mode::ALL.into_iter().any(|mode| {
+                order(&layout, mode)
+                    .iter()
+                    .any(|entry| entry.action() == Some(*action))
+                    || hidden(&layout, mode, *action)
+            }),
             "{} is in no mode's list and in no ribbon",
             action.key()
         );
@@ -459,13 +684,14 @@ fn a_mode_skips_a_command_it_lacks_without_dropping_it() {
 #[test]
 fn a_hidden_entry_is_per_mode_and_survives_a_restart() {
     let mut layout = Layout::default();
-    remove(&mut layout, Mode::Cam, RibbonAction::Copy);
-    assert!(hidden(&layout, Mode::Cam, RibbonAction::Copy));
-    assert!(!hidden(&layout, Mode::Dfm, RibbonAction::Copy));
+    let trim = RibbonAction::Tool(Tool::Trim);
+    remove(&mut layout, Mode::Cam, trim);
+    assert!(hidden(&layout, Mode::Cam, trim));
+    assert!(!hidden(&layout, Mode::Dfm, trim));
     let json = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&json).unwrap();
-    assert!(!actions(&actions_for(&back, Mode::Cam)).contains(&RibbonAction::Copy));
-    assert!(actions(&actions_for(&back, Mode::Dfm)).contains(&RibbonAction::Tool(Tool::Undo)));
+    assert!(!actions(&actions_for(&back, Mode::Cam)).contains(&trim));
+    assert!(actions(&actions_for(&back, Mode::Dfm)).contains(&trim));
     assert!(is_customised(&back));
 }
 
@@ -473,7 +699,7 @@ fn a_hidden_entry_is_per_mode_and_survives_a_restart() {
 fn reset_puts_every_mode_back_and_one_mode_alone() {
     let mut layout = Layout::default();
     remove(&mut layout, Mode::Cam, RibbonAction::Copy);
-    remove(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Undo));
+    remove(&mut layout, Mode::Dfm, RibbonAction::Tool(Tool::Checklist));
     reset_mode_unsaved(&mut layout, Mode::Cam);
     assert_eq!(order(&layout, Mode::Cam), default_order(Mode::Cam));
     assert_ne!(order(&layout, Mode::Dfm), default_order(Mode::Dfm));
@@ -720,7 +946,7 @@ fn adopt_only_appends_and_never_moves_what_the_owner_placed() {
         Mode::Cam,
         RibbonArrangement {
             order: cam.iter().map(|entry| entry.key().to_owned()).collect(),
-            hidden: Vec::new(),
+            hidden: factory(Mode::Cam).hidden,
         },
     );
     let before = order(&layout, Mode::Cam);

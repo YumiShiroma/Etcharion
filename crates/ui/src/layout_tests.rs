@@ -751,16 +751,7 @@ fn another_tool_resets_the_strip_to_its_estimate() {
 /// state a current build writes, so a reload adopts nothing.
 pub(super) fn current_ribbons(layout: &mut Layout) {
     for mode in Mode::ALL {
-        layout.ribbons.insert(
-            mode,
-            RibbonArrangement {
-                order: crate::ribbon::default_order(mode)
-                    .iter()
-                    .map(|entry| entry.key().to_owned())
-                    .collect(),
-                hidden: Vec::new(),
-            },
-        );
+        layout.ribbons.insert(mode, crate::ribbon::factory(mode));
     }
     layout.ribbon_seen = crate::ribbon::catalogue()
         .iter()

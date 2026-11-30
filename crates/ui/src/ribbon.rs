@@ -304,26 +304,90 @@ pub(crate) fn catalogue() -> Vec<RibbonAction> {
     RibbonAction::ALL.to_vec()
 }
 
-/// The factory order for `mode`: the commands it can run, in work order,
-/// divided at each group change the way the ribbon has always drawn them.
+/// One mode's factory ribbon: its entries, separators included, and the
+/// commands it starts switched off, both as comma-separated stable names.
+struct Factory {
+    order: &'static str,
+    hidden: &'static str,
+}
+
+/// The owner's arrangement, which a fresh install starts from in CAM.
+const CAM_FACTORY: Factory = Factory {
+    order: concat!(
+        "new,save,open,import,undo,redo,separator,move,copy,",
+        "rotate,mirror,delete,separator,origins,measure,trim_line,",
+        "align,oversize,quick_part,separator,report,stackup,pour"
+    ),
+    hidden: "fit,fit_window",
+};
+
+/// The owner's arrangement, which a fresh install starts from in DFM.
+const DFM_FACTORY: Factory = Factory {
+    order: concat!(
+        "dfm,checklist,extract_nets,net,connect,draw_trace,trim_line,via,",
+        "focus_copper,focus_silk,focus_mask"
+    ),
+    hidden: concat!(
+        "new,save,open,import,origins,undo,redo,move,copy,rotate,",
+        "mirror,delete,measure,align,fit,fit_window,pour"
+    ),
+};
+
+/// The owner's arrangement, which a fresh install starts from in Panel.
+const PANEL_FACTORY: Factory = Factory {
+    order: concat!(
+        "undo,redo,move,copy,rotate,mirror,delete,separator,origins,",
+        "measure,align,separator,build_panel,place_tab,trim_line,",
+        "rotate_tabs,delete_tabs"
+    ),
+    hidden: "new,save,open,import,fit,fit_window,dfm,select_tabs",
+};
+
+/// The owner's arrangement, which a fresh install starts from in Stencil.
+const STENCIL_FACTORY: Factory = Factory {
+    order: concat!(
+        "undo,redo,separator,move,copy,rotate,mirror,delete,separator,",
+        "origins,measure,align,trim_line,separator,generate_paste,",
+        "new_aperture,aperture_library,collect,apply,save_recipe,labels"
+    ),
+    hidden: "new,save,open,import,fit,fit_window",
+};
+
+/// The table a mode's factory ribbon is read from.
+fn factory_table(mode: Mode) -> &'static Factory {
+    match mode {
+        Mode::Cam => &CAM_FACTORY,
+        Mode::Dfm => &DFM_FACTORY,
+        Mode::Panelize => &PANEL_FACTORY,
+        Mode::Stencil => &STENCIL_FACTORY,
+    }
+}
+
+/// The stable names in a factory list.
+fn factory_keys(list: &'static str) -> impl Iterator<Item = &'static str> {
+    list.split(',').map(str::trim)
+}
+
+/// The factory order for `mode`: the owner's arrangement, with separators
+/// normalised and any command the mode cannot run left out.
 ///
 /// This is what a mode with no stored arrangement draws and what the editor
 /// compares a row against to decide whether it has been changed.
 pub(crate) fn default_order(mode: Mode) -> Vec<RibbonEntry> {
-    let mut entries = Vec::new();
-    let mut group = None;
-    for action in RibbonAction::ALL
-        .into_iter()
-        .filter(|action| action.applies(mode))
-    {
-        if group.is_some_and(|last| last != action.group()) {
-            entries.push(RibbonEntry::Separator);
-        }
-        group = Some(action.group());
-        entries.push(RibbonEntry::Action(action));
-    }
+    let mut entries: Vec<RibbonEntry> = factory_keys(factory_table(mode).order)
+        .filter_map(RibbonEntry::from_key)
+        .filter(|entry| entry.action().is_none_or(|action| action.applies(mode)))
+        .collect();
     normalize(&mut entries);
     entries
+}
+
+/// The commands the factory starts with switched off in `mode`.
+fn factory_hidden(mode: Mode) -> Vec<RibbonAction> {
+    factory_keys(factory_table(mode).hidden)
+        .filter_map(RibbonAction::from_key)
+        .filter(|action| action.applies(mode))
+        .collect()
 }
 
 /// The entries `mode` draws: its own order, hidden entries dropped and the
@@ -388,22 +452,24 @@ fn normalize(entries: &mut Vec<RibbonEntry>) {
 
 /// Whether `mode` has this entry switched off.
 pub(crate) fn hidden(layout: &Layout, mode: Mode, action: RibbonAction) -> bool {
-    match layout.ribbons.get(&mode) {
-        Some(stored) => stored.hidden.iter().any(|key| key == action.key()),
-        None => layout.ribbon_hidden.iter().any(|key| key == action.key()),
+    if let Some(stored) = layout.ribbons.get(&mode) {
+        return stored.hidden.iter().any(|key| key == action.key());
     }
+    if layout.ribbon_order.is_empty() && layout.ribbon_hidden.is_empty() {
+        return factory_hidden(mode).contains(&action);
+    }
+    layout.ribbon_hidden.iter().any(|key| key == action.key())
 }
 
 /// Whether any mode's arrangement differs from its factory one.
 pub(crate) fn is_customised(layout: &Layout) -> bool {
     Mode::ALL.into_iter().any(|mode| {
         let uses_defaults = order(layout, mode) == default_order(mode);
-        let hidden = layout
-            .ribbons
-            .get(&mode)
-            .is_some_and(|stored| !stored.hidden.is_empty())
-            || (layout.ribbons.is_empty() && !layout.ribbon_hidden.is_empty());
-        !uses_defaults || hidden
+        let hidden_defaults = factory_hidden(mode);
+        let hides_defaults = catalogue()
+            .into_iter()
+            .all(|action| hidden(layout, mode, action) == hidden_defaults.contains(&action));
+        !uses_defaults || !hides_defaults
     })
 }
 
@@ -492,13 +558,16 @@ impl RibbonReset {
 }
 
 /// The arrangement a freshly reset mode gets.
-fn factory(mode: Mode) -> RibbonArrangement {
+pub(crate) fn factory(mode: Mode) -> RibbonArrangement {
     RibbonArrangement {
         order: default_order(mode)
             .iter()
             .map(|entry| entry.key().to_owned())
             .collect(),
-        hidden: Vec::new(),
+        hidden: factory_hidden(mode)
+            .iter()
+            .map(|action| action.key().to_owned())
+            .collect(),
     }
 }
 
