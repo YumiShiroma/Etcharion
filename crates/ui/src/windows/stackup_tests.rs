@@ -1,4 +1,4 @@
-use super::stackup_preview::{MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS};
+use super::stackup_preview::{MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind};
 use super::*;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
@@ -32,6 +32,26 @@ fn outlined(mut board: Board) -> Board {
     board
 }
 
+/// Adds an outline whose inner ring is a routed cutout.
+fn cut_outline(mut board: Board) -> Board {
+    let mut edge = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    let outer = [
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(200_000_000), Nm::new(0)),
+        Point::new(Nm::new(200_000_000), Nm::new(150_000_000)),
+        Point::new(Nm::new(0), Nm::new(150_000_000)),
+    ];
+    let hole = [
+        Point::new(Nm::new(50_000_000), Nm::new(40_000_000)),
+        Point::new(Nm::new(90_000_000), Nm::new(40_000_000)),
+        Point::new(Nm::new(90_000_000), Nm::new(70_000_000)),
+        Point::new(Nm::new(50_000_000), Nm::new(70_000_000)),
+    ];
+    edge.add_object(ObjectKind::Region, 0, Nm::ZERO, &outer, &[&hole]);
+    board.push(edge);
+    board
+}
+
 /// Adds a rounded outline with `segments` points to a board.
 fn ringed(mut board: Board, segments: usize) -> Board {
     let mut edge = Layer::new("Round", LayerKind::Outline, LayerSide::None);
@@ -49,11 +69,27 @@ fn ringed(mut board: Board, segments: usize) -> Board {
     board
 }
 
-/// Adds `count` round drill hits inside the test outline.
-fn drilled(mut board: Board, count: usize) -> Board {
+/// Adds an L-shaped outline, which no convex ring or bounding box describes.
+fn notched(mut board: Board) -> Board {
+    let mut edge = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    let points = [
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(120_000_000), Nm::new(0)),
+        Point::new(Nm::new(120_000_000), Nm::new(40_000_000)),
+        Point::new(Nm::new(60_000_000), Nm::new(40_000_000)),
+        Point::new(Nm::new(60_000_000), Nm::new(100_000_000)),
+        Point::new(Nm::new(0), Nm::new(100_000_000)),
+    ];
+    edge.add_object(ObjectKind::Region, 0, Nm::ZERO, &points, &[]);
+    board.push(edge);
+    board
+}
+
+/// Adds a round drill hit of `diameter` to every `count` position.
+fn drilled_with(mut board: Board, count: usize, diameter: i64) -> Board {
     let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
     let code = drill.alloc_aperture(ApertureShape::Circle {
-        diameter: Nm::new(300_000),
+        diameter: Nm::new(diameter),
     });
     for index in 0..count {
         let centre = Point::new(
@@ -66,11 +102,29 @@ fn drilled(mut board: Board, count: usize) -> Board {
     board
 }
 
+/// Adds `count` 0.3 mm drill hits inside the test outline.
+fn drilled(board: Board, count: usize) -> Board {
+    drilled_with(board, count, 300_000)
+}
+
+/// Adds a trace of `width` between two points on one layer.
+fn traced(mut board: Board, layer: usize, from: Point, to: Point, width: i64) -> Board {
+    board.layers[layer].add_object(ObjectKind::Trace, 0, Nm::new(width), &[from, to], &[]);
+    board
+}
+
 fn locale() -> Localizer {
     Localizer::new("en").expect("the test locale loads")
 }
 
 const BOUNDS: [f32; 4] = [0.0, 0.0, 200.0, 150.0];
+
+fn refreshed(board: Board) -> StackupView {
+    let board = SharedBoard::new(board);
+    let mut view = StackupView::default();
+    view.refresh(&board, BOUNDS, &locale(), "en");
+    view
+}
 
 #[test]
 fn the_cached_copy_is_built_once_per_stackup() {
@@ -79,17 +133,22 @@ fn the_cached_copy_is_built_once_per_stackup() {
     let mut view = StackupView::default();
     view.refresh(&board, BOUNDS, &localizer, "en");
     let slabs = view.slabs.len();
-    let holes = view.holes.len();
     assert_eq!(slabs, 19, "ten copper layers make nineteen rows");
     assert_eq!(view.built, slabs, "the first frame built the diagram");
-    assert_eq!(holes, MAX_HOLES, "the drill sample reached its cap");
-    assert_eq!(view.built_holes, holes, "the first frame built the holes");
+    assert_eq!(
+        view.holes.len(),
+        MAX_HOLES,
+        "the drill sample reached its cap"
+    );
+    assert_eq!(
+        view.built_holes, MAX_HOLES,
+        "the first frame built the drill marks"
+    );
 
     view.refresh(&board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 0, "an idle frame rebuilds no slab");
     assert_eq!(view.built_holes, 0, "an idle frame rebuilds no hole");
     assert_eq!(view.slabs.len(), slabs);
-    assert_eq!(view.holes.len(), holes);
     assert_eq!(view.rows.len(), 19);
 }
 
@@ -136,6 +195,39 @@ fn the_row_fingerprint_moves_with_every_field_a_row_shows() {
             "a changed row is a new fingerprint"
         );
     }
+}
+
+#[test]
+fn a_board_edit_rebuilds_the_copy_and_moves_the_revision() {
+    let mut board = SharedBoard::new(outlined(board(2)));
+    let localizer = locale();
+    let mut view = StackupView::default();
+    view.refresh(&board, BOUNDS, &localizer, "en");
+    assert_eq!(view.built, 3);
+
+    let revision = board.revision();
+    board.layers[0].add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[
+            Point::new(Nm::new(90_000_000), Nm::new(70_000_000)),
+            Point::new(Nm::new(110_000_000), Nm::new(70_000_000)),
+        ],
+        &[],
+    );
+    assert!(
+        board.revision() > revision,
+        "the artwork moved the revision"
+    );
+    view.refresh(&board, BOUNDS, &localizer, "en");
+    assert_eq!(view.built, 3, "the board edit moved the cached copy");
+    assert!(
+        view.slabs
+            .iter()
+            .any(|slab| slab.kind == SlabKind::Copper && !slab.faces.is_empty()),
+        "the new trace reaches the copper plate"
+    );
 }
 
 fn ordered_board() -> Board {
@@ -247,28 +339,176 @@ fn the_hole_sample_is_bounded_and_deterministic() {
 }
 
 #[test]
-fn a_board_without_an_outline_keeps_the_rectangle_slabs() {
-    let board = SharedBoard::new(board(4));
-    let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &locale(), "en");
+fn a_board_without_an_outline_keeps_the_rectangle_plates() {
+    let view = refreshed(board(4));
     assert_eq!(view.slabs.len(), 7);
+    let plates: Vec<_> = view
+        .slabs
+        .iter()
+        .filter(|slab| slab.kind == SlabKind::Dielectric)
+        .collect();
+    assert_eq!(plates.len(), 3);
     assert!(
-        view.slabs.iter().all(|slab| slab.face.len() == 4),
+        plates
+            .iter()
+            .all(|slab| { slab.faces.len() == 1 && slab.faces[0].outer.len() == 4 }),
         "the fallback plate is the bounds rectangle"
     );
 }
 
 #[test]
 fn a_ten_thousand_point_outline_is_sampled_to_the_cap() {
-    let board = SharedBoard::new(ringed(board(2), 10_000));
-    let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &locale(), "en");
+    let view = refreshed(ringed(board(2), 10_000));
     assert_eq!(view.slabs.len(), 3);
+    let plate = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Dielectric)
+        .and_then(|slab| slab.faces.first())
+        .expect("the dielectric plate is the outline");
+    assert_eq!(
+        plate.outer.len(),
+        MAX_OUTLINE_POINTS,
+        "the ring keeps at most {MAX_OUTLINE_POINTS} points"
+    );
+}
+
+#[test]
+fn a_notched_outline_is_not_its_bounding_rectangle() {
+    let view = refreshed(notched(board(2)));
+    let plate = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Dielectric)
+        .and_then(|slab| slab.faces.first())
+        .expect("the dielectric plate is the outline");
+    assert_eq!(plate.outer.len(), 6, "every notch corner survives");
+    let area = plate
+        .triangles
+        .iter()
+        .map(|triangle| {
+            let [a, b, c] = triangle.map(|index| plate.outer[index as usize]);
+            ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) * 0.5
+        })
+        .sum::<f32>()
+        .abs();
     assert!(
+        area < view.plan[0] * view.plan[1] * 0.9,
+        "the L is smaller than its box"
+    );
+}
+
+#[test]
+fn two_copper_rows_make_two_copper_faces_and_one_dielectric_plate() {
+    let board = traced(
+        traced(
+            outlined(board(2)),
+            0,
+            Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+            Point::new(Nm::new(40_000_000), Nm::new(10_000_000)),
+            200_000,
+        ),
+        1,
+        Point::new(Nm::new(10_000_000), Nm::new(20_000_000)),
+        Point::new(Nm::new(40_000_000), Nm::new(20_000_000)),
+        200_000,
+    );
+    let view = refreshed(board);
+    let copper: Vec<_> = view
+        .slabs
+        .iter()
+        .filter(|slab| slab.kind == SlabKind::Copper)
+        .collect();
+    let dielectric: Vec<_> = view
+        .slabs
+        .iter()
+        .filter(|slab| slab.kind == SlabKind::Dielectric)
+        .collect();
+    assert_eq!(copper.len(), 2, "one copper face per copper row");
+    assert_eq!(dielectric.len(), 1, "one dielectric plate");
+    assert!(
+        copper.iter().all(|slab| !slab.faces.is_empty()),
+        "each copper row draws its own trace"
+    );
+    assert_eq!(dielectric[0].faces.len(), 1);
+}
+
+#[test]
+fn four_copper_rows_sit_at_the_stackup_elevations() {
+    let mut board = board(4);
+    for (index, thickness) in [35_000, 100_000, 35_000, 200_000, 35_000, 150_000, 35_000]
+        .into_iter()
+        .enumerate()
+    {
+        board.stackup.layers[index].thickness_nm = thickness;
+    }
+    let view = refreshed(outlined(board));
+    assert_eq!(view.slabs.len(), 7);
+    assert_eq!(
         view.slabs
             .iter()
-            .all(|slab| slab.face.len() == MAX_OUTLINE_POINTS),
-        "the ring keeps at most {MAX_OUTLINE_POINTS} points"
+            .filter(|slab| slab.kind == SlabKind::Copper)
+            .count(),
+        4,
+        "four copper foils survive the art pass"
+    );
+    let mut elevation = view.lift as f64;
+    for (slab, row) in view.slabs.iter().zip(&view.rows) {
+        let expected = Nm::new(row.row.thickness_nm).to_mm() * 12.0;
+        assert!(
+            (slab.drop as f64 - expected).abs() < 1e-3,
+            "the slab follows its row thickness"
+        );
+        assert!(
+            (slab.elevation as f64 - elevation).abs() < 1e-2,
+            "the face sits at the row's elevation"
+        );
+        elevation -= slab.drop as f64;
+    }
+    assert!(elevation.abs() < 1e-2, "the rows cover the whole stack");
+}
+
+#[test]
+fn an_internal_outline_cutout_is_a_hole_in_the_plate() {
+    let view = refreshed(cut_outline(board(2)));
+    let plate = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Dielectric)
+        .and_then(|slab| slab.faces.first())
+        .expect("the dielectric plate is the outline");
+    assert_eq!(plate.outer.len(), 4, "the outer ring keeps its rectangle");
+    assert_eq!(plate.holes.len(), 1, "the routed cutout is one hole");
+    assert_eq!(plate.holes[0].len(), 4, "the hole keeps its own ring");
+}
+
+#[test]
+fn a_copper_face_follows_its_layer_not_the_outline_rectangle() {
+    let board = traced(
+        outlined(board(2)),
+        0,
+        Point::new(Nm::new(90_000_000), Nm::new(70_000_000)),
+        Point::new(Nm::new(110_000_000), Nm::new(70_000_000)),
+        200_000,
+    );
+    let view = refreshed(board);
+    let top = view
+        .slabs
+        .iter()
+        .find(|slab| slab.kind == SlabKind::Copper && !slab.faces.is_empty())
+        .expect("the top copper row draws its trace");
+    assert_eq!(top.faces.len(), 1, "one trace segment is one silhouette");
+    let face = &top.faces[0];
+    assert_eq!(face.outer.len(), 4, "the trace is a band, not the plate");
+    let (min, max) = face
+        .outer
+        .iter()
+        .fold((f32::INFINITY, f32::NEG_INFINITY), |(min, max), point| {
+            (min.min(point[0]), max.max(point[0]))
+        });
+    assert!(
+        max - min < view.plan[0] * 0.3,
+        "a trace in the middle is a small shape, not a full plate"
     );
 }
 
@@ -401,8 +641,8 @@ fn the_stackup_window_measures_its_frames() {
     let mut draws = Vec::new();
     for frame in 0..30 {
         let started = std::time::Instant::now();
-        let mut output = ctx.run_ui(input(frame), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| preview(ui, &probe.view));
+        let mut output = ctx.run_ui(input(frame), |ui| {
+            egui::CentralPanel::default().show(ui, |ui| preview(ui, &probe.view));
         });
         output.textures_delta.clear();
         draws.push(started.elapsed().as_secs_f64() * 1000.0);

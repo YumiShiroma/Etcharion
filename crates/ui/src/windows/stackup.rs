@@ -83,7 +83,7 @@ pub(crate) struct StackupView {
     rows: Vec<etcharion_model::StackupRow>,
     /// The diagram's slabs, top to bottom.
     slabs: Vec<Slab>,
-    /// Drill ellipses on the top slab's face.
+    /// Small-via ellipses on the top slab's face.
     holes: Vec<Vec<[f32; 2]>>,
     /// Projected plan extent and the stack's screen height.
     plan: [f32; 2],
@@ -518,28 +518,17 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
     // Bottom row first: each foot shows through below its top face as the side
     // wall, and the nearest slab paints over the one behind it.
     for slab in view.slabs.iter().rev() {
-        let foot = slab
-            .face
-            .iter()
-            .map(|point| screen([point[0], point[1] + slab.drop]))
-            .collect();
-        painter.add(egui::Shape::convex_polygon(
-            foot,
-            slab.side,
-            egui::Stroke::new(0.5, slab.edge),
-        ));
-        painter.add(egui::Shape::convex_polygon(
-            slab.face.iter().map(|point| screen(*point)).collect(),
-            slab.top,
-            egui::Stroke::new(0.5, slab.edge),
-        ));
+        for face in &slab.faces {
+            paint_face(&painter, face, &screen, slab.drop, slab.side, slab.edge);
+            paint_face(&painter, face, &screen, 0.0, slab.top, slab.edge);
+        }
     }
-    // The drill layer's sampled holes sit on the top face, which is the last
+    // The drill layer's sampled hits sit on the top face, which is the last
     // slab drawn.
     for ring in &view.holes {
         painter.add(egui::Shape::convex_polygon(
             ring.iter().map(|point| screen(*point)).collect(),
-            egui::Color32::from_rgb(18, 20, 24),
+            HOLE_FILL,
             egui::Stroke::NONE,
         ));
     }
@@ -558,6 +547,61 @@ fn preview(ui: &mut egui::Ui, view: &StackupView) {
             );
         });
     });
+}
+
+/// The hole and cutout fill.
+const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(18, 20, 24);
+
+/// Fills one silhouette at `drop` below its stored points and cuts its stored
+/// holes out of the fill.
+fn paint_face(
+    painter: &egui::Painter,
+    face: &stackup_preview::Face,
+    screen: &impl Fn([f32; 2]) -> egui::Pos2,
+    drop: f32,
+    fill: egui::Color32,
+    edge: egui::Color32,
+) {
+    let point = |index: u32| {
+        let point = face.outer[index as usize];
+        screen([point[0], point[1] + drop])
+    };
+    if face.triangles.is_empty() {
+        painter.add(egui::Shape::convex_polygon(
+            face.outer
+                .iter()
+                .map(|point| screen([point[0], point[1] + drop]))
+                .collect(),
+            fill,
+            egui::Stroke::new(0.5, edge),
+        ));
+        return;
+    }
+    let mut mesh = egui::Mesh::default();
+    for triangle in &face.triangles {
+        let base = mesh.vertices.len() as u32;
+        for index in triangle {
+            mesh.colored_vertex(point(*index), fill);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    painter.add(egui::Shape::closed_line(
+        face.outer
+            .iter()
+            .map(|point| screen([point[0], point[1] + drop]))
+            .collect(),
+        egui::Stroke::new(0.5, edge),
+    ));
+    for hole in &face.holes {
+        painter.add(egui::Shape::convex_polygon(
+            hole.iter()
+                .map(|point| screen([point[0], point[1] + drop]))
+                .collect(),
+            HOLE_FILL,
+            egui::Stroke::NONE,
+        ));
+    }
 }
 
 impl Shell {
