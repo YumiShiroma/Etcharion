@@ -1038,3 +1038,7 @@ they map onto; the stages themselves are in Status above.
 | 0.0.977 | **done** — every origin draws above the board: the active datum as a solid haloed cross, the others dim with their own shapes (`space` ring, `grid` square, `film_box` diamond, `panel_array` triangle, `stencil` hexagon in Stencil), painted in the interface overlay and sized in points |
 | 0.0.978 | **done** — placing from the library is an armed tool with the item named in the status line, one undo step per placement, and a button that says which row is missing instead of going grey |
 | 0.0.979 | **done** — `Panel → Reset` asks first and reports what it reset |
+| 0.0.980 | **done** — every mode opens on the owner's ribbon: four factory tables with separators and hidden sets; a stored arrangement wins and survives byte for byte |
+| 0.0.981 | **done** — About names Viktor Kunavin and links to the GitHub profile |
+| 0.0.982 | **done** — the stackup preview is the real board: copper faces come from each layer's objects, dielectric rows stay plates, the outline keeps its cutouts and a trace in the middle of the board is a trace, not a plate |
+| 0.0.983 | **done** — drill hits cut through every plate, with walls in the side faces; vias under 0.25 mm stay marks on the top |
