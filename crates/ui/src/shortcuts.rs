@@ -705,29 +705,13 @@ impl Shell {
         self.apply_nudge_shortcuts(keys, modifiers);
     }
 
-    /// Deletes the selection now, or arms the Panel tab tool.
+    /// Deletes the tab the built panel has selected.
     ///
-    /// Objects first: a part is made of pads, so when both are highlighted the
-    /// newer board click wins. With neither, this is a no-op — it never arms a
-    /// board command or opens a dialog. The Edit menu calls the same method, so
-    /// the item and the key cannot drift apart.
+    /// Panel-only: a tab is not a board object, so this is the one command that
+    /// does not wait for clicks. Every other caller arms its tool instead, and
+    /// the method keeps no board branch that a later caller could reach.
     pub(crate) fn delete_current(&mut self) {
-        if self.mode == Mode::Panelize {
-            self.delete_selected_tab();
-            return;
-        }
-        match delete::key_target(
-            self.selection_count(),
-            self.editors.component_selection.is_some(),
-        ) {
-            delete::DeleteTarget::Objects => {
-                self.delete_selected_objects();
-            }
-            delete::DeleteTarget::Part => {
-                self.arm_command(crate::commands::Command::DeletePart);
-            }
-            delete::DeleteTarget::None => {}
-        }
+        self.delete_selected_tab();
     }
 
     /// The arrow nudges and the widen/narrow pair, with DFM list walking.

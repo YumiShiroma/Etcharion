@@ -89,12 +89,17 @@ impl Shell {
     /// which delete tool to arm, and that tool then starts over an empty set.
     /// Objects win over a part, because a part is made of pads.
     pub(crate) fn arm_delete(&mut self) {
-        let part = self.selection_count() == 0 && self.editors.component_selection.is_some();
-        self.arm_command(if part {
-            crate::commands::Command::DeletePart
-        } else {
-            crate::commands::Command::Delete
-        });
+        let target = delete::key_target(
+            self.selection_count(),
+            self.editors.component_selection.is_some(),
+        );
+        let command = match target {
+            delete::DeleteTarget::Part => crate::commands::Command::DeletePart,
+            delete::DeleteTarget::Objects | delete::DeleteTarget::None => {
+                crate::commands::Command::Delete
+            }
+        };
+        self.arm_command(command);
     }
 
     /// Deletes the selected objects, as one undo step.
