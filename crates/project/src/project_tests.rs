@@ -704,6 +704,19 @@ fn an_empty_file_is_refused_not_a_panic() {
 }
 
 #[test]
+fn a_refused_temporary_leaves_the_previous_project_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("board.etchio");
+    let sources = sample();
+    write_board(&path, "before", &sources, &parse_sources(&sources)).unwrap();
+    // A folder where the temporary belongs refuses the write before it starts.
+    std::fs::create_dir(temporary_path(&path)).unwrap();
+    let error = write_board(&path, "after", &sources, &parse_sources(&sources)).unwrap_err();
+    assert!(matches!(error, ProjectError::Io { .. }), "{error}");
+    assert_eq!(read(&path).unwrap().title, "before");
+}
+
+#[test]
 fn a_truncated_archive_is_refused_not_a_panic() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("cut.etchio");

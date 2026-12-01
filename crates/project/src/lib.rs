@@ -232,6 +232,37 @@ fn write_project(
             .map_err(|error| ProjectError::Manifest(error.to_string()))?;
     }
 
+    // The archive is written beside the target and renamed over it: a full
+    // disk, a panic or a killed process then leaves the previous project
+    // intact instead of truncating it.
+    let temporary = temporary_path(path);
+    if let Err(error) = write_archive(&temporary, &manifest, board, &board_members, sources) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(error);
+    }
+    if let Err(source) = std::fs::rename(&temporary, path) {
+        let _ = std::fs::remove_file(&temporary);
+        return Err(ProjectError::Io {
+            path: path.display().to_string(),
+            source,
+        });
+    }
+    Ok(())
+}
+
+/// The file a project is written to before it is renamed into place.
+fn temporary_path(path: &Path) -> std::path::PathBuf {
+    path.with_extension("etchio.tmp")
+}
+
+/// Writes the whole archive to `path`, leaving it to the caller to rename it.
+fn write_archive(
+    path: &Path,
+    manifest: &Value,
+    board: Option<&Board>,
+    board_members: &[String],
+    sources: &[SourceFile],
+) -> Result<(), ProjectError> {
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
         source,
@@ -242,7 +273,7 @@ fn write_project(
 
     zip.start_file(MANIFEST, options)
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    let text = serde_json::to_vec_pretty(&manifest)
+    let text = serde_json::to_vec_pretty(manifest)
         .map_err(|error| ProjectError::Manifest(error.to_string()))?;
     zip.write_all(&text)
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
@@ -253,7 +284,7 @@ fn write_project(
     // holds more than one layer's file text at a time.
     if let Some(board) = board {
         let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
-        for (layer, member) in board.layers.iter().zip(&board_members) {
+        for (layer, member) in board.layers.iter().zip(board_members) {
             let text = if layer.kind() == LayerKind::Drill {
                 etcharion_excellon::excellon_text(layer)
             } else {
@@ -277,8 +308,13 @@ fn write_project(
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
     }
 
-    zip.finish()
+    let file = zip
+        .finish()
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    file.sync_all().map_err(|source| ProjectError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
     Ok(())
 }
 
