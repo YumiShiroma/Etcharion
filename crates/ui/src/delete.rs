@@ -87,8 +87,14 @@ impl Shell {
     ///
     /// The command always comes before its objects: a selected part only names
     /// which delete tool to arm, and that tool then starts over an empty set.
-    /// Objects win over a part, because a part is made of pads.
+    /// Objects win over a part, because a part is made of pads. Every Delete
+    /// entry point calls this, so the built panel and the source board never
+    /// disagree about which document the command belongs to.
     pub(crate) fn arm_delete(&mut self) {
+        if self.tab_tools_in_front() {
+            self.delete_selected_tab();
+            return;
+        }
         let target = delete::key_target(
             self.selection_count(),
             self.editors.component_selection.is_some(),

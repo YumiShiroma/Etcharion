@@ -62,8 +62,12 @@ impl Shell {
 
     pub(crate) fn run_tool(&mut self, tool: Tool) {
         // History is not a board edit: in Panel mode it carries the tab steps,
-        // and the panel's own read-only guard must not refuse it.
-        if tool.edits_board() && !matches!(tool, Tool::Undo | Tool::Redo) && self.panel_read_only()
+        // and the panel's own read-only guard must not refuse it. Delete is
+        // the other exception: in Panel it arms the tab tool, which the guard
+        // would otherwise refuse before the branch could choose it.
+        if tool.edits_board()
+            && !matches!(tool, Tool::Undo | Tool::Redo | Tool::Delete)
+            && self.panel_read_only()
         {
             return;
         }
@@ -103,7 +107,7 @@ impl Shell {
             Tool::SaveRecipe => self.save_stencil_recipe(),
             Tool::ExtractNets => self.extract_nets(),
             Tool::Move => self.arm_move(),
-            Tool::Delete => self.arm_command(Command::Delete),
+            Tool::Delete => self.arm_delete(),
             Tool::Net => self.arm_command(Command::Net),
             Tool::Via => self.arm_command(Command::Via),
             Tool::Connect => self.arm_command(Command::Connect),

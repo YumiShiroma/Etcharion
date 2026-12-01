@@ -185,7 +185,7 @@ impl Shell {
             RibbonAction::Open => self.start_dialog(FileDialog::Open),
             RibbonAction::Import => self.start_dialog(FileDialog::Import),
             RibbonAction::Copy => self.arm_command(Command::Copy),
-            RibbonAction::Rotate => self.arm_command(Command::Rotate(90.0)),
+            RibbonAction::Rotate => self.arm_rotate(90.0),
             RibbonAction::Measure => {
                 self.tool_mode = if self.tool_mode == ToolMode::Measure {
                     ToolMode::Select

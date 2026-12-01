@@ -152,6 +152,10 @@ impl Shell {
             self.ui.align.reference_object = None;
             self.ui.align.source_object = None;
         }
+        // A tab tool and a board command cannot both own the next click.
+        if self.ui.tab.armed_tool().is_some() {
+            self.ui.tab.cancel(&mut self.editors.panel_spec);
+        }
         self.pending = Some(command);
     }
 

@@ -331,6 +331,13 @@ impl Shell {
         // A report names the document it was built from, so it follows the
         // switch instead of keeping the parked board's rows.
         self.refresh_open_report();
+        // A tab tool belongs to the panel document. Leaving it has to drop
+        // the arm: on the source board the tool would keep eating clicks for
+        // tabs that document does not have.
+        if !self.tab_tools_in_front() && self.ui.tab.armed_tool().is_some() {
+            self.ui.tab.cancel(&mut self.editors.panel_spec);
+            self.refresh_overlay();
+        }
     }
 
     /// Whether a panel exists, parked or in front.

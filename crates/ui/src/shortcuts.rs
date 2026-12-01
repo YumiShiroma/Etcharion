@@ -665,15 +665,10 @@ impl Shell {
             self.redo_last();
         }
         if keys.has(Shortcut::Delete) {
-            // The key follows the same rule as the menu item: a command stands
-            // before the objects, so Delete arms its tool and collects the
-            // marks. Only the built panel owns its tab tool; on the source
-            // board the same key arms the board tool.
-            if self.tab_tools_in_front() {
-                self.delete_current();
-            } else {
-                self.arm_delete();
-            }
+            // The key follows the same rule as every other entry point: a
+            // command stands before the objects, so Delete arms the tool for
+            // the document in front and collects its marks.
+            self.arm_delete();
         }
         self.apply_selection_shortcuts(keys);
         if keys.has(Shortcut::CycleForward) {
@@ -682,21 +677,15 @@ impl Shell {
         if keys.has(Shortcut::CycleBackward) {
             self.cycle_selection(false);
         }
-        if self.tab_tools_in_front()
-            && (keys.has(Shortcut::RotateTab)
-                || keys.has(Shortcut::RotateClockwise)
-                || keys.has(Shortcut::RotateAnticlockwise))
-        {
-            // Panel rotation always arms the tool: the picked set is what
-            // turns, and only the right button turns it.
-            self.rotate_selected_tab();
-        } else {
-            if keys.has(Shortcut::RotateClockwise) {
-                self.arm_command(Command::Rotate(90.0));
-            }
-            if keys.has(Shortcut::RotateAnticlockwise) {
-                self.arm_command(Command::Rotate(-90.0));
-            }
+        // `R` is the panel-only rotate key, so it arms nothing on the source.
+        if keys.has(Shortcut::RotateTab) && self.tab_tools_in_front() {
+            self.arm_rotate(90.0);
+        }
+        if keys.has(Shortcut::RotateClockwise) {
+            self.arm_rotate(90.0);
+        }
+        if keys.has(Shortcut::RotateAnticlockwise) {
+            self.arm_rotate(-90.0);
         }
         if keys.has(Shortcut::MirrorX) {
             self.arm_command(Command::MirrorX);
@@ -707,15 +696,6 @@ impl Shell {
         // While a finding is located, the left and right arrows walk the list
         // instead of nudging: the board is a report at that point, not a drawing.
         self.apply_nudge_shortcuts(keys, modifiers);
-    }
-
-    /// Deletes the tab the built panel has selected.
-    ///
-    /// Panel-only: a tab is not a board object, so this is the one command that
-    /// does not wait for clicks. Every other caller arms its tool instead, and
-    /// the method keeps no board branch that a later caller could reach.
-    pub(crate) fn delete_current(&mut self) {
-        self.delete_selected_tab();
     }
 
     /// The arrow nudges and the widen/narrow pair, with DFM list walking.

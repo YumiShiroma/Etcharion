@@ -265,7 +265,7 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("hint-tool-pick"))
                 .clicked()
             {
-                self.arm_command(Command::Rotate(90.0));
+                self.arm_rotate(90.0);
                 ui.close();
             }
             self.edit_mirror_menu(ui);
@@ -279,15 +279,10 @@ impl Shell {
                 .on_hover_text(self.localizer.tr("tool-hint-delete"))
                 .clicked()
             {
-                // The menu item and the key are one command, and a command
-                // stands before the objects: both arm the Delete tool and its
-                // marks are collected by clicks, confirmed with the right
-                // button. Only the built panel owns its tab tool.
-                if self.tab_tools_in_front() {
-                    self.delete_current();
-                } else {
-                    self.arm_delete();
-                }
+                // The menu item and both keys are one command, and a command
+                // stands before the objects: they all arm Delete, which picks
+                // the tab tool on the built panel and the board tool otherwise.
+                self.arm_delete();
                 ui.close();
             }
             if self

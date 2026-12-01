@@ -7,6 +7,19 @@
 use super::*;
 
 impl Shell {
+    /// Arms Rotate for the document in front.
+    ///
+    /// The built panel turns tabs, the source board turns objects, and the
+    /// ribbon, the menu and both rotate keys reach this one decision so they
+    /// cannot arm different documents.
+    pub(crate) fn arm_rotate(&mut self, degrees: f64) {
+        if self.tab_tools_in_front() {
+            self.rotate_selected_tab();
+        } else {
+            self.arm_command(Command::Rotate(degrees));
+        }
+    }
+
     /// Runs the command that was waiting for its objects.
     ///
     /// Called when the right button confirms the picks, never on a single pick:
