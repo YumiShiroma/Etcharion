@@ -1058,5 +1058,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.998 | **done** — copper rows paint a solid amber face with the artwork as a darker texture, on the 2.5D plates and in the 2D bands |
 | 0.0.999 | **done** — the section merges hits within 3 points into one plated gap, counts them in the header, and drops the gutters between bands |
 | 0.0.1000 | **done** — the 2.5D stackup pane zooms and pans: a wheel or a pinch zooms about the pointer between 1× and 8×, a primary or middle drag moves it, `Fit` and a double click return to the fitted view, the zoom reads beside the chips and the pan keeps a quarter of the body in view; the 2D section is untouched |
-| 0.1.000 | **done** — the 2.5D stackup zooms (1×–8× about the pointer) and pans, with `Fit`, a scale readout and a clamped pan; 2D stays fixed |
-| 0.1.001 | **done** — a copper row, its plate, holes, cut face and foils share one transform at every zoom, so the stack no longer drifts apart |
+| 0.0.1001 | **done** — a copper row, its plate, holes, cut face and foils share one transform at every zoom, so the stack no longer drifts apart |
