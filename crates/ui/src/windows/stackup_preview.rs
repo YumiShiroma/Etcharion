@@ -4,9 +4,9 @@
 //! of the board's real outline, extruded to the row's thickness. A dielectric
 //! row is a solid plate of laminate. A copper row is the same plate with a solid
 //! copper face, and the layer's own artwork (trace bands, aperture flashes, arcs,
-//! regions and polygons) laid over that face in one darker tone: a real plane
-//! carries thousands of segments, and drawing each of them as copper on laminate
-//! turns the plate into orange speckle instead of copper with texture in it. The
+//! regions and polygons) laid over that face as one-point outlines in one darker
+//! tone: a real plane carries thousands of segments, and filling each of them
+//! turns the plate into a dithered field instead of copper with traces on it. The
 //! outline is its real ring with its stored cutouts, sampled but never reduced to
 //! a convex hull or a bounding box; the fallback rectangle is used only when no
 //! outline layer has a contour.
@@ -97,6 +97,14 @@ pub(super) const MAX_HOLES: usize = 400;
 /// heavier than the board it describes; the cap stops the artwork pass across
 /// all rows, not per row.
 pub(super) const MAX_FACES: usize = 6_000;
+
+/// Artwork outlines one plate draws as strokes.
+///
+/// Each trace, pad and region is one outline plus its stored holes; a dense
+/// pour carries thousands. Past this count the rest of the plate's artwork is
+/// left out and the window's header says `artwork thinned`, so a huge board
+/// costs a bounded number of lines a frame instead of crawling.
+pub(super) const MAX_ARTWORK_STROKES: usize = 256;
 
 /// Smallest drill diameter that is cut through the plates, in millimetres.
 ///
@@ -294,6 +302,8 @@ pub(super) struct Preview {
     pub(super) cut: Cut,
     /// The section line and the hits it crosses.
     pub(super) section: SectionModel,
+    /// Whether a copper plate carried more artwork than its stroke cap.
+    pub(super) thinned: bool,
 }
 
 /// Builds the slabs, the hole rings, the section bands and the diagram's extents.
@@ -339,6 +349,7 @@ pub(super) fn build(
     let mut above = 0.0;
     let mut budget = MAX_FACES;
     let mut copper = 0usize;
+    let mut thinned = false;
     for (index, (row, height)) in rows.iter().zip(&heights).enumerate() {
         let kind = slab_kind(&row.row, board);
         let shades = shades(&row.row, board, kind, copper);
@@ -365,6 +376,7 @@ pub(super) fn build(
             inlays.push(project_face(&shape, &plan, false, plate));
         }
         budget = budget.saturating_sub(inlays.len());
+        thinned |= kind == SlabKind::Copper && over_stroke_cap(&inlays);
         let holes = drills
             .iter()
             .filter(|drill| drill.cut)
@@ -412,7 +424,21 @@ pub(super) fn build(
         span,
         cut,
         section,
+        thinned,
     }
+}
+
+/// Reports whether any one plate carries more artwork outlines than the cap.
+fn over_stroke_cap(inlays: &[Face]) -> bool {
+    let mut counts = [0usize; MAX_PLATES];
+    for face in inlays {
+        let plate = face.plate.min(MAX_PLATES - 1);
+        counts[plate] += 1 + face.holes.len();
+        if counts[plate] > MAX_ARTWORK_STROKES {
+            return true;
+        }
+    }
+    false
 }
 
 /// The document's x span in board millimetres.

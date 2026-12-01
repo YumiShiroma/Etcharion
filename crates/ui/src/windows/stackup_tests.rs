@@ -991,3 +991,6 @@ fn the_section_is_the_default_view() {
 
 #[path = "stackup_section_tests.rs"]
 mod section;
+
+#[path = "stackup_face_tests.rs"]
+mod face;

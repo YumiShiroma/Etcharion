@@ -1022,6 +1022,7 @@ film-already = Already compensated
 film-already-hint = This document was written with this growth; another pass adds to it.
 
 stackup-copper = copper
+stackup-artwork-thinned = artwork thinned
 action-rebuild = Rebuild from board
 stackup-kind = Kind
 stackup-name = Name

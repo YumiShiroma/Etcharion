@@ -98,6 +98,10 @@ pub(crate) struct StackupView {
     outline_label: String,
     /// Copper rows and the word for them.
     copper_label: String,
+    /// The line the header shows when a plate's artwork was cut to its cap.
+    artwork_label: String,
+    /// Whether a copper plate carried more artwork outlines than the cap.
+    artwork_thinned: bool,
     /// The line a consistent stackup shows.
     clean_label: String,
     /// The chip's words and its hover reason.
@@ -273,7 +277,9 @@ impl StackupView {
             size[0],
             size[1]
         );
+        self.artwork_label = localizer.tr("stackup-artwork-thinned");
         let preview = stackup_preview::build(&rows, board, bounds, localizer);
+        self.artwork_thinned = preview.thinned;
         self.slabs = preview.slabs;
         self.bands = preview.bands;
         self.holes = preview.holes;
@@ -372,6 +378,9 @@ fn header(ui: &mut egui::Ui, board: &mut SharedBoard, view: &StackupView, locali
     ui.horizontal(|ui| {
         ui.strong(view.total_label.as_str());
         ui.weak(view.copper_label.as_str());
+        if view.artwork_thinned {
+            ui.weak(view.artwork_label.as_str());
+        }
         let (text, colour) = if view.consistent {
             (
                 view.consistent_label.as_str(),

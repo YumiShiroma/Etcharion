@@ -6,8 +6,8 @@
 //! `0.36` per millimetre. The cut takes the near-right quadrant off every plate,
 //! so both cut faces expose the stack's own rows; each copper row draws one foil
 //! line on each face at its own depth, and a drill on the cut shows the plating
-//! of the part the board keeps. Holes elsewhere stay ellipses on the top face
-//! with a short side wall.
+//! of the part the board keeps. Holes elsewhere stay dark ellipses on the top
+//! face with a one-point rim, and grow a short wall only above `2×`.
 //!
 //! `Exploded` keeps the same construction and adds the fixed separation per row;
 //! `Cutaway` shows the tight block unless `Gaps` is on. `Names` writes a row
@@ -25,26 +25,26 @@ const PREVIEW_HEIGHT: f32 = 340.0;
 /// Margin the fitted body leaves on every side of the pane, in points.
 pub(super) const MARGIN: f32 = 40.0;
 
-/// Height of the short side wall of a small-via mark, in points.
-const MARK_WALL: f32 = 4.0;
-
 /// Smallest distance between two row names on the cut face, in points.
 pub(super) const NAME_GAP: f32 = 11.0;
 
 /// The pane's background, darker than the window so the block reads as a cut.
 const PAPER: egui::Color32 = egui::Color32::from_rgb(13, 13, 16);
 
-/// Shortest screen width of a small-via mark or cut hole, in points.
+/// Smallest hole span drawn on a face, in screen points.
 ///
-/// A 0.3 mm hit is under a point at the pane's scale; the floor keeps the
-/// diagram's own subject visible without moving the hole's centre.
-const MIN_MARK: [f32; 2] = [6.0, 3.5];
+/// A 0.3 mm hit is under a point at the pane's fit; skipping it keeps a dense
+/// board from becoming a field of paint dots, and the zoom brings it back.
+pub(super) const MIN_HOLE: f32 = 1.5;
+
+/// Zoom above which a hole shows its side wall.
+pub(super) const HOLE_WALL_ZOOM: f32 = 2.0;
 
 /// The hole and cutout fill.
-const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
+pub(super) const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
 
 /// The plating around a drill's kept ring on the cut face.
-const PLATING: egui::Color32 = egui::Color32::from_rgb(185, 114, 60);
+pub(super) const PLATING: egui::Color32 = egui::Color32::from_rgb(185, 114, 60);
 
 /// The row names beside the cut face.
 const NAME_INK: egui::Color32 = egui::Color32::from_gray(150);
@@ -228,9 +228,13 @@ fn isometric(ui: &mut egui::Ui, view: &mut StackupView) {
             slab,
             &row(screen, view, slab, exploded, zoom),
             &cut,
+            zoom,
         );
     }
-    paint_marks(&painter, &view.holes, screen);
+    // A mark sits on the stack's top face, so its wall descends by the top
+    // plate's own thickness: the body's, never the hole's.
+    let face_drop = view.slabs.first().map_or(0.0, |slab| slab.drop * zoom);
+    paint_marks(&painter, &view.holes, screen, face_drop, zoom);
     paint_cut_faces(&painter, view, screen, &cut, exploded, zoom);
     if view.options.names {
         paint_names(&painter, view, screen, &cut, exploded, zoom);
@@ -645,52 +649,70 @@ fn clip_line(ring: &[egui::Pos2], normal: [f32; 2], offset: f32, above: bool) ->
     kept
 }
 
-/// Draws the short wall and the top of a small-via mark on the top face.
+/// Draws one top-face mark: a dark ellipse with a hairline rim.
+///
+/// A via is a hole, not a lump: the mark keeps its real size, is skipped when
+/// it is under [`MIN_HOLE`], and grows a short wall only above
+/// [`HOLE_WALL_ZOOM`], where the plate's thickness is worth showing.
 fn paint_marks(
     painter: &egui::Painter,
     rings: &[Vec<[f32; 2]>],
     screen: &dyn Fn([f32; 2], f32) -> egui::Pos2,
+    drop: f32,
+    zoom: f32,
 ) {
     for ring in rings {
-        let top = visible_ring(
-            &ring
-                .iter()
-                .map(|point| screen(*point, 0.0))
-                .collect::<Vec<_>>(),
-        );
-        let foot: Vec<egui::Pos2> = top
-            .iter()
-            .map(|point| *point + egui::vec2(0.0, MARK_WALL))
-            .collect();
-        ring_wall(painter, &top, &foot);
-        painter.add(egui::Shape::convex_polygon(
-            top,
-            HOLE_FILL,
-            egui::Stroke::new(EDGE, PLATING),
-        ));
+        let rim: Vec<egui::Pos2> = ring.iter().map(|point| screen(*point, 0.0)).collect();
+        if let Some(mark) = hole_mark(&rim, drop, zoom) {
+            paint_hole(painter, &mark);
+        }
     }
 }
 
-/// Grows a ring about its centre until it is at least [`MIN_MARK`] across.
+/// One hole on a face: its rim and, above [`HOLE_WALL_ZOOM`], the wall's foot.
+pub(super) struct HoleMark {
+    /// The rim, in screen points.
+    pub(super) rim: Vec<egui::Pos2>,
+    /// The foot of the wall, `None` at the fit and below [`HOLE_WALL_ZOOM`].
+    pub(super) foot: Option<Vec<egui::Pos2>>,
+}
+
+/// The geometry of one hole on a face, or `None` when it is too small to draw.
 ///
-/// The hole's real size is kept when it is already bigger; only the hits too
-/// small to draw are enlarged, so the section and the top face still show where
-/// a drill is.
-fn visible_ring(ring: &[egui::Pos2]) -> Vec<egui::Pos2> {
-    let bounds = ring.iter().fold(egui::Rect::NOTHING, |mut rect, point| {
+/// The hole keeps its real span; one whose shorter screen span is under
+/// [`MIN_HOLE`] points is skipped rather than grown into a blob of paint — the
+/// shear already squashes the ellipse, so a hit that is thin on screen is a dot.
+/// The wall waits for [`HOLE_WALL_ZOOM`] and descends by `drop`, the plate's own
+/// thickness.
+pub(super) fn hole_mark(rim: &[egui::Pos2], drop: f32, zoom: f32) -> Option<HoleMark> {
+    let bounds = rim.iter().fold(egui::Rect::NOTHING, |mut rect, point| {
         rect.extend_with(*point);
         rect
     });
-    if !bounds.is_positive() {
-        return ring.to_vec();
+    if !bounds.is_positive() || bounds.width().min(bounds.height()) < MIN_HOLE {
+        return None;
     }
-    let factor = (MIN_MARK[0] / bounds.width())
-        .max(MIN_MARK[1] / bounds.height())
-        .max(1.0);
-    let centre = bounds.center();
-    ring.iter()
-        .map(|point| centre + (*point - centre) * factor)
-        .collect()
+    let foot = (zoom > HOLE_WALL_ZOOM).then(|| {
+        rim.iter()
+            .map(|point| *point + egui::vec2(0.0, drop))
+            .collect()
+    });
+    Some(HoleMark {
+        rim: rim.to_vec(),
+        foot,
+    })
+}
+
+/// Fills one hole dark with a one-point rim, over its wall when it has one.
+fn paint_hole(painter: &egui::Painter, mark: &HoleMark) {
+    if let Some(foot) = &mark.foot {
+        ring_wall(painter, &mark.rim, foot);
+    }
+    painter.add(egui::Shape::convex_polygon(
+        mark.rim.clone(),
+        HOLE_FILL,
+        egui::Stroke::new(EDGE, PLATING),
+    ));
 }
 
 /// Builds the wall of one drill cut as a ring of quads.
@@ -774,38 +796,31 @@ fn fill_face(
 /// Draws one solid plate: its side wall, its top face and its drill cuts.
 ///
 /// `cut` is the cutaway's two planes: a drill that reaches them keeps only the
-/// parts of its ring outside the removed quadrant.
-fn paint_slab(painter: &egui::Painter, slab: &stackup_preview::Slab, row: &Row, cut: &Cut) {
+/// parts of its ring outside the removed quadrant. `zoom` only decides whether
+/// a hole shows its wall; the plate itself is already scaled into `row`.
+fn paint_slab(
+    painter: &egui::Painter,
+    slab: &stackup_preview::Slab,
+    row: &Row,
+    cut: &Cut,
+    zoom: f32,
+) {
     for (index, body) in slab.bodies.iter().enumerate() {
         paint_wall(painter, body, row, slab.side);
         // The foot's edge draws the layer's cut line below the wall; the top's
         // edge closes the plate. Both share the material's darker shade.
         ring_edge(painter, &row.foot_ring(&body.outer), slab.edge);
         paint_face(painter, body, row, slab.top, slab.edge);
-        for inlay in slab.inlays.iter().filter(|inlay| inlay.plate == index) {
-            paint_artwork(painter, slab, body, inlay, row);
-        }
+        paint_artwork(painter, slab, body, index, row);
         // Drills are painted last so their dark rings cut the inlays too.
         for hole in slab.holes.iter().filter(|hole| hole.plate == index) {
-            let ring = visible_ring(&row.ring(&hole.ring));
-            let pieces = kept_pieces(&ring, cut);
-            for piece in pieces {
-                // The wall is geometry: its depth follows the plate through
-                // the zoom, where a mark's own wall stays a screen constant.
-                hole_wall(painter, &piece, row.drop);
-                fill_face(painter, &piece, HOLE_FILL, PLATING);
+            for piece in kept_pieces(&row.ring(&hole.ring), cut) {
+                if let Some(mark) = hole_mark(&piece, row.drop, zoom) {
+                    paint_hole(painter, &mark);
+                }
             }
         }
     }
-}
-
-/// Builds the wall of one drill cut as a ring of quads.
-fn hole_wall(painter: &egui::Painter, ring: &[egui::Pos2], drop: f32) {
-    let foot: Vec<egui::Pos2> = ring
-        .iter()
-        .map(|point| *point + egui::vec2(0.0, drop))
-        .collect();
-    ring_wall(painter, ring, &foot);
 }
 
 /// Fills the wall quads between a plate's top edge and its foot.
@@ -862,35 +877,22 @@ fn paint_face(
     }
 }
 
-/// Lays one silhouette on a plate: a copper row's artwork as texture, a skin as
+/// Lays one plate's artwork over its face: a copper row as outlines, a skin as
 /// a shape of its own.
 fn paint_artwork(
     painter: &egui::Painter,
     slab: &stackup_preview::Slab,
     body: &stackup_preview::Face,
-    face: &stackup_preview::Face,
+    plate: usize,
     row: &Row,
 ) {
-    if slab.kind == SlabKind::Copper {
-        paint_overlay(painter, body, face, row, slab.inlay);
-    } else {
-        paint_face(painter, face, row, slab.inlay, slab.edge);
+    let inlays = slab.inlays.iter().filter(|inlay| inlay.plate == plate);
+    if slab.kind != SlabKind::Copper {
+        for face in inlays {
+            paint_face(painter, face, row, slab.inlay, slab.edge);
+        }
+        return;
     }
-}
-
-/// Paints a copper row's artwork over its own face in one flat tone.
-///
-/// The face under it is already copper, so the artwork is texture on that layer
-/// rather than a second material: one colour, its stored holes ignored, no cut
-/// line, and clipped to the plate's screen box so a trace that runs past the edge
-/// cannot paint the paper. That is what keeps a dense plane reading as copper.
-fn paint_overlay(
-    painter: &egui::Painter,
-    body: &stackup_preview::Face,
-    face: &stackup_preview::Face,
-    row: &Row,
-    fill: egui::Color32,
-) {
     let plate = row
         .ring(&body.outer)
         .into_iter()
@@ -901,24 +903,42 @@ fn paint_overlay(
     if !plate.is_positive() {
         return;
     }
+    // Clipped to the plate's screen box so a trace that runs past the edge
+    // cannot paint the paper.
     let painter = &painter.with_clip_rect(painter.clip_rect().intersect(plate));
-    if face.triangles.is_empty() {
-        painter.add(egui::Shape::convex_polygon(
-            row.ring(&face.outer),
-            fill,
-            egui::Stroke::NONE,
+    let (rings, _) = artwork_strokes(row, inlays, stackup_preview::MAX_ARTWORK_STROKES);
+    for ring in rings {
+        painter.add(egui::Shape::closed_line(
+            ring,
+            egui::Stroke::new(EDGE, slab.inlay),
         ));
-        return;
     }
-    let mut mesh = egui::Mesh::default();
-    for triangle in &face.triangles {
-        let base = mesh.vertices.len() as u32;
-        for index in triangle {
-            mesh.colored_vertex(row.at(face.outer[*index as usize]), fill);
+}
+
+/// One closed stroke per artwork ring, at most `cap` per plate.
+///
+/// Returns the rings and whether the cap left some of the artwork out. Each
+/// trace band, flash, region and stored region hole contributes its outline;
+/// nothing here fills, so a dense pour reads as copper with trace edges.
+pub(super) fn artwork_strokes<'a>(
+    row: &Row,
+    inlays: impl Iterator<Item = &'a stackup_preview::Face>,
+    cap: usize,
+) -> (Vec<Vec<egui::Pos2>>, bool) {
+    let mut rings = Vec::new();
+    for face in inlays {
+        let outlines =
+            std::iter::once(face.outer.as_slice()).chain(face.holes.iter().map(Vec::as_slice));
+        for outline in outlines {
+            if rings.len() >= cap {
+                return (rings, true);
+            }
+            if outline.len() >= 2 {
+                rings.push(row.ring(outline));
+            }
         }
-        mesh.add_triangle(base, base + 1, base + 2);
     }
-    painter.add(egui::Shape::mesh(mesh));
+    (rings, false)
 }
 
 /// Draws a one-point closed line around a screen ring.

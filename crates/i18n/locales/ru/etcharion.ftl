@@ -1022,6 +1022,7 @@ film-already = Уже компенсировано
 film-already-hint = Документ записан с этим расширением; ещё один проход добавится сверху.
 
 stackup-copper = меди
+stackup-artwork-thinned = рисунок сокращён
 action-rebuild = Пересобрать по плате
 stackup-kind = Тип
 stackup-name = Имя
