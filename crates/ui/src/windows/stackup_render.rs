@@ -1,19 +1,57 @@
-//! Painting the stackup diagram: the fanned deck and the cutaway section.
+//! Painting the stackup preview: the section switch, the fanned deck and the
+//! cutaway.
 //!
-//! Both views draw from the same cached slabs. The fan slides each row right
-//! while the explosion keeps the depth stride; the cutaway keeps every plate
-//! but the near-right quadrant and fills the removed chunk with the plate's own
-//! outline, so the section is the stack cut rather than a screen rectangle.
+//! Both 2.5D views draw from the same cached slabs, which the stackup and the
+//! board's own artwork built. The fan slides each row right; the cutaway keeps
+//! every plate but the near-right quadrant and fills the removed chunk with the
+//! plate's own outline, so the section is the stack cut rather than a screen
+//! rectangle. A copper row gets a foil rule along its band on the cut face.
+//!
+//! The switches never reach the cache: `Gaps` decides whether the rows' own seam
+//! is drawn, and `2D` hands the pane to the section painter.
 
 use super::StackupView;
-use super::stackup_preview::{self, FAN_RIGHT, StackView};
+use super::stackup_preview::{self, FAN_RIGHT, SlabKind, StackView};
 use crate::*;
 
-/// Height of the preview diagram, in points.
+/// Height of the projected diagram, in points.
 const PREVIEW_HEIGHT: f32 = 240.0;
 
-/// The isometric diagram, drawn from the cached slabs.
-pub(super) fn preview(ui: &mut egui::Ui, view: &mut StackupView) {
+/// Fraction of the plate's width the vertical cut plane takes off.
+const CUT_X: f32 = 0.58;
+
+/// Fraction of the plate's plan depth the horizontal cut plane takes off.
+const CUT_Y: f32 = 0.42;
+
+/// Width reserved at the diagram's left for the height bar and its labels.
+const BAR_SPACE: f32 = 92.0;
+
+/// Shortest height bar that is still readable, in points.
+const BAR_MIN: f32 = 44.0;
+
+/// Breathing room above and below the diagram, in points.
+const BAR_MARGIN: f32 = 24.0;
+
+/// The hole and cutout fill.
+const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
+
+/// One point: wide enough that the cut line of every layer reads against the
+/// window's dark background on its own.
+const EDGE: f32 = 1.0;
+
+/// The diagram's caption, the switches and whichever view they chose.
+pub(super) fn preview(ui: &mut egui::Ui, view: &mut StackupView, theme: Theme) {
+    caption(ui, view);
+    controls(ui, theme, view);
+    match view.options.mode {
+        StackView::Section => super::section::draw(ui, view),
+        StackView::Cutaway | StackView::Exploded => isometric(ui, view),
+    }
+    footer(ui, view);
+}
+
+/// The `PREVIEW` caption; a click still toggles the pair of 2.5D views.
+fn caption(ui: &mut egui::Ui, view: &mut StackupView) {
     let caption = ui
         .label(
             egui::RichText::new(view.preview_label.as_str())
@@ -22,63 +60,75 @@ pub(super) fn preview(ui: &mut egui::Ui, view: &mut StackupView) {
         )
         .on_hover_cursor(egui::CursorIcon::PointingHand);
     if caption.clicked() {
-        view.mode = match view.mode {
-            StackView::Cutaway => StackView::Exploded,
+        view.options.mode = match view.options.mode {
             StackView::Exploded => StackView::Cutaway,
+            StackView::Section | StackView::Cutaway => StackView::Exploded,
         };
     }
+}
 
-    let available = ui.available_width();
-    let horizontal = view.plan[0].max(1.0);
-    let depth = view.plan[1].max(1.0);
-    // The diagram takes the window's width; its height follows that scale so a
-    // narrow window does not leave the preview swimming in empty space. The
-    // left margin holds the height bar and its labels. The plan is scaled, the
-    // stack's screen-point height is added as it stands.
-    let paper = (available - 16.0 - BAR_SPACE).max(40.0);
-    let by_width = paper / horizontal;
-    let natural = depth * by_width + view.stack + BAR_MARGIN;
-    let (rect, _) = ui.allocate_exact_size(
-        egui::vec2(available, natural.clamp(150.0, PREVIEW_HEIGHT)),
-        egui::Sense::hover(),
-    );
-    let painter = ui.painter_at(rect);
-    let room = (rect.height() - BAR_MARGIN - view.stack).max(20.0);
-    let scale = by_width.min(room / depth).max(0.001);
-    let middle = rect.center().y;
-    let centre_x = rect.center().x + BAR_SPACE * 0.5;
-    let screen = |point: [f32; 2], down: f32| {
-        egui::pos2(
-            centre_x + point[0] * scale,
-            middle + point[1] * scale + down - view.stack * 0.5,
-        )
-    };
-    match view.mode {
-        StackView::Exploded => paint_exploded(&painter, view, &screen),
-        StackView::Cutaway => paint_cutaway(&painter, view, &screen),
-    }
-    // The bar measures the cut, not the material's projection: a true-scale
-    // 0.74 mm rule is too short to read, so it is a separate rule in the left
-    // margin, at least [`BAR_MIN`] points tall, with a tick per row boundary.
-    let mut ticks: Vec<f32> = view
-        .slabs
-        .iter()
-        .flat_map(|slab| [slab.elevation, slab.elevation + slab.drop])
-        .collect();
-    ticks.sort_by(f32::total_cmp);
-    ticks.dedup_by(|a, b| (*a - *b).abs() < 0.5);
-    let span = view.stack.max(1.0);
-    let height = span.max(BAR_MIN);
-    height_bar(
-        &painter,
-        rect.left() + BAR_SPACE - 12.0,
-        middle - height * 0.5,
-        height,
-        span,
-        &ticks,
-        &format!("{}\n{}", view.total_label, view.rows_label),
-    );
+/// The switch row: `2D | 2.5D`, the cutaway pair inside 2.5D, then the toggles.
+pub(super) fn controls(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) {
+    let options = &mut view.options;
+    let labels = &view.view_labels;
+    ui.horizontal(|ui| {
+        if chip(
+            ui,
+            theme,
+            options.mode == StackView::Section,
+            &labels.section,
+        ) {
+            options.mode = StackView::Section;
+        }
+        if chip(
+            ui,
+            theme,
+            options.mode != StackView::Section,
+            &labels.projected,
+        ) && options.mode == StackView::Section
+        {
+            options.mode = StackView::Cutaway;
+        }
+        if options.mode != StackView::Section {
+            ui.add_space(6.0);
+            if chip(
+                ui,
+                theme,
+                options.mode == StackView::Cutaway,
+                &labels.cutaway,
+            ) {
+                options.mode = StackView::Cutaway;
+            }
+            if chip(
+                ui,
+                theme,
+                options.mode == StackView::Exploded,
+                &labels.exploded,
+            ) {
+                options.mode = StackView::Exploded;
+            }
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if chip(ui, theme, options.names, &labels.names) {
+                options.names = !options.names;
+            }
+            if chip(ui, theme, options.gaps, &labels.gaps) {
+                options.gaps = !options.gaps;
+            }
+            if chip(ui, theme, options.real_heights, &labels.real_heights) {
+                options.real_heights = !options.real_heights;
+            }
+        });
+    });
+}
 
+/// One chip of the switch row: filled when it is the state the view is in.
+fn chip(ui: &mut egui::Ui, theme: Theme, on: bool, label: &str) -> bool {
+    crate::widgets::toggle_chip(ui, theme, on, label).clicked()
+}
+
+/// The total and the outline, under whichever view was drawn.
+fn footer(ui: &mut egui::Ui, view: &StackupView) {
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(view.total_label.as_str())
@@ -95,11 +145,73 @@ pub(super) fn preview(ui: &mut egui::Ui, view: &mut StackupView) {
     });
 }
 
-/// Fraction of the plate's width the vertical cut plane takes off.
-const CUT_X: f32 = 0.58;
+/// The isometric diagram, drawn from the cached slabs.
+fn isometric(ui: &mut egui::Ui, view: &StackupView) {
+    let available = ui.available_width();
+    let horizontal = view.plan[0].max(1.0);
+    let plan_depth = view.plan[1].max(1.0);
+    // The diagram takes the window's width; its height follows that scale so a
+    // narrow window does not leave the preview swimming in empty space. The
+    // left margin holds the height bar and its labels. The plan is scaled, the
+    // stack's screen-point height is added as it stands.
+    let paper = (available - 16.0 - BAR_SPACE).max(40.0);
+    let by_width = paper / horizontal;
+    let span = drawn(view);
+    let natural = plan_depth * by_width + span + BAR_MARGIN;
+    let (rect, _) = ui.allocate_exact_size(
+        egui::vec2(available, natural.clamp(150.0, PREVIEW_HEIGHT)),
+        egui::Sense::hover(),
+    );
+    let painter = ui.painter_at(rect);
+    let room = (rect.height() - BAR_MARGIN - span).max(20.0);
+    let scale = by_width.min(room / plan_depth).max(0.001);
+    let middle = rect.center().y;
+    let centre_x = rect.center().x + BAR_SPACE * 0.5;
+    let screen = |point: [f32; 2], down: f32| {
+        egui::pos2(
+            centre_x + point[0] * scale,
+            middle + point[1] * scale + down - span * 0.5,
+        )
+    };
+    match view.options.mode {
+        StackView::Exploded => paint_exploded(&painter, view, &screen),
+        _ => paint_cutaway(&painter, view, &screen),
+    }
+    // The bar measures the cut, not the material's projection: a true-scale
+    // 0.74 mm rule is too short to read, so it is a separate rule in the left
+    // margin, at least [`BAR_MIN`] points tall, with a tick per row boundary.
+    let mut ticks: Vec<f32> = view
+        .slabs
+        .iter()
+        .flat_map(|slab| [depth(view, slab), depth(view, slab) + slab.drop])
+        .collect();
+    ticks.sort_by(f32::total_cmp);
+    ticks.dedup_by(|a, b| (*a - *b).abs() < 0.5);
+    let height = span.max(BAR_MIN);
+    height_bar(
+        &painter,
+        rect.left() + BAR_SPACE - 12.0,
+        middle - height * 0.5,
+        height,
+        span.max(1.0),
+        &ticks,
+        &format!("{}\n{}", view.total_label, view.rows_label),
+    );
+}
 
-/// Fraction of the plate's plan depth the horizontal cut plane takes off.
-const CUT_Y: f32 = 0.42;
+/// The depth a slab is drawn at: its elevation, plus the seam if `Gaps` is on.
+fn depth(view: &StackupView, slab: &stackup_preview::Slab) -> f32 {
+    slab.elevation + if view.options.gaps { slab.offset } else { 0.0 }
+}
+
+/// The height the projected stack takes with the current seams.
+fn drawn(view: &StackupView) -> f32 {
+    if view.options.gaps {
+        view.stack
+    } else {
+        view.lift
+    }
+}
 
 /// Draws the fanned deck: every row slides right and into the depth as it
 /// descends, so the top face of each layer clears the one above it.
@@ -112,7 +224,7 @@ fn paint_exploded(
     for (index, slab) in view.slabs.iter().enumerate().rev() {
         let shift = fan_offset(index, rows);
         let row = |point: [f32; 2], down: f32| screen(point, down) + shift;
-        paint_slab(painter, slab, &row);
+        paint_slab(painter, slab, &row, depth(view, slab));
     }
     let shift = fan_offset(0, rows);
     for ring in &view.holes {
@@ -141,7 +253,8 @@ pub(super) fn fan_offset(index: usize, rows: usize) -> egui::Vec2 {
 /// The section is built from the plate's edge, not from the diagram's bounding
 /// box, so it ends on the board's silhouette whatever shape the outline has.
 /// One clipped face is drawn per plate, filled with its wall colour, with a
-/// one-point foil rule across every copper row.
+/// foil rule across every copper row and, with `Names` on, the row names beside
+/// the cut.
 fn paint_cutaway(
     painter: &egui::Painter,
     view: &StackupView,
@@ -150,19 +263,6 @@ fn paint_cutaway(
     let Some(first) = view.slabs.first() else {
         return;
     };
-
-    // Plates first: the section only paints where the quadrant took them away.
-    for slab in view.slabs.iter().rev() {
-        paint_slab(painter, slab, screen);
-    }
-    for ring in &view.holes {
-        painter.add(egui::Shape::convex_polygon(
-            ring.iter().map(|point| screen(*point, 0.0)).collect(),
-            HOLE_FILL,
-            egui::Stroke::NONE,
-        ));
-    }
-
     let outline: Vec<egui::Pos2> = first
         .body
         .outer
@@ -179,6 +279,18 @@ fn paint_cutaway(
     let cut_x = bounds.left() + bounds.width() * CUT_X;
     let cut_y = bounds.top() + bounds.height() * CUT_Y;
     let face = quadrant_piece(&outline, cut_x, cut_y);
+
+    // Plates first: the section only paints where the quadrant took them away.
+    for slab in view.slabs.iter().rev() {
+        paint_slab(painter, slab, screen, depth(view, slab));
+    }
+    for ring in &view.holes {
+        painter.add(egui::Shape::convex_polygon(
+            ring.iter().map(|point| screen(*point, 0.0)).collect(),
+            HOLE_FILL,
+            egui::Stroke::NONE,
+        ));
+    }
     if face.len() < 3 {
         return;
     }
@@ -190,10 +302,10 @@ fn paint_cutaway(
     for slab in view.slabs.iter().rev() {
         let raised: Vec<egui::Pos2> = face
             .iter()
-            .map(|point| egui::pos2(point.x, point.y + slab.elevation))
+            .map(|point| egui::pos2(point.x, point.y + depth(view, slab)))
             .collect();
         fill_face(painter, &raised, slab.side, slab.edge);
-        if slab.kind != stackup_preview::SlabKind::Copper {
+        if slab.kind != SlabKind::Copper {
             continue;
         }
         let Some((left, right)) = span_at(&face, cut_y + 0.5) else {
@@ -201,7 +313,7 @@ fn paint_cutaway(
         };
         let left = left.max(cut_x);
         if right > left {
-            let y = cut_y + slab.elevation;
+            let y = cut_y + depth(view, slab);
             painter.line_segment(
                 [egui::pos2(left, y), egui::pos2(right, y)],
                 egui::Stroke::new(EDGE, slab.inlay),
@@ -295,15 +407,6 @@ pub(super) fn span_at(hull: &[egui::Pos2], y: f32) -> Option<(f32, f32)> {
     (right > left).then_some((left, right))
 }
 
-/// Width reserved at the diagram's left for the height bar and its labels.
-const BAR_SPACE: f32 = 92.0;
-
-/// Shortest height bar that is still readable, in points.
-const BAR_MIN: f32 = 44.0;
-
-/// Breathing room above and below the diagram, in points.
-const BAR_MARGIN: f32 = 24.0;
-
 /// Draws the stack's height ruler in the left margin.
 ///
 /// `span` is the diagram's own stack height and `height` is the rule's height:
@@ -337,62 +440,40 @@ fn height_bar(
     );
 }
 
-/// The hole and cutout fill.
-const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
-
-/// One point: wide enough that the cut line of every layer reads against the
-/// window's dark background on its own.
-const EDGE: f32 = 1.0;
-
 /// Draws one solid plate: its side wall, its top face and its drill cuts.
 fn paint_slab(
     painter: &egui::Painter,
     slab: &stackup_preview::Slab,
     screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
+    depth: f32,
 ) {
-    paint_wall(
-        painter,
-        &slab.body,
-        screen,
-        slab.elevation,
-        slab.drop,
-        slab.side,
-    );
+    paint_wall(painter, &slab.body, screen, depth, slab.drop, slab.side);
     // The foot's edge draws the layer's cut line below the wall; the top's edge
     // closes the plate. Both share the material's darker shade.
     ring_edge(
         painter,
         &slab.body.outer,
         screen,
-        slab.elevation + slab.drop,
+        depth + slab.drop,
         slab.edge,
     );
-    paint_face(
-        painter,
-        &slab.body,
-        screen,
-        slab.elevation,
-        slab.top,
-        slab.edge,
-    );
+    paint_face(painter, &slab.body, screen, depth, slab.top, slab.edge);
     for inlay in &slab.inlays {
-        paint_face(
-            painter,
-            inlay,
-            screen,
-            slab.elevation,
-            slab.inlay,
-            slab.edge,
-        );
+        paint_face(painter, inlay, screen, depth, slab.inlay, slab.edge);
     }
     // Drills are painted last so their dark rings cut the inlays too.
     for hole in &slab.holes {
-        hole_wall(painter, &hole.ring, screen, slab.elevation, slab.drop);
+        let ring: Vec<egui::Pos2> = hole
+            .ring
+            .iter()
+            .map(|point| screen(*point, depth))
+            .collect();
+        if ring.len() < 3 {
+            continue;
+        }
+        hole_wall(painter, &ring, slab.drop);
         painter.add(egui::Shape::convex_polygon(
-            hole.ring
-                .iter()
-                .map(|point| screen(*point, slab.elevation))
-                .collect(),
+            ring,
             HOLE_FILL,
             egui::Stroke::NONE,
         ));
@@ -401,25 +482,21 @@ fn paint_slab(
 
 /// Builds the wall of one drill cut as a ring of quads.
 ///
-/// The wall is a mesh rather than one 24-point convex polygon: the band between
-/// the top ring and the foot is not convex, and a convex fill fans across it,
-/// leaving spikes outside the hole.
-fn hole_wall(
-    painter: &egui::Painter,
-    ring: &[[f32; 2]],
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    drop: f32,
-) {
+/// The wall is a mesh rather than one convex polygon: the band between the top
+/// ring and the foot is not convex, and a convex fill fans across it, leaving
+/// spikes outside the hole. The ring is already in screen space at the plate's
+/// top face, so the foot is the same ring one drop lower.
+fn hole_wall(painter: &egui::Painter, ring: &[egui::Pos2], drop: f32) {
     let mut mesh = egui::Mesh::default();
     for index in 0..ring.len() {
         let a = ring[index];
         let b = ring[(index + 1) % ring.len()];
+        let down = egui::vec2(0.0, drop);
         let base = mesh.vertices.len() as u32;
-        mesh.colored_vertex(screen(a, depth), HOLE_FILL);
-        mesh.colored_vertex(screen(b, depth), HOLE_FILL);
-        mesh.colored_vertex(screen(b, depth + drop), HOLE_FILL);
-        mesh.colored_vertex(screen(a, depth + drop), HOLE_FILL);
+        mesh.colored_vertex(a, HOLE_FILL);
+        mesh.colored_vertex(b, HOLE_FILL);
+        mesh.colored_vertex(b + down, HOLE_FILL);
+        mesh.colored_vertex(a + down, HOLE_FILL);
         mesh.add_triangle(base, base + 1, base + 2);
         mesh.add_triangle(base, base + 2, base + 3);
     }

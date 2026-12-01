@@ -8,6 +8,11 @@
 //! stored cutouts, sampled but never reduced to a convex hull or a bounding box;
 //! the fallback rectangle is used only when no outline layer has a contour.
 //!
+//! The same pass also collects what the 2D section needs: the rows as
+//! [`Band`]s in the stacked order, the board's x span, the mid-Y section line
+//! and the drill hits the line crosses. The section painter therefore reads the
+//! stackup and the board's own drill layer, never a drawn draft.
+//!
 //! Drill hits cut every plate. A hit at or above [`HOLE_CUT_MIN_MM`] gets a
 //! cylindrical wall and a hole in each slab; a smaller via stays a mark on the
 //! top face, because cutting hundreds of 0.1 mm hits through every plate costs
@@ -20,20 +25,25 @@
 //! visible whatever the board's size is. The plan outline is projected in board
 //! millimetres and scaled by the painter; the height is added after that scale.
 //!
-//! The rows are built with a fixed screen gap below each one, so both views
-//! have a seam to work with: the fan uses it as the stride of a spread deck,
-//! the cutaway removes the near-right quadrant from the plate's own outline and
-//! reads the stack in section. The gaps never enter the thickness: the height
-//! bar and the total label still read the board's own millimetres.
+//! The rows are built tight: a slab's elevation is the material above it, and
+//! the seam the `Gaps` toggle opens is its own offset, so the diagram's gaps are
+//! a choice of the window and never part of the thickness. The height bar and the
+//! total label still read the board's own millimetres.
 
 use crate::*;
 use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, StackupKind};
 
 mod artwork;
 mod outline;
+mod section;
 
 use artwork::FaceShape;
 use outline::Plate;
+
+/// The copper floor is asserted by the section tests only.
+#[cfg(test)]
+pub(super) use section::COPPER_MIN;
+pub(super) use section::{Band, SECTION_GAP, SectionHit, gap_rects, ruler_marks, section_heights};
 
 /// Slabs (stackup rows) the preview builds at most.
 ///
@@ -95,7 +105,7 @@ const SKIN_MM: f64 = 0.05;
 ///
 /// It is applied after the plan projection, so it does not shrink with a large
 /// board or vanish in a small window: every layer is pulled apart by the same
-/// readable distance.
+/// readable distance. The `Gaps` toggle decides whether the diagram shows it.
 pub(super) const EXPLODE: f64 = 12.0;
 
 /// Horizontal fan step between successive rows, in points.
@@ -105,18 +115,22 @@ pub(super) const EXPLODE: f64 = 12.0;
 /// its neighbour.
 pub(super) const FAN_RIGHT: f32 = 10.0;
 
-/// The two candidate stack views.
+/// The three candidate stack views.
 ///
-/// [`Cutaway`](StackView::Cutaway) is the default: the near-right quadrant of
-/// the stack is taken off so the laminate faces and copper rows are read in
-/// section. [`Exploded`](StackView::Exploded) fans the rows apart instead.
+/// [`Section`](StackView::Section) is the default: the stack as a 2D cut, one
+/// band per row. [`Cutaway`](StackView::Cutaway) is the same stack in the
+/// cabinet projection with its near-right quadrant taken off, so the laminate
+/// faces and the copper rows are read in the round; [`Exploded`](StackView::Exploded)
+/// fans the projected rows apart instead.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
-pub(super) enum StackView {
+pub(crate) enum StackView {
     /// The exploded deck, fanned horizontally and in depth.
     Exploded,
     /// The stack with its near-right quadrant cut away.
-    #[default]
     Cutaway,
+    /// The vertical section through the board at mid-Y.
+    #[default]
+    Section,
 }
 
 /// Thinnest projected plate, in points.
@@ -184,9 +198,9 @@ pub(super) struct Slab {
     pub(super) holes: Vec<Hole>,
     /// Thickness in screen points.
     pub(super) drop: f32,
-    /// Depth of the top face from the exploded stack's top, in points.
+    /// Depth of the top face from the stack's top, in points, without seams.
     pub(super) elevation: f32,
-    /// How far the explosion pushed this row down, in points.
+    /// The seam below the stack's top this row would sit at with `Gaps` on.
     pub(super) offset: f32,
     /// Whether this is copper, dielectric or a mask/silk skin.
     pub(super) kind: SlabKind,
@@ -212,13 +226,22 @@ pub(super) struct Preview {
     pub(super) lift: f32,
     /// Screen-point height of the exploded stack, gaps included.
     pub(super) stack: f32,
+    /// The rows as section bands, in the stackup's own order.
+    pub(super) bands: Vec<Band>,
+    /// The plate's x span in board millimetres.
+    pub(super) span: [f32; 2],
+    /// The section line's board y, in millimetres.
+    pub(super) mid_y: f32,
+    /// Drill hits the section line crosses.
+    pub(super) hits: Vec<SectionHit>,
 }
 
-/// Builds the slabs, the hole rings and the diagram's extents.
+/// Builds the slabs, the hole rings, the section bands and the diagram's extents.
 pub(super) fn build(
     rows: &[etcharion_model::StackupRow],
     board: &Board,
     bounds: [f32; 4],
+    localizer: &Localizer,
 ) -> Preview {
     let plate = outline::plate(board, size(board, bounds), bounds);
     let rows = &rows[..rows.len().min(MAX_SLABS)];
@@ -232,6 +255,8 @@ pub(super) fn build(
     let (min, max) = plan_extent(&plate.outer);
     let centre = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5];
     let plan = |point: [f64; 2]| project(point, centre);
+    let (span, line) = board_extent(&plate.outer);
+    let mid_y = (line[0] + line[1]) * 0.5;
 
     let drills = drill_holes(board, &plate);
     let marks = drills
@@ -239,16 +264,24 @@ pub(super) fn build(
         .filter(|drill| !drill.cut)
         .map(|drill| hole_ring(drill, &plan))
         .collect();
+    let hits = drills
+        .iter()
+        .filter(|drill| (drill.point[1] - f64::from(mid_y)).abs() <= drill.radius)
+        .map(|drill| SectionHit {
+            centre: drill.point[0] as f32,
+            radius: drill.radius as f32,
+        })
+        .collect();
     let body_shape = FaceShape {
         outer: plate.outer.clone(),
         holes: plate.holes.clone(),
     };
     let mut slabs = Vec::with_capacity(rows.len());
+    let mut bands = Vec::with_capacity(rows.len());
     let mut above = 0.0;
-    let mut offset = 0.0;
     let mut budget = MAX_FACES;
     let mut copper = 0usize;
-    for (row, height) in rows.iter().zip(&heights) {
+    for (index, (row, height)) in rows.iter().zip(&heights).enumerate() {
         let kind = slab_kind(&row.row, board);
         let shades = shades(&row.row, board, kind, copper);
         if kind == SlabKind::Copper {
@@ -275,16 +308,29 @@ pub(super) fn build(
             inlays,
             holes,
             drop: (*height as f32).max(MIN_DROP),
-            elevation: (above + offset) as f32,
-            offset: offset as f32,
+            elevation: above as f32,
+            offset: (EXPLODE * index as f64) as f32,
             kind,
             top: shades.0,
             side: shades.1,
             edge: shades.2,
             inlay: shades.3,
         });
+        bands.push(Band {
+            name: row.row.name.clone(),
+            kind: kind_word(&row.row, board, kind, localizer),
+            thickness: format!("{:.3}", Nm::new(row.row.thickness_nm.max(0)).to_mm()),
+            material: row.row.material.clone(),
+            slab: kind,
+            mm: Nm::new(row.row.thickness_nm.max(0)).to_mm() as f32,
+            fill: if kind == SlabKind::Dielectric {
+                shades.0
+            } else {
+                shades.3
+            },
+            edge: shades.2,
+        });
         above += height;
-        offset += EXPLODE;
     }
 
     Preview {
@@ -293,7 +339,47 @@ pub(super) fn build(
         plan: [(max[0] - min[0]) as f32, (max[1] - min[1]) as f32],
         lift: lift as f32,
         stack: stack as f32,
+        bands,
+        span,
+        mid_y,
+        hits,
     }
+}
+
+/// The plate's x span and y extent in board millimetres.
+fn board_extent(outer: &[[f64; 2]]) -> ([f32; 2], [f32; 2]) {
+    let mut x = [f64::INFINITY, f64::NEG_INFINITY];
+    let mut y = [f64::INFINITY, f64::NEG_INFINITY];
+    for point in outer {
+        x[0] = x[0].min(point[0]);
+        x[1] = x[1].max(point[0]);
+        y[0] = y[0].min(point[1]);
+        y[1] = y[1].max(point[1]);
+    }
+    ([x[0] as f32, x[1] as f32], [y[0] as f32, y[1] as f32])
+}
+
+/// The localised kind word the section prints under a row's name.
+fn kind_word(
+    row: &etcharion_model::StackupLayer,
+    board: &Board,
+    kind: SlabKind,
+    localizer: &Localizer,
+) -> String {
+    let layer = row.layer_index.and_then(|index| board.layers.get(index));
+    let key = match kind {
+        SlabKind::Dielectric => "stackup-kind-dielectric",
+        SlabKind::Skin => match layer.map(|layer| layer.kind()) {
+            Some(LayerKind::SolderMask) => "stackup-kind-mask",
+            _ => "stackup-kind-silk",
+        },
+        SlabKind::Copper => match layer.map(|layer| layer.side) {
+            Some(LayerSide::Top) => "stackup-kind-top",
+            Some(LayerSide::Bottom) => "stackup-kind-bottom",
+            _ => "stackup-kind-inner",
+        },
+    };
+    localizer.tr(key)
 }
 
 /// Applies the cabinet projection, centred on `centre`.

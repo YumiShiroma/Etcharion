@@ -13,12 +13,14 @@
 //! the shell — the sizes, the drill rows, the aperture rows, the net answers —
 //! rebuilt on every one of those frames.
 
-use super::stackup_preview::{self, Slab, StackView};
+use super::stackup_preview::{self, Band, SectionHit, Slab, StackView};
 use crate::shared::SharedBoard;
 use crate::*;
 
 #[path = "stackup_render.rs"]
 mod render;
+#[path = "stackup_section.rs"]
+mod section;
 
 use render::preview;
 
@@ -53,6 +55,34 @@ struct StackupKey {
     bounds: [u32; 4],
 }
 
+/// How the window draws the stack, apart from its data.
+///
+/// The toggles are window state, not stackup state: they never reach the board
+/// and never move the cache key, because the cached copy holds the material and
+/// the arrangement is decided while painting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ViewOptions {
+    /// Which projection the preview draws.
+    pub(crate) mode: StackView,
+    /// Whether a band keeps its own thickness instead of one equal height.
+    pub(crate) real_heights: bool,
+    /// Whether the rows are drawn apart.
+    pub(crate) gaps: bool,
+    /// Whether the rows carry their names.
+    pub(crate) names: bool,
+}
+
+impl Default for ViewOptions {
+    fn default() -> Self {
+        Self {
+            mode: StackView::Section,
+            real_heights: true,
+            gaps: false,
+            names: true,
+        }
+    }
+}
+
 /// What the window shows, built once per stackup edit.
 #[derive(Default)]
 pub(crate) struct StackupView {
@@ -76,6 +106,8 @@ pub(crate) struct StackupView {
     reason: Option<String>,
     /// The diagram's caption.
     preview_label: String,
+    /// The switch and toggle captions.
+    view_labels: ViewLabels,
     /// The stack's row count, for the height bar.
     rows_label: String,
     /// Copper layers and their names, for the link lists.
@@ -87,19 +119,40 @@ pub(crate) struct StackupView {
     rows: Vec<etcharion_model::StackupRow>,
     /// The diagram's slabs, top to bottom.
     slabs: Vec<Slab>,
+    /// The rows as section bands, in the same order as the slabs.
+    bands: Vec<Band>,
     /// Small-via ellipses on the top slab's face.
     holes: Vec<Vec<[f32; 2]>>,
     /// Projected plan extent and the stack's screen height.
     plan: [f32; 2],
-    /// Screen height of the material, without the explosion gaps.
+    /// Screen height of the material, without the seams.
     lift: f32,
     /// Screen height of the exploded stack, gaps included.
     stack: f32,
-    /// Which of the two candidate views the diagram draws.
-    mode: StackView,
+    /// The plate's x span and the section line, in board millimetres.
+    span: [f32; 2],
+    mid_y: f32,
+    /// Drill hits the section line crosses.
+    hits: Vec<SectionHit>,
+    /// How the diagram is drawn: view, heights, gaps and names.
+    options: ViewOptions,
     /// Slabs and holes the last refresh built; zero on a cache hit.
     built: usize,
     built_holes: usize,
+}
+
+/// The switch and toggle captions, one set per language build.
+#[derive(Default)]
+struct ViewLabels {
+    section: String,
+    projected: String,
+    cutaway: String,
+    exploded: String,
+    real_heights: String,
+    gaps: String,
+    names: String,
+    scale: String,
+    line: String,
 }
 
 impl StackupView {
@@ -152,6 +205,17 @@ impl StackupView {
         self.consistent_label = localizer.tr("stackup-consistent");
         self.inconsistent_label = localizer.tr("stackup-inconsistent");
         self.preview_label = localizer.tr("stackup-preview");
+        self.view_labels = ViewLabels {
+            section: localizer.tr("stackup-view-2d"),
+            projected: localizer.tr("stackup-view-25d"),
+            cutaway: localizer.tr("stackup-view-cutaway"),
+            exploded: localizer.tr("stackup-view-exploded"),
+            real_heights: localizer.tr("stackup-real-heights"),
+            gaps: localizer.tr("stackup-gaps"),
+            names: localizer.tr("stackup-names"),
+            scale: localizer.tr("stackup-scale"),
+            line: localizer.tr("stackup-section"),
+        };
         self.copper = board
             .layers
             .iter()
@@ -189,12 +253,16 @@ impl StackupView {
             size[0],
             size[1]
         );
-        let preview = stackup_preview::build(&rows, board, bounds);
+        let preview = stackup_preview::build(&rows, board, bounds, localizer);
         self.slabs = preview.slabs;
+        self.bands = preview.bands;
         self.holes = preview.holes;
         self.plan = preview.plan;
         self.lift = preview.lift;
         self.stack = preview.stack;
+        self.span = preview.span;
+        self.mid_y = preview.mid_y;
+        self.hits = preview.hits;
         self.rows = rows;
 
         self.language.clear();
@@ -506,11 +574,12 @@ fn issues(ui: &mut egui::Ui, view: &StackupView) {
 }
 
 impl Shell {
-    /// Draws and edits the physical stackup, with an isometric preview.
+    /// Draws and edits the physical stackup, with a 2D section and a 2.5D view.
     ///
-    /// The preview is a diagram, not a render: the board outline is projected
-    /// once and each row is a parallelogram at its own height. Editing sits
-    /// above it, so a thickness change is visible in the same window.
+    /// The preview is a diagram, not a render: the 2D pane stacks the rows as
+    /// bands cut at mid-Y, and the 2.5D pair projects the board outline once and
+    /// lifts each row's plate to its own height. Both read the cached copy, so
+    /// editing above still shows a thickness change in the same window.
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
         self.stackup_view.refresh(
             &self.board,
@@ -526,6 +595,7 @@ impl Shell {
             [600.0, 640.0],
         );
         let (board, view, localizer) = (&mut self.board, &mut self.stackup_view, &self.localizer);
+        let theme = self.theme;
         let shown = window.open(&mut open).show(ctx, |ui| {
             header(ui, board, view, localizer);
             ui.separator();
@@ -533,7 +603,7 @@ impl Shell {
             actions(ui, view, board, localizer);
             issues(ui, view);
             ui.separator();
-            preview(ui, view);
+            preview(ui, view, theme);
         });
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("stackup") != Some(&rect)

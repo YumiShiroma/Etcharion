@@ -1,0 +1,219 @@
+//! Section, ruler, toggle and cut-face tests for the Stackup window.
+//!
+//! The window's own table tests live in `stackup_tests.rs`; these cover the 2D
+//! section layout, the drill gaps on the section line, the switches and the
+//! copper foils of the 2.5D cut face. They share the parent module's board
+//! builders, so a fixture stays in one place.
+
+use super::*;
+
+/// A pane a test can lay a section on.
+fn pane() -> egui::Rect {
+    egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(200.0, 300.0))
+}
+
+/// Adds one 0.3 mm drill hit at a board position.
+fn drilled_at(mut board: Board, x_mm: i64, y_mm: i64) -> Board {
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    let code = drill.alloc_aperture(ApertureShape::Circle {
+        diameter: Nm::new(300_000),
+    });
+    let centre = Point::new(Nm::new(x_mm * 1_000_000), Nm::new(y_mm * 1_000_000));
+    drill.add_object(ObjectKind::Flash, code, Nm::ZERO, &[centre], &[]);
+    board.push(drill);
+    board
+}
+
+#[test]
+fn the_section_orders_its_bands_as_the_stackup_does() {
+    let view = refreshed(outlined(board(4)));
+    assert_eq!(view.bands.len(), view.rows.len());
+    let band_names: Vec<&str> = view.bands.iter().map(|band| band.name.as_str()).collect();
+    let row_names: Vec<&str> = view.rows.iter().map(|row| row.row.name.as_str()).collect();
+    assert_eq!(band_names, row_names, "the bands are the stacked rows");
+    let kinds: Vec<SlabKind> = view.bands.iter().map(|band| band.slab).collect();
+    let slabs: Vec<SlabKind> = view.slabs.iter().map(|slab| slab.kind).collect();
+    assert_eq!(kinds, slabs, "a band is the slab it describes");
+    assert_eq!(
+        view.bands
+            .iter()
+            .find(|band| band.slab == SlabKind::Copper)
+            .map(|band| band.kind.as_str()),
+        Some("top"),
+        "the top foil says which side it is on"
+    );
+
+    let heights = section_heights(&view.bands, pane().height(), true, 0.0);
+    let total: f32 = view.bands.iter().map(|band| band.mm).sum();
+    let scale = pane().height() / total;
+    assert_eq!(heights.len(), view.bands.len());
+    for (band, height) in view.bands.iter().zip(&heights) {
+        let real = band.mm * scale;
+        if band.slab == SlabKind::Copper {
+            assert!(*height >= COPPER_MIN, "a foil keeps its two points");
+        } else {
+            assert!(
+                (*height - real).abs() < 0.6,
+                "laminate keeps its own proportion"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_hit_on_the_section_line_cuts_every_band() {
+    let strip = pane();
+    let on = refreshed(drilled_at(outlined(board(2)), 60, 75));
+    assert_eq!(on.hits.len(), 1, "the line crosses the mid-Y hit");
+    let gaps = gap_rects(&on.hits, on.span, strip);
+    assert_eq!(gaps.len(), 1);
+    assert_eq!(gaps[0].top(), strip.top(), "the gap starts at the top band");
+    assert_eq!(gaps[0].bottom(), strip.bottom(), "and ends at the last one");
+    assert!(gaps[0].width() > 0.0, "the hit has a width on the strip");
+
+    let off = refreshed(drilled_at(outlined(board(2)), 60, 20));
+    assert!(off.hits.is_empty(), "a hit off the line is not in the cut");
+    assert!(
+        gap_rects(&off.hits, off.span, strip).is_empty(),
+        "and leaves no gap"
+    );
+}
+
+#[test]
+fn turning_real_heights_off_makes_every_band_equal() {
+    let view = refreshed(outlined(board(4)));
+    let equal = section_heights(&view.bands, pane().height(), false, 0.0);
+    assert!(
+        equal
+            .windows(2)
+            .all(|pair| (pair[0] - pair[1]).abs() < 1e-4),
+        "every row is the same height"
+    );
+    let real = section_heights(&view.bands, pane().height(), true, 0.0);
+    assert!(
+        real.iter().any(|height| (height - real[0]).abs() > 1.0),
+        "real heights do not collapse to one value"
+    );
+}
+
+#[test]
+fn gaps_add_separation_in_both_views() {
+    let view = refreshed(outlined(board(4)));
+    let room = pane().height();
+    let tight = section_heights(&view.bands, room, true, 0.0);
+    let apart = section_heights(&view.bands, room, true, SECTION_GAP);
+    let seams = SECTION_GAP * (apart.len() - 1) as f32;
+    assert!(
+        apart.iter().sum::<f32>() + seams <= room + 1e-3,
+        "the seams and the bands fill the pane without overflowing it"
+    );
+    assert!(
+        apart.iter().sum::<f32>() < tight.iter().sum::<f32>(),
+        "the seams take room from the bands"
+    );
+
+    let last = view.slabs.last().expect("a stack");
+    assert!(
+        (view.stack - (view.lift + last.offset)).abs() < 1e-2,
+        "the 2.5D diagram grows by the same seams"
+    );
+    assert!(view.stack > view.lift, "gaps are visible in the projection");
+}
+
+#[test]
+fn the_ruler_marks_the_start_middle_and_total() {
+    let strip = pane();
+    let view = refreshed(outlined(board(4)));
+    let heights = section_heights(&view.bands, strip.height(), true, 0.0);
+    let marks = ruler_marks(&view.bands, &heights, 0.0, strip);
+    assert_eq!(marks.len(), 3, "start, middle and total");
+    let total: f32 = view.bands.iter().map(|band| band.mm).sum();
+    assert!(marks[0].1.abs() < 1e-4, "the ruler starts at zero");
+    assert!((marks[2].1 - total).abs() < 1e-4, "and ends at the total");
+    assert!(
+        (marks[1].1 - total * 0.5).abs() < total * 0.25,
+        "the middle mark lands near half the stackup"
+    );
+}
+
+#[test]
+fn the_toggles_reach_the_preview_state() {
+    let view = refreshed(board(2));
+    let mut harness = Harness::new_ui_state(
+        |ui, view: &mut StackupView| {
+            crate::Theme::Dark.apply(ui.ctx());
+            super::render::controls(ui, crate::Theme::Dark, view);
+        },
+        view,
+    );
+    harness.run();
+    assert_eq!(harness.state().options.mode, StackView::Section);
+    assert!(!harness.state().options.gaps);
+
+    harness.get_by_label("Gaps").click();
+    harness.run();
+    assert!(harness.state().options.gaps, "Gaps reaches the view");
+    harness.get_by_label("Names").click();
+    harness.run();
+    assert!(!harness.state().options.names, "Names reaches the view");
+    harness.get_by_label("Real heights").click();
+    harness.run();
+    assert!(
+        !harness.state().options.real_heights,
+        "Real heights reaches the view"
+    );
+    harness.get_by_label("2.5D").click();
+    harness.run();
+    assert_eq!(
+        harness.state().options.mode,
+        StackView::Cutaway,
+        "2.5D opens the cutaway"
+    );
+    harness.get_by_label("Exploded").click();
+    harness.run();
+    assert_eq!(harness.state().options.mode, StackView::Exploded);
+    harness.get_by_label("2D").click();
+    harness.run();
+    assert_eq!(harness.state().options.mode, StackView::Section);
+}
+
+#[test]
+fn the_section_line_is_the_board_mid_y() {
+    let view = refreshed(cut_outline(board(2)));
+    assert!(
+        (view.mid_y - 75.0).abs() < 0.5,
+        "the 150 mm test board is cut at 75 mm"
+    );
+    assert!((view.span[0]).abs() < 0.5 && (view.span[1] - 200.0).abs() < 0.5);
+}
+
+#[test]
+fn the_cut_face_is_the_plate_clipped_at_the_cut_lines() {
+    let ring =
+        [(0.0, 0.0), (100.0, 0.0), (120.0, 60.0), (0.0, 60.0)].map(|(x, y)| egui::pos2(x, y));
+    let piece = super::render::quadrant_piece(&ring, 70.0, 20.0);
+    for point in &piece {
+        let (x, y) = (point.x, point.y);
+        let inside = (70.0..=120.0).contains(&x) && (20.0..=60.0).contains(&y);
+        assert!(inside, "the face stays inside the cut");
+    }
+    let slanted = piece.iter().any(|point| point.x > 110.0);
+    assert!(slanted, "the plate edge closes the cut");
+}
+
+#[test]
+fn a_cut_face_spans_the_whole_silhouette() {
+    let hull = vec![
+        egui::pos2(0.0, 0.0),
+        egui::pos2(10.0, 0.0),
+        egui::pos2(12.0, 6.0),
+        egui::pos2(0.0, 6.0),
+    ];
+    let (left, right) = super::render::span_at(&hull, 3.0).expect("the middle row crosses");
+    assert!(left.abs() < 1e-3, "the span starts at the left wall");
+    assert!((right - 11.0).abs() < 0.6, "and ends on the slanted wall");
+    assert!(
+        super::render::span_at(&hull, 7.0).is_none(),
+        "above the cap"
+    );
+}

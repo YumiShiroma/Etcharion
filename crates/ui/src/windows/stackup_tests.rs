@@ -1,5 +1,6 @@
 use super::stackup_preview::{
-    EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SlabKind, THICKNESS_SCALE,
+    COPPER_MIN, EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SECTION_GAP,
+    SlabKind, THICKNESS_SCALE, gap_rects, ruler_marks, section_heights,
 };
 use super::*;
 use egui_kittest::Harness;
@@ -491,23 +492,21 @@ fn four_copper_rows_sit_at_the_stackup_elevations() {
         "four copper foils survive the art pass"
     );
     let mut above = 0.0;
-    let mut offset = 0.0;
-    for (slab, row) in view.slabs.iter().zip(&view.rows) {
+    for (index, (slab, row)) in view.slabs.iter().zip(&view.rows).enumerate() {
         let expected = Nm::new(row.row.thickness_nm).to_mm() * THICKNESS_SCALE;
         assert!(
             (slab.drop as f64 - expected).abs() < 1e-3,
             "the slab follows its row thickness"
         );
         assert!(
-            (slab.elevation as f64 - (above + offset)).abs() < 1e-2,
-            "the face sits below the material above it and the explosion"
+            (slab.elevation as f64 - above).abs() < 1e-2,
+            "the face sits below the material above it, seam or not"
         );
         assert!(
-            (slab.offset as f64 - offset).abs() < 1e-3,
-            "the row carries its own explosion offset"
+            (slab.offset as f64 - EXPLODE * index as f64).abs() < 1e-3,
+            "the row carries the seam the Gaps toggle would open"
         );
         above += slab.drop as f64;
-        offset += EXPLODE;
     }
     assert!(
         (view.lift - above as f32).abs() < 1e-2,
@@ -817,7 +816,7 @@ fn drawing_the_window_leaves_the_board_revision_alone() {
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                 actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                 issues(ui, &probe.view);
-                preview(ui, &mut probe.view);
+                preview(ui, &mut probe.view, crate::Theme::Dark);
             });
         },
         Probe::new(10),
@@ -846,7 +845,7 @@ fn the_title_bar_closes_the_window_on_the_first_frames() {
                 .show(ui.ctx(), |ui| {
                     header(ui, &mut probe.board, &probe.view, &probe.localizer);
                     rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
-                    preview(ui, &mut probe.view);
+                    preview(ui, &mut probe.view, crate::Theme::Dark);
                 });
         },
         Probe::new(10),
@@ -896,7 +895,7 @@ fn the_stackup_window_measures_its_frames() {
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                 actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                 issues(ui, &probe.view);
-                preview(ui, &mut probe.view);
+                preview(ui, &mut probe.view, crate::Theme::Dark);
             });
         });
         output.textures_delta.clear();
@@ -913,7 +912,8 @@ fn the_stackup_window_measures_its_frames() {
     for frame in 0..30 {
         let started = std::time::Instant::now();
         let mut output = ctx.run_ui(input(frame), |ui| {
-            egui::CentralPanel::default().show(ui, |ui| preview(ui, &mut probe.view));
+            egui::CentralPanel::default()
+                .show(ui, |ui| preview(ui, &mut probe.view, crate::Theme::Dark));
         });
         output.textures_delta.clear();
         draws.push(started.elapsed().as_secs_f64() * 1000.0);
@@ -931,18 +931,22 @@ fn the_stackup_window_measures_its_frames() {
 }
 
 #[test]
-fn the_cutaway_is_the_default_view() {
+fn the_section_is_the_default_view() {
     let view = StackupView::default();
-    assert_eq!(view.mode, StackView::Cutaway);
-    let view = StackupView {
-        mode: StackView::Exploded,
-        ..StackupView::default()
-    };
-    assert_eq!(
-        view.mode,
-        StackView::Exploded,
-        "both candidates are offered"
-    );
+    assert_eq!(view.options.mode, StackView::Section);
+    assert!(view.options.real_heights, "a fresh view keeps real heights");
+    assert!(!view.options.gaps, "a fresh view draws the stack tight");
+    assert!(view.options.names, "a fresh view names its rows");
+    for mode in [StackView::Cutaway, StackView::Exploded] {
+        let view = StackupView {
+            options: super::ViewOptions {
+                mode,
+                ..super::ViewOptions::default()
+            },
+            ..StackupView::default()
+        };
+        assert_eq!(view.options.mode, mode, "both 2.5D views are offered");
+    }
 }
 
 #[test]
@@ -965,33 +969,5 @@ fn the_fan_slides_each_row_right_and_stays_centred() {
     );
 }
 
-#[test]
-fn the_cut_face_is_the_plate_clipped_at_the_cut_lines() {
-    let ring =
-        [(0.0, 0.0), (100.0, 0.0), (120.0, 60.0), (0.0, 60.0)].map(|(x, y)| egui::pos2(x, y));
-    let piece = super::render::quadrant_piece(&ring, 70.0, 20.0);
-    for point in &piece {
-        let (x, y) = (point.x, point.y);
-        let inside = (70.0..=120.0).contains(&x) && (20.0..=60.0).contains(&y);
-        assert!(inside, "the face stays inside the cut");
-    }
-    let slanted = piece.iter().any(|point| point.x > 110.0);
-    assert!(slanted, "the plate edge closes the cut");
-}
-
-#[test]
-fn a_cut_face_spans_the_whole_silhouette() {
-    let hull = vec![
-        egui::pos2(0.0, 0.0),
-        egui::pos2(10.0, 0.0),
-        egui::pos2(12.0, 6.0),
-        egui::pos2(0.0, 6.0),
-    ];
-    let (left, right) = super::render::span_at(&hull, 3.0).expect("the middle row crosses");
-    assert!(left.abs() < 1e-3, "the span starts at the left wall");
-    assert!((right - 11.0).abs() < 0.6, "and ends on the slanted wall");
-    assert!(
-        super::render::span_at(&hull, 7.0).is_none(),
-        "above the cap"
-    );
-}
+#[path = "stackup_section_tests.rs"]
+mod section;
