@@ -137,6 +137,57 @@ fn the_ruler_marks_the_start_middle_and_total() {
 }
 
 #[test]
+fn the_cut_face_shows_one_foil_line_per_copper_row() {
+    let view = refreshed(outlined(board(4)));
+    let ring = [
+        egui::pos2(0.0, 0.0),
+        egui::pos2(200.0, 0.0),
+        egui::pos2(200.0, 100.0),
+        egui::pos2(0.0, 100.0),
+    ];
+    let face = super::render::quadrant_piece(&ring, 100.0, 50.0);
+    let foils = super::render::cut_foils(&face, 50.0, &view);
+    let copper: Vec<_> = view
+        .slabs
+        .iter()
+        .filter(|slab| slab.kind == SlabKind::Copper)
+        .collect();
+    assert_eq!(foils.len(), copper.len(), "one line per copper row");
+    for (index, (from, to, _)) in foils.iter().enumerate() {
+        assert!(to.x > from.x, "the line spans the cut face");
+        assert!(
+            from.y >= 50.0 + copper[index].elevation,
+            "the line sits at its row's elevation"
+        );
+        assert!(
+            from.y <= 50.0 + copper[index].elevation + copper[index].drop,
+            "and stays inside the row's band"
+        );
+    }
+}
+
+#[test]
+fn a_drill_on_the_cut_keeps_the_half_the_board_has() {
+    let ring = [
+        egui::pos2(0.0, 0.0),
+        egui::pos2(40.0, 0.0),
+        egui::pos2(40.0, 40.0),
+        egui::pos2(0.0, 40.0),
+    ];
+    let kept = super::render::kept_piece(&ring, 20.0, 20.0);
+    assert!(!kept.is_empty(), "the near half survives the cut");
+    assert!(
+        kept.iter()
+            .all(|point| point.x <= 20.0 + 1e-3 && point.y <= 20.0 + 1e-3),
+        "nothing is drawn past the cut lines"
+    );
+    assert!(
+        kept.iter().any(|point| point.x > 19.0) && kept.iter().any(|point| point.y > 19.0),
+        "the ring still reaches the cut"
+    );
+}
+
+#[test]
 fn the_toggles_reach_the_preview_state() {
     let view = refreshed(board(2));
     let mut harness = Harness::new_ui_state(

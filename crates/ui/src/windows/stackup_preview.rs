@@ -94,9 +94,10 @@ const DEPTH: [f64; 2] = [0.78, 0.58];
 ///
 /// The height stays proportional to the stored rows, so a thicker core is a
 /// thicker plate and the height bar's millimetres are the board's own. A real
-/// 0.740 mm stack is only about 27 points here, which is why the bar is drawn
-/// as a separate rule rather than pretending to be the projection's scale.
-pub(super) const THICKNESS_SCALE: f64 = 36.0;
+/// 0.740 mm stack is about 89 points here: enough for the cut face to carry its
+/// foils and names, and still short enough that the bar is drawn as a separate
+/// rule rather than pretending to be the projection's scale.
+pub(super) const THICKNESS_SCALE: f64 = 120.0;
 
 /// A mask or silk row is a skin, never a full-thickness plate.
 const SKIN_MM: f64 = 0.05;

@@ -5,10 +5,13 @@
 //! board's own artwork built. The fan slides each row right; the cutaway keeps
 //! every plate but the near-right quadrant and fills the removed chunk with the
 //! plate's own outline, so the section is the stack cut rather than a screen
-//! rectangle. A copper row gets a foil rule along its band on the cut face.
+//! rectangle. A drill hit whose ring reaches the cut shows the half of its ring
+//! the board still has; the foils on the cut face are one line per copper row at
+//! that row's elevation, straight from the same slabs.
 //!
 //! The switches never reach the cache: `Gaps` decides whether the rows' own seam
-//! is drawn, and `2D` hands the pane to the section painter.
+//! is drawn, `Names` whether the cut face carries the row names, and `2D` hands
+//! the pane to the section painter.
 
 use super::StackupView;
 use super::stackup_preview::{self, FAN_RIGHT, SlabKind, StackView};
@@ -26,6 +29,9 @@ const CUT_Y: f32 = 0.42;
 /// Width reserved at the diagram's left for the height bar and its labels.
 const BAR_SPACE: f32 = 92.0;
 
+/// Width reserved at the diagram's right for the cut face's row names.
+const NAME_SPACE: f32 = 88.0;
+
 /// Shortest height bar that is still readable, in points.
 const BAR_MIN: f32 = 44.0;
 
@@ -34,6 +40,12 @@ const BAR_MARGIN: f32 = 24.0;
 
 /// The hole and cutout fill.
 const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
+
+/// The plating around a drill's kept ring on the cut face.
+const PLATING: egui::Color32 = egui::Color32::from_rgb(185, 114, 60);
+
+/// The row names beside the cut face.
+const NAME_INK: egui::Color32 = egui::Color32::from_gray(150);
 
 /// One point: wide enough that the cut line of every layer reads against the
 /// window's dark background on its own.
@@ -154,7 +166,8 @@ fn isometric(ui: &mut egui::Ui, view: &StackupView) {
     // narrow window does not leave the preview swimming in empty space. The
     // left margin holds the height bar and its labels. The plan is scaled, the
     // stack's screen-point height is added as it stands.
-    let paper = (available - 16.0 - BAR_SPACE).max(40.0);
+    let names = if view.options.names { NAME_SPACE } else { 0.0 };
+    let paper = (available - 16.0 - BAR_SPACE - names).max(40.0);
     let by_width = paper / horizontal;
     let span = drawn(view);
     let natural = plan_depth * by_width + span + BAR_MARGIN;
@@ -224,7 +237,7 @@ fn paint_exploded(
     for (index, slab) in view.slabs.iter().enumerate().rev() {
         let shift = fan_offset(index, rows);
         let row = |point: [f32; 2], down: f32| screen(point, down) + shift;
-        paint_slab(painter, slab, &row, depth(view, slab));
+        paint_slab(painter, slab, &row, depth(view, slab), None);
     }
     let shift = fan_offset(0, rows);
     for ring in &view.holes {
@@ -280,9 +293,16 @@ fn paint_cutaway(
     let cut_y = bounds.top() + bounds.height() * CUT_Y;
     let face = quadrant_piece(&outline, cut_x, cut_y);
 
-    // Plates first: the section only paints where the quadrant took them away.
+    // Plates first: a drill keeps the half of its ring outside the removed
+    // quadrant, which is the half the board still has.
     for slab in view.slabs.iter().rev() {
-        paint_slab(painter, slab, screen, depth(view, slab));
+        paint_slab(
+            painter,
+            slab,
+            screen,
+            depth(view, slab),
+            Some([cut_x, cut_y]),
+        );
     }
     for ring in &view.holes {
         painter.add(egui::Shape::convex_polygon(
@@ -298,27 +318,69 @@ fn paint_cutaway(
     // One clipped-plate face per plate, bottom-up: each is the plate's own
     // outline inside the quadrant, lifted to that plate's elevation. The
     // union is the removed chunk and stops on the outline, so nothing can
-    // reach past the board. A copper row gets its foil rule along the band.
+    // reach past the board.
     for slab in view.slabs.iter().rev() {
         let raised: Vec<egui::Pos2> = face
             .iter()
             .map(|point| egui::pos2(point.x, point.y + depth(view, slab)))
             .collect();
         fill_face(painter, &raised, slab.side, slab.edge);
-        if slab.kind != SlabKind::Copper {
-            continue;
-        }
-        let Some((left, right)) = span_at(&face, cut_y + 0.5) else {
-            continue;
-        };
-        let left = left.max(cut_x);
-        if right > left {
-            let y = cut_y + depth(view, slab);
-            painter.line_segment(
-                [egui::pos2(left, y), egui::pos2(right, y)],
-                egui::Stroke::new(EDGE, slab.inlay),
-            );
-        }
+    }
+    for (from, to, colour) in cut_foils(&face, cut_y, view) {
+        painter.line_segment([from, to], egui::Stroke::new(EDGE, colour));
+    }
+    if view.options.names {
+        paint_names(painter, &face, cut_y, view);
+    }
+}
+
+/// One foil line per copper row, across the cut face at the row's elevation.
+pub(super) fn cut_foils(
+    face: &[egui::Pos2],
+    cut_y: f32,
+    view: &StackupView,
+) -> Vec<(egui::Pos2, egui::Pos2, egui::Color32)> {
+    view.slabs
+        .iter()
+        .filter(|slab| slab.kind == SlabKind::Copper)
+        .filter_map(|slab| {
+            // The line crosses the face at the foil's own depth into the plate,
+            // so the two slanted walls of the cut give it its own width.
+            let local = cut_y + slab.drop * 0.5;
+            let (left, right) = span_at(face, local)?;
+            let y = local + depth(view, slab);
+            Some((egui::pos2(left, y), egui::pos2(right, y), slab.inlay))
+        })
+        .collect()
+}
+
+/// The row names beside the cut face, with `Names` on.
+///
+/// The names are spread over the cut face's own height instead of sitting at
+/// each row's elevation: a 35 µm foil is a few points from its neighbour, and
+/// two labels there would overlap into one line. The spread keeps every row's
+/// name readable and still runs top to bottom in the stackup's order.
+fn paint_names(painter: &egui::Painter, face: &[egui::Pos2], cut_y: f32, view: &StackupView) {
+    let right = face
+        .iter()
+        .map(|point| point.x)
+        .fold(f32::NEG_INFINITY, f32::max);
+    if !right.is_finite() || view.bands.is_empty() {
+        return;
+    }
+    let x = (right + 8.0).min(painter.clip_rect().right() - 4.0);
+    let top = cut_y;
+    let height = drawn(view).max(1.0);
+    let step = height / view.bands.len() as f32;
+    for (index, band) in view.bands.iter().enumerate() {
+        let y = top + step * (index as f32 + 0.5);
+        painter.text(
+            egui::pos2(x, y),
+            egui::Align2::LEFT_CENTER,
+            band.name.as_str(),
+            egui::FontId::proportional(9.0),
+            NAME_INK,
+        );
     }
 }
 
@@ -364,12 +426,19 @@ fn fill_face(
 /// the section on the board: the two straight edges come from the cut lines,
 /// the rest is the plate's outline.
 pub(super) fn quadrant_piece(ring: &[egui::Pos2], cut_x: f32, cut_y: f32) -> Vec<egui::Pos2> {
-    let right = clip_axis(ring, true, cut_x);
-    clip_axis(&right, false, cut_y)
+    let right = clip_axis(ring, true, cut_x, true);
+    clip_axis(&right, false, cut_y, true)
 }
 
-/// Keeps the part of a ring at or past one axis-aligned cut line.
-fn clip_axis(ring: &[egui::Pos2], horizontal: bool, value: f32) -> Vec<egui::Pos2> {
+/// The part of a projected ring the board keeps: the complement of
+/// [`quadrant_piece`], so a drill on the cut shows the half that remains.
+pub(super) fn kept_piece(ring: &[egui::Pos2], cut_x: f32, cut_y: f32) -> Vec<egui::Pos2> {
+    let left = clip_axis(ring, true, cut_x, false);
+    clip_axis(&left, false, cut_y, false)
+}
+
+/// Keeps the part of a ring at or past one axis-aligned cut line, or before it.
+fn clip_axis(ring: &[egui::Pos2], horizontal: bool, value: f32, above: bool) -> Vec<egui::Pos2> {
     let coord = |point: egui::Pos2| {
         if horizontal { point.x } else { point.y }
     };
@@ -377,7 +446,7 @@ fn clip_axis(ring: &[egui::Pos2], horizontal: bool, value: f32) -> Vec<egui::Pos
     for index in 0..ring.len() {
         let a = ring[index];
         let b = ring[(index + 1) % ring.len()];
-        let (a_in, b_in) = (coord(a) >= value, coord(b) >= value);
+        let (a_in, b_in) = ((coord(a) >= value) == above, (coord(b) >= value) == above);
         if a_in {
             kept.push(a);
         }
@@ -441,11 +510,15 @@ fn height_bar(
 }
 
 /// Draws one solid plate: its side wall, its top face and its drill cuts.
+///
+/// `clip` is the cutaway's two cut lines: a drill that reaches them keeps only
+/// the part of its ring on the board's side.
 fn paint_slab(
     painter: &egui::Painter,
     slab: &stackup_preview::Slab,
     screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
     depth: f32,
+    clip: Option<[f32; 2]>,
 ) {
     paint_wall(painter, &slab.body, screen, depth, slab.drop, slab.side);
     // The foot's edge draws the layer's cut line below the wall; the top's edge
@@ -468,15 +541,23 @@ fn paint_slab(
             .iter()
             .map(|point| screen(*point, depth))
             .collect();
+        let ring = match clip {
+            Some([cut_x, cut_y]) => kept_piece(&ring, cut_x, cut_y),
+            None => ring,
+        };
         if ring.len() < 3 {
             continue;
         }
         hole_wall(painter, &ring, slab.drop);
-        painter.add(egui::Shape::convex_polygon(
-            ring,
-            HOLE_FILL,
-            egui::Stroke::NONE,
-        ));
+        if clip.is_some() {
+            fill_face(painter, &ring, HOLE_FILL, PLATING);
+        } else {
+            painter.add(egui::Shape::convex_polygon(
+                ring,
+                HOLE_FILL,
+                egui::Stroke::NONE,
+            ));
+        }
     }
 }
 
