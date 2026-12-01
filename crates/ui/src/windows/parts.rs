@@ -424,6 +424,50 @@ mod tests {
     }
 
     #[test]
+    fn an_armed_part_delete_confirms_the_picks_it_counted() {
+        let mut board = crate::shared::SharedBoard::new(padded_board());
+        let mut history = etcharion_ops::History::new(8);
+        for reference in ["R1", "R2"] {
+            create_quick_part(
+                &mut board,
+                &mut history,
+                &[(0, 0)],
+                LayerSide::Top,
+                reference,
+            )
+            .expect("one pad makes a part");
+        }
+        let depth = history.depth();
+        // Arming clears the board set: a part set is what the right button
+        // counts, and it starts empty.
+        let mut part_picks = Vec::new();
+        assert_eq!(
+            crate::commands::refusal(
+                crate::Pending::DeletePart,
+                crate::commands::confirmation_count(
+                    crate::Pending::DeletePart,
+                    part_picks.len(),
+                    0,
+                ),
+            ),
+            Some("part-delete-needs-part"),
+            "an empty part set is refused"
+        );
+        toggle_part_pick(&mut part_picks, 0);
+        toggle_part_pick(&mut part_picks, 1);
+        let count =
+            crate::commands::confirmation_count(crate::Pending::DeletePart, part_picks.len(), 0);
+        assert_eq!(
+            crate::commands::refusal(crate::Pending::DeletePart, count),
+            None,
+            "two collected parts confirm"
+        );
+        assert_eq!(delete_parts(&mut board, &mut history, &part_picks), 2);
+        assert!(board.components.is_empty(), "both collected parts are gone");
+        assert_eq!(history.depth(), depth + 1, "the set is one undo step");
+    }
+
+    #[test]
     fn deleting_a_stale_index_changes_nothing() {
         let mut board = crate::shared::SharedBoard::new(padded_board());
         let mut history = etcharion_ops::History::new(8);

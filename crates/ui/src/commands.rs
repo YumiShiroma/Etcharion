@@ -226,6 +226,17 @@ impl Picks {
     }
 }
 
+/// The collection a command's confirmation must count.
+///
+/// A part set lives beside the board selection, so a part command that counted
+/// the board slots would refuse every confirmation the operator collected.
+pub(crate) const fn confirmation_count(command: Pending, parts: usize, selection: usize) -> usize {
+    match command {
+        Pending::DeletePart => parts,
+        _ => selection,
+    }
+}
+
 /// Why a command cannot run with `count` collected objects, if it cannot.
 ///
 /// The message names the count the command needs, so a wrong pick keeps the

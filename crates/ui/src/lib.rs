@@ -67,6 +67,7 @@ mod panels;
 mod panic_guard;
 mod part_frame;
 mod parts_view;
+mod pending;
 mod picking;
 mod placement;
 mod places;
