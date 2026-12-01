@@ -11,12 +11,16 @@
 //! per millimetre.
 //!
 //! Gaps in the strip are the drill hits the section line crosses, at the hit's
-//! own x in the document. A plated hit (a via or a plated tool) gets copper
-//! walls, a non-plated one gets a bare laminate edge.
+//! own x in the document. Hits drawn within a few points of each other are one
+//! gap, so a row of closely spaced hits is a hole in the board rather than a set
+//! of stripes; a merged gap gets one wall on each side, in copper when any hit
+//! in it is plated, and the caption says how many hits it covers. The bands
+//! touch, and the only thing between two rows is a one-point edge line.
 
 use super::StackupView;
 use super::stackup_preview::{
-    Band, SECTION_GAP, SectionHit, SectionNote, SlabKind, gap_rects, ruler_marks, section_heights,
+    BAND_EDGE, Band, SECTION_GAP, SectionGap, SectionNote, band_rects, gap_rects, ruler_marks,
+    section_heights,
 };
 use crate::*;
 
@@ -82,12 +86,13 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
     painter.rect_filled(rect, 4.0, PAPER);
     let gap = if view.options.gaps { SECTION_GAP } else { 0.0 };
     let heights = section_heights(&view.bands, strip.height(), view.options.real_heights, gap);
-    paint_caption(&painter, rect, strip, view, &heights, localizer);
+    let gaps = gap_rects(view.section.hits(), view.span, strip);
+    paint_caption(&painter, rect, strip, view, &heights, &gaps, localizer);
     if view.section.crossed() {
         paint_bands(&painter, strip, view, &heights, gap);
     }
     paint_frame(&painter, strip);
-    paint_gaps(&painter, strip, view.section.hits(), view.span);
+    paint_gaps(&painter, &gaps);
     paint_empty_note(&painter, strip, view);
     paint_ruler(&painter, rect, strip, view, &heights, gap);
 }
@@ -109,6 +114,7 @@ fn paint_caption(
     strip: egui::Rect,
     view: &StackupView,
     heights: &[f32],
+    gaps: &[SectionGap],
     localizer: &Localizer,
 ) {
     let total: f32 = view.bands.iter().map(|band| band.mm.max(0.0)).sum();
@@ -128,6 +134,18 @@ fn paint_caption(
             ("hits", view.section.count().to_string()),
         ],
     );
+    // A gap that merged several hits says how many it covers, so the count the
+    // caption states is still readable at the scale the gap was drawn at.
+    let merged: Vec<String> = gaps
+        .iter()
+        .filter(|gap| gap.hits > 1)
+        .map(|gap| format!("×{}", gap.hits))
+        .collect();
+    let line = if merged.is_empty() {
+        line
+    } else {
+        format!("{line} · {}", merged.join(" "))
+    };
     painter.text(
         egui::pos2(rect.right() - PAD, strip.top() - CAPTION_HEIGHT * 0.75),
         egui::Align2::RIGHT_CENTER,
@@ -137,7 +155,12 @@ fn paint_caption(
     );
 }
 
-/// One filled band per row, with its labels and its cut line.
+/// One filled band per row, with its labels and the edge between the rows.
+///
+/// The fills go into one mesh so two rows share their boundary: two abutting
+/// rectangles feather into the background and the strip reads as stripes with a
+/// gutter after all. Nothing is stroked around a band; only the seam between two
+/// bands gets a line, one point wide.
 fn paint_bands(
     painter: &egui::Painter,
     strip: egui::Rect,
@@ -145,25 +168,33 @@ fn paint_bands(
     heights: &[f32],
     gap: f32,
 ) {
-    let mut top = strip.top();
-    for (band, height) in view.bands.iter().zip(heights) {
-        let band_rect = egui::Rect::from_min_size(
-            egui::pos2(strip.left(), top),
-            egui::vec2(strip.width(), *height),
+    let rects = band_rects(strip, heights, gap);
+    let mut mesh = egui::Mesh::default();
+    for (rect, band) in rects.iter().zip(&view.bands) {
+        let base = mesh.vertices.len() as u32;
+        for point in [
+            rect.left_top(),
+            rect.right_top(),
+            rect.right_bottom(),
+            rect.left_bottom(),
+        ] {
+            mesh.colored_vertex(point, band.fill);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+        mesh.add_triangle(base, base + 2, base + 3);
+    }
+    painter.add(egui::Shape::mesh(mesh));
+    for (index, pair) in rects.windows(2).enumerate() {
+        let y = pair[0].bottom();
+        painter.line_segment(
+            [egui::pos2(strip.left(), y), egui::pos2(strip.right(), y)],
+            egui::Stroke::new(BAND_EDGE, view.bands[index].edge),
         );
-        painter.rect_filled(band_rect, 0.0, band.fill);
-        if band.slab != SlabKind::Dielectric {
-            painter.rect_stroke(
-                band_rect,
-                0.0,
-                egui::Stroke::new(1.0, band.edge),
-                egui::StrokeKind::Inside,
-            );
+    }
+    if view.options.names {
+        for (band_rect, band) in rects.iter().zip(&view.bands) {
+            paint_labels(painter, *band_rect, band);
         }
-        if view.options.names {
-            paint_labels(painter, band_rect, band);
-        }
-        top += height + gap;
     }
 }
 
@@ -212,20 +243,23 @@ fn paint_labels(painter: &egui::Painter, band_rect: egui::Rect, band: &Band) {
     );
 }
 
-/// The drill hits on the line, as gaps through every band.
-fn paint_gaps(painter: &egui::Painter, strip: egui::Rect, hits: &[SectionHit], span: [f32; 2]) {
-    for gap in gap_rects(hits, span, strip) {
-        painter.rect_filled(gap, 0.0, HOLE_FILL);
-    }
-    for hit in hits {
-        let wall = if hit.plated { PLATING } else { BARE_WALL };
-        for gap in gap_rects(std::slice::from_ref(hit), span, strip) {
-            for x in [gap.left(), gap.right()] {
-                painter.line_segment(
-                    [egui::pos2(x, gap.top()), egui::pos2(x, gap.bottom())],
-                    egui::Stroke::new(1.0, wall),
-                );
-            }
+/// The merged gaps on the line: one fill and one wall on each side.
+///
+/// A gap is one hole, whatever the number of hits merged into it, so nothing is
+/// drawn inside it: no wall per hit and no separator between them. The wall is
+/// copper when any of the hits that made the gap is plated, and bare otherwise.
+fn paint_gaps(painter: &egui::Painter, gaps: &[SectionGap]) {
+    for gap in gaps {
+        painter.rect_filled(gap.rect, 0.0, HOLE_FILL);
+        let wall = if gap.plated { PLATING } else { BARE_WALL };
+        for x in [gap.rect.left(), gap.rect.right()] {
+            painter.line_segment(
+                [
+                    egui::pos2(x, gap.rect.top()),
+                    egui::pos2(x, gap.rect.bottom()),
+                ],
+                egui::Stroke::new(BAND_EDGE, wall),
+            );
         }
     }
 }

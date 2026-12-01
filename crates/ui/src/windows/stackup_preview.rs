@@ -16,7 +16,8 @@
 //! crosses. The section painter therefore reads the stackup and the board's own
 //! drill layer, never a drawn draft. The section is one strip across the whole
 //! document, not a column per body: the bands run the board's full width and a
-//! hole is a gap at its own x.
+//! hole is a gap at its own x. Hits the line crosses within a few points of each
+//! other are one gap, not one stripe per hit.
 //!
 //! A document is not necessarily one board. Every top-level outline ring is a
 //! body, so a 2×2 panel draws four plates and every plate keeps its own cutouts
@@ -58,11 +59,13 @@ use artwork::FaceShape;
 pub(crate) use line::{Drill, SectionModel, SectionNote};
 use outline::Plate;
 
-/// The copper floor is asserted by the section tests only.
+pub(super) use section::{
+    BAND_EDGE, Band, SECTION_GAP, SectionGap, band_rects, gap_rects, ruler_marks, section_heights,
+};
+/// The copper floor, one hit and the merge distance are asserted by the section
+/// tests only.
 #[cfg(test)]
-pub(super) use section::COPPER_MIN;
-pub(super) use section::SectionHit;
-pub(super) use section::{Band, SECTION_GAP, gap_rects, ruler_marks, section_heights};
+pub(super) use section::{COPPER_MIN, MERGE_GAP, SectionHit};
 
 /// Slabs (stackup rows) the preview builds at most.
 ///

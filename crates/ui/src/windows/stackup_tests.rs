@@ -1,6 +1,7 @@
 use super::stackup_preview::{
-    COPPER_MIN, EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS, SECTION_GAP,
-    SlabKind, THICKNESS_SCALE, gap_rects, ruler_marks, section_heights,
+    BAND_EDGE, COPPER_MIN, EXPLODE, HOLE_CUT_MIN_MM, MAX_HOLES, MAX_OUTLINE_POINTS, MAX_SLABS,
+    MERGE_GAP, SECTION_GAP, SectionHit, SlabKind, THICKNESS_SCALE, band_rects, gap_rects,
+    ruler_marks, section_heights,
 };
 use super::*;
 use egui_kittest::Harness;

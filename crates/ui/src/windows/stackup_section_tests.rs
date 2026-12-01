@@ -123,11 +123,16 @@ fn the_section_draws_one_band_rather_than_one_per_body() {
     );
     let strip = pane();
     let gaps = gap_rects(hits, view.span, strip);
-    assert_eq!(gaps.len(), hits.len());
+    assert_eq!(gaps.len(), hits.len(), "two far-apart hits stay two gaps");
     for gap in &gaps {
-        assert_eq!(gap.top(), strip.top(), "every band spans the whole strip");
-        assert_eq!(gap.bottom(), strip.bottom());
-        assert!(gap.width() > 0.0);
+        assert_eq!(
+            gap.rect.top(),
+            strip.top(),
+            "every band spans the whole strip"
+        );
+        assert_eq!(gap.rect.bottom(), strip.bottom());
+        assert!(gap.rect.width() > 0.0);
+        assert_eq!(gap.hits, 1, "each gap covers one hit");
     }
 }
 
@@ -142,10 +147,10 @@ fn hole_gaps_sit_at_their_own_x() {
     for (hit, gap) in hits.iter().zip(&gaps) {
         let expected = strip.left() + (hit.centre - view.span[0]) / width * strip.width();
         assert!(
-            (gap.center().x - expected).abs() < 0.01,
+            (gap.rect.center().x - expected).abs() < 0.01,
             "hit at {} drew at {}, expected {expected}",
             hit.centre,
-            gap.center().x
+            gap.rect.center().x
         );
     }
 }
@@ -158,9 +163,20 @@ fn a_hit_on_the_section_line_cuts_every_band() {
     let hits = on.section.hits();
     let gaps = gap_rects(hits, on.span, strip);
     assert_eq!(gaps.len(), 1);
-    assert_eq!(gaps[0].top(), strip.top(), "the gap starts at the top band");
-    assert_eq!(gaps[0].bottom(), strip.bottom(), "and ends at the last one");
-    assert!(gaps[0].width() > 0.0, "the hit has a width on the strip");
+    assert_eq!(
+        gaps[0].rect.top(),
+        strip.top(),
+        "the gap starts at the top band"
+    );
+    assert_eq!(
+        gaps[0].rect.bottom(),
+        strip.bottom(),
+        "and ends at the last one"
+    );
+    assert!(
+        gaps[0].rect.width() > 0.0,
+        "the hit has a width on the strip"
+    );
 
     let mut off = refreshed(drilled_at(outlined(board(2)), 60, 20));
     off.set_section_y(75.0);
@@ -172,6 +188,86 @@ fn a_hit_on_the_section_line_cuts_every_band() {
     assert!(
         gap_rects(off.section.hits(), off.span, strip).is_empty(),
         "and leaves no gap"
+    );
+}
+
+/// One hit of the test strip, at `x` points along its span.
+fn hit_at(x: f32, plated: bool) -> SectionHit {
+    SectionHit {
+        centre: x,
+        radius: 0.15,
+        plated,
+    }
+}
+
+#[test]
+fn the_section_merges_hits_within_three_points() {
+    let strip = pane();
+    let span = [0.0, strip.width()];
+    let hits = [
+        hit_at(100.0, true),
+        hit_at(101.0, false),
+        hit_at(190.0, false),
+    ];
+    let gaps = gap_rects(&hits, span, strip);
+    assert_eq!(
+        gaps.len(),
+        2,
+        "two close hits are one gap, the far one its own"
+    );
+    assert_eq!(gaps[0].hits, 2, "the merged gap reports the hits it covers");
+    assert!(
+        gaps[0].plated,
+        "one wall on each side, copper because a hit in it is plated"
+    );
+    assert_eq!(gaps[1].hits, 1);
+    assert!(!gaps[1].plated, "a bare hit keeps a bare wall");
+    assert!(
+        gaps[0].rect.width() > 2.4,
+        "the merged gap spans both hits, not just the first"
+    );
+    assert!(
+        gaps.windows(2)
+            .all(|pair| pair[1].rect.left() > pair[0].rect.right()),
+        "no gap is nested in another: one wall each side and nothing inside"
+    );
+
+    let far = [hit_at(100.0, false), hit_at(100.0 + MERGE_GAP * 3.0, false)];
+    assert_eq!(
+        gap_rects(&far, span, strip).len(),
+        2,
+        "hits further apart than {MERGE_GAP} points stay two gaps"
+    );
+}
+
+#[test]
+fn bands_touch_with_only_a_one_point_edge_between_them() {
+    let strip = pane();
+    let view = refreshed(outlined(board(4)));
+    let heights = section_heights(&view.bands, strip.height(), true, 0.0);
+    let rects = band_rects(strip, &heights, 0.0);
+    assert_eq!(rects.len(), view.bands.len());
+    assert_eq!(
+        rects[0].top(),
+        strip.top(),
+        "the first band starts the strip"
+    );
+    for pair in rects.windows(2) {
+        let gutter = pair[1].top() - pair[0].bottom();
+        assert!(
+            gutter.abs() < 1e-4,
+            "two bands touch, their gutter is {gutter}"
+        );
+        assert!(gutter <= BAND_EDGE, "no gutter wider than the edge line");
+    }
+    assert!(
+        (0.5..=1.0).contains(&BAND_EDGE),
+        "the edge between two rows is one point, not a gutter"
+    );
+    let apart = band_rects(strip, &heights, SECTION_GAP);
+    assert!(
+        (apart[1].top() - apart[0].bottom() - SECTION_GAP).abs() < 1e-4,
+        "the Gaps toggle alone opens a seam between the bands"
     );
 }
 
