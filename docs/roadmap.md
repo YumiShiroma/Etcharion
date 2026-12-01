@@ -1055,3 +1055,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.995 | **done** — the 2.5D cutaway is built from the board's plates, inlays and holes; `2D / 2.5D`, `Cutaway / Exploded`, `Real heights`, `Gaps` and `Names` switch the view |
 | 0.0.996 | **done** — the stackup reads the board in front, so a panel previews as the whole panel; the section counts vias and starts on the busiest line of hits |
 | 0.0.997 | **done** — the stackup section is one strip and the cutaway follows the mockup's projection, foil lines on both cut faces and a collision-skipping `Names` |
+| 0.0.998 | **done** — copper rows paint a solid amber face with the artwork as a darker texture, on the 2.5D plates and in the 2D bands |
+| 0.0.999 | **done** — the section merges hits within 3 points into one plated gap, counts them in the header, and drops the gutters between bands |
