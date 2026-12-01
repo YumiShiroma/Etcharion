@@ -1061,3 +1061,9 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1001 | **done** — a copper row, its plate, holes, cut face and foils share one transform at every zoom, so the stack no longer drifts apart |
 | 0.0.1002 | **done** — the copper face is a plane with traced outlines instead of filled artwork, and holes are clean ellipses with a rim; the wall only above 2× |
 | 0.0.1003 | **done** — the stackup keeps only the 2D section; the 2.5D view and its code move to the private prototype folder until it can match the mockup |
+| 0.0.1004 | **done** — the project archive is written to a temporary and renamed, so a failed save leaves the previous file intact |
+| 0.0.1005 | **done** — closing an edited board asks: save and quit, quit without saving, or cancel |
+| 0.0.1006 | **done** — opening over an edited board asks, and the recovery copy is written before the board is replaced |
+| 0.0.1007 | **done** — the aperture library caches its rows on the board's revision |
+| 0.0.1008 | **done** — the paste editor refuses a stale target and does not record a refused nudge |
+| 0.0.1009 | **done** — a Help clip stops asking for frames when it is hidden |
