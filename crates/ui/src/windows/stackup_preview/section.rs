@@ -1,15 +1,15 @@
-//! The 2D section of the stackup: one band per row, cut at mid-Y.
+//! The 2D section of the stackup: one band per row, cut on the section line.
 //!
 //! A band is a row, not an outline: its height follows the stored thickness
 //! scaled to the pane, and a copper row keeps at least [`COPPER_MIN`] points so
 //! a 35 µm foil stays visible. The heights are computed here, apart from the
 //! painter, so the arrangement can be asserted without a window.
 //!
-//! The strip is a cut through the board on the line `y = mid-Y`. A drill hit the
-//! line crosses is a gap through every band it passes, at the hit's own x and
-//! width; a hit off the line does not appear, because the section only sees the
-//! material the line crosses. The hits come from the same drill sample the 2.5D
-//! view cuts its plates with.
+//! The strip is a cut through the board bodies on the line `y = section`. A drill
+//! hit the line crosses is a gap through every band it passes, at the hit's own x
+//! and width; a hit off the line does not appear, because the section only sees
+//! the material the line crosses. The hits come from the same drill sample the
+//! 2.5D view cuts its plates with.
 
 use super::SlabKind;
 use crate::*;
@@ -25,6 +25,12 @@ pub(crate) const COPPER_MIN: f32 = 2.0;
 /// The 2D pane only needs a seam between rows; the 2.5D projection uses its own
 /// larger stride, because a plate's edge has to clear the one above it.
 pub(crate) const SECTION_GAP: f32 = 4.0;
+
+/// Narrowest drawn hole gap, in points.
+///
+/// A real 0.3 mm via on a 200 mm board is under a pixel wide; the floor keeps
+/// the section's own subject visible without changing the hit's centre.
+const MIN_GAP: f32 = 2.4;
 
 /// One row of the section, with the text the window prints beside it.
 #[derive(Clone, Debug, PartialEq)]
@@ -54,6 +60,8 @@ pub(crate) struct SectionHit {
     pub(crate) centre: f32,
     /// Hit radius.
     pub(crate) radius: f32,
+    /// Whether the wall is a copper barrel, as a via or a plated tool is.
+    pub(crate) plated: bool,
 }
 
 /// One drawn height per band, in points, for a strip of `room` points.
@@ -132,10 +140,20 @@ pub(crate) fn gap_rects(hits: &[SectionHit], span: [f32; 2], strip: egui::Rect) 
             let left = ((hit.centre - hit.radius - span[0]) / width).clamp(0.0, 1.0);
             let right = ((hit.centre + hit.radius - span[0]) / width).clamp(0.0, 1.0);
             (right - left > 0.0005).then(|| {
-                egui::Rect::from_min_max(
-                    egui::pos2(strip.left() + left * strip.width(), strip.top()),
-                    egui::pos2(strip.left() + right * strip.width(), strip.bottom()),
-                )
+                let mut a = strip.left() + left * strip.width();
+                let mut b = strip.left() + right * strip.width();
+                // A 0.3 mm tool on a 200 mm board is under a pixel wide at the
+                // pane's scale. The strip keeps the hit's centre but gives it
+                // two points, or a hole would be invisible exactly where the
+                // section exists to show it.
+                if b - a < MIN_GAP {
+                    let middle = (a + b) * 0.5;
+                    a = middle - MIN_GAP * 0.5;
+                    b = middle + MIN_GAP * 0.5;
+                }
+                let a = a.clamp(strip.left(), strip.right());
+                let b = b.clamp(strip.left(), strip.right());
+                egui::Rect::from_min_max(egui::pos2(a, strip.top()), egui::pos2(b, strip.bottom()))
             })
         })
         .collect()

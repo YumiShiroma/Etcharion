@@ -52,11 +52,16 @@ const NAME_INK: egui::Color32 = egui::Color32::from_gray(150);
 const EDGE: f32 = 1.0;
 
 /// The diagram's caption, the switches and whichever view they chose.
-pub(super) fn preview(ui: &mut egui::Ui, view: &mut StackupView, theme: Theme) {
+pub(super) fn preview(
+    ui: &mut egui::Ui,
+    view: &mut StackupView,
+    theme: Theme,
+    localizer: &Localizer,
+) {
     caption(ui, view);
     controls(ui, theme, view);
     match view.options.mode {
-        StackView::Section => super::section::draw(ui, view),
+        StackView::Section => super::section::draw(ui, view, localizer),
         StackView::Cutaway | StackView::Exploded => isometric(ui, view),
     }
     footer(ui, view);
@@ -277,9 +282,9 @@ fn paint_cutaway(
         return;
     };
     let outline: Vec<egui::Pos2> = first
-        .body
-        .outer
+        .bodies
         .iter()
+        .flat_map(|body| body.outer.iter())
         .map(|point| screen(*point, 0.0))
         .collect();
     let bounds = outline.iter().fold(egui::Rect::NOTHING, |mut rect, point| {
@@ -291,7 +296,6 @@ fn paint_cutaway(
     }
     let cut_x = bounds.left() + bounds.width() * CUT_X;
     let cut_y = bounds.top() + bounds.height() * CUT_Y;
-    let face = quadrant_piece(&outline, cut_x, cut_y);
 
     // Plates first: a drill keeps the half of its ring outside the removed
     // quadrant, which is the half the board still has.
@@ -311,25 +315,51 @@ fn paint_cutaway(
             egui::Stroke::NONE,
         ));
     }
-    if face.len() < 3 {
-        return;
-    }
 
-    // One clipped-plate face per plate, bottom-up: each is the plate's own
-    // outline inside the quadrant, lifted to that plate's elevation. The
-    // union is the removed chunk and stops on the outline, so nothing can
-    // reach past the board.
+    // One clipped-plate face per body per plate, bottom-up: each is the
+    // plate's own outline inside the removed quadrant, lifted to that plate's
+    // elevation. The union is the removed chunk and stops on the outlines, so
+    // nothing can reach past a board.
     for slab in view.slabs.iter().rev() {
-        let raised: Vec<egui::Pos2> = face
-            .iter()
-            .map(|point| egui::pos2(point.x, point.y + depth(view, slab)))
-            .collect();
-        fill_face(painter, &raised, slab.side, slab.edge);
+        for body in &slab.bodies {
+            let ring: Vec<egui::Pos2> =
+                body.outer.iter().map(|point| screen(*point, 0.0)).collect();
+            let face = quadrant_piece(&ring, cut_x, cut_y);
+            if face.len() < 3 {
+                continue;
+            }
+            let raised: Vec<egui::Pos2> = face
+                .iter()
+                .map(|point| egui::pos2(point.x, point.y + depth(view, slab)))
+                .collect();
+            fill_face(painter, &raised, slab.side, slab.edge);
+        }
     }
-    for (from, to, colour) in cut_foils(&face, cut_y, view) {
-        painter.line_segment([from, to], egui::Stroke::new(EDGE, colour));
+    for slab in view
+        .slabs
+        .iter()
+        .filter(|slab| slab.kind == SlabKind::Copper)
+    {
+        for body in &slab.bodies {
+            let ring: Vec<egui::Pos2> =
+                body.outer.iter().map(|point| screen(*point, 0.0)).collect();
+            let face = quadrant_piece(&ring, cut_x, cut_y);
+            for (from, to, colour) in cut_foils(&face, cut_y, view) {
+                painter.line_segment([from, to], egui::Stroke::new(EDGE, colour));
+            }
+        }
     }
-    if view.options.names {
+    if view.options.names
+        && let Some(face) = first
+            .bodies
+            .first()
+            .map(|body| {
+                let ring: Vec<egui::Pos2> =
+                    body.outer.iter().map(|point| screen(*point, 0.0)).collect();
+                quadrant_piece(&ring, cut_x, cut_y)
+            })
+            .filter(|face| face.len() >= 3)
+    {
         paint_names(painter, &face, cut_y, view);
     }
 }
@@ -520,43 +550,39 @@ fn paint_slab(
     depth: f32,
     clip: Option<[f32; 2]>,
 ) {
-    paint_wall(painter, &slab.body, screen, depth, slab.drop, slab.side);
-    // The foot's edge draws the layer's cut line below the wall; the top's edge
-    // closes the plate. Both share the material's darker shade.
-    ring_edge(
-        painter,
-        &slab.body.outer,
-        screen,
-        depth + slab.drop,
-        slab.edge,
-    );
-    paint_face(painter, &slab.body, screen, depth, slab.top, slab.edge);
-    for inlay in &slab.inlays {
-        paint_face(painter, inlay, screen, depth, slab.inlay, slab.edge);
-    }
-    // Drills are painted last so their dark rings cut the inlays too.
-    for hole in &slab.holes {
-        let ring: Vec<egui::Pos2> = hole
-            .ring
-            .iter()
-            .map(|point| screen(*point, depth))
-            .collect();
-        let ring = match clip {
-            Some([cut_x, cut_y]) => kept_piece(&ring, cut_x, cut_y),
-            None => ring,
-        };
-        if ring.len() < 3 {
-            continue;
+    for (index, body) in slab.bodies.iter().enumerate() {
+        paint_wall(painter, body, screen, depth, slab.drop, slab.side);
+        // The foot's edge draws the layer's cut line below the wall; the top's
+        // edge closes the plate. Both share the material's darker shade.
+        ring_edge(painter, &body.outer, screen, depth + slab.drop, slab.edge);
+        paint_face(painter, body, screen, depth, slab.top, slab.edge);
+        for inlay in slab.inlays.iter().filter(|inlay| inlay.plate == index) {
+            paint_face(painter, inlay, screen, depth, slab.inlay, slab.edge);
         }
-        hole_wall(painter, &ring, slab.drop);
-        if clip.is_some() {
-            fill_face(painter, &ring, HOLE_FILL, PLATING);
-        } else {
-            painter.add(egui::Shape::convex_polygon(
-                ring,
-                HOLE_FILL,
-                egui::Stroke::NONE,
-            ));
+        // Drills are painted last so their dark rings cut the inlays too.
+        for hole in slab.holes.iter().filter(|hole| hole.plate == index) {
+            let ring: Vec<egui::Pos2> = hole
+                .ring
+                .iter()
+                .map(|point| screen(*point, depth))
+                .collect();
+            let ring = match clip {
+                Some([cut_x, cut_y]) => kept_piece(&ring, cut_x, cut_y),
+                None => ring,
+            };
+            if ring.len() < 3 {
+                continue;
+            }
+            hole_wall(painter, &ring, slab.drop);
+            if clip.is_some() {
+                fill_face(painter, &ring, HOLE_FILL, PLATING);
+            } else {
+                painter.add(egui::Shape::convex_polygon(
+                    ring,
+                    HOLE_FILL,
+                    egui::Stroke::NONE,
+                ));
+            }
         }
     }
 }

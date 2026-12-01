@@ -24,6 +24,38 @@ fn drilled_at(mut board: Board, x_mm: i64, y_mm: i64) -> Board {
     board
 }
 
+/// Adds one 0.3 mm plated via hit at a board position.
+fn via_at(mut board: Board, x_mm: i64, y_mm: i64) -> Board {
+    let mut drill = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+    let code = drill.alloc_aperture(ApertureShape::Circle {
+        diameter: Nm::new(300_000),
+    });
+    drill.drill_tools.insert(
+        code,
+        etcharion_model::DrillTool {
+            plating: etcharion_model::Plating::Plated,
+            kind: etcharion_model::DrillKind::Drill,
+            hole: etcharion_model::HoleKind::Via,
+        },
+    );
+    let centre = Point::new(Nm::new(x_mm * 1_000_000), Nm::new(y_mm * 1_000_000));
+    drill.add_object(ObjectKind::Flash, code, Nm::ZERO, &[centre], &[]);
+    board.push(drill);
+    board
+}
+
+/// A 2×2 panel built from one drilled board.
+fn panel_2x2(board: Board) -> Board {
+    let spec = etcharion_ops::PanelSpec {
+        columns: 2,
+        rows: 2,
+        ..etcharion_ops::PanelSpec::default()
+    };
+    etcharion_ops::panelize(&board, &spec)
+        .expect("the 2×2 panel builds")
+        .0
+}
+
 #[test]
 fn the_section_orders_its_bands_as_the_stackup_does() {
     let view = refreshed(outlined(board(4)));
@@ -64,17 +96,28 @@ fn the_section_orders_its_bands_as_the_stackup_does() {
 fn a_hit_on_the_section_line_cuts_every_band() {
     let strip = pane();
     let on = refreshed(drilled_at(outlined(board(2)), 60, 75));
-    assert_eq!(on.hits.len(), 1, "the line crosses the mid-Y hit");
-    let gaps = gap_rects(&on.hits, on.span, strip);
+    assert_eq!(on.section.count(), 1, "the default line follows the hit");
+    let hits = &on.section.columns[0].hits;
+    let gaps = gap_rects(hits, on.section.columns[0].span, strip);
     assert_eq!(gaps.len(), 1);
     assert_eq!(gaps[0].top(), strip.top(), "the gap starts at the top band");
     assert_eq!(gaps[0].bottom(), strip.bottom(), "and ends at the last one");
     assert!(gaps[0].width() > 0.0, "the hit has a width on the strip");
 
-    let off = refreshed(drilled_at(outlined(board(2)), 60, 20));
-    assert!(off.hits.is_empty(), "a hit off the line is not in the cut");
+    let mut off = refreshed(drilled_at(outlined(board(2)), 60, 20));
+    off.set_section_y(75.0);
+    assert_eq!(
+        off.section.count(),
+        0,
+        "a hit off the line is not in the cut"
+    );
     assert!(
-        gap_rects(&off.hits, off.span, strip).is_empty(),
+        gap_rects(
+            &off.section.columns[0].hits,
+            off.section.columns[0].span,
+            strip
+        )
+        .is_empty(),
         "and leaves no gap"
     );
 }
@@ -229,13 +272,74 @@ fn the_toggles_reach_the_preview_state() {
 }
 
 #[test]
-fn the_section_line_is_the_board_mid_y() {
-    let view = refreshed(cut_outline(board(2)));
+fn the_default_line_is_the_busiest_row_of_hits() {
+    let mut board = outlined(board(2));
+    for x in [30, 60, 90] {
+        board = drilled_at(board, x, 20);
+    }
+    for x in [30, 60, 90, 120, 150] {
+        board = drilled_at(board, x, 75);
+    }
+    let mut view = refreshed(board);
     assert!(
-        (view.mid_y - 75.0).abs() < 0.5,
-        "the 150 mm test board is cut at 75 mm"
+        (view.section.y - 75.0).abs() < 0.01,
+        "the line lands on the row with five hits, not the three-hit row"
     );
-    assert!((view.span[0]).abs() < 0.5 && (view.span[1] - 200.0).abs() < 0.5);
+    assert_eq!(view.section.count(), 5, "the readout counts that row");
+
+    view.set_section_y(20.0);
+    assert_eq!(view.section.count(), 3, "moving the line changes the hits");
+}
+
+#[test]
+fn a_line_with_no_hits_says_so() {
+    let board = drilled_at(outlined(board(2)), 60, 20);
+    let mut view = refreshed(board);
+    view.set_section_y(75.0);
+    assert_eq!(view.section.count(), 0, "nothing is drilled on this line");
+    assert!(view.section.crossed(), "the line still crosses the board");
+    assert_eq!(
+        view.section.note(),
+        super::stackup_preview::SectionNote::NoHoles,
+        "the strip says there are no holes"
+    );
+}
+
+#[test]
+fn a_line_between_panel_rows_crosses_no_board() {
+    let panel = panel_2x2(drilled_at(outlined(board(2)), 100, 75));
+    let mut view = refreshed(panel);
+    view.set_section_y(156.5);
+    assert!(!view.section.crossed(), "the moat has no material");
+    assert_eq!(view.section.count(), 0);
+    assert_eq!(
+        view.section.note(),
+        super::stackup_preview::SectionNote::Empty,
+        "the strip says no board is on this line"
+    );
+}
+
+#[test]
+fn a_via_is_a_hit_with_a_plated_wall() {
+    let view = refreshed(via_at(outlined(board(2)), 60, 75));
+    assert_eq!(view.section.count(), 1, "the via is on the default line");
+    assert!(
+        view.section.columns[0].hits[0].plated,
+        "a via's wall is a copper barrel"
+    );
+}
+
+#[test]
+fn a_2x2_panel_yields_four_bodies_and_four_section_columns() {
+    let panel = panel_2x2(drilled_at(outlined(board(2)), 100, 75));
+    let view = refreshed(panel);
+    assert_eq!(view.slabs[0].bodies.len(), 4, "four plates in the cutaway");
+    assert_eq!(
+        view.section.columns.len(),
+        4,
+        "four outlines in the section"
+    );
+    assert_eq!(view.section.count(), 2, "the line crosses the bottom row");
 }
 
 #[test]

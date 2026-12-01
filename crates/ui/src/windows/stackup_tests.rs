@@ -378,7 +378,8 @@ fn a_board_without_an_outline_keeps_the_rectangle_plates() {
     assert!(
         plates
             .iter()
-            .all(|slab| { slab.body.outer.len() == 4 && slab.inlays.is_empty() }),
+            .all(|slab| slab.bodies.iter().all(|body| body.outer.len() == 4)
+                && slab.inlays.is_empty()),
         "the fallback plate is the bounds rectangle"
     );
 }
@@ -391,7 +392,7 @@ fn a_ten_thousand_point_outline_is_sampled_to_the_cap() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .map(|slab| &slab.body)
+        .map(|slab| &slab.bodies[0])
         .expect("the dielectric plate is the outline");
     assert_eq!(
         plate.outer.len(),
@@ -407,7 +408,7 @@ fn a_notched_outline_is_not_its_bounding_rectangle() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .map(|slab| &slab.body)
+        .map(|slab| &slab.bodies[0])
         .expect("the dielectric plate is the outline");
     assert_eq!(plate.outer.len(), 6, "every notch corner survives");
     let area = plate
@@ -458,7 +459,9 @@ fn two_copper_rows_make_two_copper_faces_and_one_dielectric_plate() {
         "each copper row draws its own trace"
     );
     assert!(
-        copper.iter().all(|slab| slab.body.outer.len() == 4),
+        copper
+            .iter()
+            .all(|slab| slab.bodies.iter().all(|body| body.outer.len() == 4)),
         "the copper row is a slice of the board body, not a flying trace"
     );
     assert!(
@@ -466,7 +469,7 @@ fn two_copper_rows_make_two_copper_faces_and_one_dielectric_plate() {
         "laminate carries no artwork"
     );
     assert_eq!(
-        dielectric[0].body.walls.len(),
+        dielectric[0].bodies[0].walls.len(),
         4,
         "the plate has four walls"
     );
@@ -585,7 +588,7 @@ fn the_dielectric_face_is_the_board_outline_not_the_copper() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .map(|slab| &slab.body)
+        .map(|slab| &slab.bodies[0])
         .expect("the dielectric plate is the outline");
     let copper = view
         .slabs
@@ -730,7 +733,7 @@ fn an_internal_outline_cutout_is_a_hole_in_the_plate() {
         .slabs
         .iter()
         .find(|slab| slab.kind == SlabKind::Dielectric)
-        .map(|slab| &slab.body)
+        .map(|slab| &slab.bodies[0])
         .expect("the dielectric plate is the outline");
     assert_eq!(plate.outer.len(), 4, "the outer ring keeps its rectangle");
     assert_eq!(plate.holes.len(), 1, "the routed cutout is one hole");
@@ -816,7 +819,7 @@ fn drawing_the_window_leaves_the_board_revision_alone() {
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                 actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                 issues(ui, &probe.view);
-                preview(ui, &mut probe.view, crate::Theme::Dark);
+                preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer);
             });
         },
         Probe::new(10),
@@ -845,7 +848,7 @@ fn the_title_bar_closes_the_window_on_the_first_frames() {
                 .show(ui.ctx(), |ui| {
                     header(ui, &mut probe.board, &probe.view, &probe.localizer);
                     rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
-                    preview(ui, &mut probe.view, crate::Theme::Dark);
+                    preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer);
                 });
         },
         Probe::new(10),
@@ -895,7 +898,7 @@ fn the_stackup_window_measures_its_frames() {
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
                 actions(ui, &probe.view, &mut probe.board, &probe.localizer);
                 issues(ui, &probe.view);
-                preview(ui, &mut probe.view, crate::Theme::Dark);
+                preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer);
             });
         });
         output.textures_delta.clear();
@@ -912,8 +915,9 @@ fn the_stackup_window_measures_its_frames() {
     for frame in 0..30 {
         let started = std::time::Instant::now();
         let mut output = ctx.run_ui(input(frame), |ui| {
-            egui::CentralPanel::default()
-                .show(ui, |ui| preview(ui, &mut probe.view, crate::Theme::Dark));
+            egui::CentralPanel::default().show(ui, |ui| {
+                preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer)
+            });
         });
         output.textures_delta.clear();
         draws.push(started.elapsed().as_secs_f64() * 1000.0);

@@ -13,7 +13,7 @@
 //! the shell — the sizes, the drill rows, the aperture rows, the net answers —
 //! rebuilt on every one of those frames.
 
-use super::stackup_preview::{self, Band, SectionHit, Slab, StackView};
+use super::stackup_preview::{self, Band, Slab, StackView};
 use crate::shared::SharedBoard;
 use crate::*;
 
@@ -129,11 +129,10 @@ pub(crate) struct StackupView {
     lift: f32,
     /// Screen height of the exploded stack, gaps included.
     stack: f32,
-    /// The plate's x span and the section line, in board millimetres.
+    /// The plate's x span, in board millimetres.
     span: [f32; 2],
-    mid_y: f32,
-    /// Drill hits the section line crosses.
-    hits: Vec<SectionHit>,
+    /// The section line, its range and one column per body.
+    section: stackup_preview::SectionModel,
     /// How the diagram is drawn: view, heights, gaps and names.
     options: ViewOptions,
     /// Slabs and holes the last refresh built; zero on a cache hit.
@@ -152,7 +151,9 @@ struct ViewLabels {
     gaps: String,
     names: String,
     scale: String,
-    line: String,
+    position: String,
+    empty: String,
+    no_holes: String,
 }
 
 impl StackupView {
@@ -186,6 +187,11 @@ impl StackupView {
                 .sum::<usize>();
     }
 
+    /// Moves the 2D section line and rebuilds its columns.
+    pub(crate) fn set_section_y(&mut self, y: f32) {
+        self.section.set_y(y);
+    }
+
     /// Puts today's stackup into the cache.
     fn build(
         &mut self,
@@ -214,7 +220,9 @@ impl StackupView {
             gaps: localizer.tr("stackup-gaps"),
             names: localizer.tr("stackup-names"),
             scale: localizer.tr("stackup-scale"),
-            line: localizer.tr("stackup-section"),
+            position: localizer.tr("stackup-section"),
+            empty: localizer.tr("stackup-section-empty"),
+            no_holes: localizer.tr("stackup-section-no-holes"),
         };
         self.copper = board
             .layers
@@ -261,8 +269,7 @@ impl StackupView {
         self.lift = preview.lift;
         self.stack = preview.stack;
         self.span = preview.span;
-        self.mid_y = preview.mid_y;
-        self.hits = preview.hits;
+        self.section = preview.section;
         self.rows = rows;
 
         self.language.clear();
@@ -577,9 +584,10 @@ impl Shell {
     /// Draws and edits the physical stackup, with a 2D section and a 2.5D view.
     ///
     /// The preview is a diagram, not a render: the 2D pane stacks the rows as
-    /// bands cut at mid-Y, and the 2.5D pair projects the board outline once and
-    /// lifts each row's plate to its own height. Both read the cached copy, so
-    /// editing above still shows a thickness change in the same window.
+    /// bands cut on the section line, and the 2.5D pair projects every board
+    /// body once and lifts each row's plate to its own height. Both read the
+    /// cached copy, so editing above still shows a thickness change in the same
+    /// window.
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
         self.stackup_view.refresh(
             &self.board,
@@ -603,7 +611,7 @@ impl Shell {
             actions(ui, view, board, localizer);
             issues(ui, view);
             ui.separator();
-            preview(ui, view, theme);
+            preview(ui, view, theme, localizer);
         });
         if let Some(rect) = window_rect(&shown)
             && self.layout.windows.get("stackup") != Some(&rect)

@@ -1,19 +1,23 @@
-//! Painting the 2D section: bands, the section line's holes and a ruler.
+//! Painting the 2D section: one column per body, its holes and a ruler.
 //!
-//! The pane is a cut through the board at mid-Y drawn in the stackup's own row
-//! order. Every band is a row, its fill is the row's material, and a copper row
-//! keeps at least two points so the foil stays a line rather than a hairline.
-//! Names and kind stand to the left of the strip, thickness and material to the
-//! right; the ruler on the far left keeps the pane's scale honest, and the
-//! caption above it states the scale in points per millimetre.
+//! The pane is a cut through the boards on the section line, drawn in the
+//! stackup's own row order. Every band is a row, its fill is the row's
+//! material, and a copper row keeps at least two points so the foil stays a
+//! line rather than a hairline. Names and kind stand to the left of the strip,
+//! thickness and material to the right; the ruler on the far left keeps the
+//! pane's scale honest, and the caption above it states the line's Y, its hit
+//! count and the scale in points per millimetre.
 //!
-//! Gaps in the strip are the drill hits the section line crosses. They are
-//! painted over the bands, from the same sampled hits the 2.5D view cuts its
-//! plates with, so both views agree on where the board is drilled.
+//! A document can hold more than one board. Each plate gets a column of its
+//! own, so a 2×2 panel shows four sections side by side instead of one
+//! anonymous stack. Gaps in a column are the drill hits that column's line
+//! crosses; a plated hit (a via or a plated tool) gets copper walls, a
+//! non-plated one gets a bare laminate edge.
 
 use super::StackupView;
 use super::stackup_preview::{
-    Band, SECTION_GAP, SlabKind, gap_rects, ruler_marks, section_heights,
+    Band, SECTION_GAP, SectionColumn, SectionNote, SlabKind, gap_rects, ruler_marks,
+    section_heights,
 };
 use crate::*;
 
@@ -38,14 +42,20 @@ const LABEL_GAP: f32 = 6.0;
 /// Height of the scale caption above the strip, in points.
 const CAPTION_HEIGHT: f32 = 16.0;
 
+/// Separation between two bodies' columns, in points.
+const COLUMN_GAP: f32 = 6.0;
+
 /// The pane's background, darker than the window so the strip reads as a cut.
 const PAPER: egui::Color32 = egui::Color32::from_rgb(13, 13, 16);
 
 /// The hole behind a drill gap.
 const HOLE_FILL: egui::Color32 = egui::Color32::from_rgb(16, 20, 16);
 
-/// The plating on the wall of a drill gap.
+/// The plating on the wall of a plated drill gap.
 const PLATING: egui::Color32 = egui::Color32::from_rgb(185, 114, 60);
+
+/// The bare wall of a non-plated hole.
+const BARE_WALL: egui::Color32 = egui::Color32::from_rgb(70, 64, 54);
 
 /// The ruler and the pane's frame.
 const RULE: egui::Color32 = egui::Color32::from_gray(92);
@@ -57,19 +67,54 @@ const FAINT: egui::Color32 = egui::Color32::from_gray(126);
 const TEXT: egui::Color32 = egui::Color32::from_gray(196);
 
 /// Draws the section pane for the cached stackup.
-pub(super) fn draw(ui: &mut egui::Ui, view: &StackupView) {
+pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Localizer) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, PANE_HEIGHT), egui::Sense::hover());
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, PANE_HEIGHT),
+        egui::Sense::click_and_drag(),
+    );
+    let response = response.on_hover_text(view.view_labels.position.as_str());
     let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 4.0, PAPER);
     let strip = strip_rect(rect, view.options.names);
+    if (response.dragged() || response.clicked())
+        && let Some(pointer) = response.interact_pointer_pos()
+    {
+        let t = ((strip.bottom() - pointer.y) / strip.height().max(1.0)).clamp(0.0, 1.0);
+        let y = view.section.min_y + t * (view.section.max_y - view.section.min_y);
+        view.set_section_y(y);
+    }
+    painter.rect_filled(rect, 4.0, PAPER);
     let gap = if view.options.gaps { SECTION_GAP } else { 0.0 };
     let heights = section_heights(&view.bands, strip.height(), view.options.real_heights, gap);
-    paint_caption(&painter, rect, strip, view, &heights);
-    paint_bands(&painter, strip, view, &heights, gap);
-    paint_frame(&painter, strip);
-    paint_gaps(&painter, strip, view);
+    paint_caption(&painter, rect, strip, view, &heights, localizer);
+    let columns = column_rects(strip, view.section.columns.len());
+    for (index, (column, column_rect)) in view.section.columns.iter().zip(&columns).enumerate() {
+        if column.crossed {
+            paint_bands(&painter, *column_rect, view, &heights, gap, index == 0);
+        }
+        paint_frame(&painter, *column_rect);
+        paint_gaps(&painter, *column_rect, column);
+    }
+    paint_empty_note(&painter, strip, view);
     paint_ruler(&painter, rect, strip, view, &heights, gap);
+}
+
+/// Splits the strip into one column per body.
+fn column_rects(strip: egui::Rect, count: usize) -> Vec<egui::Rect> {
+    if count == 0 {
+        return Vec::new();
+    }
+    let seams = COLUMN_GAP * count.saturating_sub(1) as f32;
+    let width = ((strip.width() - seams) / count as f32).max(1.0);
+    (0..count)
+        .map(|index| {
+            let left = strip.left() + index as f32 * (width + COLUMN_GAP);
+            egui::Rect::from_min_size(
+                egui::pos2(left, strip.top()),
+                egui::vec2(width, strip.height()),
+            )
+        })
+        .collect()
 }
 
 /// The strip the bands occupy, inside the label columns.
@@ -89,6 +134,7 @@ fn paint_caption(
     strip: egui::Rect,
     view: &StackupView,
     heights: &[f32],
+    localizer: &Localizer,
 ) {
     let total: f32 = view.bands.iter().map(|band| band.mm.max(0.0)).sum();
     let drawn: f32 = heights.iter().sum();
@@ -100,10 +146,17 @@ fn paint_caption(
         egui::FontId::proportional(8.5),
         FAINT,
     );
+    let line = localizer.tr_args(
+        "stackup-section-at",
+        &[
+            ("y", format!("{:.1}", view.section.y)),
+            ("hits", view.section.count().to_string()),
+        ],
+    );
     painter.text(
         egui::pos2(rect.right() - PAD, strip.top() - CAPTION_HEIGHT * 0.75),
         egui::Align2::RIGHT_CENTER,
-        view.view_labels.line.as_str(),
+        line,
         egui::FontId::proportional(8.5),
         FAINT,
     );
@@ -116,6 +169,7 @@ fn paint_bands(
     view: &StackupView,
     heights: &[f32],
     gap: f32,
+    labels: bool,
 ) {
     let mut top = strip.top();
     for (band, height) in view.bands.iter().zip(heights) {
@@ -132,7 +186,7 @@ fn paint_bands(
                 egui::StrokeKind::Inside,
             );
         }
-        if view.options.names {
+        if view.options.names && labels {
             paint_labels(painter, band_rect, band);
         }
         top += height + gap;
@@ -184,17 +238,36 @@ fn paint_labels(painter: &egui::Painter, band_rect: egui::Rect, band: &Band) {
     );
 }
 
-/// The drill hits the section line crosses, as gaps through every band.
-fn paint_gaps(painter: &egui::Painter, strip: egui::Rect, view: &StackupView) {
-    for gap in gap_rects(&view.hits, view.span, strip) {
-        painter.rect_filled(gap, 0.0, HOLE_FILL);
-        for x in [gap.left(), gap.right()] {
-            painter.line_segment(
-                [egui::pos2(x, gap.top()), egui::pos2(x, gap.bottom())],
-                egui::Stroke::new(1.0, PLATING),
-            );
+/// The drill hits of one column, as gaps through every band.
+fn paint_gaps(painter: &egui::Painter, strip: egui::Rect, column: &SectionColumn) {
+    for hit in &column.hits {
+        let wall = if hit.plated { PLATING } else { BARE_WALL };
+        for gap in gap_rects(std::slice::from_ref(hit), column.span, strip) {
+            painter.rect_filled(gap, 0.0, HOLE_FILL);
+            for x in [gap.left(), gap.right()] {
+                painter.line_segment(
+                    [egui::pos2(x, gap.top()), egui::pos2(x, gap.bottom())],
+                    egui::Stroke::new(1.0, wall),
+                );
+            }
         }
     }
+}
+
+/// The note a line with no material or no holes shows in the strip.
+fn paint_empty_note(painter: &egui::Painter, strip: egui::Rect, view: &StackupView) {
+    let note = match view.section.note() {
+        SectionNote::None => return,
+        SectionNote::Empty => view.view_labels.empty.as_str(),
+        SectionNote::NoHoles => view.view_labels.no_holes.as_str(),
+    };
+    painter.text(
+        strip.center(),
+        egui::Align2::CENTER_CENTER,
+        note,
+        egui::FontId::proportional(10.5),
+        FAINT,
+    );
 }
 
 /// The ruler on the pane's left: a tick per band boundary, a label at the start,

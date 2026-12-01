@@ -9,9 +9,14 @@
 //! the fallback rectangle is used only when no outline layer has a contour.
 //!
 //! The same pass also collects what the 2D section needs: the rows as
-//! [`Band`]s in the stacked order, the board's x span, the mid-Y section line
-//! and the drill hits the line crosses. The section painter therefore reads the
+//! [`Band`]s in the stacked order, one plate per board body, the section line
+//! and the drill hits that line crosses. The section painter therefore reads the
 //! stackup and the board's own drill layer, never a drawn draft.
+//!
+//! A document is not necessarily one board. Every top-level outline ring is a
+//! body, so a 2×2 panel draws four plates and every plate keeps its own cutouts
+//! and drills. The section gives each body its own column, so the same four
+//! instances appear in 2D as well.
 //!
 //! Drill hits cut every plate. A hit at or above [`HOLE_CUT_MIN_MM`] gets a
 //! cylindrical wall and a hole in each slab; a smaller via stays a mark on the
@@ -31,19 +36,23 @@
 //! total label still read the board's own millimetres.
 
 use crate::*;
-use etcharion_model::{ApertureShape, Board, LayerKind, LayerSide, ObjectKind, StackupKind};
+use etcharion_model::{
+    ApertureShape, Board, HoleKind, LayerKind, LayerSide, ObjectKind, Plating, StackupKind,
+};
 
 mod artwork;
+mod line;
 mod outline;
 mod section;
 
 use artwork::FaceShape;
+pub(crate) use line::{Drill, SectionColumn, SectionModel, SectionNote};
 use outline::Plate;
 
 /// The copper floor is asserted by the section tests only.
 #[cfg(test)]
 pub(super) use section::COPPER_MIN;
-pub(super) use section::{Band, SECTION_GAP, SectionHit, gap_rects, ruler_marks, section_heights};
+pub(super) use section::{Band, SECTION_GAP, gap_rects, ruler_marks, section_heights};
 
 /// Slabs (stackup rows) the preview builds at most.
 ///
@@ -51,6 +60,13 @@ pub(super) use section::{Band, SECTION_GAP, SectionHit, gap_rects, ruler_marks, 
 /// near this; a malformed import that carries thousands of rows is cut here so
 /// one bad file cannot turn the diagram into thousands of polygons a frame.
 pub(super) const MAX_SLABS: usize = 256;
+
+/// Board bodies one document draws at most.
+///
+/// A panel is a grid of bodies, and a malformed outline layer could carry
+/// thousands of rings; the cap keeps one bad file from turning the preview into
+/// thousands of plates a frame. A 2×2 panel needs four.
+pub(super) const MAX_PLATES: usize = 64;
 
 /// Points kept from one outline contour, outer ring or cutout.
 pub(super) const MAX_OUTLINE_POINTS: usize = 200;
@@ -129,7 +145,7 @@ pub(crate) enum StackView {
     Exploded,
     /// The stack with its near-right quadrant cut away.
     Cutaway,
-    /// The vertical section through the board at mid-Y.
+    /// The vertical section through the boards on the chosen line.
     #[default]
     Section,
 }
@@ -179,6 +195,8 @@ pub(super) struct Face {
     /// Outer edge pairs, joined by a vertical wall when the slab is drawn.
     /// Empty for a flat inlay.
     pub(super) walls: Vec<(u32, u32)>,
+    /// The body the face belongs to; an inlay is clipped to that plate.
+    pub(super) plate: usize,
 }
 
 /// One cut drill hit on a slab: the ring its wall descends from.
@@ -186,16 +204,18 @@ pub(super) struct Face {
 pub(super) struct Hole {
     /// The hole's ring in plan coordinates.
     pub(super) ring: Vec<[f32; 2]>,
+    /// The body the hole is drilled through.
+    pub(super) plate: usize,
 }
 
 /// One extruded slab, in plan millimetres and screen points.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Slab {
-    /// The slice of the board body: the outline's plate, walled.
-    pub(super) body: Face,
-    /// The copper or mask/silk artwork lying on the plate's top face.
+    /// The board bodies: one outline per instance, walled.
+    pub(super) bodies: Vec<Face>,
+    /// The copper or mask/silk artwork lying on the plates' top faces.
     pub(super) inlays: Vec<Face>,
-    /// Drill hits cut through this plate.
+    /// Drill hits cut through the plates.
     pub(super) holes: Vec<Hole>,
     /// Thickness in screen points.
     pub(super) drop: f32,
@@ -229,12 +249,10 @@ pub(super) struct Preview {
     pub(super) stack: f32,
     /// The rows as section bands, in the stackup's own order.
     pub(super) bands: Vec<Band>,
-    /// The plate's x span in board millimetres.
+    /// The document's x span in board millimetres.
     pub(super) span: [f32; 2],
-    /// The section line's board y, in millimetres.
-    pub(super) mid_y: f32,
-    /// Drill hits the section line crosses.
-    pub(super) hits: Vec<SectionHit>,
+    /// The section line, its range and one column per body.
+    pub(super) section: SectionModel,
 }
 
 /// Builds the slabs, the hole rings, the section bands and the diagram's extents.
@@ -244,7 +262,7 @@ pub(super) fn build(
     bounds: [f32; 4],
     localizer: &Localizer,
 ) -> Preview {
-    let plate = outline::plate(board, size(board, bounds), bounds);
+    let plates = outline::plates(board, size(board, bounds), bounds);
     let rows = &rows[..rows.len().min(MAX_SLABS)];
     let heights: Vec<f64> = rows
         .iter()
@@ -253,30 +271,26 @@ pub(super) fn build(
     let lift = heights.iter().sum::<f64>();
     let gaps = EXPLODE * rows.len().saturating_sub(1) as f64;
     let stack = lift + gaps;
-    let (min, max) = plan_extent(&plate.outer);
+    let (min, max) = plan_extent(&plates);
     let centre = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5];
     let plan = |point: [f64; 2]| project(point, centre);
-    let (span, line) = board_extent(&plate.outer);
-    let mid_y = (line[0] + line[1]) * 0.5;
+    let span = board_extent(&plates);
 
-    let drills = drill_holes(board, &plate);
+    let drills = drill_holes(board, &plates);
     let marks = drills
         .iter()
         .filter(|drill| !drill.cut)
         .map(|drill| hole_ring(drill, &plan))
         .collect();
-    let hits = drills
+    let rings: Vec<Vec<[f64; 2]>> = plates.iter().map(|plate| plate.outer.clone()).collect();
+    let section = SectionModel::new(drills.clone(), &rings);
+    let body_shapes: Vec<FaceShape> = plates
         .iter()
-        .filter(|drill| (drill.point[1] - f64::from(mid_y)).abs() <= drill.radius)
-        .map(|drill| SectionHit {
-            centre: drill.point[0] as f32,
-            radius: drill.radius as f32,
+        .map(|plate| FaceShape {
+            outer: plate.outer.clone(),
+            holes: plate.holes.clone(),
         })
         .collect();
-    let body_shape = FaceShape {
-        outer: plate.outer.clone(),
-        holes: plate.holes.clone(),
-    };
     let mut slabs = Vec::with_capacity(rows.len());
     let mut bands = Vec::with_capacity(rows.len());
     let mut above = 0.0;
@@ -288,13 +302,24 @@ pub(super) fn build(
         if kind == SlabKind::Copper {
             copper += 1;
         }
-        let body = project_face(&body_shape, plate.origin, &plan, true);
+        let bodies = body_shapes
+            .iter()
+            .enumerate()
+            .map(|(plate, shape)| project_face(shape, &plan, true, plate))
+            .collect();
         let mut inlays = Vec::new();
         for shape in faces_for(&row.row, board, kind, budget) {
             if inlays.len() >= budget {
                 break;
             }
-            inlays.push(project_face(&shape, plate.origin, &plan, false));
+            let Some(plate) = shape
+                .outer
+                .first()
+                .and_then(|point| outline::plate_at(&plates, *point))
+            else {
+                continue;
+            };
+            inlays.push(project_face(&shape, &plan, false, plate));
         }
         budget = budget.saturating_sub(inlays.len());
         let holes = drills
@@ -302,10 +327,11 @@ pub(super) fn build(
             .filter(|drill| drill.cut)
             .map(|drill| Hole {
                 ring: hole_ring(drill, &plan),
+                plate: drill.plate,
             })
             .collect();
         slabs.push(Slab {
-            body,
+            bodies,
             inlays,
             holes,
             drop: (*height as f32).max(MIN_DROP),
@@ -342,22 +368,18 @@ pub(super) fn build(
         stack: stack as f32,
         bands,
         span,
-        mid_y,
-        hits,
+        section,
     }
 }
 
-/// The plate's x span and y extent in board millimetres.
-fn board_extent(outer: &[[f64; 2]]) -> ([f32; 2], [f32; 2]) {
+/// The document's x span in board millimetres.
+fn board_extent(plates: &[Plate]) -> [f32; 2] {
     let mut x = [f64::INFINITY, f64::NEG_INFINITY];
-    let mut y = [f64::INFINITY, f64::NEG_INFINITY];
-    for point in outer {
+    for point in plates.iter().flat_map(|plate| &plate.outer) {
         x[0] = x[0].min(point[0]);
         x[1] = x[1].max(point[0]);
-        y[0] = y[0].min(point[1]);
-        y[1] = y[1].max(point[1]);
     }
-    ([x[0] as f32, x[1] as f32], [y[0] as f32, y[1] as f32])
+    [x[0] as f32, x[1] as f32]
 }
 
 /// The localised kind word the section prints under a row's name.
@@ -395,12 +417,12 @@ fn project(point: [f64; 2], centre: [f64; 2]) -> [f32; 2] {
     ]
 }
 
-/// The projected plan bounds of the plate's outer ring.
-fn plan_extent(outer: &[[f64; 2]]) -> ([f64; 2], [f64; 2]) {
+/// The projected plan bounds of every body's outer ring.
+fn plan_extent(plates: &[Plate]) -> ([f64; 2], [f64; 2]) {
     let (sin, cos) = ROTATION.sin_cos();
     let mut min = [f64::INFINITY; 2];
     let mut max = [f64::NEG_INFINITY; 2];
-    for point in outer {
+    for point in plates.iter().flat_map(|plate| &plate.outer) {
         let rx = point[0] * cos - point[1] * sin;
         let ry = point[0] * sin + point[1] * cos;
         min[0] = min[0].min(rx + ry * DEPTH[0]);
@@ -441,20 +463,15 @@ fn faces_for(
 /// Projects one board-space silhouette into plan coordinates.
 fn project_face(
     shape: &FaceShape,
-    origin: [f64; 2],
     plan: &impl Fn([f64; 2]) -> [f32; 2],
     walled: bool,
+    plate: usize,
 ) -> Face {
-    let relative = |point: &[f64; 2]| [point[0] - origin[0], point[1] - origin[1]];
-    let outer: Vec<[f32; 2]> = shape
-        .outer
-        .iter()
-        .map(|point| plan(relative(point)))
-        .collect();
+    let outer: Vec<[f32; 2]> = shape.outer.iter().map(|point| plan(*point)).collect();
     let holes = shape
         .holes
         .iter()
-        .map(|hole| hole.iter().map(|point| plan(relative(point))).collect())
+        .map(|hole| hole.iter().map(|point| plan(*point)).collect())
         .collect();
     let triangles = triangulate(&outer);
     let walls = if walled {
@@ -469,6 +486,7 @@ fn project_face(
         holes,
         triangles,
         walls,
+        plate,
     }
 }
 
@@ -493,16 +511,13 @@ pub(super) fn signed_area(ring: &[[f64; 2]]) -> f64 {
     area
 }
 
-/// One sampled drill hit, in plate-relative millimetres.
-struct Drill {
-    point: [f64; 2],
-    radius: f64,
-    /// Whether it is large enough to cut through every plate.
-    cut: bool,
-}
-
-/// Samples the drill layer's round hits inside the plate.
-fn drill_holes(board: &Board, plate: &Plate) -> Vec<Drill> {
+/// Samples the drill layers' round hits inside any body.
+///
+/// Every drill flash counts, whatever tool it uses: a via is a plated hit and a
+/// component hole is not, and the section needs both. The tool's plating and
+/// hole class are what mark the wall; a board that carries no tool table keeps
+/// the wall unplated rather than inventing a barrel.
+fn drill_holes(board: &Board, plates: &[Plate]) -> Vec<Drill> {
     let total: usize = board
         .layers
         .iter()
@@ -529,22 +544,27 @@ fn drill_holes(board: &Board, plate: &Plate) -> Vec<Drill> {
                 continue;
             };
             let point = [
-                centre.x.get() as f64 / 1_000_000.0 - plate.origin[0],
-                centre.y.get() as f64 / 1_000_000.0 - plate.origin[1],
+                centre.x.get() as f64 / 1_000_000.0,
+                centre.y.get() as f64 / 1_000_000.0,
             ];
-            if !outline::inside(&plate.outer, point)
-                || plate.holes.iter().any(|hole| outline::inside(hole, point))
-            {
+            let Some(plate) = outline::plate_at(plates, point) else {
                 continue;
-            }
+            };
             let diameter = Nm::new(diameter.get().max(0)).to_mm();
             if diameter <= 0.0 {
                 continue;
             }
+            let tool = layer
+                .drill_tools
+                .get(&object.aperture)
+                .copied()
+                .unwrap_or_default();
             drills.push(Drill {
                 point,
                 radius: diameter * 0.5,
                 cut: diameter >= HOLE_CUT_MIN_MM,
+                plated: tool.plating == Plating::Plated || tool.hole == HoleKind::Via,
+                plate,
             });
             if drills.len() == MAX_HOLES {
                 break 'layers;
