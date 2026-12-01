@@ -2,28 +2,20 @@
 
 The 09 outline-stencil `ETCHARION`, finished. One cap height (320), one baseline
 (360), 8-unit stencil gaps, and the 2 / 4 / 8 / 12 line set. The wordmark is
-1600 × 400 and transparent; the mark is 512 and transparent. Amber `#d8a542`,
+1800 × 520 and transparent; the mark is 512 × 512 and transparent. Amber `#d8a542`,
 copper `#b9723c`, on `#101014`; the monochrome files are one ink, `#000000`.
 
-## Why the datum is the corner
+## Where the origin sits
 
-The origin mark is not a dot inside the E. Its centre is the E’s lower-left vertex
-(70,360); the 4-unit cross is collinear with the letter’s vertical outer edge
-x = 70 and horizontal outer edge y = 360, so the plus and the corner are one
-shape and the outer lines read as drawn from the origin. The corner strokes stop
-2 units from the r14 circle; nothing crosses it. The circle is weight 2, the cross
-weight 4, and the arms are 18.5 (4.5 past the circle, 18.5 past the outer edges).
-The 45° hairline that once ran from the origin to the inner contour is removed.
-
-The E is the wordmark’s own first glyph: `etcharion-mark.svg` is the same paths,
-at 1:1, with the same datum; never redrawn. It sits at 62.5% of the 512 tile,
-centred as the glyph; the datum extends into the lower-left corner. The wordmark
-letters occupy 70–1530 × 40–360 (centre 800); the mark’s ink reaches
-51.5–1530 × 40–378.5 and the mark file reaches 164.5–329 × 96–434.5.
+The origin is a **ring behind the E**: centre (143, 200), outer radius 195, inner
+153, with a horizontal and a vertical axis running 16 units past the ring. The ring
+is drawn behind the letters and cut by the letter's own box, so nothing of the mark
+shows inside the E. The mark file is the same construction around the single E in a
+512 tile; the icons are rasterised from it.
 
 ## Files
 
-- `etcharion-wordmark.svg` — colour wordmark, 1600 × 400, transparent.
+- `etcharion-wordmark.svg` — colour wordmark, 1800 × 520, transparent.
 - `etcharion-mark.svg` — colour E mark, 512 × 512, transparent.
 - `etcharion-wordmark-mono.svg` — the same wordmark paths in one ink, `#000000`.
 - `etcharion-mark-mono.svg` — the same mark paths in one ink, `#000000`.
