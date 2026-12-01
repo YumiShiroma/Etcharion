@@ -8,23 +8,16 @@
 //! The strip is a cut through the board bodies on the line `y = section`. A drill
 //! hit the line crosses is a gap through every band it passes, at the hit's own x
 //! and width; a hit off the line does not appear, because the section only sees
-//! the material the line crosses. The hits come from the same drill sample the
-//! 2.5D view cuts its plates with.
+//! the material the line crosses.
 
 use super::SlabKind;
 use crate::*;
 
 /// Smallest drawn height of a copper band, in points.
 ///
-/// [`super::THICKNESS_SCALE`] turns a 0.035 mm foil into 1.26 points, which
+/// A 0.035 mm foil is a fraction of a point at the strip's scale, which
 /// disappears on a thin stack; the floor keeps one foil one visible line.
 pub(crate) const COPPER_MIN: f32 = 2.0;
-
-/// Separation the `Gaps` toggle inserts between bands, in points.
-///
-/// The 2D pane only needs a seam between rows; the 2.5D projection uses its own
-/// larger stride, because a plate's edge has to clear the one above it.
-pub(crate) const SECTION_GAP: f32 = 4.0;
 
 /// Narrowest drawn hole gap, in points.
 ///

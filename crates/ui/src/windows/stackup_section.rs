@@ -19,8 +19,7 @@
 
 use super::StackupView;
 use super::stackup_preview::{
-    BAND_EDGE, Band, SECTION_GAP, SectionGap, SectionNote, band_rects, gap_rects, ruler_marks,
-    section_heights,
+    BAND_EDGE, Band, SectionGap, SectionNote, band_rects, gap_rects, ruler_marks, section_heights,
 };
 use crate::*;
 
@@ -66,6 +65,57 @@ const FAINT: egui::Color32 = egui::Color32::from_gray(126);
 /// The row name and the thickness.
 const TEXT: egui::Color32 = egui::Color32::from_gray(196);
 
+/// The caption, the section's controls and the strip, with the totals below.
+pub(super) fn preview(
+    ui: &mut egui::Ui,
+    view: &mut StackupView,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    ui.label(
+        egui::RichText::new(view.preview_label.as_str())
+            .size(9.0)
+            .color(egui::Color32::from_gray(140)),
+    );
+    controls(ui, theme, view);
+    draw(ui, view, localizer);
+    footer(ui, view);
+}
+
+/// The section keeps only its own height toggle.
+pub(super) fn controls(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) {
+    ui.horizontal(|ui| {
+        if crate::widgets::toggle_chip(
+            ui,
+            theme,
+            view.options.real_heights,
+            &view.view_labels.real_heights,
+        )
+        .clicked()
+        {
+            view.options.real_heights = !view.options.real_heights;
+        }
+    });
+}
+
+/// The total and the outline, under the strip.
+fn footer(ui: &mut egui::Ui, view: &StackupView) {
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(view.total_label.as_str())
+                .size(9.0)
+                .color(egui::Color32::from_gray(150)),
+        );
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.label(
+                egui::RichText::new(view.outline_label.as_str())
+                    .size(9.0)
+                    .color(egui::Color32::from_gray(150)),
+            );
+        });
+    });
+}
+
 /// Draws the section pane for the cached stackup.
 pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Localizer) {
     let width = ui.available_width();
@@ -75,7 +125,7 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
     );
     let response = response.on_hover_text(view.view_labels.position.as_str());
     let painter = ui.painter_at(rect);
-    let strip = strip_rect(rect, view.options.names);
+    let strip = strip_rect(rect);
     if (response.dragged() || response.clicked())
         && let Some(pointer) = response.interact_pointer_pos()
     {
@@ -84,23 +134,22 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
         view.set_section_y(y);
     }
     painter.rect_filled(rect, 4.0, PAPER);
-    let gap = if view.options.gaps { SECTION_GAP } else { 0.0 };
-    let heights = section_heights(&view.bands, strip.height(), view.options.real_heights, gap);
+    let heights = section_heights(&view.bands, strip.height(), view.options.real_heights, 0.0);
     let gaps = gap_rects(view.section.hits(), view.span, strip);
     paint_caption(&painter, rect, strip, view, &heights, &gaps, localizer);
     if view.section.crossed() {
-        paint_bands(&painter, strip, view, &heights, gap);
+        paint_bands(&painter, strip, view, &heights);
     }
     paint_frame(&painter, strip);
     paint_gaps(&painter, &gaps);
     paint_empty_note(&painter, strip, view);
-    paint_ruler(&painter, rect, strip, view, &heights, gap);
+    paint_ruler(&painter, rect, strip, view, &heights);
 }
 
 /// The strip the bands occupy, inside the label columns.
-fn strip_rect(rect: egui::Rect, names: bool) -> egui::Rect {
-    let left = rect.left() + PAD + RULER_WIDTH + if names { NAME_WIDTH } else { 0.0 };
-    let right = rect.right() - PAD - if names { VALUE_WIDTH } else { 0.0 };
+fn strip_rect(rect: egui::Rect) -> egui::Rect {
+    let left = rect.left() + PAD + RULER_WIDTH + NAME_WIDTH;
+    let right = rect.right() - PAD - VALUE_WIDTH;
     egui::Rect::from_min_max(
         egui::pos2(left, rect.top() + PAD + CAPTION_HEIGHT),
         egui::pos2(right.max(left + 24.0), rect.bottom() - PAD),
@@ -161,14 +210,8 @@ fn paint_caption(
 /// rectangles feather into the background and the strip reads as stripes with a
 /// gutter after all. Nothing is stroked around a band; only the seam between two
 /// bands gets a line, one point wide.
-fn paint_bands(
-    painter: &egui::Painter,
-    strip: egui::Rect,
-    view: &StackupView,
-    heights: &[f32],
-    gap: f32,
-) {
-    let rects = band_rects(strip, heights, gap);
+fn paint_bands(painter: &egui::Painter, strip: egui::Rect, view: &StackupView, heights: &[f32]) {
+    let rects = band_rects(strip, heights, 0.0);
     let mut mesh = egui::Mesh::default();
     for (rect, band) in rects.iter().zip(&view.bands) {
         let base = mesh.vertices.len() as u32;
@@ -191,10 +234,8 @@ fn paint_bands(
             egui::Stroke::new(BAND_EDGE, view.bands[index].edge),
         );
     }
-    if view.options.names {
-        for (band_rect, band) in rects.iter().zip(&view.bands) {
-            paint_labels(painter, *band_rect, band);
-        }
+    for (band_rect, band) in rects.iter().zip(&view.bands) {
+        paint_labels(painter, *band_rect, band);
     }
 }
 
@@ -288,7 +329,6 @@ fn paint_ruler(
     strip: egui::Rect,
     view: &StackupView,
     heights: &[f32],
-    gap: f32,
 ) {
     let x = rect.left() + PAD + RULER_WIDTH - 14.0;
     painter.line_segment(
@@ -301,9 +341,9 @@ fn paint_ruler(
             [egui::pos2(x - 4.0, top), egui::pos2(x + 3.0, top)],
             egui::Stroke::new(1.0, RULE),
         );
-        top += height + gap;
+        top += height;
     }
-    for (y, mm) in ruler_marks(&view.bands, heights, gap, strip) {
+    for (y, mm) in ruler_marks(&view.bands, heights, 0.0, strip) {
         let label = if mm.abs() < 1e-6 {
             "0".to_owned()
         } else {

@@ -1,11 +1,10 @@
-//! Section, ruler, toggle and cut-face tests for the Stackup window.
+//! Section, ruler and toggle tests for the Stackup window.
 //!
 //! The window's own table tests live in `stackup_tests.rs`; these cover the 2D
-//! section layout, the drill gaps on the section line, the switches and the
-//! copper foils of the 2.5D cut face. They share the parent module's board
-//! builders, so a fixture stays in one place.
+//! section layout, the drill gaps on the section line and the section's own
+//! controls. They share the parent module's board builders, so a fixture stays
+//! in one place.
 
-use super::stackup_preview::Cut;
 use super::*;
 
 /// A pane a test can lay a section on.
@@ -57,23 +56,6 @@ fn panel_2x2(board: Board) -> Board {
         .0
 }
 
-/// A cut strictly inside the 200 × 100 test rectangle, so both faces and both
-/// kept pieces exist.
-fn quarter_cut() -> Cut {
-    Cut { x: 50.0, y: 40.0 }
-}
-
-/// Twice the signed area of a screen ring.
-fn area(ring: &[egui::Pos2]) -> f32 {
-    let mut sum = 0.0;
-    for index in 0..ring.len() {
-        let a = ring[index];
-        let b = ring[(index + 1) % ring.len()];
-        sum += a.x * b.y - b.x * a.y;
-    }
-    (sum * 0.5).abs()
-}
-
 #[test]
 fn the_section_orders_its_bands_as_the_stackup_does() {
     let view = refreshed(outlined(board(4)));
@@ -81,9 +63,6 @@ fn the_section_orders_its_bands_as_the_stackup_does() {
     let band_names: Vec<&str> = view.bands.iter().map(|band| band.name.as_str()).collect();
     let row_names: Vec<&str> = view.rows.iter().map(|row| row.row.name.as_str()).collect();
     assert_eq!(band_names, row_names, "the bands are the stacked rows");
-    let kinds: Vec<SlabKind> = view.bands.iter().map(|band| band.slab).collect();
-    let slabs: Vec<SlabKind> = view.slabs.iter().map(|slab| slab.kind).collect();
-    assert_eq!(kinds, slabs, "a band is the slab it describes");
     assert_eq!(
         view.bands
             .iter()
@@ -114,7 +93,6 @@ fn the_section_orders_its_bands_as_the_stackup_does() {
 fn the_section_draws_one_band_rather_than_one_per_body() {
     let panel = panel_2x2(drilled_at(outlined(board(2)), 100, 75));
     let view = refreshed(panel);
-    assert_eq!(view.slabs[0].bodies.len(), 4, "the panel is four bodies");
     let hits = view.section.hits();
     assert_eq!(hits.len(), 2, "one hit per instance the line crosses");
     assert_ne!(
@@ -264,11 +242,6 @@ fn bands_touch_with_only_a_one_point_edge_between_them() {
         (0.5..=1.0).contains(&BAND_EDGE),
         "the edge between two rows is one point, not a gutter"
     );
-    let apart = band_rects(strip, &heights, SECTION_GAP);
-    assert!(
-        (apart[1].top() - apart[0].bottom() - SECTION_GAP).abs() < 1e-4,
-        "the Gaps toggle alone opens a seam between the bands"
-    );
 }
 
 #[test]
@@ -289,30 +262,6 @@ fn turning_real_heights_off_makes_every_band_equal() {
 }
 
 #[test]
-fn gaps_add_separation_in_both_views() {
-    let view = refreshed(outlined(board(4)));
-    let room = pane().height();
-    let tight = section_heights(&view.bands, room, true, 0.0);
-    let apart = section_heights(&view.bands, room, true, SECTION_GAP);
-    let seams = SECTION_GAP * (apart.len() - 1) as f32;
-    assert!(
-        apart.iter().sum::<f32>() + seams <= room + 1e-3,
-        "the seams and the bands fill the pane without overflowing it"
-    );
-    assert!(
-        apart.iter().sum::<f32>() < tight.iter().sum::<f32>(),
-        "the seams take room from the bands"
-    );
-
-    let last = view.slabs.last().expect("a stack");
-    assert!(
-        (view.stack - (view.lift + last.offset)).abs() < 1e-2,
-        "the 2.5D diagram grows by the same seams"
-    );
-    assert!(view.stack > view.lift, "gaps are visible in the projection");
-}
-
-#[test]
 fn the_ruler_marks_the_start_middle_and_total() {
     let strip = pane();
     let view = refreshed(outlined(board(4)));
@@ -329,204 +278,23 @@ fn the_ruler_marks_the_start_middle_and_total() {
 }
 
 #[test]
-fn names_skips_a_label_that_would_collide() {
-    let mut board = board(4);
-    for row in &mut board.stackup.layers {
-        row.thickness_nm = 35_000;
-    }
-    let view = refreshed(outlined(board));
-    let copper = view
-        .slabs
-        .iter()
-        .filter(|slab| slab.kind == SlabKind::Copper)
-        .count();
-    let marks = super::render::name_marks(&view, 40.0, false, 1.0);
-    assert!(
-        marks.len() < copper,
-        "a tight stack drops the names that would overlap, kept {} of {copper}",
-        marks.len()
-    );
-    for pair in marks.windows(2) {
-        assert!(
-            pair[1].0 - pair[0].0 >= super::render::NAME_GAP - 1e-3,
-            "two names are closer than their font allows"
-        );
-    }
-}
-
-#[test]
-fn the_fit_leaves_the_mockup_margins() {
-    let pane = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(760.0, 420.0));
-    let stack = 0.740_f32 * super::THICKNESS_SCALE as f32;
-    assert!(
-        (60.0..=80.0).contains(&stack),
-        "a 0.74 mm stack is 60–80 points: {stack}"
-    );
-    let plan = [281.0, 54.0];
-    let scale = super::render::fit(pane, plan, stack, super::render::MARGIN);
-    let width = plan[0] * scale;
-    let height = plan[1] * scale + stack;
-    assert!(
-        ((pane.width() - width) * 0.5 - super::render::MARGIN).abs() < 0.01,
-        "the fitted body keeps the mockup's side margin"
-    );
-    assert!(
-        (pane.height() - height) * 0.5 >= super::render::MARGIN - 0.01,
-        "and its top and bottom margin"
-    );
-    assert!(width <= pane.width() - 2.0 * super::render::MARGIN + 0.01);
-    assert!(height <= pane.height() - 2.0 * super::render::MARGIN + 0.01);
-}
-
-#[test]
-fn the_cut_face_shows_one_foil_line_per_copper_row_on_each_face() {
-    let view = refreshed(outlined(board(4)));
-    let ring = [
-        egui::pos2(0.0, 0.0),
-        egui::pos2(200.0, 0.0),
-        egui::pos2(200.0, 100.0),
-        egui::pos2(0.0, 100.0),
-    ];
-    let cut = quarter_cut();
-    let face = super::render::quadrant_piece(&ring, &cut);
-    let foils = super::render::cut_foils(&face, &cut, &view, false, 1.0);
-    let copper: Vec<_> = view
-        .slabs
-        .iter()
-        .filter(|slab| slab.kind == SlabKind::Copper)
-        .collect();
-    assert_eq!(
-        foils.len(),
-        copper.len() * 2,
-        "one line on each of the two cut faces per copper row"
-    );
-    for slab in &copper {
-        let expected = cut.y + slab.elevation + slab.drop * 0.5;
-        assert_eq!(
-            foils
-                .iter()
-                .filter(|(from, _, _)| (from.y - expected).abs() < 0.01)
-                .count(),
-            2,
-            "both faces carry the row at its own depth"
-        );
-    }
-    for (from, to, _) in &foils {
-        assert!(to.distance(*from) > 1.0, "the line spans its cut face");
-    }
-}
-
-#[test]
-fn the_cut_keeps_exactly_the_far_quadrant() {
-    let ring = [
-        egui::pos2(0.0, 0.0),
-        egui::pos2(200.0, 0.0),
-        egui::pos2(200.0, 100.0),
-        egui::pos2(0.0, 100.0),
-    ];
-    let cut = quarter_cut();
-    let removed = super::render::quadrant_piece(&ring, &cut);
-    let kept = super::render::kept_pieces(&ring, &cut);
-    assert!(!removed.is_empty() && !kept.is_empty());
-    assert!(
-        removed
-            .iter()
-            .all(|point| super::render::removed(*point, &cut)),
-        "the cut face is inside the removed quadrant: {removed:?}"
-    );
-    for piece in &kept {
-        assert!(
-            piece
-                .iter()
-                .all(|point| !super::render::inside(*point, &cut)),
-            "the kept pieces are outside the removed quadrant: {piece:?}"
-        );
-    }
-    let total: f32 = std::iter::once(&removed)
-        .chain(kept.iter())
-        .map(|piece| area(piece))
-        .sum();
-    assert!(
-        (total - 200.0 * 100.0).abs() < 1.0,
-        "the two pieces cover the plate exactly: {total}"
-    );
-    let left_strip = kept.iter().flatten().any(|point| point.x < cut.x);
-    let far_below = kept
-        .iter()
-        .flatten()
-        .any(|point| point.x > cut.x + 1.0 && point.y < cut.y - 1.0);
-    assert!(left_strip, "the left of the plate survives");
-    assert!(
-        far_below,
-        "the part below the y cut survives even right of the x cut"
-    );
-}
-
-#[test]
-fn a_drill_on_the_cut_keeps_the_parts_outside_the_removed_quadrant() {
-    let ring = [
-        egui::pos2(0.0, 0.0),
-        egui::pos2(40.0, 0.0),
-        egui::pos2(40.0, 40.0),
-        egui::pos2(0.0, 40.0),
-    ];
-    let cut = Cut { x: 20.0, y: 20.0 };
-    let kept = super::render::kept_pieces(&ring, &cut);
-    assert!(!kept.is_empty(), "the board keeps most of the ring");
-    for piece in &kept {
-        assert!(
-            piece
-                .iter()
-                .all(|point| !super::render::inside(*point, &cut)),
-            "nothing is drawn inside the removed quadrant"
-        );
-    }
-    assert!(
-        kept.iter().flatten().any(|point| point.y > 19.0)
-            && kept.iter().flatten().any(|point| point.x > 19.0),
-        "the ring still reaches both cut lines"
-    );
-}
-
-#[test]
-fn the_toggles_reach_the_preview_state() {
+fn the_real_heights_control_reaches_the_section_state() {
     let view = refreshed(board(2));
     let mut harness = Harness::new_ui_state(
         |ui, view: &mut StackupView| {
             crate::Theme::Dark.apply(ui.ctx());
-            super::render::controls(ui, crate::Theme::Dark, view);
+            super::section::controls(ui, crate::Theme::Dark, view);
         },
         view,
     );
     harness.run();
-    assert_eq!(harness.state().options.mode, StackView::Section);
-    assert!(!harness.state().options.gaps);
-
-    harness.get_by_label("Gaps").click();
-    harness.run();
-    assert!(harness.state().options.gaps, "Gaps reaches the view");
-    harness.get_by_label("Names").click();
-    harness.run();
-    assert!(!harness.state().options.names, "Names reaches the view");
+    assert!(harness.state().options.real_heights);
     harness.get_by_label("Real heights").click();
     harness.run();
     assert!(
         !harness.state().options.real_heights,
         "Real heights reaches the view"
     );
-    harness.get_by_label("2.5D").click();
-    harness.run();
-    assert_eq!(
-        harness.state().options.mode,
-        StackView::Cutaway,
-        "2.5D opens the cutaway"
-    );
-    harness.get_by_label("Exploded").click();
-    harness.run();
-    assert_eq!(harness.state().options.mode, StackView::Exploded);
-    harness.get_by_label("2D").click();
-    harness.run();
-    assert_eq!(harness.state().options.mode, StackView::Section);
 }
 
 #[test]
@@ -588,47 +356,10 @@ fn a_via_is_a_hit_with_a_plated_wall() {
 }
 
 #[test]
-fn a_2x2_panel_yields_four_bodies_in_one_section_strip() {
+fn a_2x2_panel_yields_two_hits_in_one_section_strip() {
     let panel = panel_2x2(drilled_at(outlined(board(2)), 100, 75));
     let view = refreshed(panel);
-    assert_eq!(view.slabs[0].bodies.len(), 4, "four plates in the cutaway");
     assert_eq!(view.section.count(), 2, "the line crosses the bottom row");
     let x: Vec<f32> = view.section.hits().iter().map(|hit| hit.centre).collect();
     assert_ne!(x[0], x[1], "both instances appear at their own x");
-}
-
-#[test]
-fn the_cut_face_is_the_plate_clipped_at_the_cut_planes() {
-    let ring =
-        [(0.0, 0.0), (100.0, 0.0), (120.0, 60.0), (0.0, 60.0)].map(|(x, y)| egui::pos2(x, y));
-    let cut = Cut { x: 40.0, y: 20.0 };
-    let piece = super::render::quadrant_piece(&ring, &cut);
-    assert!(piece.len() >= 3, "the cut face keeps an area");
-    for point in &piece {
-        assert!(
-            super::render::removed(*point, &cut),
-            "the face stays inside the removed quadrant"
-        );
-    }
-    let slanted = piece
-        .iter()
-        .any(|point| point.x - super::stackup_preview::SHEAR * point.y > cut.x - 0.01);
-    assert!(slanted, "the plate edge closes the cut");
-}
-
-#[test]
-fn a_cut_face_spans_the_whole_silhouette() {
-    let hull = vec![
-        egui::pos2(0.0, 0.0),
-        egui::pos2(10.0, 0.0),
-        egui::pos2(12.0, 6.0),
-        egui::pos2(0.0, 6.0),
-    ];
-    let (left, right) = super::render::span_at(&hull, 3.0).expect("the middle row crosses");
-    assert!(left.abs() < 1e-3, "the span starts at the left wall");
-    assert!((right - 11.0).abs() < 0.6, "and ends on the slanted wall");
-    assert!(
-        super::render::span_at(&hull, 7.0).is_none(),
-        "above the cap"
-    );
 }

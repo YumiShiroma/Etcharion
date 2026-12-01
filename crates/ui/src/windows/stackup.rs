@@ -1,7 +1,7 @@
 //! The stackup window and its rebuild action.
 //!
 //! The window is drawn on every frame, but a stackup changes only when a row is
-//! edited, so the preview slabs, the labels, the copper list and the validation
+//! edited, so the section bands, the labels, the copper list and the validation
 //! lines are built once per stackup edit and kept in [`StackupView`]: the key
 //! is the board, its revision, a fingerprint of the rows, the board bounds and
 //! the interface language.
@@ -13,18 +13,14 @@
 //! the shell — the sizes, the drill rows, the aperture rows, the net answers —
 //! rebuilt on every one of those frames.
 
-use super::stackup_preview::{self, Band, Slab, StackView};
+use super::stackup_preview::{self, Band};
 use crate::shared::SharedBoard;
 use crate::*;
 
-#[path = "stackup_render.rs"]
-mod render;
 #[path = "stackup_section.rs"]
 mod section;
-#[path = "stackup_zoom.rs"]
-mod zoom;
 
-use render::preview;
+use section::preview;
 
 /// Height of the edit list, in points.
 const ROWS_HEIGHT: f32 = 220.0;
@@ -57,31 +53,20 @@ struct StackupKey {
     bounds: [u32; 4],
 }
 
-/// How the window draws the stack, apart from its data.
+/// How the window draws the section, apart from its data.
 ///
-/// The toggles are window state, not stackup state: they never reach the board
-/// and never move the cache key, because the cached copy holds the material and
-/// the arrangement is decided while painting.
+/// The toggle is window state, not stackup state: it never reaches the board and
+/// never moves the cache key, because the cached copy holds the material and the
+/// heights are decided while painting.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ViewOptions {
-    /// Which projection the preview draws.
-    pub(crate) mode: StackView,
     /// Whether a band keeps its own thickness instead of one equal height.
     pub(crate) real_heights: bool,
-    /// Whether the rows are drawn apart.
-    pub(crate) gaps: bool,
-    /// Whether the rows carry their names.
-    pub(crate) names: bool,
 }
 
 impl Default for ViewOptions {
     fn default() -> Self {
-        Self {
-            mode: StackView::Section,
-            real_heights: true,
-            gaps: false,
-            names: true,
-        }
+        Self { real_heights: true }
     }
 }
 
@@ -98,10 +83,6 @@ pub(crate) struct StackupView {
     outline_label: String,
     /// Copper rows and the word for them.
     copper_label: String,
-    /// The line the header shows when a plate's artwork was cut to its cap.
-    artwork_label: String,
-    /// Whether a copper plate carried more artwork outlines than the cap.
-    artwork_thinned: bool,
     /// The line a consistent stackup shows.
     clean_label: String,
     /// The chip's words and its hover reason.
@@ -110,12 +91,10 @@ pub(crate) struct StackupView {
     /// Whether the arranged stack validates, and the first reason when not.
     consistent: bool,
     reason: Option<String>,
-    /// The diagram's caption.
+    /// The section's caption.
     preview_label: String,
-    /// The switch and toggle captions.
+    /// The section's own captions.
     view_labels: ViewLabels,
-    /// The stack's row count, for the height bar.
-    rows_label: String,
     /// Copper layers and their names, for the link lists.
     copper: Vec<(usize, String)>,
     /// One validation line per problem.
@@ -123,48 +102,22 @@ pub(crate) struct StackupView {
     /// The editable rows, arranged against the board, so a field's text lives
     /// across frames and its stored source stays known.
     rows: Vec<etcharion_model::StackupRow>,
-    /// The diagram's slabs, top to bottom.
-    slabs: Vec<Slab>,
-    /// The rows as section bands, in the same order as the slabs.
+    /// The rows as section bands, in the stackup's own order.
     bands: Vec<Band>,
-    /// Small-via ellipses on the top slab's face.
-    holes: Vec<Vec<[f32; 2]>>,
-    /// Projected plan extent and the stack's screen height.
-    plan: [f32; 2],
-    /// Screen height of the material, without the seams.
-    lift: f32,
-    /// Screen height of the exploded stack, gaps included.
-    stack: f32,
-    /// The plate's x span, in board millimetres.
+    /// The document's x span, in board millimetres.
     span: [f32; 2],
-    /// The two planes the 2.5D view cuts on.
-    cut: stackup_preview::Cut,
     /// The section line and the hits it crosses.
     section: stackup_preview::SectionModel,
-    /// How the diagram is drawn: view, heights, gaps and names.
+    /// How the section is drawn: real heights or equal bands.
     options: ViewOptions,
-    /// Where the 2.5D pane is zoomed and panned to; the 2D section ignores it.
-    ///
-    /// It is deliberately not part of the cache key: the slabs are in board
-    /// millimetres, so the transform is applied while painting and a wheel
-    /// notch rebuilds no plate.
-    transform: zoom::ViewTransform,
-    /// Slabs and holes the last refresh built; zero on a cache hit.
+    /// Bands the last refresh built; zero on a cache hit.
     built: usize,
-    built_holes: usize,
 }
 
-/// The switch and toggle captions, one set per language build.
+/// The section's captions, one set per language build.
 #[derive(Default)]
 struct ViewLabels {
-    section: String,
-    projected: String,
-    cutaway: String,
-    exploded: String,
     real_heights: String,
-    gaps: String,
-    names: String,
-    fit: String,
     scale: String,
     position: String,
     empty: String,
@@ -188,18 +141,11 @@ impl StackupView {
         };
         if self.key == Some(key) && self.language == language {
             self.built = 0;
-            self.built_holes = 0;
             return;
         }
         self.build(board, bounds, localizer, language);
         self.key = Some(key);
-        self.built = self.slabs.len();
-        self.built_holes = self.holes.len()
-            + self
-                .slabs
-                .iter()
-                .map(|slab| slab.holes.len())
-                .sum::<usize>();
+        self.built = self.bands.len();
     }
 
     /// Moves the 2D section line and rebuilds its columns.
@@ -227,14 +173,7 @@ impl StackupView {
         self.inconsistent_label = localizer.tr("stackup-inconsistent");
         self.preview_label = localizer.tr("stackup-preview");
         self.view_labels = ViewLabels {
-            section: localizer.tr("stackup-view-2d"),
-            projected: localizer.tr("stackup-view-25d"),
-            cutaway: localizer.tr("stackup-view-cutaway"),
-            exploded: localizer.tr("stackup-view-exploded"),
             real_heights: localizer.tr("stackup-real-heights"),
-            gaps: localizer.tr("stackup-gaps"),
-            names: localizer.tr("stackup-names"),
-            fit: localizer.tr("stackup-fit"),
             scale: localizer.tr("stackup-scale"),
             position: localizer.tr("stackup-section"),
             empty: localizer.tr("stackup-section-empty"),
@@ -252,7 +191,6 @@ impl StackupView {
         // stored rows are the material and thickness source; every label,
         // total, issue and slab below reads the arranged stack.
         let rows = stackup.arranged(board);
-        self.rows_label = format!("{} {}", rows.len(), localizer.tr("panel-rows"));
         let arranged = etcharion_model::Stackup {
             layers: rows.iter().map(|row| row.row.clone()).collect(),
         };
@@ -277,17 +215,9 @@ impl StackupView {
             size[0],
             size[1]
         );
-        self.artwork_label = localizer.tr("stackup-artwork-thinned");
         let preview = stackup_preview::build(&rows, board, bounds, localizer);
-        self.artwork_thinned = preview.thinned;
-        self.slabs = preview.slabs;
         self.bands = preview.bands;
-        self.holes = preview.holes;
-        self.plan = preview.plan;
-        self.lift = preview.lift;
-        self.stack = preview.stack;
         self.span = preview.span;
-        self.cut = preview.cut;
         self.section = preview.section;
         self.rows = rows;
 
@@ -378,9 +308,6 @@ fn header(ui: &mut egui::Ui, board: &mut SharedBoard, view: &StackupView, locali
     ui.horizontal(|ui| {
         ui.strong(view.total_label.as_str());
         ui.weak(view.copper_label.as_str());
-        if view.artwork_thinned {
-            ui.weak(view.artwork_label.as_str());
-        }
         let (text, colour) = if view.consistent {
             (
                 view.consistent_label.as_str(),
@@ -603,13 +530,11 @@ fn issues(ui: &mut egui::Ui, view: &StackupView) {
 }
 
 impl Shell {
-    /// Draws and edits the physical stackup, with a 2D section and a 2.5D view.
+    /// Draws and edits the physical stackup as a 2D section.
     ///
-    /// The preview is a diagram, not a render: the 2D pane stacks the rows as
-    /// bands cut on the section line, and the 2.5D pair projects every board
-    /// body once and lifts each row's plate to its own height. Both read the
-    /// cached copy, so editing above still shows a thickness change in the same
-    /// window.
+    /// The section is a diagram, not a render: it stacks the rows as bands cut
+    /// on the section line and reads the cached copy, so editing above still
+    /// shows a thickness change in the same window.
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
         self.stackup_view.refresh(
             &self.board,

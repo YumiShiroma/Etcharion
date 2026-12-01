@@ -32,18 +32,12 @@ Anything an importer half-fills still shows, with the problems listed.
 
 ## Preview
 
-**Tools > Stackup preview** draws the stack as isometric slabs: the board outline
-projected once, each row as a parallelogram at its own height, the side wall
-shaded. The vertical scale is exaggerated so a 1.6 mm board on a 200 mm panel is
-not a line.
-
-In the 2.5D view the wheel or a touchpad pinch zooms about the pointer between
-`1×` and `8×`, a primary or middle drag moves the view, and `Fit` — beside the
-toggles, where the current zoom is printed as `1.6×` — or a double click returns
-to the fitted view. The zoom is a paint-time transform: the plates are built in
-board millimetres, so a notch rebuilds no geometry. The pan is clamped so a
-quarter of the body stays in the pane. The 2D section has its own drag, the
-section line, and ignores the transform.
+**Tools > Stackup preview** draws the stack as a 2D section: one band per row,
+cut on the section line and running the board's full width. A hole the line
+crosses is a gap at the hole's own x, so a panel is one strip with every
+instance's holes in it rather than one strip per body. The ruler keeps the drawn
+scale honest, and `Real heights` switches between the stored proportions and
+equal bands.
 
 It is a diagram, not a renderer. A real 3D view needs normals, lighting and the
 copper artwork projected onto each face, which is a separate GPU path and is

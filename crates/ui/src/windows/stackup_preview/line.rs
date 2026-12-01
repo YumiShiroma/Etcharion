@@ -26,12 +26,8 @@ pub(crate) struct Drill {
     pub(crate) point: [f64; 2],
     /// Hit radius in millimetres.
     pub(crate) radius: f64,
-    /// Whether it is large enough to cut through every plate.
-    pub(crate) cut: bool,
     /// Whether the wall is a copper barrel.
     pub(crate) plated: bool,
-    /// The plate the hit belongs to.
-    pub(crate) plate: usize,
 }
 
 /// What the section strip should say about the current line.
