@@ -43,15 +43,15 @@ const TILE: f32 = 24.0;
 /// Gap between the monogram tile and the author's name.
 const TILE_GAP: f32 = 2.0;
 /// Point size of the author's name.
-const NAME_SIZE: f32 = 11.0;
+const NAME_SIZE: f32 = 12.5;
 /// Point size of the author's handle.
-const HANDLE_SIZE: f32 = 9.0;
+const HANDLE_SIZE: f32 = 10.0;
 /// Point size of the author's role.
-const ROLE_SIZE: f32 = 9.5;
+const ROLE_SIZE: f32 = 10.5;
 /// Width the copy affordance asks for, so a row can reserve it at its right.
 const COPY_WIDTH: f32 = 30.0;
 /// Share of the content width the wordmark takes.
-const WORDMARK_SHARE: f32 = 0.6;
+const WORDMARK_SHARE: f32 = 0.68;
 /// Row height of the footer's adapter line.
 const FOOTER_HEIGHT: f32 = 16.0;
 /// Gap between a footer label and its value.
@@ -438,7 +438,7 @@ fn link_row(
             };
             ui.add_sized(
                 [14.0, 14.0],
-                egui::Label::new(egui::RichText::new(glyph).size(11.0).color(ink)),
+                egui::Label::new(egui::RichText::new(glyph).size(11.5).color(ink)),
             );
             let body_width = (ui.available_width() - COPY_WIDTH - spacing).max(0.0);
             ui.allocate_ui_with_layout(
@@ -450,7 +450,7 @@ fn link_row(
                     ui.set_min_width(body_width);
                     ui.horizontal(|ui| {
                         ui.hyperlink_to(
-                            egui::RichText::new(name).size(11.0).strong(),
+                            egui::RichText::new(name).size(11.5).strong(),
                             url.to_owned(),
                         );
                         if width >= NOTE_WIDTH {
