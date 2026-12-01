@@ -69,6 +69,9 @@ pub(crate) struct FrameState {
 /// How many recent frame times the camera HUD's median reads.
 pub(crate) const HUD_FRAME_SAMPLES: usize = 60;
 
+/// How many frame times the exit summary keeps.
+pub(crate) const FRAME_SAMPLES: usize = 2400;
+
 /// The median of `times`, sorting them in place, or `None` under three samples.
 ///
 /// An even count averages the two middle samples, so the result is the middle

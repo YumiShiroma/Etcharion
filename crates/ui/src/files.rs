@@ -135,6 +135,10 @@ fn save_name(title: &str) -> String {
     format!("{stem}.{PROJECT_EXTENSION}")
 }
 
+mod write;
+
+pub(crate) use write::{WriteDone, Writer};
+
 /// The file dialog and where the project is saved.
 #[derive(Debug, Default)]
 pub(crate) struct Files {
@@ -144,6 +148,8 @@ pub(crate) struct Files {
     path: String,
     /// The project file this board was opened from, once it has one.
     save_path: Option<std::path::PathBuf>,
+    /// The undo depth the last save wrote; a different depth is a dirty board.
+    pub(crate) saved_history: usize,
     /// Directory shown in the open dialog and in the save card.
     pub(crate) browser: crate::browser::Browser,
     /// The import dialog's state.
@@ -226,45 +232,6 @@ fn default_project_path_in(folder: Option<&std::path::Path>, name: &str) -> std:
                 .join("Projects")
         });
     base.join(stem).join(format!("{stem}.etchio"))
-}
-
-/// A file being written on its own thread.
-#[derive(Debug, Default)]
-pub(crate) struct Writer {
-    /// Where the worker reports, while a write runs.
-    pub(crate) rx: Option<crossbeam_channel::Receiver<Result<WriteDone, String>>>,
-    /// How far the write has come, when it can say.
-    pub(crate) progress: Option<std::sync::Arc<crate::jobs::Progress>>,
-    /// What the task card names.
-    pub(crate) label: Option<String>,
-    /// When the write started, for the elapsed line.
-    pub(crate) started: Option<std::time::Instant>,
-}
-
-impl Writer {
-    /// Forgets the running write on every exit path.
-    ///
-    /// The card and its spinner read `progress`, and the card repaints every
-    /// 100 ms while it is there: a writer that stopped without a result must
-    /// clear all four fields or the window keeps a spinner with no cancel for
-    /// the rest of the session.
-    pub(crate) fn clear(&mut self) {
-        self.rx = None;
-        self.progress = None;
-        self.label = None;
-        self.started = None;
-    }
-}
-
-/// What a finished write wants the shell to do besides saying so.
-#[derive(Debug, Default)]
-pub(crate) struct WriteDone {
-    /// The status line.
-    pub(crate) note: String,
-    /// A path to remember as recently used.
-    pub(crate) recent: Option<std::path::PathBuf>,
-    /// The project file this board now has.
-    pub(crate) save_path: Option<std::path::PathBuf>,
 }
 
 /// A board being read on its own thread.
@@ -432,178 +399,6 @@ impl Shell {
         .map_err(|error| error.to_string())
     }
 
-    pub(crate) fn save_to(&mut self, path: std::path::PathBuf) {
-        let path = project_path(&path);
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        // The archive on a large board is hundreds of megabytes of geometry; a
-        // window that freezes while it is written reads as a crash.
-        // The archive is the source document; the panel is derived and travels
-        // as its specification, so saving while the panel is in front must not
-        // store the array as the board.
-        let source = if self.ui.documents.active == crate::documents::DocumentId::Panel {
-            self.ui
-                .documents
-                .source
-                .as_ref()
-                .map(shared::SharedBoard::snapshot)
-        } else {
-            Some(self.board.snapshot())
-        };
-        let Some(source) = source else {
-            return;
-        };
-        let title = self.document_name();
-        let sources = self.sources.clone();
-        let panel = self.ui.documents.built_spec.clone();
-        let film = self.ui.documents.film.clone();
-        let note = self.localizer.tr("status-saved");
-        let shown = self.status_path(&path);
-        // A save that never starts must say so: the dialog closes on the way
-        // out and the old `status-busy` sentence does not say the file was
-        // left alone.
-        if self.files.busy() {
-            self.saved = Some(self.localizer.tr("status-save-refused").to_owned());
-            return;
-        }
-        let started = self.write_board_in_background(source, move |board| {
-            etcharion_project::write_board_with(
-                &path,
-                &title,
-                &sources,
-                &board,
-                etcharion_project::Extras {
-                    panel: panel.as_ref(),
-                    film: film.as_ref(),
-                },
-            )
-            .map_err(|error| format!("save failed: {error}"))?;
-            Ok(WriteDone {
-                note: format!("{note}: {shown}"),
-                recent: Some(path.clone()),
-                save_path: Some(path),
-            })
-        });
-        if !started {
-            self.saved = Some(self.localizer.tr("status-save-refused").to_owned());
-        }
-    }
-
-    /// Writes a file on its own thread; false when another job holds the slot.
-    pub(crate) fn write_in_background(
-        &mut self,
-        work: impl FnOnce(std::sync::Arc<etcharion_model::Board>) -> Result<WriteDone, String>
-        + Send
-        + 'static,
-    ) -> bool {
-        let board = self.board.snapshot();
-        self.write_board_in_background(board, work)
-    }
-
-    /// The same job with a chosen board snapshot.
-    fn write_board_in_background(
-        &mut self,
-        board: std::sync::Arc<etcharion_model::Board>,
-        work: impl FnOnce(std::sync::Arc<etcharion_model::Board>) -> Result<WriteDone, String>
-        + Send
-        + 'static,
-    ) -> bool {
-        self.write_with_progress(
-            board,
-            std::sync::Arc::new(crate::jobs::Progress::new(0)),
-            String::new(),
-            move |board, _| work(board),
-        )
-    }
-
-    /// Writes a board and reports how far it has come.
-    pub(crate) fn write_with_progress(
-        &mut self,
-        board: std::sync::Arc<etcharion_model::Board>,
-        progress: std::sync::Arc<crate::jobs::Progress>,
-        label: String,
-        work: impl FnOnce(
-            std::sync::Arc<etcharion_model::Board>,
-            std::sync::Arc<crate::jobs::Progress>,
-        ) -> Result<WriteDone, String>
-        + Send
-        + 'static,
-    ) -> bool {
-        if self.files.writer.rx.is_some() || self.files.loader.rx.is_some() {
-            self.saved = Some(self.localizer.tr("status-busy").to_owned());
-            return false;
-        }
-        self.files.writer.progress = Some(std::sync::Arc::clone(&progress));
-        self.files.writer.label = Some(label);
-        self.files.writer.started = Some(std::time::Instant::now());
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let worker = std::sync::Arc::clone(&progress);
-        let spawned = std::thread::Builder::new()
-            .name("write".to_owned())
-            .spawn(move || {
-                let _ = tx.send(work(board, worker));
-            });
-        match spawned {
-            Ok(_) => {
-                self.files.writer.rx = Some(rx);
-                self.saved = Some(self.localizer.tr("status-writing").to_owned());
-                true
-            }
-            Err(error) => {
-                self.files.writer.progress = None;
-                self.files.writer.label = None;
-                self.files.writer.started = None;
-                self.saved = Some(format!("write: {error}"));
-                false
-            }
-        }
-    }
-
-    /// Installs a finished write, or reports why it failed.
-    pub(crate) fn poll_write(&mut self) {
-        let Some(receiver) = self.files.writer.rx.take() else {
-            return;
-        };
-        match receiver.try_recv() {
-            Ok(Ok(done)) => {
-                self.files.writer.clear();
-                self.saved = Some(done.note);
-                if let Some(path) = done.recent
-                    && self.privacy.may_remember(&path)
-                {
-                    let limit = self.layout.recent_count;
-                    crate::layout::remember(
-                        &mut self.layout.recent,
-                        &path.display().to_string(),
-                        limit,
-                    );
-                }
-                if let Some(path) = done.save_path {
-                    self.files.save_path = Some(path);
-                }
-            }
-            Ok(Err(message)) => {
-                let message = self.privacy.redact(&message);
-                self.saved = Some(if message == "cancelled" {
-                    self.localizer.tr("status-cancelled").to_owned()
-                } else {
-                    message
-                });
-                self.files.writer.clear();
-            }
-            Err(crossbeam_channel::TryRecvError::Empty) => {
-                self.files.writer.rx = Some(receiver);
-            }
-            Err(crossbeam_channel::TryRecvError::Disconnected) => {
-                // The worker is gone with no result: clear the card too, or its
-                // spinner and 100 ms repaint outlive the write for the session.
-                self.files.writer.clear();
-                self.saved = Some(self.localizer.tr("status-write-lost").to_owned());
-            }
-        }
-    }
-
     /// Reads the answers of file tasks and puts them where the window shows.
     pub(crate) fn poll_io(&mut self, ctx: &egui::Context) {
         match self.files.io.poll() {
@@ -715,6 +510,7 @@ impl Shell {
         self.sources = sources;
         self.title = format!("Etcharion — {name}");
         self.history = History::new(100);
+        self.files.saved_history = 0;
         self.ui.documents = crate::documents::Documents::default();
         // Another board's layer names must not hide tools in this one.
         self.ui.drill.hidden.clear();

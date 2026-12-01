@@ -14,9 +14,13 @@ impl eframe::App for Shell {
         if self.frame.closing {
             return;
         }
+        self.handle_close_request(ui.ctx());
         self.poll_gpu(ui.ctx());
         self.poll_load();
-        self.poll_write();
+        self.poll_write(ui.ctx());
+        if self.frame.closing {
+            return;
+        }
         self.poll_io(ui.ctx());
         self.poll_refresh(ui.ctx());
         // A warp has to be asked for: the first button or wheel after a load is
@@ -64,6 +68,7 @@ impl eframe::App for Shell {
         self.draw_stage(&ctx, screen, &layout);
         self.draw_recovery_overlay(&ctx, visible);
         self.draw_windows(&ctx);
+        self.draw_unsaved_prompt(&ctx);
         self.frame_end(ui);
     }
 
@@ -136,9 +141,6 @@ impl Shell {
     }
 }
 
-/// How many frame times the exit summary keeps.
-const FRAME_SAMPLES: usize = 2400;
-
 impl Shell {
     /// Timing, theme, jobs, dropped files and shortcuts.
     fn frame_start(&mut self, ui: &mut egui::Ui) {
@@ -150,7 +152,7 @@ impl Shell {
                 .push_back(now.duration_since(previous));
             // The median is read once, on exit; a viewer left open overnight
             // must not grow a sample per frame for ever.
-            if self.frame.frame_times.len() > FRAME_SAMPLES {
+            if self.frame.frame_times.len() > crate::shell_state::FRAME_SAMPLES {
                 self.frame.frame_times.pop_front();
             }
         }

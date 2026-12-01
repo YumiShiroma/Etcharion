@@ -441,7 +441,7 @@ impl Shell {
                 .menu_item(ui, Some(Icon::Quit), self.localizer.tr("action-quit"), None)
                 .clicked()
             {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+                self.request_close(ui.ctx());
             }
         });
     }

@@ -96,6 +96,7 @@ mod text_outline;
 mod theme;
 mod tool_strip;
 mod trim;
+mod unsaved;
 mod view;
 mod view_labels;
 mod waiver_book;
@@ -713,6 +714,8 @@ struct ShellUi {
     pub(crate) colour_step_open: bool,
     /// The layer the Layers minus button asked to delete, waiting for its answer.
     pub(crate) layer_delete: Option<usize>,
+    /// A close or open that is waiting for the unsaved-edits question.
+    pub(crate) unsaved: unsaved::UnsavedPrompt,
 }
 
 impl ShellUi {
