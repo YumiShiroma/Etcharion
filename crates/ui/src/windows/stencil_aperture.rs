@@ -20,6 +20,68 @@ use etcharion_model::{
 
 use super::stencil_paste::{PasteCreation, PasteScope, PasteSelect, PasteShape, StencilPasteUi};
 
+/// The first collected copper pad, re-checked against the board.
+///
+/// The set was collected from outer copper flashes; a board change while the
+/// window is open can still invalidate an index, so the first live pad answers
+/// rather than a stale pair.
+pub(super) fn paste_source(
+    board: &etcharion_model::Board,
+    pads: &[(usize, usize)],
+) -> Option<(usize, usize)> {
+    let (layer_index, object_index) = pads.first().copied()?;
+    let layer = board.layers.get(layer_index)?;
+    if layer.kind() != LayerKind::Copper
+        || !matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
+    {
+        return None;
+    }
+    layer
+        .objects
+        .get(object_index)
+        .is_some_and(|object| object.kind == ObjectKind::Flash)
+        .then_some((layer_index, object_index))
+}
+
+/// What the target stored by the window names now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PasteTarget {
+    /// Nothing chosen: Apply builds a new paste layer.
+    New,
+    /// The stored index still names a paste layer.
+    Live(usize),
+    /// An undo or an edit removed the layer the index named.
+    Stale,
+}
+
+/// Re-checks the stored target instead of indexing with it.
+pub(super) fn paste_target(board: &etcharion_model::Board, target: Option<usize>) -> PasteTarget {
+    match target {
+        None => PasteTarget::New,
+        Some(index) => match board.layers.get(index) {
+            Some(layer) if layer.kind() == LayerKind::Paste => PasteTarget::Live(index),
+            _ => PasteTarget::Stale,
+        },
+    }
+}
+
+/// Records a shift only when the nudge was written.
+pub(super) fn record_shift(applied: &mut (i64, i64), shift: (i64, i64), written: bool) -> bool {
+    if written {
+        *applied = shift;
+    }
+    written
+}
+
+/// The status the editor leaves after Apply.
+pub(super) fn paste_status_key(written: bool) -> &'static str {
+    if written {
+        "stencil-paste-created"
+    } else {
+        "stencil-paste-shift-refused"
+    }
+}
+
 impl Shell {
     /// Opens the paste aperture window on the pads the command collected.
     ///
@@ -41,18 +103,7 @@ impl Shell {
     /// the window is open can still invalidate an index, so the first live pad
     /// answers rather than a stale pair.
     pub(super) fn paste_source(&self) -> Option<(usize, usize)> {
-        let (layer_index, object_index) = self.ui.stencil_paste.pads.first().copied()?;
-        let layer = self.board.layers.get(layer_index)?;
-        if layer.kind() != LayerKind::Copper
-            || !matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
-        {
-            return None;
-        }
-        layer
-            .objects
-            .get(object_index)
-            .is_some_and(|object| object.kind == ObjectKind::Flash)
-            .then_some((layer_index, object_index))
+        paste_source(&self.board, &self.ui.stencil_paste.pads)
     }
 
     /// The pad the editor is built from: the primary collected copper pad.
@@ -68,15 +119,22 @@ impl Shell {
         let Some((layer_index, object_index)) = self.paste_source() else {
             return;
         };
-        let layer = &self.board.layers[layer_index];
-        let object = &layer.objects[object_index];
+        let Some(layer) = self.board.layers.get(layer_index) else {
+            return;
+        };
+        let Some(object) = layer.objects.get(object_index) else {
+            return;
+        };
+        let side = layer.side;
         let Some(aperture) = layer.apertures.get(&object.aperture) else {
             return;
         };
         let mut paste = self.ui.stencil_paste.clone();
-        paste.target = self.board.layers.iter().position(|row| {
-            row.kind() == LayerKind::Paste && row.side == self.board.layers[layer_index].side
-        });
+        paste.target = self
+            .board
+            .layers
+            .iter()
+            .position(|row| row.kind() == LayerKind::Paste && row.side == side);
         paste.shape = paste_shape_of(&aperture.shape);
         let (width, height, radius, angle) = dimensions_of(&aperture.shape);
         paste.base_w = width as f32 / 1e6;
@@ -581,21 +639,18 @@ impl Shell {
 
     /// An aperture with this exact shape, reused when one exists.
     fn aperture_code_for(&mut self, layer: usize, shape: &ApertureShape) -> u32 {
-        if let Some(code) = self.board.layers[layer]
+        let Some(target) = self.board.layers.get_mut(layer) else {
+            return 1;
+        };
+        if let Some(code) = target
             .apertures
             .iter()
             .find_map(|(code, aperture)| (aperture.shape == *shape).then_some(*code))
         {
             return code;
         }
-        let code = self.board.layers[layer]
-            .apertures
-            .keys()
-            .max()
-            .copied()
-            .unwrap_or(0)
-            + 1;
-        self.board.layers[layer].apertures.insert(
+        let code = target.apertures.keys().max().copied().unwrap_or(0) + 1;
+        target.apertures.insert(
             code,
             Aperture {
                 code,
@@ -607,34 +662,27 @@ impl Shell {
 
     /// The points an edit writes, or every flash sharing the old code.
     fn editing_positions(&self, layer: usize, code: u32) -> Vec<Point> {
+        let Some(source) = self.board.layers.get(layer) else {
+            return Vec::new();
+        };
         if self.ui.stencil_paste.scope == PasteScope::Aperture {
             let codes = self.similar_codes(layer, code);
-            return self.board.layers[layer]
+            return source
                 .objects
                 .iter()
                 .filter(|object| {
                     object.kind == ObjectKind::Flash && codes.contains(&object.aperture)
                 })
-                .filter_map(|object| {
-                    self.board.layers[layer]
-                        .object_points(object)
-                        .first()
-                        .copied()
-                })
+                .filter_map(|object| source.object_points(object).first().copied())
                 .collect();
         }
         self.selected_hits()
             .into_iter()
             .filter(|hit| hit.layer == layer)
             .filter_map(|hit| {
-                let object = self.board.layers[layer].objects.get(hit.object)?;
+                let object = source.objects.get(hit.object)?;
                 (object.kind == ObjectKind::Flash)
-                    .then(|| {
-                        self.board.layers[layer]
-                            .object_points(object)
-                            .first()
-                            .copied()
-                    })
+                    .then(|| source.object_points(object).first().copied())
                     .flatten()
             })
             .collect()
@@ -651,7 +699,10 @@ impl Shell {
             .collect::<Vec<_>>();
         let all = self.ui.stencil_paste.scope == PasteScope::Aperture;
         let codes = all.then(|| self.similar_codes(layer, old));
-        for (index, object) in self.board.layers[layer].objects.iter_mut().enumerate() {
+        let Some(source) = self.board.layers.get_mut(layer) else {
+            return;
+        };
+        for (index, object) in source.objects.iter_mut().enumerate() {
             let matches = codes
                 .as_ref()
                 .is_some_and(|codes| codes.contains(&object.aperture));
@@ -663,15 +714,22 @@ impl Shell {
 
     /// Moves the edited openings by the difference between the requested shift
     /// and the one already written, so appending an edit does not accumulate.
-    fn shift_edited(&mut self, layer: usize, old: u32, shift: (i64, i64)) {
+    ///
+    /// Returns whether the nudge was written. A stale layer or object makes the
+    /// edit refuse instead of panicking, and the caller then leaves the recorded
+    /// shift alone so the next Apply asks for the whole move again.
+    fn shift_edited(&mut self, layer: usize, old: u32, shift: (i64, i64)) -> bool {
         let (old_x, old_y) = self.ui.stencil_paste.applied_shift;
         let delta = (shift.0 - old_x, shift.1 - old_y);
         if delta == (0, 0) {
-            return;
+            return true;
         }
         let targets = if self.ui.stencil_paste.scope == PasteScope::Aperture {
             let codes = self.similar_codes(layer, old);
-            self.board.layers[layer]
+            let Some(source) = self.board.layers.get(layer) else {
+                return false;
+            };
+            source
                 .objects
                 .iter()
                 .enumerate()
@@ -687,14 +745,18 @@ impl Shell {
                 .map(|hit| (layer, hit.object))
                 .collect()
         };
+        if targets.is_empty() {
+            return false;
+        }
         let mut scratch = etcharion_ops::History::new(1);
-        let _ = etcharion_ops::translate_many(
+        etcharion_ops::translate_many(
             &mut self.board,
             &mut scratch,
             &targets,
             Nm::new(delta.0),
             Nm::new(delta.1),
-        );
+        )
+        .is_ok()
     }
 
     /// Writes the opening into the target paste layer.
@@ -712,16 +774,22 @@ impl Shell {
         let (width, height, radius) = self.stencil_opening();
         let shape = self.paste_shape(width, height, radius);
         let before_len = self.board.layers.len();
-        let (target, before) = match self.ui.stencil_paste.target {
-            Some(index) if self.board.layers[index].kind() == LayerKind::Paste => {
-                (index, Some(self.snapshot_layer(index)))
+        let (target, before) = match paste_target(&self.board, self.ui.stencil_paste.target) {
+            PasteTarget::Live(index) => (index, Some(self.snapshot_layer(index))),
+            PasteTarget::Stale => {
+                // The layer the index named was removed under the window; do
+                // not index with it or silently write into another layer.
+                self.ui.stencil_paste.target = None;
+                self.saved = Some(self.localizer.tr("stencil-paste-target-gone"));
+                return;
             }
-            _ => {
+            PasteTarget::New => {
                 let name = self.ui.stencil_paste.new_name.trim();
                 let name = if name.is_empty() { "Stencil_1" } else { name };
                 let side = self
                     .source_flash()
-                    .map_or(LayerSide::Top, |(index, _)| self.board.layers[index].side);
+                    .and_then(|(index, _)| self.board.layers.get(index))
+                    .map_or(LayerSide::Top, |layer| layer.side);
                 self.board
                     .push(Layer::new(name.to_owned(), LayerKind::Paste, side));
                 (before_len, None)
@@ -732,28 +800,23 @@ impl Shell {
         // Editing in place rebinds the objects; only a move to another layer
         // needs new flashes, otherwise the same opening would be written twice.
         let in_place = editing.is_some_and(|(layer, _)| layer == target);
-        if !in_place {
+        if !in_place && let Some(layer) = self.board.layers.get_mut(target) {
             for point in &positions {
                 let point = Point::new(
                     Nm::new(point.x.get() + shift.0),
                     Nm::new(point.y.get() + shift.1),
                 );
-                self.board.layers[target].add_object(
-                    ObjectKind::Flash,
-                    code,
-                    Nm::ZERO,
-                    &[point],
-                    &[],
-                );
+                layer.add_object(ObjectKind::Flash, code, Nm::ZERO, &[point], &[]);
             }
         }
         // Editing rebinds the old objects to the new code; the old aperture is
         // left in the table because another object may still use it.
+        let mut shift_written = true;
         if let Some((layer, old)) = editing
             && layer == target
         {
             self.rebind_edited(layer, old, code);
-            self.shift_edited(layer, old, shift);
+            shift_written = self.shift_edited(layer, old, shift);
         }
         if let Some(before) = before {
             self.record_layer("paste aperture", before);
@@ -763,8 +826,10 @@ impl Shell {
         self.rebuild();
         self.ui.stencil_paste.target = Some(target);
         self.ui.stencil_paste.editing = Some((target, code));
-        self.ui.stencil_paste.applied_shift = shift;
-        self.saved = Some(self.localizer.tr("stencil-paste-created"));
+        if shift_written {
+            record_shift(&mut self.ui.stencil_paste.applied_shift, shift, true);
+        }
+        self.saved = Some(self.localizer.tr(paste_status_key(shift_written)));
     }
 }
 
@@ -787,8 +852,59 @@ pub(super) fn similar_aperture_codes(layer: &Layer, code: u32) -> Vec<u32> {
 
 #[cfg(test)]
 mod tests {
-    use super::similar_aperture_codes;
-    use etcharion_model::{Aperture, ApertureShape, Layer, LayerKind, LayerSide, Nm};
+    use super::*;
+    use etcharion_model::{Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, Nm};
+
+    #[test]
+    fn a_stale_layer_or_object_index_is_refused() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::ZERO, Nm::ZERO)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+
+        assert_eq!(paste_source(&board, &[(0, 0)]), Some((0, 0)));
+        assert_eq!(paste_source(&board, &[(9, 0)]), None, "the layer is gone");
+        assert_eq!(paste_source(&board, &[(0, 9)]), None, "the object is gone");
+    }
+
+    #[test]
+    fn a_stale_target_is_not_a_new_layer_or_a_panic() {
+        let mut board = Board::new();
+        board.push(Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top));
+        assert_eq!(paste_target(&board, None), PasteTarget::New);
+        assert_eq!(paste_target(&board, Some(0)), PasteTarget::Stale);
+        assert_eq!(paste_target(&board, Some(9)), PasteTarget::Stale);
+
+        board.push(Layer::new("F.Paste", LayerKind::Paste, LayerSide::Top));
+        assert_eq!(paste_target(&board, Some(1)), PasteTarget::Live(1));
+    }
+
+    #[test]
+    fn a_refused_nudge_does_not_record_the_shift() {
+        let mut applied = (0, 0);
+        assert!(!record_shift(&mut applied, (10, 20), false));
+        assert_eq!(applied, (0, 0), "a refused move is not remembered");
+        assert!(record_shift(&mut applied, (10, 20), true));
+        assert_eq!(applied, (10, 20), "a written move is");
+        assert_eq!(paste_status_key(false), "stencil-paste-shift-refused");
+        assert_ne!(paste_status_key(true), paste_status_key(false));
+    }
+
+    #[test]
+    fn the_new_status_lines_exist_in_both_languages() {
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the locale loads");
+            for key in ["stencil-paste-shift-refused", "stencil-paste-target-gone"] {
+                assert_ne!(localizer.tr(key), key, "{locale} misses {key}");
+            }
+        }
+    }
 
     #[test]
     fn all_with_aperture_reaches_identical_shapes_with_other_codes() {
