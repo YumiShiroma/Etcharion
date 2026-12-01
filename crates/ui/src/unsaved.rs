@@ -1,7 +1,7 @@
-//! The question a close asks before an edited board is discarded.
+//! The question a close or an open asks before an edited board is replaced.
 //!
 //! The state is a pending action and nothing else: the window decides, the
-//! shell writes or closes. A clean board never sees this module.
+//! shell writes, closes or loads. A clean board never sees this module.
 
 use super::*;
 
@@ -10,14 +10,16 @@ use super::*;
 pub(crate) enum PendingAction {
     /// Close the window.
     Quit,
+    /// Replace the board with these paths.
+    Open(Vec<std::path::PathBuf>),
 }
 
 /// What the question's buttons mean.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Answer {
-    /// Write the board, then close.
+    /// Write the board, then continue the pending action.
     Save,
-    /// Close without a write.
+    /// Continue the pending action without a write.
     Discard,
     /// Keep the board and the window.
     Cancel,
@@ -28,6 +30,8 @@ pub(crate) enum Answer {
 pub(crate) enum AfterWrite {
     /// Close the window.
     Quit,
+    /// Load these paths.
+    Open(Vec<std::path::PathBuf>),
 }
 
 /// What a finished write means for the window.
@@ -37,6 +41,8 @@ pub(crate) enum Next {
     Stay,
     /// Close the window.
     Close,
+    /// Load these paths.
+    Open(Vec<std::path::PathBuf>),
 }
 
 /// The step a choice asks for.
@@ -46,7 +52,9 @@ pub(crate) enum Choice {
     Stay,
     /// Close the window now.
     Close,
-    /// Write first, then close.
+    /// Replace the board now.
+    Open(Vec<std::path::PathBuf>),
+    /// Write first, then continue with the wrapped action.
     Save(AfterWrite),
 }
 
@@ -56,6 +64,15 @@ pub(crate) enum CloseStep {
     /// The board is clean; let the window close.
     Allow,
     /// The board is edited; ask and cancel this close.
+    Ask,
+}
+
+/// Whether an open may start or has to ask.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OpenStep {
+    /// The board is clean; start the load.
+    Start,
+    /// The board is edited; ask first.
     Ask,
 }
 
@@ -91,14 +108,27 @@ pub(crate) fn close_step(dirty: bool) -> CloseStep {
     }
 }
 
+/// Whether the open has to ask first.
+pub(crate) fn open_step(dirty: bool) -> OpenStep {
+    if dirty {
+        OpenStep::Ask
+    } else {
+        OpenStep::Start
+    }
+}
+
 /// The step a button asks for.
 pub(crate) fn choice(answer: Answer, action: &PendingAction) -> Choice {
     match answer {
         Answer::Cancel => Choice::Stay,
         Answer::Discard => match action {
             PendingAction::Quit => Choice::Close,
+            PendingAction::Open(paths) => Choice::Open(paths.clone()),
         },
-        Answer::Save => Choice::Save(AfterWrite::Quit),
+        Answer::Save => Choice::Save(match action {
+            PendingAction::Quit => AfterWrite::Quit,
+            PendingAction::Open(paths) => AfterWrite::Open(paths.clone()),
+        }),
     }
 }
 
@@ -116,7 +146,20 @@ pub(crate) fn write_finished(
     Ok(match then {
         None => Next::Stay,
         Some(AfterWrite::Quit) => Next::Close,
+        Some(AfterWrite::Open(paths)) => Next::Open(paths),
     })
+}
+
+/// Writes a replacement's recovery copy through `write`.
+///
+/// # Errors
+///
+/// Returns the writer's error and leaves the board where it was.
+pub(crate) fn write_replacement_copy(
+    path: &std::path::Path,
+    write: impl FnOnce(&std::path::Path) -> Result<(), String>,
+) -> Result<(), String> {
+    write(path)
 }
 
 impl Shell {
@@ -166,6 +209,18 @@ impl Shell {
         let Some(action) = self.ui.unsaved.pending().cloned() else {
             return;
         };
+        let (question, save, discard) = match &action {
+            PendingAction::Quit => (
+                self.localizer.tr("unsaved-close-question"),
+                self.localizer.tr("action-save-and-quit"),
+                self.localizer.tr("action-quit-without-saving"),
+            ),
+            PendingAction::Open(_) => (
+                self.localizer.tr("unsaved-open-question"),
+                self.localizer.tr("action-save-and-open"),
+                self.localizer.tr("action-open-without-saving"),
+            ),
+        };
         let mut answer = None;
         window_above_chrome(self.localizer.tr("unsaved-title"))
             .collapsible(false)
@@ -174,22 +229,16 @@ impl Shell {
             .show(ctx, |ui| {
                 ui.set_max_width(380.0);
                 ui.label(
-                    egui::RichText::new(self.localizer.tr("unsaved-close-question"))
+                    egui::RichText::new(question)
                         .size(12.0)
                         .color(self.theme.warn()),
                 );
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if ui
-                        .button(self.localizer.tr("action-save-and-quit"))
-                        .clicked()
-                    {
+                    if ui.button(save).clicked() {
                         answer = Some(Answer::Save);
                     }
-                    if ui
-                        .button(self.localizer.tr("action-quit-without-saving"))
-                        .clicked()
-                    {
+                    if ui.button(discard).clicked() {
                         answer = Some(Answer::Discard);
                     }
                     if ui.button(self.localizer.tr("cancel")).clicked() {
@@ -213,6 +262,7 @@ impl Shell {
         match choice(answer, action) {
             Choice::Stay => self.ui.unsaved.cancel(),
             Choice::Close => self.close_now(ctx),
+            Choice::Open(paths) => self.open_replacing(paths),
             Choice::Save(then) => {
                 let path = self
                     .project_path()
@@ -221,6 +271,31 @@ impl Shell {
                 if self.save_to_with(path, Some(then)) {
                     self.ui.unsaved.cancel();
                 }
+            }
+        }
+    }
+
+    /// Writes the recovery copy, then replaces the board.
+    fn open_replacing(&mut self, paths: Vec<std::path::PathBuf>) {
+        let stamp = crate::relaunch::now_stamp();
+        let Some(path) = crate::relaunch::recovery_path(stamp) else {
+            self.saved = Some(
+                self.localizer
+                    .tr("status-recovery-failed-no-folder")
+                    .to_owned(),
+            );
+            return;
+        };
+        match write_replacement_copy(&path, |path| self.write_recovery(path)) {
+            Ok(()) => {
+                self.ui.unsaved.cancel();
+                self.spawn_load(paths);
+            }
+            Err(error) => {
+                self.saved = Some(
+                    self.localizer
+                        .tr_args("status-recovery-failed", &[("error", error)]),
+                );
             }
         }
     }

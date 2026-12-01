@@ -299,8 +299,13 @@ status-planned = В разработке
 action-quit = Выход
 unsaved-title = Несохранённые изменения
 unsaved-close-question = На плате есть несохранённые правки.
+unsaved-open-question = На плате есть несохранённые правки. Открытие другой платы заменит их.
 action-save-and-quit = Сохранить и выйти
 action-quit-without-saving = Выйти без сохранения
+action-save-and-open = Сохранить и открыть
+action-open-without-saving = Открыть без сохранения
+status-recovery-failed = Не удалось записать копию для восстановления: { $error }. Плата оставлена открытой.
+status-recovery-failed-no-folder = Нет папки состояния для копии восстановления; плата оставлена открытой.
 action-fit = Вписать плату
 action-about = О программе
 

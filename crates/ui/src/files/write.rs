@@ -224,6 +224,7 @@ impl Shell {
                 self.files.saved_history = self.history.depth();
                 match crate::unsaved::write_finished(Ok(()), then) {
                     Ok(crate::unsaved::Next::Close) => self.close_now(ctx),
+                    Ok(crate::unsaved::Next::Open(paths)) => self.spawn_load(paths),
                     Ok(crate::unsaved::Next::Stay) | Err(_) => {}
                 }
             }

@@ -299,8 +299,13 @@ status-planned = In development
 action-quit = Quit
 unsaved-title = Unsaved changes
 unsaved-close-question = This board has edits that are not saved.
+unsaved-open-question = This board has edits that are not saved. Opening another board will replace them.
 action-save-and-quit = Save and quit
 action-quit-without-saving = Quit without saving
+action-save-and-open = Save and open
+action-open-without-saving = Open without saving
+status-recovery-failed = The recovery copy could not be written: { $error }. The board was left open.
+status-recovery-failed-no-folder = No state folder for a recovery copy; the board was left open.
 action-fit = Fit to board
 action-about = About
 

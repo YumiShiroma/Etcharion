@@ -573,6 +573,15 @@ impl Shell {
     /// it arrives. One load at a time: a second request while the first runs
     /// would race to replace the board.
     pub(crate) fn open_paths(&mut self, paths: Vec<std::path::PathBuf>) {
+        if self.ui.unsaved.pending().is_some() {
+            return;
+        }
+        if crate::unsaved::open_step(self.board_dirty()) == crate::unsaved::OpenStep::Ask {
+            self.ui
+                .unsaved
+                .ask(crate::unsaved::PendingAction::Open(paths));
+            return;
+        }
         self.spawn_load(paths);
     }
 
