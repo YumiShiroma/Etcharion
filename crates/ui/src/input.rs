@@ -17,7 +17,10 @@ const SCROLL_EPSILON: f32 = 0.01;
 /// A pinch that moves the scale by less than this is noise.
 const ZOOM_EPSILON: f32 = 0.0001;
 /// Wheel steps are exponential: one notch is about 1.5% of the scale.
-const WHEEL_STEP: f32 = 1.001_5;
+///
+/// The stackup pane reads the same step for its own wheel, so a notch turns the
+/// board and the diagram by the same fraction.
+pub(crate) const WHEEL_STEP: f32 = 1.001_5;
 
 /// What the pointer did this frame, in points.
 #[derive(Copy, Clone, Debug)]

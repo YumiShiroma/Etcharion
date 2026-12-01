@@ -21,6 +21,8 @@ use crate::*;
 mod render;
 #[path = "stackup_section.rs"]
 mod section;
+#[path = "stackup_zoom.rs"]
+mod zoom;
 
 use render::preview;
 
@@ -137,6 +139,12 @@ pub(crate) struct StackupView {
     section: stackup_preview::SectionModel,
     /// How the diagram is drawn: view, heights, gaps and names.
     options: ViewOptions,
+    /// Where the 2.5D pane is zoomed and panned to; the 2D section ignores it.
+    ///
+    /// It is deliberately not part of the cache key: the slabs are in board
+    /// millimetres, so the transform is applied while painting and a wheel
+    /// notch rebuilds no plate.
+    transform: zoom::ViewTransform,
     /// Slabs and holes the last refresh built; zero on a cache hit.
     built: usize,
     built_holes: usize,
@@ -152,6 +160,7 @@ struct ViewLabels {
     real_heights: String,
     gaps: String,
     names: String,
+    fit: String,
     scale: String,
     position: String,
     empty: String,
@@ -221,6 +230,7 @@ impl StackupView {
             real_heights: localizer.tr("stackup-real-heights"),
             gaps: localizer.tr("stackup-gaps"),
             names: localizer.tr("stackup-names"),
+            fit: localizer.tr("stackup-fit"),
             scale: localizer.tr("stackup-scale"),
             position: localizer.tr("stackup-section"),
             empty: localizer.tr("stackup-section-empty"),

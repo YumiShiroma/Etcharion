@@ -1046,6 +1046,7 @@ stackup-view-exploded = Exploded
 stackup-real-heights = Real heights
 stackup-gaps = Gaps
 stackup-names = Names
+stackup-fit = Fit
 stackup-scale = scale
 stackup-section = section position
 stackup-section-at = section at Y { $y } · { $hits } hits

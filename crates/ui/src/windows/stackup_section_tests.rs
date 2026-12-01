@@ -340,7 +340,7 @@ fn names_skips_a_label_that_would_collide() {
         .iter()
         .filter(|slab| slab.kind == SlabKind::Copper)
         .count();
-    let marks = super::render::name_marks(&view, 40.0, false);
+    let marks = super::render::name_marks(&view, 40.0, false, 1.0);
     assert!(
         marks.len() < copper,
         "a tight stack drops the names that would overlap, kept {} of {copper}",
@@ -389,7 +389,7 @@ fn the_cut_face_shows_one_foil_line_per_copper_row_on_each_face() {
     ];
     let cut = quarter_cut();
     let face = super::render::quadrant_piece(&ring, &cut);
-    let foils = super::render::cut_foils(&face, &cut, &view, false);
+    let foils = super::render::cut_foils(&face, &cut, &view, false, 1.0);
     let copper: Vec<_> = view
         .slabs
         .iter()

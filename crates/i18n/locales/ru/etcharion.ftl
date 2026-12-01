@@ -1046,6 +1046,7 @@ stackup-view-exploded = Разнесено
 stackup-real-heights = Реальные толщины
 stackup-gaps = Зазоры
 stackup-names = Имена
+stackup-fit = Вписать
 stackup-scale = масштаб
 stackup-section = положение сечения
 stackup-section-at = сечение по Y { $y } · отверстий: { $hits }

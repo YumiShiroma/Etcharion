@@ -16,6 +16,7 @@
 
 use super::StackupView;
 use super::stackup_preview::{self, Cut, SHEAR, SlabKind, StackView};
+use super::zoom::{self, Fitted};
 use crate::*;
 
 /// Height of the projected pane, in points.
@@ -87,8 +88,9 @@ fn caption(ui: &mut egui::Ui, view: &mut StackupView) {
 
 /// The switch row: `2D | 2.5D`, the cutaway pair inside 2.5D, then the toggles.
 pub(super) fn controls(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) {
-    let options = &mut view.options;
     let labels = &view.view_labels;
+    let transform = &mut view.transform;
+    let options = &mut view.options;
     ui.horizontal(|ui| {
         if chip(
             ui,
@@ -136,6 +138,19 @@ pub(super) fn controls(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) 
             if chip(ui, theme, options.real_heights, &labels.real_heights) {
                 options.real_heights = !options.real_heights;
             }
+            // The 2.5D pane is the only one that zooms, so its fit chip and its
+            // readout appear with it; the 2D section keeps the row it had.
+            if options.mode != StackView::Section {
+                ui.add_space(6.0);
+                if chip(ui, theme, transform.is_fit(), &labels.fit) {
+                    transform.reset();
+                }
+                ui.label(
+                    egui::RichText::new(format!("{:.1}×", transform.factor()))
+                        .size(9.5)
+                        .color(egui::Color32::from_gray(150)),
+                );
+            }
         });
     });
 }
@@ -164,20 +179,43 @@ fn footer(ui: &mut egui::Ui, view: &StackupView) {
 }
 
 /// The projected diagram, drawn from the cached slabs.
-fn isometric(ui: &mut egui::Ui, view: &StackupView) {
+fn isometric(ui: &mut egui::Ui, view: &mut StackupView) {
     let width = ui.available_width();
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, PREVIEW_HEIGHT), egui::Sense::hover());
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 8.0, PAPER);
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(width, PREVIEW_HEIGHT),
+        egui::Sense::click_and_drag(),
+    );
     let exploded = view.options.mode == StackView::Exploded;
     let stack = drawn(view, exploded);
     let scale = fit(rect, view.plan, stack, MARGIN);
     let ox = rect.center().x;
     let oy = rect.center().y - stack * 0.5;
+    // The body the fit left its margin around: the sheared plan plus the
+    // stack's own height, in fitted points. The zoom scales it and the pan
+    // clamp measures a quarter of it; no slab is rebuilt either way.
+    let body = egui::Rect::from_min_size(
+        egui::pos2(ox, oy),
+        egui::vec2(view.plan[0] * scale, view.plan[1] * scale + stack),
+    );
+    let fitted = Fitted { pane: rect, body };
+    gestures(ui, &response, view, fitted);
+    let transform = view.transform;
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 8.0, PAPER);
+
+    // The fitted origin and scale, moved through the transform: `zoom_about`
+    // scales about the pane's centre, so an origin with a scale carries the
+    // whole projection and the depths stay in points scaled by the same zoom.
+    let zoom = transform.factor();
+    let origin = transform.map(rect.center(), egui::pos2(ox, oy));
+    let scale = scale * zoom;
     let screen = |point: [f32; 2], down: f32| {
-        egui::pos2(ox + point[0] * scale, oy + point[1] * scale + down)
+        egui::pos2(
+            origin.x + point[0] * scale,
+            origin.y + point[1] * scale + down * zoom,
+        )
     };
-    let cut = screen_cut(view.cut, ox, oy, scale);
+    let cut = screen_cut(view.cut, origin.x, origin.y, scale);
 
     // Plates first, bottom-up, so the wall of each row covers the top of the
     // one below it. The near-right quadrant is dropped from every plate.
@@ -188,12 +226,42 @@ fn isometric(ui: &mut egui::Ui, view: &StackupView) {
             &screen,
             depth(view, slab, exploded),
             Some(&cut),
+            zoom,
         );
     }
     paint_marks(&painter, &view.holes, &screen);
-    paint_cut_faces(&painter, view, &screen, &cut, exploded);
+    paint_cut_faces(&painter, view, &screen, &cut, exploded, zoom);
     if view.options.names {
-        paint_names(&painter, view, &screen, &cut, exploded);
+        paint_names(&painter, view, &screen, &cut, exploded, zoom);
+    }
+}
+
+/// Applies the pane's one effect this frame, and shows the grab hand.
+///
+/// The wheel, the pinch and the drag are read together and resolved once, the
+/// same rule the board canvas uses: a touchpad pinch arrives beside a small
+/// drag, and panning with both is the diagram jumping away from the pointer.
+fn gestures(ui: &egui::Ui, response: &egui::Response, view: &mut StackupView, fitted: Fitted) {
+    let (pinch, wheel) = ui
+        .ctx()
+        .input(|input| (input.zoom_delta(), input.smooth_scroll_delta.y));
+    let held = response.dragged_by(egui::PointerButton::Primary)
+        || response.dragged_by(egui::PointerButton::Middle);
+    let pointer = zoom::Pointer {
+        over: ui.rect_contains_pointer(fitted.pane),
+        at: response.hover_pos().unwrap_or_else(|| fitted.pane.center()),
+        pinch,
+        wheel,
+        drag: held.then(|| response.drag_delta()),
+        double: response.double_clicked(),
+    };
+    if let Some(effect) = zoom::resolve(view.options.mode, pointer) {
+        view.transform.apply(fitted, effect);
+    }
+    if response.dragged() {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    } else if pointer.over {
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grab);
     }
 }
 
@@ -249,6 +317,7 @@ fn paint_cut_faces(
     screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
     cut: &Cut,
     exploded: bool,
+    zoom: f32,
 ) {
     for slab in view.slabs.iter().rev() {
         for body in &slab.bodies {
@@ -274,7 +343,7 @@ fn paint_cut_faces(
             let ring: Vec<egui::Pos2> =
                 body.outer.iter().map(|point| screen(*point, 0.0)).collect();
             let face = quadrant_piece(&ring, cut);
-            for (from, to, colour) in cut_foils(&face, cut, view, exploded) {
+            for (from, to, colour) in cut_foils(&face, cut, view, exploded, zoom) {
                 painter.line_segment([from, to], egui::Stroke::new(EDGE, colour));
             }
         }
@@ -285,12 +354,14 @@ fn paint_cut_faces(
 ///
 /// The lines sit at the row's own depth, halfway through its slab, so the cut
 /// reads as a stack of copper rather than a ruler. Each line is shifted down by
-/// that depth from the cut line it follows.
+/// that depth from the cut line it follows; `zoom` scales the shift, because
+/// the depths are fitted points and the cut lines have already been scaled.
 pub(super) fn cut_foils(
     face: &[egui::Pos2],
     cut: &Cut,
     view: &StackupView,
     exploded: bool,
+    zoom: f32,
 ) -> Vec<(egui::Pos2, egui::Pos2, egui::Color32)> {
     let horizontal = edge_on_horizontal(face, cut.y);
     let slanted = edge_on_slant(face, cut);
@@ -300,7 +371,7 @@ pub(super) fn cut_foils(
         .iter()
         .filter(|slab| slab.kind == SlabKind::Copper)
     {
-        let shift = depth(view, slab, exploded) + slab.drop * 0.5;
+        let shift = (depth(view, slab, exploded) + slab.drop * 0.5) * zoom;
         if let Some((left, right)) = horizontal {
             lines.push((
                 egui::pos2(left, cut.y + shift),
@@ -364,15 +435,21 @@ fn edge_on_slant(face: &[egui::Pos2], cut: &Cut) -> Option<(egui::Pos2, egui::Po
 ///
 /// A name sits beside its foil line at the line's own depth. A 35 µm foil is a
 /// few points from its neighbour, so two names would overlap into one line;
-/// the later one is skipped rather than allowed to collide.
-pub(super) fn name_marks(view: &StackupView, cut_y: f32, exploded: bool) -> Vec<(f32, &str)> {
+/// the later one is skipped rather than allowed to collide. `zoom` scales the
+/// depth with the drawing, so a zoomed pane has room for the names it omitted.
+pub(super) fn name_marks(
+    view: &StackupView,
+    cut_y: f32,
+    exploded: bool,
+    zoom: f32,
+) -> Vec<(f32, &str)> {
     let mut marks = Vec::new();
     let mut last = f32::NEG_INFINITY;
     for (slab, band) in view.slabs.iter().zip(&view.bands) {
         if slab.kind != SlabKind::Copper {
             continue;
         }
-        let y = cut_y + depth(view, slab, exploded) + slab.drop * 0.5;
+        let y = cut_y + (depth(view, slab, exploded) + slab.drop * 0.5) * zoom;
         if y - last < NAME_GAP {
             continue;
         }
@@ -389,6 +466,7 @@ fn paint_names(
     screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
     cut: &Cut,
     exploded: bool,
+    zoom: f32,
 ) {
     let right = view.slabs.first().map_or(f32::NEG_INFINITY, |slab| {
         slab.bodies
@@ -404,7 +482,7 @@ fn paint_names(
         return;
     }
     let x = (right + 8.0).min(painter.clip_rect().right() - 4.0);
-    for (y, name) in name_marks(view, cut.y, exploded) {
+    for (y, name) in name_marks(view, cut.y, exploded, zoom) {
         painter.text(
             egui::pos2(x, y),
             egui::Align2::LEFT_CENTER,
@@ -610,6 +688,7 @@ fn paint_slab(
     screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
     depth: f32,
     cut: Option<&Cut>,
+    zoom: f32,
 ) {
     for (index, body) in slab.bodies.iter().enumerate() {
         paint_wall(painter, body, screen, depth, slab.drop, slab.side);
@@ -633,7 +712,9 @@ fn paint_slab(
                 None => vec![ring],
             };
             for piece in pieces {
-                hole_wall(painter, &piece, slab.drop);
+                // The wall is geometry: its depth follows the plate through
+                // the zoom, where a mark's own wall stays a screen constant.
+                hole_wall(painter, &piece, slab.drop * zoom);
                 if cut.is_some() {
                     fill_face(painter, &piece, HOLE_FILL, PLATING);
                 } else {
