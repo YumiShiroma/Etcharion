@@ -8,7 +8,7 @@
 
 use super::super::StackupView;
 use super::super::render;
-use super::super::stackup_preview::StackView;
+use super::super::stackup_preview::{Cut, Slab, SlabKind, StackView};
 use super::*;
 use crate::shared::SharedBoard;
 use egui_kittest::Harness;
@@ -246,6 +246,166 @@ fn a_zoom_rebuilds_no_slab() {
         "the transform is not in the cache key: the plates are in board millimetres"
     );
     assert_eq!(view.slabs.len(), built);
+}
+
+/// A body transform a test can read: three points per plan millimetre, moved
+/// down by the screen shift.
+fn body() -> impl Fn([f32; 2], f32) -> egui::Pos2 {
+    |point: [f32; 2], down: f32| egui::pos2(point[0] * 3.0, point[1] * 3.0 + down)
+}
+
+/// The screen rectangle of a ring.
+fn boxed(ring: &[egui::Pos2]) -> egui::Rect {
+    ring.iter().fold(egui::Rect::NOTHING, |mut rect, point| {
+        rect.extend_with(*point);
+        rect
+    })
+}
+
+/// The depth a row is drawn at, stated independently of the painter: its
+/// elevation plus the seam the explode or the `Gaps` toggle opens.
+fn plane(view: &StackupView, slab: &Slab, exploded: bool) -> f32 {
+    slab.elevation
+        + if exploded || view.options.gaps {
+            slab.offset
+        } else {
+            0.0
+        }
+}
+
+/// A cut strictly inside the plate, in screen points.
+fn inner_cut(ring: &[egui::Pos2]) -> Cut {
+    let bounds = boxed(ring);
+    Cut {
+        x: bounds.center().x,
+        y: bounds.center().y,
+    }
+}
+
+/// The scales every registration test runs at.
+const SCALES: [f32; 3] = [1.0, 2.0, 4.0];
+
+#[test]
+fn a_copper_row_and_its_plate_share_one_transform_at_every_zoom() {
+    let view = Probe::new().view;
+    let screen = body();
+    let screen: &dyn Fn([f32; 2], f32) -> egui::Pos2 = &screen;
+    for zoom in SCALES {
+        for exploded in [false, true] {
+            for slab in &view.slabs {
+                let row = render::row(screen, &view, slab, exploded, zoom);
+                let shift = plane(&view, slab, exploded) * zoom;
+                assert!(
+                    (row.shift - shift).abs() < 1e-3,
+                    "a row at {zoom}× is moved by its own depth: {} vs {shift}",
+                    row.shift
+                );
+                let body = &slab.bodies[0];
+                // The plate and the copper face laid on it are one rectangle,
+                // moved down from the stack's top by that same shift.
+                let top = boxed(&row.top(&body.outer));
+                let face = boxed(&row.ring(&body.outer));
+                assert!((face.min.y - top.min.y - shift).abs() < 1e-3);
+                assert_eq!(face.min.x, top.min.x, "the zoom never slides a face");
+                assert_eq!(face.width(), top.width());
+                // Its edge is one drop below it, scaled with the same zoom.
+                let foot = boxed(&row.foot_ring(&body.outer));
+                assert!((foot.min.y - face.min.y - slab.drop * zoom).abs() < 1e-3);
+                // Its cut face is clipped at the top and lifted onto the row,
+                // so its straight edge is the row's own plane.
+                let cut = inner_cut(&row.top(&body.outer));
+                let cut_face = boxed(&render::cut_face(&body.outer, &cut, &row));
+                assert!(
+                    (cut_face.min.y - cut.y - shift).abs() < 1e-3,
+                    "the cut face of a row at {zoom}× sits on the plate's plane"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_foil_line_lies_on_its_plate_cut_edge_at_every_zoom() {
+    let view = Probe::new().view;
+    let screen = body();
+    let screen: &dyn Fn([f32; 2], f32) -> egui::Pos2 = &screen;
+    for zoom in SCALES {
+        for exploded in [false, true] {
+            let row = render::row(screen, &view, &view.slabs[0], exploded, zoom);
+            let ring = row.top(&view.slabs[0].bodies[0].outer);
+            let cut = inner_cut(&ring);
+            let face = render::quadrant_piece(&ring, &cut);
+            let foils = render::cut_foils(&face, &cut, &view, exploded, zoom);
+            for slab in view
+                .slabs
+                .iter()
+                .filter(|slab| slab.kind == SlabKind::Copper)
+            {
+                let row = render::row(screen, &view, slab, exploded, zoom);
+                let edge = cut.y + row.shift;
+                let expected = edge + row.drop * 0.5;
+                assert_eq!(
+                    foils
+                        .iter()
+                        .filter(|(from, _, _)| (from.y - expected).abs() < 0.01)
+                        .count(),
+                    2,
+                    "both cut faces carry the foil half a drop below the plate's edge at {zoom}×"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn the_explode_seam_moves_the_plate_the_face_and_the_foils_together() {
+    let view = Probe::new().view;
+    let screen = body();
+    let screen: &dyn Fn([f32; 2], f32) -> egui::Pos2 = &screen;
+    for zoom in SCALES {
+        let row = render::row(screen, &view, &view.slabs[0], false, zoom);
+        let ring = row.top(&view.slabs[0].bodies[0].outer);
+        let cut = inner_cut(&ring);
+        let face = render::quadrant_piece(&ring, &cut);
+        let tight = render::cut_foils(&face, &cut, &view, false, zoom);
+        let fanned = render::cut_foils(&face, &cut, &view, true, zoom);
+        for slab in view
+            .slabs
+            .iter()
+            .filter(|slab| slab.kind == SlabKind::Copper)
+        {
+            let delta = slab.offset * zoom;
+            let tight_row = render::row(screen, &view, slab, false, zoom);
+            let fanned_row = render::row(screen, &view, slab, true, zoom);
+            assert!((fanned_row.shift - tight_row.shift - delta).abs() < 1e-3);
+            let body = &slab.bodies[0];
+            let moved = boxed(&fanned_row.ring(&body.outer)).min.y
+                - boxed(&tight_row.ring(&body.outer)).min.y;
+            assert!(
+                (moved - delta).abs() < 1e-3,
+                "the seam moves the plate by {moved}, not {delta}"
+            );
+            let cut_moved = boxed(&render::cut_face(&body.outer, &cut, &fanned_row))
+                .min
+                .y
+                - boxed(&render::cut_face(&body.outer, &cut, &tight_row))
+                    .min
+                    .y;
+            assert!(
+                (cut_moved - delta).abs() < 1e-3,
+                "the seam moves the cut face by {cut_moved}, not {delta}"
+            );
+            for (lines, row) in [(&tight, &tight_row), (&fanned, &fanned_row)] {
+                let expected = cut.y + row.shift + row.drop * 0.5;
+                assert!(
+                    lines
+                        .iter()
+                        .any(|(from, _, _)| (from.y - expected).abs() < 0.01),
+                    "the seam moves the foil with its plate at {zoom}×"
+                );
+            }
+        }
+    }
 }
 
 #[test]

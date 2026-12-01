@@ -205,16 +205,19 @@ fn isometric(ui: &mut egui::Ui, view: &mut StackupView) {
 
     // The fitted origin and scale, moved through the transform: `zoom_about`
     // scales about the pane's centre, so an origin with a scale carries the
-    // whole projection and the depths stay in points scaled by the same zoom.
+    // whole projection. `down` is already in screen points: a row's depth is
+    // turned into a shift once, by [`row_metrics`], and every part of the row
+    // reads that one number.
     let zoom = transform.factor();
     let origin = transform.map(rect.center(), egui::pos2(ox, oy));
     let scale = scale * zoom;
     let screen = |point: [f32; 2], down: f32| {
         egui::pos2(
             origin.x + point[0] * scale,
-            origin.y + point[1] * scale + down * zoom,
+            origin.y + point[1] * scale + down,
         )
     };
+    let screen: &dyn Fn([f32; 2], f32) -> egui::Pos2 = &screen;
     let cut = screen_cut(view.cut, origin.x, origin.y, scale);
 
     // Plates first, bottom-up, so the wall of each row covers the top of the
@@ -223,16 +226,98 @@ fn isometric(ui: &mut egui::Ui, view: &mut StackupView) {
         paint_slab(
             &painter,
             slab,
-            &screen,
-            depth(view, slab, exploded),
-            Some(&cut),
-            zoom,
+            &row(screen, view, slab, exploded, zoom),
+            &cut,
         );
     }
-    paint_marks(&painter, &view.holes, &screen);
-    paint_cut_faces(&painter, view, &screen, &cut, exploded, zoom);
+    paint_marks(&painter, &view.holes, screen);
+    paint_cut_faces(&painter, view, screen, &cut, exploded, zoom);
     if view.options.names {
-        paint_names(&painter, view, &screen, &cut, exploded, zoom);
+        paint_names(&painter, view, screen, &cut, exploded, zoom);
+    }
+}
+
+/// One row's face and thickness, in screen points.
+///
+/// The elevation, the explode seam and the row's thickness are fitted points;
+/// the zoom is a paint-time scale. The two meet here, once per row, so the
+/// face, its cut line, its artwork, its holes, its cut face and its foils move
+/// by one number and a wheel notch cannot part them.
+pub(super) fn row_metrics(
+    view: &StackupView,
+    slab: &stackup_preview::Slab,
+    exploded: bool,
+    zoom: f32,
+) -> (f32, f32) {
+    (depth(view, slab, exploded) * zoom, slab.drop * zoom)
+}
+
+/// The screen plane one row paints on.
+///
+/// Every part of a row — the plate, the copper face laid on it, its edge, the
+/// artwork, the drill rings, the cut face and the foil lines — is placed
+/// through this plane, so whatever the explode seam and the zoom do to the
+/// body, they do to the whole row.
+#[derive(Copy, Clone)]
+pub(super) struct Row<'a> {
+    /// The body's transform: a plan point and a downward shift in points.
+    screen: &'a dyn Fn([f32; 2], f32) -> egui::Pos2,
+    /// How far below the stack's top the row's face sits, in points.
+    pub(super) shift: f32,
+    /// The row's own thickness, in points.
+    pub(super) drop: f32,
+}
+
+/// The plane of one slab, at the current explode and zoom.
+pub(super) fn row<'a>(
+    screen: &'a dyn Fn([f32; 2], f32) -> egui::Pos2,
+    view: &StackupView,
+    slab: &stackup_preview::Slab,
+    exploded: bool,
+    zoom: f32,
+) -> Row<'a> {
+    let (shift, drop) = row_metrics(view, slab, exploded, zoom);
+    Row {
+        screen,
+        shift,
+        drop,
+    }
+}
+
+impl Row<'_> {
+    /// One plan point on the row's face.
+    pub(super) fn at(&self, point: [f32; 2]) -> egui::Pos2 {
+        (self.screen)(point, self.shift)
+    }
+
+    /// One plan point on the row's foot, `drop` below its face.
+    pub(super) fn foot(&self, point: [f32; 2]) -> egui::Pos2 {
+        (self.screen)(point, self.shift + self.drop)
+    }
+
+    /// A point projected at the stack's top, lifted onto this row.
+    pub(super) fn lift(&self, point: egui::Pos2) -> egui::Pos2 {
+        point + egui::vec2(0.0, self.shift)
+    }
+
+    /// One plan ring on the row's face.
+    pub(super) fn ring(&self, ring: &[[f32; 2]]) -> Vec<egui::Pos2> {
+        ring.iter().map(|point| self.at(*point)).collect()
+    }
+
+    /// One plan ring on the row's foot.
+    pub(super) fn foot_ring(&self, ring: &[[f32; 2]]) -> Vec<egui::Pos2> {
+        ring.iter().map(|point| self.foot(*point)).collect()
+    }
+
+    /// One plan ring at the stack's top, where the cut planes are measured.
+    ///
+    /// The cut is a vertical plane, so it is clipped before the row lifts the
+    /// piece onto its own face; clipping the lifted ring would move the plane.
+    pub(super) fn top(&self, ring: &[[f32; 2]]) -> Vec<egui::Pos2> {
+        ring.iter()
+            .map(|point| (self.screen)(*point, 0.0))
+            .collect()
     }
 }
 
@@ -314,24 +399,19 @@ fn screen_cut(cut: Cut, ox: f32, oy: f32, scale: f32) -> Cut {
 fn paint_cut_faces(
     painter: &egui::Painter,
     view: &StackupView,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
+    screen: &dyn Fn([f32; 2], f32) -> egui::Pos2,
     cut: &Cut,
     exploded: bool,
     zoom: f32,
 ) {
     for slab in view.slabs.iter().rev() {
+        let row = row(screen, view, slab, exploded, zoom);
         for body in &slab.bodies {
-            let ring: Vec<egui::Pos2> =
-                body.outer.iter().map(|point| screen(*point, 0.0)).collect();
-            let face = quadrant_piece(&ring, cut);
+            let face = cut_face(&body.outer, cut, &row);
             if face.len() < 3 {
                 continue;
             }
-            let raised: Vec<egui::Pos2> = face
-                .iter()
-                .map(|point| egui::pos2(point.x, point.y + depth(view, slab, exploded)))
-                .collect();
-            fill_face(painter, &raised, slab.side, slab.edge);
+            fill_face(painter, &face, slab.side, slab.edge);
         }
     }
     for slab in view
@@ -339,10 +419,9 @@ fn paint_cut_faces(
         .iter()
         .filter(|slab| slab.kind == SlabKind::Copper)
     {
+        let row = row(screen, view, slab, exploded, zoom);
         for body in &slab.bodies {
-            let ring: Vec<egui::Pos2> =
-                body.outer.iter().map(|point| screen(*point, 0.0)).collect();
-            let face = quadrant_piece(&ring, cut);
+            let face = quadrant_piece(&row.top(&body.outer), cut);
             for (from, to, colour) in cut_foils(&face, cut, view, exploded, zoom) {
                 painter.line_segment([from, to], egui::Stroke::new(EDGE, colour));
             }
@@ -350,12 +429,24 @@ fn paint_cut_faces(
     }
 }
 
+/// The cut face of one plate: the removed quadrant's piece, on the row's plane.
+///
+/// The piece is clipped at the stack's top and then lifted onto the row, so the
+/// face lands exactly where the plate's own top face is and the foils of the
+/// row follow its cut edge.
+pub(super) fn cut_face(ring: &[[f32; 2]], cut: &Cut, row: &Row) -> Vec<egui::Pos2> {
+    quadrant_piece(&row.top(ring), cut)
+        .iter()
+        .map(|point| row.lift(*point))
+        .collect()
+}
+
 /// One foil line per copper row on each of the two cut faces.
 ///
 /// The lines sit at the row's own depth, halfway through its slab, so the cut
 /// reads as a stack of copper rather than a ruler. Each line is shifted down by
-/// that depth from the cut line it follows; `zoom` scales the shift, because
-/// the depths are fitted points and the cut lines have already been scaled.
+/// that depth from the cut line it follows; the shift is the row's own, so a
+/// foil stays on the cut edge of its plate at every zoom.
 pub(super) fn cut_foils(
     face: &[egui::Pos2],
     cut: &Cut,
@@ -371,7 +462,8 @@ pub(super) fn cut_foils(
         .iter()
         .filter(|slab| slab.kind == SlabKind::Copper)
     {
-        let shift = (depth(view, slab, exploded) + slab.drop * 0.5) * zoom;
+        let (shift, drop) = row_metrics(view, slab, exploded, zoom);
+        let shift = shift + drop * 0.5;
         if let Some((left, right)) = horizontal {
             lines.push((
                 egui::pos2(left, cut.y + shift),
@@ -435,8 +527,8 @@ fn edge_on_slant(face: &[egui::Pos2], cut: &Cut) -> Option<(egui::Pos2, egui::Po
 ///
 /// A name sits beside its foil line at the line's own depth. A 35 µm foil is a
 /// few points from its neighbour, so two names would overlap into one line;
-/// the later one is skipped rather than allowed to collide. `zoom` scales the
-/// depth with the drawing, so a zoomed pane has room for the names it omitted.
+/// the later one is skipped rather than allowed to collide. The depth is the
+/// row's own shift, so a zoomed pane has room for the names it omitted.
 pub(super) fn name_marks(
     view: &StackupView,
     cut_y: f32,
@@ -449,7 +541,8 @@ pub(super) fn name_marks(
         if slab.kind != SlabKind::Copper {
             continue;
         }
-        let y = cut_y + (depth(view, slab, exploded) + slab.drop * 0.5) * zoom;
+        let (shift, drop) = row_metrics(view, slab, exploded, zoom);
+        let y = cut_y + shift + drop * 0.5;
         if y - last < NAME_GAP {
             continue;
         }
@@ -463,7 +556,7 @@ pub(super) fn name_marks(
 fn paint_names(
     painter: &egui::Painter,
     view: &StackupView,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
+    screen: &dyn Fn([f32; 2], f32) -> egui::Pos2,
     cut: &Cut,
     exploded: bool,
     zoom: f32,
@@ -556,7 +649,7 @@ fn clip_line(ring: &[egui::Pos2], normal: [f32; 2], offset: f32, above: bool) ->
 fn paint_marks(
     painter: &egui::Painter,
     rings: &[Vec<[f32; 2]>],
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
+    screen: &dyn Fn([f32; 2], f32) -> egui::Pos2,
 ) {
     for ring in rings {
         let top = visible_ring(
@@ -682,48 +775,25 @@ fn fill_face(
 ///
 /// `cut` is the cutaway's two planes: a drill that reaches them keeps only the
 /// parts of its ring outside the removed quadrant.
-fn paint_slab(
-    painter: &egui::Painter,
-    slab: &stackup_preview::Slab,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    cut: Option<&Cut>,
-    zoom: f32,
-) {
+fn paint_slab(painter: &egui::Painter, slab: &stackup_preview::Slab, row: &Row, cut: &Cut) {
     for (index, body) in slab.bodies.iter().enumerate() {
-        paint_wall(painter, body, screen, depth, slab.drop, slab.side);
+        paint_wall(painter, body, row, slab.side);
         // The foot's edge draws the layer's cut line below the wall; the top's
         // edge closes the plate. Both share the material's darker shade.
-        ring_edge(painter, &body.outer, screen, depth + slab.drop, slab.edge);
-        paint_face(painter, body, screen, depth, slab.top, slab.edge);
+        ring_edge(painter, &row.foot_ring(&body.outer), slab.edge);
+        paint_face(painter, body, row, slab.top, slab.edge);
         for inlay in slab.inlays.iter().filter(|inlay| inlay.plate == index) {
-            paint_artwork(painter, slab, body, inlay, screen, depth);
+            paint_artwork(painter, slab, body, inlay, row);
         }
         // Drills are painted last so their dark rings cut the inlays too.
         for hole in slab.holes.iter().filter(|hole| hole.plate == index) {
-            let ring: Vec<egui::Pos2> = hole
-                .ring
-                .iter()
-                .map(|point| screen(*point, depth))
-                .collect();
-            let ring = visible_ring(&ring);
-            let pieces = match cut {
-                Some(cut) => kept_pieces(&ring, cut),
-                None => vec![ring],
-            };
+            let ring = visible_ring(&row.ring(&hole.ring));
+            let pieces = kept_pieces(&ring, cut);
             for piece in pieces {
                 // The wall is geometry: its depth follows the plate through
                 // the zoom, where a mark's own wall stays a screen constant.
-                hole_wall(painter, &piece, slab.drop * zoom);
-                if cut.is_some() {
-                    fill_face(painter, &piece, HOLE_FILL, PLATING);
-                } else {
-                    painter.add(egui::Shape::convex_polygon(
-                        piece,
-                        HOLE_FILL,
-                        egui::Stroke::NONE,
-                    ));
-                }
+                hole_wall(painter, &piece, row.drop);
+                fill_face(painter, &piece, HOLE_FILL, PLATING);
             }
         }
     }
@@ -742,21 +812,14 @@ fn hole_wall(painter: &egui::Painter, ring: &[egui::Pos2], drop: f32) {
 fn paint_wall(
     painter: &egui::Painter,
     face: &stackup_preview::Face,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    drop: f32,
+    row: &Row,
     fill: egui::Color32,
 ) {
     for (a, b) in &face.walls {
         let a = face.outer[*a as usize];
         let b = face.outer[*b as usize];
         painter.add(egui::Shape::convex_polygon(
-            vec![
-                screen(a, depth),
-                screen(b, depth),
-                screen(b, depth + drop),
-                screen(a, depth + drop),
-            ],
+            vec![row.at(a), row.at(b), row.foot(b), row.foot(a)],
             fill,
             egui::Stroke::NONE,
         ));
@@ -767,21 +830,13 @@ fn paint_wall(
 fn paint_face(
     painter: &egui::Painter,
     face: &stackup_preview::Face,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
+    row: &Row,
     fill: egui::Color32,
     edge: egui::Color32,
 ) {
-    let point = |index: u32| {
-        let point = face.outer[index as usize];
-        screen(point, depth)
-    };
     if face.triangles.is_empty() {
         painter.add(egui::Shape::convex_polygon(
-            face.outer
-                .iter()
-                .map(|point| screen(*point, depth))
-                .collect(),
+            row.ring(&face.outer),
             fill,
             egui::Stroke::new(EDGE, edge),
         ));
@@ -791,19 +846,19 @@ fn paint_face(
     for triangle in &face.triangles {
         let base = mesh.vertices.len() as u32;
         for index in triangle {
-            mesh.colored_vertex(point(*index), fill);
+            mesh.colored_vertex(row.at(face.outer[*index as usize]), fill);
         }
         mesh.add_triangle(base, base + 1, base + 2);
     }
     painter.add(egui::Shape::mesh(mesh));
-    ring_edge(painter, &face.outer, screen, depth, edge);
+    ring_edge(painter, &row.ring(&face.outer), edge);
     for hole in &face.holes {
         painter.add(egui::Shape::convex_polygon(
-            hole.iter().map(|point| screen(*point, depth)).collect(),
+            row.ring(hole),
             HOLE_FILL,
             egui::Stroke::NONE,
         ));
-        ring_edge(painter, hole, screen, depth, edge);
+        ring_edge(painter, &row.ring(hole), edge);
     }
 }
 
@@ -814,13 +869,12 @@ fn paint_artwork(
     slab: &stackup_preview::Slab,
     body: &stackup_preview::Face,
     face: &stackup_preview::Face,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
+    row: &Row,
 ) {
     if slab.kind == SlabKind::Copper {
-        paint_overlay(painter, body, face, screen, depth, slab.inlay);
+        paint_overlay(painter, body, face, row, slab.inlay);
     } else {
-        paint_face(painter, face, screen, depth, slab.inlay, slab.edge);
+        paint_face(painter, face, row, slab.inlay, slab.edge);
     }
 }
 
@@ -834,28 +888,23 @@ fn paint_overlay(
     painter: &egui::Painter,
     body: &stackup_preview::Face,
     face: &stackup_preview::Face,
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
+    row: &Row,
     fill: egui::Color32,
 ) {
-    let plate = body
-        .outer
-        .iter()
+    let plate = row
+        .ring(&body.outer)
+        .into_iter()
         .fold(egui::Rect::NOTHING, |mut rect, point| {
-            rect.extend_with(screen(*point, depth));
+            rect.extend_with(point);
             rect
         });
     if !plate.is_positive() {
         return;
     }
     let painter = &painter.with_clip_rect(painter.clip_rect().intersect(plate));
-    let point = |index: u32| screen(face.outer[index as usize], depth);
     if face.triangles.is_empty() {
         painter.add(egui::Shape::convex_polygon(
-            face.outer
-                .iter()
-                .map(|point| screen(*point, depth))
-                .collect(),
+            row.ring(&face.outer),
             fill,
             egui::Stroke::NONE,
         ));
@@ -865,26 +914,20 @@ fn paint_overlay(
     for triangle in &face.triangles {
         let base = mesh.vertices.len() as u32;
         for index in triangle {
-            mesh.colored_vertex(point(*index), fill);
+            mesh.colored_vertex(row.at(face.outer[*index as usize]), fill);
         }
         mesh.add_triangle(base, base + 1, base + 2);
     }
     painter.add(egui::Shape::mesh(mesh));
 }
 
-/// Draws a one-point closed line around a ring at `depth`.
-fn ring_edge(
-    painter: &egui::Painter,
-    ring: &[[f32; 2]],
-    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
-    depth: f32,
-    edge: egui::Color32,
-) {
+/// Draws a one-point closed line around a screen ring.
+fn ring_edge(painter: &egui::Painter, ring: &[egui::Pos2], edge: egui::Color32) {
     if ring.len() < 2 {
         return;
     }
     painter.add(egui::Shape::closed_line(
-        ring.iter().map(|point| screen(*point, depth)).collect(),
+        ring.to_vec(),
         egui::Stroke::new(EDGE, edge),
     ));
 }
