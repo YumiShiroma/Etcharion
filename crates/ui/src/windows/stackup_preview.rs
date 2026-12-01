@@ -2,11 +2,14 @@
 //!
 //! The preview follows the board, not the window: every stackup row is a slice
 //! of the board's real outline, extruded to the row's thickness. A dielectric
-//! row is a solid plate of laminate; a copper row is the same plate with the
-//! layer's own artwork (trace bands, aperture flashes, arcs, regions and
-//! polygons) inlaid on its top face. The outline is its real ring with its
-//! stored cutouts, sampled but never reduced to a convex hull or a bounding box;
-//! the fallback rectangle is used only when no outline layer has a contour.
+//! row is a solid plate of laminate. A copper row is the same plate with a solid
+//! copper face, and the layer's own artwork (trace bands, aperture flashes, arcs,
+//! regions and polygons) laid over that face in one darker tone: a real plane
+//! carries thousands of segments, and drawing each of them as copper on laminate
+//! turns the plate into orange speckle instead of copper with texture in it. The
+//! outline is its real ring with its stored cutouts, sampled but never reduced to
+//! a convex hull or a bounding box; the fallback rectangle is used only when no
+//! outline layer has a contour.
 //!
 //! The same pass also collects what the 2D section needs: the rows as
 //! [`Band`]s in the stacked order, the section line and the drill hits that line
@@ -196,6 +199,14 @@ const COPPER: [u8; 3] = [214, 148, 58];
 /// The cut edge of a copper inlay and of the foil slice it sits in.
 const COPPER_EDGE: [u8; 3] = [92, 63, 26];
 
+/// How much darker than its face a copper row's artwork is drawn.
+///
+/// The face is already copper, so the artwork is texture on a layer, not a
+/// second material: one flat tone, dark enough to read against the face and
+/// light enough that a dense plane stays copper rather than turning into a
+/// black smear.
+const ARTWORK: f32 = 0.62;
+
 /// What a slab represents, which decides its fill and its face source.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(super) enum SlabKind {
@@ -255,7 +266,8 @@ pub(super) struct Slab {
     pub(super) side: egui::Color32,
     /// One-point cut line around the plate and its inlays.
     pub(super) edge: egui::Color32,
-    /// Fill of the artwork inlaid on the top face.
+    /// Fill of the artwork on the top face: a copper row's darker copper,
+    /// a mask or silk skin's own muted tone.
     pub(super) inlay: egui::Color32,
 }
 
@@ -378,10 +390,9 @@ pub(super) fn build(
             material: row.row.material.clone(),
             slab: kind,
             mm: Nm::new(row.row.thickness_nm.max(0)).to_mm() as f32,
-            fill: if kind == SlabKind::Dielectric {
-                shades.0
-            } else {
-                shades.3
+            fill: match kind {
+                SlabKind::Skin => shades.3,
+                SlabKind::Copper | SlabKind::Dielectric => shades.0,
             },
             edge: shades.2,
         });
@@ -640,6 +651,10 @@ fn hole_ring(drill: &Drill, plan: &impl Fn([f64; 2]) -> [f32; 2]) -> Vec<[f32; 2
 }
 
 /// The four precomputed shades of one slab: face, wall, edge and inlay.
+///
+/// A copper row's face is copper and its inlay is one darker copper, so the
+/// plate reads as a metal layer and its artwork as texture; a laminate row keeps
+/// the body tone on both, and a mask or silk skin keeps its own muted tone.
 fn shades(
     row: &etcharion_model::StackupLayer,
     board: &Board,
@@ -655,12 +670,15 @@ fn shades(
             shade(LAMINATE_EDGE, 1.0),
             shade(LAMINATE, 1.0),
         ),
-        SlabKind::Copper => (
-            laminate,
-            wall,
-            shade(COPPER_EDGE, 1.0),
-            shade(copper_colour(row, board, copper_depth), 1.0),
-        ),
+        SlabKind::Copper => {
+            let face = copper_colour(row, board, copper_depth);
+            (
+                shade(face, 1.0),
+                wall,
+                shade(COPPER_EDGE, 1.0),
+                shade(face, ARTWORK),
+            )
+        }
         SlabKind::Skin => {
             let muted = mute(skin_colour(row, board));
             (laminate, wall, shade(muted, 0.45), shade(muted, 1.0))

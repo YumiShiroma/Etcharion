@@ -305,14 +305,14 @@ pub(super) fn cut_foils(
             lines.push((
                 egui::pos2(left, cut.y + shift),
                 egui::pos2(right, cut.y + shift),
-                slab.inlay,
+                slab.top,
             ));
         }
         if let Some((from, to)) = slanted {
             lines.push((
                 egui::pos2(from.x, from.y + shift),
                 egui::pos2(to.x, to.y + shift),
-                slab.inlay,
+                slab.top,
             ));
         }
     }
@@ -618,7 +618,7 @@ fn paint_slab(
         ring_edge(painter, &body.outer, screen, depth + slab.drop, slab.edge);
         paint_face(painter, body, screen, depth, slab.top, slab.edge);
         for inlay in slab.inlays.iter().filter(|inlay| inlay.plate == index) {
-            paint_face(painter, inlay, screen, depth, slab.inlay, slab.edge);
+            paint_artwork(painter, slab, body, inlay, screen, depth);
         }
         // Drills are painted last so their dark rings cut the inlays too.
         for hole in slab.holes.iter().filter(|hole| hole.plate == index) {
@@ -724,6 +724,71 @@ fn paint_face(
         ));
         ring_edge(painter, hole, screen, depth, edge);
     }
+}
+
+/// Lays one silhouette on a plate: a copper row's artwork as texture, a skin as
+/// a shape of its own.
+fn paint_artwork(
+    painter: &egui::Painter,
+    slab: &stackup_preview::Slab,
+    body: &stackup_preview::Face,
+    face: &stackup_preview::Face,
+    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
+    depth: f32,
+) {
+    if slab.kind == SlabKind::Copper {
+        paint_overlay(painter, body, face, screen, depth, slab.inlay);
+    } else {
+        paint_face(painter, face, screen, depth, slab.inlay, slab.edge);
+    }
+}
+
+/// Paints a copper row's artwork over its own face in one flat tone.
+///
+/// The face under it is already copper, so the artwork is texture on that layer
+/// rather than a second material: one colour, its stored holes ignored, no cut
+/// line, and clipped to the plate's screen box so a trace that runs past the edge
+/// cannot paint the paper. That is what keeps a dense plane reading as copper.
+fn paint_overlay(
+    painter: &egui::Painter,
+    body: &stackup_preview::Face,
+    face: &stackup_preview::Face,
+    screen: &impl Fn([f32; 2], f32) -> egui::Pos2,
+    depth: f32,
+    fill: egui::Color32,
+) {
+    let plate = body
+        .outer
+        .iter()
+        .fold(egui::Rect::NOTHING, |mut rect, point| {
+            rect.extend_with(screen(*point, depth));
+            rect
+        });
+    if !plate.is_positive() {
+        return;
+    }
+    let painter = &painter.with_clip_rect(painter.clip_rect().intersect(plate));
+    let point = |index: u32| screen(face.outer[index as usize], depth);
+    if face.triangles.is_empty() {
+        painter.add(egui::Shape::convex_polygon(
+            face.outer
+                .iter()
+                .map(|point| screen(*point, depth))
+                .collect(),
+            fill,
+            egui::Stroke::NONE,
+        ));
+        return;
+    }
+    let mut mesh = egui::Mesh::default();
+    for triangle in &face.triangles {
+        let base = mesh.vertices.len() as u32;
+        for index in triangle {
+            mesh.colored_vertex(point(*index), fill);
+        }
+        mesh.add_triangle(base, base + 1, base + 2);
+    }
+    painter.add(egui::Shape::mesh(mesh));
 }
 
 /// Draws a one-point closed line around a ring at `depth`.

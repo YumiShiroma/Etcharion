@@ -646,8 +646,15 @@ fn a_copper_plate_edge_differs_from_the_laminate_edge() {
 }
 
 #[test]
-fn the_body_and_its_inlays_use_the_laminate_and_copper_table() {
-    let view = refreshed(outlined(board(2)));
+fn a_copper_row_paints_one_solid_face_and_one_darker_artwork() {
+    let board = traced(
+        outlined(board(2)),
+        0,
+        Point::new(Nm::new(90_000_000), Nm::new(70_000_000)),
+        Point::new(Nm::new(110_000_000), Nm::new(70_000_000)),
+        200_000,
+    );
+    let view = refreshed(board);
     let copper = view
         .slabs
         .iter()
@@ -660,20 +667,48 @@ fn the_body_and_its_inlays_use_the_laminate_and_copper_table() {
         .expect("a dielectric row");
     for slab in [copper, dielectric] {
         assert_eq!(
-            slab.top.to_array(),
-            [70, 78, 68, 255],
-            "every slice of the body is laminate"
-        );
-        assert_eq!(
             slab.side.to_array(),
             [44, 50, 42, 255],
             "the wall is the darker shade"
         );
     }
     assert_eq!(
-        copper.inlay.to_array(),
+        copper.top.to_array(),
         [214, 148, 58, 255],
-        "the top copper is the amber of the table"
+        "the copper row's face is the flat amber of the table, not laminate"
+    );
+    assert_eq!(
+        dielectric.top.to_array(),
+        [70, 78, 68, 255],
+        "laminate keeps its body tone"
+    );
+    assert_eq!(
+        dielectric.inlay.to_array(),
+        [70, 78, 68, 255],
+        "a dielectric plate carries no darker artwork"
+    );
+    let face = copper.top.to_array();
+    let art = copper.inlay.to_array();
+    assert!(
+        art[..3]
+            .iter()
+            .zip(&face[..3])
+            .all(|(art, face)| art < face),
+        "the artwork is one tone darker than the face: {art:?} over {face:?}"
+    );
+    assert!(
+        !copper.inlays.is_empty(),
+        "the trace is laid over the solid face as texture"
+    );
+    let band = view
+        .bands
+        .iter()
+        .find(|band| band.slab == SlabKind::Copper)
+        .expect("the copper band");
+    assert_eq!(
+        band.fill.to_array(),
+        face,
+        "the 2D band reads the same solid copper as the 2.5D face"
     );
 }
 
