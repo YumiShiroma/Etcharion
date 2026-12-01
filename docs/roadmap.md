@@ -1060,3 +1060,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1000 | **done** — the 2.5D stackup pane zooms and pans: a wheel or a pinch zooms about the pointer between 1× and 8×, a primary or middle drag moves it, `Fit` and a double click return to the fitted view, the zoom reads beside the chips and the pan keeps a quarter of the body in view; the 2D section is untouched |
 | 0.0.1001 | **done** — a copper row, its plate, holes, cut face and foils share one transform at every zoom, so the stack no longer drifts apart |
 | 0.0.1002 | **done** — the copper face is a plane with traced outlines instead of filled artwork, and holes are clean ellipses with a rim; the wall only above 2× |
+| 0.0.1003 | **done** — the stackup keeps only the 2D section; the 2.5D view and its code move to the private prototype folder until it can match the mockup |
