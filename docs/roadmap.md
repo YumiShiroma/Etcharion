@@ -1051,3 +1051,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.991 | **done** — the Russian guide follows the same structure |
 | 0.0.992 | **done** — the logo ships the owner's mark: a ring behind the E at (143, 200), outer 195, inner 153, cut by the letter, with the wordmark at 1800 × 520 and every icon rebuilt |
 | 0.0.993 | **done** — About shows the wordmark at 68 % of the card and a slightly larger credit block |
+| 0.0.994 | **done** — the Stackup opens on a real 2D section: bands by thickness with a readable floor, a mid-Y cut with the holes it crosses, a ruler and the material on each row |
+| 0.0.995 | **done** — the 2.5D cutaway is built from the board's plates, inlays and holes; `2D / 2.5D`, `Cutaway / Exploded`, `Real heights`, `Gaps` and `Names` switch the view |
