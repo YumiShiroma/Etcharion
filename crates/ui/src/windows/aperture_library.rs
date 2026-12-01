@@ -11,6 +11,7 @@ use self::view::{
 };
 use crate::*;
 use etcharion_model::{ApertureShape, LibraryKind};
+use std::sync::Arc;
 
 mod view;
 
@@ -24,6 +25,8 @@ pub(crate) struct ApertureLibraryUi {
     pub(crate) family: ShapeFamily,
     /// The item the Delete button asked to remove, waiting for its answer.
     pub(crate) delete_confirm: Option<String>,
+    /// The rows and their usage, kept until the board moves.
+    cache: LibraryRows,
 }
 
 impl Default for ApertureLibraryUi {
@@ -35,7 +38,50 @@ impl Default for ApertureLibraryUi {
             filter: String::new(),
             family: ShapeFamily::All,
             delete_confirm: None,
+            cache: LibraryRows::default(),
         }
+    }
+}
+
+/// The library's rows, rebuilt only when the board behind them changes.
+///
+/// Every frame the manager was open walked every object of every layer to count
+/// its apertures and built a fresh row for each item. The rows are a property of
+/// the board, so they are kept against its identity and revision, as the net
+/// answers and the stencil aperture rows are; a frame that draws the same board
+/// only clones the handle.
+#[derive(Default)]
+pub(crate) struct LibraryRows {
+    /// Board identity and revision the rows describe.
+    key: Option<(usize, u64)>,
+    /// One row per aperture item, in library order.
+    rows: Arc<Vec<LibraryRow>>,
+    /// Rows the last [`rows`](Self::rows) built.
+    built: usize,
+}
+
+impl LibraryRows {
+    /// The rows for the board in front, rebuilt only when the board moves.
+    fn rows(&mut self, board: &crate::shared::SharedBoard) -> Arc<Vec<LibraryRow>> {
+        let key = (board.identity(), board.revision());
+        if self.key == Some(key) {
+            self.built = 0;
+            return Arc::clone(&self.rows);
+        }
+        let usage = LibraryUsage::read(board);
+        let rows = board
+            .library
+            .by_kind(LibraryKind::Aperture)
+            .into_iter()
+            .map(|item| {
+                let shape = etcharion_ops::aperture_shape_of(item);
+                LibraryRow::new(item, shape, &usage)
+            })
+            .collect::<Vec<_>>();
+        self.built = rows.len();
+        self.rows = Arc::new(rows);
+        self.key = Some(key);
+        Arc::clone(&self.rows)
     }
 }
 
@@ -68,9 +114,13 @@ impl Shell {
                 let content = (height - 40.0).max(300.0);
                 let body = (content - 78.0).max(140.0);
                 ui.set_min_size(egui::vec2(760.0, content));
-                // One read of the library per frame: the head, the rows and the
-                // card share it, and a shape is not decoded twice for one row.
-                let rows = self.library_data();
+                // One read of the library per board revision: the head, the
+                // rows and the card share it, and a shape is not decoded twice
+                // for one row.
+                let rows = {
+                    let board = &self.board;
+                    self.editors.aperture_state.manager.cache.rows(board)
+                };
                 let total = self.board.library.by_kind(LibraryKind::Aperture).len();
                 let needle = self.editors.aperture_state.manager.filter.clone();
                 let family = self.editors.aperture_state.manager.family;
@@ -87,20 +137,6 @@ impl Shell {
         // A button may already have closed the window this frame; the close
         // button can only close it, never reopen it.
         self.editors.aperture_state.manager_open &= open;
-    }
-
-    /// The aperture items with their shape, count and first use.
-    fn library_data(&self) -> Vec<LibraryRow> {
-        let usage = LibraryUsage::read(&self.board);
-        self.board
-            .library
-            .by_kind(LibraryKind::Aperture)
-            .into_iter()
-            .map(|item| {
-                let shape = etcharion_ops::aperture_shape_of(item);
-                LibraryRow::new(item, shape, &usage)
-            })
-            .collect()
     }
 
     /// The count, the search field and the active chip's tally.
@@ -634,6 +670,40 @@ mod tests {
         let ru = Localizer::new("ru").expect("the test locale loads");
         let question = aperture_delete_question(&ru, "D14 0.25 mm");
         assert!(question.contains("D14 0.25 mm"), "{question}");
+    }
+
+    #[test]
+    fn the_library_rows_are_rebuilt_once_per_revision() {
+        let mut board = etcharion_model::Board::new();
+        board.library.insert(LibraryItem::new(
+            "aperture/Mtop/10",
+            LibraryKind::Aperture,
+            "Mtop D10",
+            serde_json::json!({}),
+        ));
+        let mut board = crate::shared::SharedBoard::new(board);
+        let mut cache = LibraryRows::default();
+
+        let first = cache.rows(&board);
+        assert_eq!(cache.built, 1, "a cold cache builds every row once");
+        assert_eq!(first.len(), 1);
+
+        let again = cache.rows(&board);
+        assert_eq!(cache.built, 0, "a redraw builds nothing");
+        assert!(
+            Arc::ptr_eq(&first, &again),
+            "the frame draws the cached rows"
+        );
+
+        board.library.insert(LibraryItem::new(
+            "aperture/Mtop/11",
+            LibraryKind::Aperture,
+            "Mtop D11",
+            serde_json::json!({}),
+        ));
+        let edited = cache.rows(&board);
+        assert_eq!(cache.built, 2, "an edit rebuilds the rows once");
+        assert_eq!(edited.len(), 2);
     }
 
     #[test]
