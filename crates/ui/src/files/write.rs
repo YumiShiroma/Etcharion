@@ -173,7 +173,11 @@ impl Shell {
         let spawned = std::thread::Builder::new()
             .name("write".to_owned())
             .spawn(move || {
-                let _ = tx.send(work(board, worker));
+                let result = crate::panic_guard::guard("write", move || work(board, worker));
+                let _ = tx.send(match result {
+                    Ok(done) => done,
+                    Err(error) => Err(error),
+                });
             });
         match spawned {
             Ok(_) => {

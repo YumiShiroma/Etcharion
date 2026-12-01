@@ -64,6 +64,7 @@ mod pad_stack;
 mod paint;
 mod palette;
 mod panels;
+mod panic_guard;
 mod part_frame;
 mod parts_view;
 mod picking;

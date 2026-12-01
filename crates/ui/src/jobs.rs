@@ -105,6 +105,8 @@ pub(crate) enum IoResult {
     },
     /// The worker stopped without an answer.
     Lost,
+    /// The worker panicked; the sentence names the job and the payload.
+    Crashed(String),
 }
 
 /// Why a file task did not start.
@@ -137,7 +139,11 @@ impl Io {
         match std::thread::Builder::new()
             .name("io".to_owned())
             .spawn(move || {
-                let _ = tx.send(work());
+                let result = crate::panic_guard::guard("io", work);
+                let _ = tx.send(match result {
+                    Ok(answer) => answer,
+                    Err(error) => IoResult::Crashed(error),
+                });
             }) {
             Ok(_) => {
                 self.rx = Some(rx);

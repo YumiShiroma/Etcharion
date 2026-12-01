@@ -52,7 +52,10 @@ todo = "deny"
 dbg_macro = "deny"
 
 [profile.release]
-panic = "abort"
+# `unwind`, not `abort`: a panic inside a worker that parses an untrusted Gerber or
+# writes an archive is caught at its boundary and reported, instead of ending the
+# program with the board unsaved. The profile costs a few per cent of binary size.
+panic = "unwind"
 lto = "thin"
 codegen-units = 1
 

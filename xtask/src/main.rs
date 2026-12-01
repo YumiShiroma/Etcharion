@@ -14,6 +14,7 @@ mod i18n;
 mod links;
 mod literals;
 mod matrix;
+mod panics;
 mod public;
 mod standards;
 mod style;
@@ -99,6 +100,7 @@ fn main() -> ExitCode {
     let result = match task.as_str() {
         "check-arch" => check_arch(),
         "check-dupes" => dupes::check_dupes(),
+        "check-panics" => panics::check_panics(),
         "check-links" => links::check_links(),
         "check-public" => public::check_public(),
         "check-style" => match flag.as_deref() {
@@ -167,6 +169,8 @@ fn check_all() -> Result<(), String> {
     links::check_links()?;
     println!("check: public tree");
     public::check_public()?;
+    println!("check: panic policy");
+    panics::check_panics()?;
     println!("check: interface versions");
     dupes::check_dupes()?;
     println!("check: translation keys");

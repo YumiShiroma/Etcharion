@@ -420,6 +420,9 @@ impl Shell {
             Some(IoResult::Lost) => {
                 self.saved = Some(self.localizer.tr("status-io-lost").to_owned());
             }
+            Some(IoResult::Crashed(error)) => {
+                self.saved = Some(self.privacy.redact(&error));
+            }
             None => {}
         }
         if self.files.io.busy() {
@@ -621,12 +624,17 @@ impl Shell {
         let spawned = std::thread::Builder::new()
             .name("open".to_owned())
             .spawn(move || {
-                let result = (open)(&paths, base).map(|opened| {
-                    let scene = Scene::build(&opened.board);
-                    let gpu = BoardGpu::new(&device, &queue, format, &scene);
-                    (opened, scene, gpu)
+                let result = crate::panic_guard::guard("open", move || {
+                    (open)(&paths, base).map(|opened| {
+                        let scene = Scene::build(&opened.board);
+                        let gpu = BoardGpu::new(&device, &queue, format, &scene);
+                        (opened, scene, gpu)
+                    })
                 });
-                let _ = tx.send(result);
+                let _ = tx.send(match result {
+                    Ok(answer) => answer,
+                    Err(error) => Err(error),
+                });
             });
         if let Err(error) = spawned {
             self.saved = Some(self.privacy.redact(&format!("open: {error}")));
