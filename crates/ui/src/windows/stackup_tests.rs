@@ -953,25 +953,5 @@ fn the_section_is_the_default_view() {
     }
 }
 
-#[test]
-fn the_fan_slides_each_row_right_and_stays_centred() {
-    let mut previous = f32::NEG_INFINITY;
-    for index in 0..7 {
-        let shift = super::render::fan_offset(index, 7);
-        assert!(
-            shift.x > previous,
-            "row {index} sits right of the one above"
-        );
-        assert_eq!(shift.y, 0.0, "the fan leaves the height to the explosion");
-        previous = shift.x;
-    }
-    let first = super::render::fan_offset(0, 7).x;
-    let last = super::render::fan_offset(6, 7).x;
-    assert!(
-        (first + last).abs() < 1e-3,
-        "the fan is centred on the plate"
-    );
-}
-
 #[path = "stackup_section_tests.rs"]
 mod section;

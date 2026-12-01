@@ -1,23 +1,22 @@
-//! Painting the 2D section: one column per body, its holes and a ruler.
+//! Painting the 2D section: one continuous strip, its holes and a ruler.
 //!
 //! The pane is a cut through the boards on the section line, drawn in the
 //! stackup's own row order. Every band is a row, its fill is the row's
 //! material, and a copper row keeps at least two points so the foil stays a
-//! line rather than a hairline. Names and kind stand to the left of the strip,
-//! thickness and material to the right; the ruler on the far left keeps the
-//! pane's scale honest, and the caption above it states the line's Y, its hit
-//! count and the scale in points per millimetre.
+//! line rather than a hairline. The bands run the whole width of the document,
+//! so a panel is one strip and not one column per instance. Names and kind
+//! stand once to the left of the strip, thickness and material once to the
+//! right; the ruler on the far left keeps the pane's scale honest, and the
+//! caption above it states the line's Y, its hit count and the scale in points
+//! per millimetre.
 //!
-//! A document can hold more than one board. Each plate gets a column of its
-//! own, so a 2×2 panel shows four sections side by side instead of one
-//! anonymous stack. Gaps in a column are the drill hits that column's line
-//! crosses; a plated hit (a via or a plated tool) gets copper walls, a
-//! non-plated one gets a bare laminate edge.
+//! Gaps in the strip are the drill hits the section line crosses, at the hit's
+//! own x in the document. A plated hit (a via or a plated tool) gets copper
+//! walls, a non-plated one gets a bare laminate edge.
 
 use super::StackupView;
 use super::stackup_preview::{
-    Band, SECTION_GAP, SectionColumn, SectionNote, SlabKind, gap_rects, ruler_marks,
-    section_heights,
+    Band, SECTION_GAP, SectionHit, SectionNote, SlabKind, gap_rects, ruler_marks, section_heights,
 };
 use crate::*;
 
@@ -41,9 +40,6 @@ const LABEL_GAP: f32 = 6.0;
 
 /// Height of the scale caption above the strip, in points.
 const CAPTION_HEIGHT: f32 = 16.0;
-
-/// Separation between two bodies' columns, in points.
-const COLUMN_GAP: f32 = 6.0;
 
 /// The pane's background, darker than the window so the strip reads as a cut.
 const PAPER: egui::Color32 = egui::Color32::from_rgb(13, 13, 16);
@@ -87,34 +83,13 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
     let gap = if view.options.gaps { SECTION_GAP } else { 0.0 };
     let heights = section_heights(&view.bands, strip.height(), view.options.real_heights, gap);
     paint_caption(&painter, rect, strip, view, &heights, localizer);
-    let columns = column_rects(strip, view.section.columns.len());
-    for (index, (column, column_rect)) in view.section.columns.iter().zip(&columns).enumerate() {
-        if column.crossed {
-            paint_bands(&painter, *column_rect, view, &heights, gap, index == 0);
-        }
-        paint_frame(&painter, *column_rect);
-        paint_gaps(&painter, *column_rect, column);
+    if view.section.crossed() {
+        paint_bands(&painter, strip, view, &heights, gap);
     }
+    paint_frame(&painter, strip);
+    paint_gaps(&painter, strip, view.section.hits(), view.span);
     paint_empty_note(&painter, strip, view);
     paint_ruler(&painter, rect, strip, view, &heights, gap);
-}
-
-/// Splits the strip into one column per body.
-fn column_rects(strip: egui::Rect, count: usize) -> Vec<egui::Rect> {
-    if count == 0 {
-        return Vec::new();
-    }
-    let seams = COLUMN_GAP * count.saturating_sub(1) as f32;
-    let width = ((strip.width() - seams) / count as f32).max(1.0);
-    (0..count)
-        .map(|index| {
-            let left = strip.left() + index as f32 * (width + COLUMN_GAP);
-            egui::Rect::from_min_size(
-                egui::pos2(left, strip.top()),
-                egui::vec2(width, strip.height()),
-            )
-        })
-        .collect()
 }
 
 /// The strip the bands occupy, inside the label columns.
@@ -169,7 +144,6 @@ fn paint_bands(
     view: &StackupView,
     heights: &[f32],
     gap: f32,
-    labels: bool,
 ) {
     let mut top = strip.top();
     for (band, height) in view.bands.iter().zip(heights) {
@@ -186,7 +160,7 @@ fn paint_bands(
                 egui::StrokeKind::Inside,
             );
         }
-        if view.options.names && labels {
+        if view.options.names {
             paint_labels(painter, band_rect, band);
         }
         top += height + gap;
@@ -238,12 +212,14 @@ fn paint_labels(painter: &egui::Painter, band_rect: egui::Rect, band: &Band) {
     );
 }
 
-/// The drill hits of one column, as gaps through every band.
-fn paint_gaps(painter: &egui::Painter, strip: egui::Rect, column: &SectionColumn) {
-    for hit in &column.hits {
+/// The drill hits on the line, as gaps through every band.
+fn paint_gaps(painter: &egui::Painter, strip: egui::Rect, hits: &[SectionHit], span: [f32; 2]) {
+    for gap in gap_rects(hits, span, strip) {
+        painter.rect_filled(gap, 0.0, HOLE_FILL);
+    }
+    for hit in hits {
         let wall = if hit.plated { PLATING } else { BARE_WALL };
-        for gap in gap_rects(std::slice::from_ref(hit), column.span, strip) {
-            painter.rect_filled(gap, 0.0, HOLE_FILL);
+        for gap in gap_rects(std::slice::from_ref(hit), span, strip) {
             for x in [gap.left(), gap.right()] {
                 painter.line_segment(
                     [egui::pos2(x, gap.top()), egui::pos2(x, gap.bottom())],

@@ -131,7 +131,9 @@ pub(crate) struct StackupView {
     stack: f32,
     /// The plate's x span, in board millimetres.
     span: [f32; 2],
-    /// The section line, its range and one column per body.
+    /// The two planes the 2.5D view cuts on.
+    cut: stackup_preview::Cut,
+    /// The section line and the hits it crosses.
     section: stackup_preview::SectionModel,
     /// How the diagram is drawn: view, heights, gaps and names.
     options: ViewOptions,
@@ -269,6 +271,7 @@ impl StackupView {
         self.lift = preview.lift;
         self.stack = preview.stack;
         self.span = preview.span;
+        self.cut = preview.cut;
         self.section = preview.section;
         self.rows = rows;
 

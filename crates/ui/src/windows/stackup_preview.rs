@@ -9,14 +9,15 @@
 //! the fallback rectangle is used only when no outline layer has a contour.
 //!
 //! The same pass also collects what the 2D section needs: the rows as
-//! [`Band`]s in the stacked order, one plate per board body, the section line
-//! and the drill hits that line crosses. The section painter therefore reads the
-//! stackup and the board's own drill layer, never a drawn draft.
+//! [`Band`]s in the stacked order, the section line and the drill hits that line
+//! crosses. The section painter therefore reads the stackup and the board's own
+//! drill layer, never a drawn draft. The section is one strip across the whole
+//! document, not a column per body: the bands run the board's full width and a
+//! hole is a gap at its own x.
 //!
 //! A document is not necessarily one board. Every top-level outline ring is a
 //! body, so a 2×2 panel draws four plates and every plate keeps its own cutouts
-//! and drills. The section gives each body its own column, so the same four
-//! instances appear in 2D as well.
+//! and drills. The 2.5D view cuts all of them on the same two planes.
 //!
 //! Drill hits cut every plate. A hit at or above [`HOLE_CUT_MIN_MM`] gets a
 //! cylindrical wall and a hole in each slab; a smaller via stays a mark on the
@@ -29,6 +30,11 @@
 //! exploded view inserts between rows. Both are points, so the separation stays
 //! visible whatever the board's size is. The plan outline is projected in board
 //! millimetres and scaled by the painter; the height is added after that scale.
+//!
+//! The projection is the mockup's shallow parallelepiped: the plan keeps its x
+//! and the depth shears right by [`DEPTH_DX`] and down by [`DEPTH_DY`] for every
+//! millimetre of the board's y. A [`Cut`] takes the near-right quadrant off the
+//! sheared plan, and the painter exposes both cut faces.
 //!
 //! The rows are built tight: a slab's elevation is the material above it, and
 //! the seam the `Gaps` toggle opens is its own offset, so the diagram's gaps are
@@ -46,12 +52,13 @@ mod outline;
 mod section;
 
 use artwork::FaceShape;
-pub(crate) use line::{Drill, SectionColumn, SectionModel, SectionNote};
+pub(crate) use line::{Drill, SectionModel, SectionNote};
 use outline::Plate;
 
 /// The copper floor is asserted by the section tests only.
 #[cfg(test)]
 pub(super) use section::COPPER_MIN;
+pub(super) use section::SectionHit;
 pub(super) use section::{Band, SECTION_GAP, gap_rects, ruler_marks, section_heights};
 
 /// Slabs (stackup rows) the preview builds at most.
@@ -94,26 +101,37 @@ pub(super) const HOLE_CUT_MIN_MM: f64 = 0.25;
 /// Points in one projected hole ring.
 const HOLE_POINTS: usize = 12;
 
-/// Cabinet projection: a slight plan rotation.
-const ROTATION: f64 = 0.18;
-
-/// The depth axis of the cabinet projection: one board millimetre of depth
-/// moves this far right and this far down, as a fraction of a millimetre.
+/// How far the depth axis moves right per millimetre of the board's y.
 ///
-/// The first component is the shear that turns the depth axis away from
-/// edge-on: at the old `0.5` the near-right cut face was almost a line, and
-/// `0.78` gives the section enough width to read. The second flattens the
-/// plan so the stack stays taller than it is deep.
-const DEPTH: [f64; 2] = [0.78, 0.58];
+/// The mockup's `0.62·cos 30°` rounds to `0.54`: with [`DEPTH_DY`] it gives the
+/// shallow parallelepiped of the reference, where the plan is about twice as
+/// wide as it is deep.
+pub(super) const DEPTH_DX: f32 = 0.54;
+
+/// How far the depth axis moves down per millimetre of the board's y.
+///
+/// The mockup's `0.36` is a third of the width shear, so the near edge of the
+/// plan sits low enough for the front cut face to read.
+pub(super) const DEPTH_DY: f32 = 0.36;
+
+/// The slope of a constant-board-x cut in the projection.
+///
+/// A plane `x = k` is drawn as the line `screen_x - SHEAR·screen_y = k'`; the
+/// constant comes from the projection, the slope is the ratio of the two depth
+/// steps, exactly `0.54 / 0.36`.
+pub(super) const SHEAR: f32 = 1.5;
+
+/// The near-right quadrant the 2.5D view removes, as a fraction of the board.
+const CUT_X: f64 = 0.55;
+const CUT_Y: f64 = 0.45;
 
 /// Screen points per millimetre of stackup thickness.
 ///
 /// The height stays proportional to the stored rows, so a thicker core is a
 /// thicker plate and the height bar's millimetres are the board's own. A real
-/// 0.740 mm stack is about 89 points here: enough for the cut face to carry its
-/// foils and names, and still short enough that the bar is drawn as a separate
-/// rule rather than pretending to be the projection's scale.
-pub(super) const THICKNESS_SCALE: f64 = 120.0;
+/// 0.740 mm stack is about 74 points here: enough for the cut face to carry its
+/// foils and names, and inside the mockup's 60–80 point band.
+pub(super) const THICKNESS_SCALE: f64 = 100.0;
 
 /// A mask or silk row is a skin, never a full-thickness plate.
 const SKIN_MM: f64 = 0.05;
@@ -125,12 +143,18 @@ const SKIN_MM: f64 = 0.05;
 /// readable distance. The `Gaps` toggle decides whether the diagram shows it.
 pub(super) const EXPLODE: f64 = 12.0;
 
-/// Horizontal fan step between successive rows, in points.
+/// The two cut planes of the 2.5D view, in projected millimetres.
 ///
-/// The fan adds this to every row below the one above it, so the deck reads as
-/// a spread hand of cards and the top face of every layer stays visible beside
-/// its neighbour.
-pub(super) const FAN_RIGHT: f32 = 10.0;
+/// The near-right quadrant is `x` past the first plane and `y` past the second.
+/// The x plane is sheared with the depth, so in screen points it satisfies
+/// `x - SHEAR·y = x`; the y plane is the horizontal line `y = y`.
+#[derive(Copy, Clone, Debug, Default, PartialEq)]
+pub(crate) struct Cut {
+    /// The constant of the board-x cut plane.
+    pub(crate) x: f32,
+    /// The screen y of the board-y cut plane.
+    pub(crate) y: f32,
+}
 
 /// The three candidate stack views.
 ///
@@ -251,7 +275,9 @@ pub(super) struct Preview {
     pub(super) bands: Vec<Band>,
     /// The document's x span in board millimetres.
     pub(super) span: [f32; 2],
-    /// The section line, its range and one column per body.
+    /// The two planes the 2.5D view cuts on.
+    pub(super) cut: Cut,
+    /// The section line and the hits it crosses.
     pub(super) section: SectionModel,
 }
 
@@ -275,6 +301,8 @@ pub(super) fn build(
     let centre = [(min[0] + max[0]) * 0.5, (min[1] + max[1]) * 0.5];
     let plan = |point: [f64; 2]| project(point, centre);
     let span = board_extent(&plates);
+    let depth = board_depth(&plates);
+    let cut = cut_planes(span, depth, centre);
 
     let drills = drill_holes(board, &plates);
     let marks = drills
@@ -368,6 +396,7 @@ pub(super) fn build(
         stack: stack as f32,
         bands,
         span,
+        cut,
         section,
     }
 }
@@ -380,6 +409,30 @@ fn board_extent(plates: &[Plate]) -> [f32; 2] {
         x[1] = x[1].max(point[0]);
     }
     [x[0] as f32, x[1] as f32]
+}
+
+/// The document's y span in board millimetres.
+fn board_depth(plates: &[Plate]) -> [f32; 2] {
+    let mut y = [f64::INFINITY, f64::NEG_INFINITY];
+    for point in plates.iter().flat_map(|plate| &plate.outer) {
+        y[0] = y[0].min(point[1]);
+        y[1] = y[1].max(point[1]);
+    }
+    [y[0] as f32, y[1] as f32]
+}
+
+/// The two cut planes, mapped into the centred projected space.
+///
+/// The x cut is the plane `x = k`; its projection satisfies
+/// `x' - SHEAR·y' = k - centre_x + SHEAR·centre_y`. The y cut is the horizontal
+/// line `y' = DEPTH_DY·k - centre_y`.
+fn cut_planes(span: [f32; 2], depth: [f32; 2], centre: [f64; 2]) -> Cut {
+    let x = f64::from(span[0]) + f64::from(span[1] - span[0]) * CUT_X;
+    let y = f64::from(depth[0]) + f64::from(depth[1] - depth[0]) * CUT_Y;
+    Cut {
+        x: (x - centre[0] + f64::from(SHEAR) * centre[1]) as f32,
+        y: (y * f64::from(DEPTH_DY) - centre[1]) as f32,
+    }
 }
 
 /// The localised kind word the section prints under a row's name.
@@ -405,30 +458,26 @@ fn kind_word(
     localizer.tr(key)
 }
 
-/// Applies the cabinet projection, centred on `centre`.
+/// Applies the sheared plan projection, centred on `centre`.
 fn project(point: [f64; 2], centre: [f64; 2]) -> [f32; 2] {
-    let (sin, cos) = ROTATION.sin_cos();
     let (x, y) = (point[0], point[1]);
-    let rx = x * cos - y * sin;
-    let ry = x * sin + y * cos;
     [
-        (rx + ry * DEPTH[0] - centre[0]) as f32,
-        (ry * DEPTH[1] - centre[1]) as f32,
+        (x + y * f64::from(DEPTH_DX) - centre[0]) as f32,
+        (y * f64::from(DEPTH_DY) - centre[1]) as f32,
     ]
 }
 
 /// The projected plan bounds of every body's outer ring.
 fn plan_extent(plates: &[Plate]) -> ([f64; 2], [f64; 2]) {
-    let (sin, cos) = ROTATION.sin_cos();
     let mut min = [f64::INFINITY; 2];
     let mut max = [f64::NEG_INFINITY; 2];
     for point in plates.iter().flat_map(|plate| &plate.outer) {
-        let rx = point[0] * cos - point[1] * sin;
-        let ry = point[0] * sin + point[1] * cos;
-        min[0] = min[0].min(rx + ry * DEPTH[0]);
-        min[1] = min[1].min(ry * DEPTH[1]);
-        max[0] = max[0].max(rx + ry * DEPTH[0]);
-        max[1] = max[1].max(ry * DEPTH[1]);
+        let x = point[0] + point[1] * f64::from(DEPTH_DX);
+        let y = point[1] * f64::from(DEPTH_DY);
+        min[0] = min[0].min(x);
+        min[1] = min[1].min(y);
+        max[0] = max[0].max(x);
+        max[1] = max[1].max(y);
     }
     (min, max)
 }
@@ -576,18 +625,15 @@ fn drill_holes(board: &Board, plates: &[Plate]) -> Vec<Drill> {
 
 /// The projected plan ring of one drill hit.
 fn hole_ring(drill: &Drill, plan: &impl Fn([f64; 2]) -> [f32; 2]) -> Vec<[f32; 2]> {
-    let (sin, cos) = ROTATION.sin_cos();
     (0..HOLE_POINTS)
         .map(|index| {
             let angle = std::f64::consts::TAU * index as f64 / HOLE_POINTS as f64;
             let (sin_a, cos_a) = angle.sin_cos();
             let local = [drill.radius * cos_a, drill.radius * sin_a];
-            let rx = local[0] * cos - local[1] * sin;
-            let ry = local[0] * sin + local[1] * cos;
             let point = plan(drill.point);
             [
-                point[0] + (rx + ry * DEPTH[0]) as f32,
-                point[1] + (ry * DEPTH[1]) as f32,
+                point[0] + (local[0] + local[1] * f64::from(DEPTH_DX)) as f32,
+                point[1] + (local[1] * f64::from(DEPTH_DY)) as f32,
             ]
         })
         .collect()

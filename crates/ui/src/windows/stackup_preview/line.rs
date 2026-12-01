@@ -2,9 +2,10 @@
 //!
 //! The line is chosen by the holes, not by the board's box: the default is the
 //! row of hits with the most holes on it, and a slider moves it between the
-//! board's lowest and highest Y. Every plate gets a column of its own in the
-//! strip, so a panel shows one section per instance rather than one anonymous
-//! stack.
+//! board's lowest and highest Y. The strip is one cut across the whole
+//! document: every body the line crosses contributes its material, and every
+//! hole on the line becomes a gap at the hole's own x. A panel is therefore one
+//! strip with four boards' holes in it, not four strips side by side.
 //!
 //! A hit is a drill flash with a plating flag. Vias and component holes count
 //! alike: the section is a cut through the board, not a via report. A hit is on
@@ -12,9 +13,9 @@
 //! centre, so a 0.3 mm tool gives the line some tolerance.
 //!
 //! The line's Y is the document's own Y: a panel's rows sit at their own
-//! heights, and a line between two rows crosses no board at all. The hole's x
-//! is measured from its plate's lower-left corner, because each board is drawn
-//! in its own column.
+//! heights, and a line between two rows crosses no board at all. The strip is
+//! still one continuous band, because the rows do not stop being the same
+//! stackup where a moat is.
 
 use super::section::SectionHit;
 
@@ -33,17 +34,6 @@ pub(crate) struct Drill {
     pub(crate) plate: usize,
 }
 
-/// One plate's local extent and the hits the line crosses there.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct SectionColumn {
-    /// The plate's local x span.
-    pub(crate) span: [f32; 2],
-    /// Whether the line crosses the plate at all.
-    pub(crate) crossed: bool,
-    /// Hits of this plate on the line.
-    pub(crate) hits: Vec<SectionHit>,
-}
-
 /// What the section strip should say about the current line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum SectionNote {
@@ -59,11 +49,10 @@ pub(crate) enum SectionNote {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Extent {
     origin: [f64; 2],
-    width: f32,
     height: f32,
 }
 
-/// The section line, its range and what each plate shows on it.
+/// The section line, its range and the hits it crosses.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct SectionModel {
     drills: Vec<Drill>,
@@ -74,8 +63,10 @@ pub(crate) struct SectionModel {
     pub(crate) min_y: f32,
     /// Highest Y any body reaches.
     pub(crate) max_y: f32,
-    /// One column per plate, in the order the plates were built.
-    pub(crate) columns: Vec<SectionColumn>,
+    /// Hits of every body on the line, at their document x.
+    hits: Vec<SectionHit>,
+    /// Whether the line passes through any body.
+    crossed: bool,
 }
 
 impl SectionModel {
@@ -99,7 +90,8 @@ impl SectionModel {
             y: 0.0,
             min_y,
             max_y,
-            columns: Vec::new(),
+            hits: Vec::new(),
+            crossed: false,
             extents,
             drills,
         };
@@ -117,21 +109,26 @@ impl SectionModel {
         self.recompute();
     }
 
-    /// Total holes the line crosses across every plate.
-    pub(crate) fn count(&self) -> usize {
-        self.columns.iter().map(|column| column.hits.len()).sum()
+    /// The hits on the line, in document millimetres along x.
+    pub(crate) fn hits(&self) -> &[SectionHit] {
+        &self.hits
     }
 
-    /// Whether any plate has material on the line.
+    /// Total holes the line crosses.
+    pub(crate) fn count(&self) -> usize {
+        self.hits.len()
+    }
+
+    /// Whether any body has material on the line.
     pub(crate) fn crossed(&self) -> bool {
-        self.columns.iter().any(|column| column.crossed)
+        self.crossed
     }
 
     /// The note the strip shows when the line finds nothing.
     pub(crate) fn note(&self) -> SectionNote {
-        if !self.crossed() {
+        if !self.crossed {
             SectionNote::Empty
-        } else if self.count() == 0 {
+        } else if self.hits.is_empty() {
             SectionNote::NoHoles
         } else {
             SectionNote::None
@@ -160,31 +157,26 @@ impl SectionModel {
         best.2
     }
 
-    /// Rebuilds each plate's column for the current line.
+    /// Rebuilds the strip and its hits for the current line.
     fn recompute(&mut self) {
-        self.columns.clear();
-        for (index, extent) in self.extents.iter().enumerate() {
-            let top = (extent.origin[1] + f64::from(extent.height)) as f32;
-            let crossed = self.y >= extent.origin[1] as f32 && self.y <= top;
-            let mut hits = Vec::new();
-            if crossed {
-                for drill in self.drills.iter().filter(|drill| drill.plate == index) {
-                    let on_line = (drill.point[1] as f32 - self.y).abs() <= drill.radius as f32;
-                    if on_line {
-                        hits.push(SectionHit {
-                            centre: (drill.point[0] - extent.origin[0]) as f32,
-                            radius: drill.radius as f32,
-                            plated: drill.plated,
-                        });
-                    }
-                }
-            }
-            self.columns.push(SectionColumn {
-                span: [0.0, extent.width],
-                crossed,
-                hits,
-            });
+        self.hits.clear();
+        self.crossed = self.extents.iter().any(|extent| {
+            self.y >= extent.origin[1] as f32
+                && self.y <= (extent.origin[1] + f64::from(extent.height)) as f32
+        });
+        if !self.crossed {
+            return;
         }
+        self.hits = self
+            .drills
+            .iter()
+            .filter(|drill| (drill.point[1] as f32 - self.y).abs() <= drill.radius as f32)
+            .map(|drill| SectionHit {
+                centre: drill.point[0] as f32,
+                radius: drill.radius as f32,
+                plated: drill.plated,
+            })
+            .collect();
     }
 }
 
@@ -201,13 +193,11 @@ fn extent(outer: &[[f64; 2]]) -> Extent {
     if !min[0].is_finite() || !min[1].is_finite() {
         return Extent {
             origin: [0.0, 0.0],
-            width: 0.0,
             height: 0.0,
         };
     }
     Extent {
         origin: min,
-        width: (max[0] - min[0]) as f32,
         height: (max[1] - min[1]) as f32,
     }
 }
