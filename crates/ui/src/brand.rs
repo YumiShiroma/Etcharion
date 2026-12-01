@@ -13,13 +13,13 @@ use eframe::egui;
 use resvg::tiny_skia;
 use resvg::usvg;
 
-/// The colour wordmark, 1600 × 400 on transparent.
+/// The colour wordmark, 1800 × 520 on transparent.
 const WORDMARK: &str = include_str!("../../../design/logo/etcharion-wordmark.svg");
 /// The colour mark, 512 × 512 on transparent.
 const MARK: &str = include_str!("../../../design/logo/etcharion-mark.svg");
 
-/// The wordmark's height per unit of width: 400 over 1600.
-pub(crate) const WORDMARK_ASPECT: f32 = 0.25;
+/// The wordmark's height per unit of width: 520 over 1800.
+pub(crate) const WORDMARK_ASPECT: f32 = 0.288_9;
 
 thread_local! {
     /// The wordmark's parsed tree, built once for this thread.
@@ -155,7 +155,7 @@ mod tests {
         let ctx = egui::Context::default();
         let handle = wordmark_texture(&ctx, 120);
         assert_eq!(handle.size()[0], 120);
-        assert_eq!(handle.size()[1], 30);
+        assert_eq!(handle.size()[1], 35);
     }
 
     #[test]

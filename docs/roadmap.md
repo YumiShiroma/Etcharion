@@ -1049,3 +1049,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.989 | **done** — Help pages are blocks of two to four steps with a glossary at the foot, and the search reads both |
 | 0.0.990 | **done** — every gesture has its own clip, captioned with the step and its duration; twenty-six clips across the sixteen topics |
 | 0.0.991 | **done** — the Russian guide follows the same structure |
+| 0.0.992 | **done** — the logo ships the owner's mark: a ring behind the E at (143, 200), outer 195, inner 153, cut by the letter, with the wordmark at 1800 × 520 and every icon rebuilt |
