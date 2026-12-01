@@ -511,7 +511,7 @@ fn render_page(ui: &mut egui::Ui, state: &mut Render) {
         paused: true,
         ..HelpClips::default()
     };
-    help_page(ui, state.topic, guide, Theme::Dark, &mut clips, 0.0);
+    help_page(ui, state.topic, guide, Theme::Dark, &mut clips, true, 0.0);
 }
 
 fn page(topic: HelpTopic) -> Vec<TextRun> {
@@ -683,7 +683,7 @@ fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
                         help: &probe.localizer,
                         interface: &probe.localizer,
                     };
-                    help_page(ui, probe.topic, guide, Theme::Dark, &mut clips, 0.0);
+                    help_page(ui, probe.topic, guide, Theme::Dark, &mut clips, true, 0.0);
                     probe.pane = pane;
                     probe.drawn = ui.min_rect().width();
                 });

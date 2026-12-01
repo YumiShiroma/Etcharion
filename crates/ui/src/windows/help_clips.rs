@@ -302,8 +302,10 @@ pub(super) fn path(a: egui::Pos2, b: egui::Pos2, k: f32) -> egui::Pos2 {
 /// The caller owns the clock and freezes it while `paused` is set; this function
 /// only asks for the next frame while the reader is watching. `step` and `steps`
 /// are the place of the gesture in its block, so the caption reads
-/// `1 / 3 · 2.4 s`. It is free rather than a method so a page can be rendered in
-/// a test with no shell.
+/// `1 / 3 · 2.4 s`. `on_screen` is false when the page is not the topic on
+/// screen or the window is not showing it, so a hidden Help page holds no frame
+/// budget. It is free rather than a method so a page can be rendered in a test
+/// with no shell.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_help_clip(
     ui: &mut egui::Ui,
@@ -312,6 +314,7 @@ pub(crate) fn draw_help_clip(
     steps: usize,
     now: f32,
     paused: &mut bool,
+    on_screen: bool,
     clip_time: f32,
     theme: Theme,
     localizer: &Localizer,
@@ -321,6 +324,9 @@ pub(crate) fn draw_help_clip(
     let width = ui.available_width().min(360.0);
     let height = if width < 340.0 { 200.0 } else { 220.0 };
     let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    // A clip below the scroll viewport is laid out but not looked at; only the
+    // ones the painter can see may ask for the next frame.
+    let visible = on_screen && ui.is_rect_visible(rect);
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, 6.0, theme.background());
     painter.rect_stroke(
@@ -357,8 +363,8 @@ pub(crate) fn draw_help_clip(
     });
     ui.add_space(4.0);
     // The clip is the animation, so it asks for the next frame itself; a
-    // paused clip draws once and then stops asking.
-    if !*paused {
+    // paused clip or one that is not on screen draws once and stops asking.
+    if !*paused && visible {
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(16));
     }

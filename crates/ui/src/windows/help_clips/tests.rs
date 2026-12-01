@@ -256,6 +256,7 @@ fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
                 3,
                 0.0,
                 paused,
+                true,
                 0.0,
                 Theme::Dark,
                 &localizer,
@@ -272,5 +273,60 @@ fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
     assert!(
         harness.ctx.has_requested_repaint(),
         "a running clip must ask for a 16 ms frame"
+    );
+}
+
+#[test]
+fn a_hidden_help_page_asks_for_no_repaint() {
+    let localizer = Localizer::new("en").unwrap();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, paused: &mut bool| {
+            draw_help_clip(
+                ui,
+                HelpClip::Pan,
+                2,
+                3,
+                0.0,
+                paused,
+                false,
+                0.0,
+                Theme::Dark,
+                &localizer,
+            );
+        },
+        false,
+    );
+    harness.run();
+    assert!(
+        !harness.ctx.has_requested_repaint(),
+        "a page that is not on screen must not hold the frame loop"
+    );
+}
+
+#[test]
+fn a_clip_scrolled_out_of_view_asks_for_no_repaint() {
+    let localizer = Localizer::new("en").unwrap();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, paused: &mut bool| {
+            ui.set_clip_rect(egui::Rect::NOTHING);
+            draw_help_clip(
+                ui,
+                HelpClip::Pan,
+                2,
+                3,
+                0.0,
+                paused,
+                true,
+                0.0,
+                Theme::Dark,
+                &localizer,
+            );
+        },
+        false,
+    );
+    harness.run();
+    assert!(
+        !harness.ctx.has_requested_repaint(),
+        "a clip outside the scroll viewport must not ask for a frame"
     );
 }

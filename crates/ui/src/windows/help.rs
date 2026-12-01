@@ -293,6 +293,7 @@ impl Shell {
             clips.last_now = last_now;
         }
         let clip_time = self.ui.help.clips.time;
+        let on_screen = self.menus.show_help && topic == self.ui.help.topic;
         egui::ScrollArea::vertical()
             .id_salt("help-body")
             .max_height(height)
@@ -310,6 +311,7 @@ impl Shell {
                     guide,
                     self.theme,
                     &mut self.ui.help.clips,
+                    on_screen,
                     clip_time,
                 );
                 if topic == HelpTopic::Keys {
@@ -334,6 +336,7 @@ pub(crate) fn help_page(
     guide: Guide<'_>,
     theme: Theme,
     clips: &mut HelpClips,
+    on_screen: bool,
     now: f32,
 ) {
     let measure = ui.available_width().min(MEASURE);
@@ -348,7 +351,7 @@ pub(crate) fn help_page(
     guide.block(ui, &intro, BODY, theme.text_secondary(), theme.accent());
     let page = page(topic);
     for block in page.blocks {
-        help_block(ui, guide, theme, block, clips, now);
+        help_block(ui, guide, theme, block, clips, on_screen, now);
     }
     if let Some(check) = page.check {
         ui.add_space(SECTION_GAP);
@@ -369,6 +372,7 @@ fn help_block(
     theme: Theme,
     block: &Block,
     clips: &mut HelpClips,
+    on_screen: bool,
     now: f32,
 ) {
     ui.add_space(SECTION_GAP);
@@ -393,6 +397,7 @@ fn help_block(
             block.steps.len(),
             now,
             &mut clips.paused,
+            on_screen,
             clips.time,
             theme,
             guide.help,
