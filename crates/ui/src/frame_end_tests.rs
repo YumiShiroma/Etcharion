@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::layout_io::due;
-use egui_kittest::Harness;
 
 #[test]
 fn a_layout_change_waits_for_the_debounce_window() {
@@ -40,17 +39,34 @@ fn a_clean_layout_is_never_due() {
 
 #[test]
 fn an_idle_frame_asks_for_no_repaint() {
-    let mut harness = Harness::new_ui(|ui| {
-        ui.separator();
-        finish_frame(ui.ctx(), None, 1);
+    let ctx = egui::Context::default();
+    // Let the first frames settle fonts and layout: a fresh context asks for
+    // its own first paint, and that request is not this predicate's.
+    for _ in 0..2 {
+        let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            ui.separator();
+        });
+        output.textures_delta.clear();
+    }
+    let mut closed = false;
+    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        closed = finish_frame(ui.ctx(), None, 1);
     });
-    // Let the first frames settle fonts and layout, then draw one more with
-    // no input, no animation, no job and no pending warp.
-    harness.run();
-    harness.step();
+    assert!(!closed, "an unset limit closed the window");
     assert!(
-        !harness.ctx.has_requested_repaint(),
+        !ctx.has_requested_repaint(),
         "an idle window must not ask for the next frame"
+    );
+
+    // Under a limit the same predicate asks for the next frame until the Nth,
+    // so the zero above is a decision and not a dead branch.
+    let _ = ctx.run_ui(egui::RawInput::default(), |ui| {
+        closed = finish_frame(ui.ctx(), Some(3), 1);
+    });
+    assert!(!closed, "frame 1 of 3 reported the close");
+    assert!(
+        ctx.has_requested_repaint(),
+        "a frame before the limit never asked for the next one"
     );
 }
 

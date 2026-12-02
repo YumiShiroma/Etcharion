@@ -21,16 +21,32 @@ fn the_strip_appears_only_for_the_armed_tool() {
 }
 
 #[test]
-fn measure_and_trim_leave_the_band_unallocated() {
-    // Neither tool arms a drawing tool, so the strip sees nothing to show.
+fn an_unarmed_tool_leaves_the_band_unallocated() {
+    // Measure and Trim arm no drawing tool, so they reach `strip_for` as the
+    // same all-false state and the band keeps the canvas height.
     let layout = Layout::default();
     let strip = strip_for(false, None, None, false);
-    assert_eq!(strip, None, "a setting-less tool built a strip");
+    assert_eq!(strip, None, "an unarmed tool built a strip");
     assert_eq!(
         layout.strip_band(strip.is_some()),
         0.0,
-        "a setting-less tool reserved the band"
+        "an unarmed tool reserved the band"
     );
+
+    // Every drawing tool does ask for it, so the zero above is a decision.
+    for strip in [
+        strip_for(true, None, None, false),
+        strip_for(false, Some(PolygonMode::Basic), None, false),
+        strip_for(false, None, Some(RoundKind::Circle), false),
+        strip_for(false, None, None, true),
+    ] {
+        assert!(strip.is_some(), "an armed drawing tool built no strip");
+        assert_eq!(
+            layout.strip_band(strip.is_some()),
+            layout.strip_h + crate::layout::CHROME_GAP,
+            "an armed tool left the band unallocated"
+        );
+    }
 }
 
 #[test]
