@@ -204,12 +204,13 @@ in `Object`, CAM, Panel and Stencil in `Line`; switching modes drops the clicks
 and the picked object, and `Esc` leaves either gesture without changing the
 board.
 
-`Delete` follows the same order as every other command: the key and the
-`Edit → Delete` item arm the tool and its marks are collected by clicks or a
-box, confirmed with the right button. Only the built panel is an exception: on
-that document the command removes the tab the panel has selected, because a tab
-is not a board object. Before the first Build the document is still the source,
-so `Delete` and `R` arm the board tools there.
+`Delete` follows the same order as every other command: the key, the
+`Edit → Delete` item and the ribbon arm the tool for the document in front, and
+its marks are collected by clicks or a box, confirmed with the right button.
+The built panel collects placed tabs, because a tab is not a board object; the
+source board collects board objects. Before the first Build the document is
+still the source, so `Delete` arms the board tool there and `R` stays a
+panel-only key.
 
 Parts follow the same order. `Delete part` in a Parts row's menu, and `Delete`
 while a part is the only thing selected, arm `DeletePart` over an empty set: the
@@ -305,7 +306,7 @@ the final window.
 | `R` | rotate the selected panel tab (Panel mode) |
 | `Ctrl+R` / `Shift+Ctrl+R` | rotate the selection clockwise / anticlockwise |
 | `Ctrl+T` / `Shift+Ctrl+T` | mirror the selection in X / Y |
-| `Delete` | delete the selection (the built panel arms its tab tool; the source board its Delete tool) |
+| `Delete` | arm the Delete tool for the document in front (the built panel's tabs, the source board's objects); right-click confirms |
 | arrows, `+`/`-` | nudge or widen the whole collected set by 0.1 mm (1 mm with `Shift`); an empty set says so |
 
 ## Help

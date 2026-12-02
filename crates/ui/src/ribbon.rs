@@ -337,10 +337,14 @@ const DFM_FACTORY: Factory = Factory {
 const PANEL_FACTORY: Factory = Factory {
     order: concat!(
         "undo,redo,move,copy,rotate,mirror,delete,separator,origins,",
-        "measure,align,separator,build_panel,place_tab,trim_line,",
+        "measure,align,separator,build_panel,place_tab,select_tabs,trim_line,",
         "rotate_tabs,delete_tabs"
     ),
-    hidden: "new,save,open,import,fit,fit_window,dfm,select_tabs",
+    // Select tabs stays visible: the ribbon is the one catalogue every mode
+    // exposes, the rest of the tab tools already sit here, and this tool has
+    // no key of its own, so hiding it would leave the tab set unreachable on
+    // a fresh install.
+    hidden: "new,save,open,import,fit,fit_window,dfm",
 };
 
 /// The owner's arrangement, which a fresh install starts from in Stencil.
@@ -917,7 +921,10 @@ const fn tool_shortcut(tool: Tool) -> Option<Shortcut> {
         Tool::Move => Some(Shortcut::Move),
         Tool::Delete => Some(Shortcut::Delete),
         Tool::RotateTabs => Some(Shortcut::RotateTab),
-        Tool::DeleteTabs => Some(Shortcut::Delete),
+        // The contextual Delete key arms this tool on the panel, but it is the
+        // same key the board Delete tool advertises. The tab tool keeps no
+        // second hint of its own rather than claiming the board's binding.
+        Tool::DeleteTabs => None,
         Tool::NewAperture => Some(Shortcut::ApertureEditor),
         _ => None,
     }

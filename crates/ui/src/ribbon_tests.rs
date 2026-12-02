@@ -89,20 +89,12 @@ const PANEL_ORDER: &[&str] = &[
     "separator",
     "build_panel",
     "place_tab",
+    "select_tabs",
     "trim_line",
     "rotate_tabs",
     "delete_tabs",
 ];
-const PANEL_HIDDEN: &[&str] = &[
-    "new",
-    "save",
-    "open",
-    "import",
-    "fit",
-    "fit_window",
-    "dfm",
-    "select_tabs",
-];
+const PANEL_HIDDEN: &[&str] = &["new", "save", "open", "import", "fit", "fit_window", "dfm"];
 const STENCIL_ORDER: &[&str] = &[
     "undo",
     "redo",
@@ -321,20 +313,24 @@ fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
     let layout = Layout::default();
     let panel = actions(&actions_for(&layout, Mode::Panelize));
     assert_eq!(
-        &panel[panel.len() - 5..],
+        &panel[panel.len() - 6..],
         &[
             RibbonAction::Tool(Tool::BuildPanel),
             RibbonAction::Tool(Tool::PlaceTab),
+            RibbonAction::Tool(Tool::SelectTabs),
             RibbonAction::Tool(Tool::Trim),
             RibbonAction::Tool(Tool::RotateTabs),
             RibbonAction::Tool(Tool::DeleteTabs),
         ]
     );
-    assert!(hidden(
-        &layout,
-        Mode::Panelize,
-        RibbonAction::Tool(Tool::SelectTabs)
-    ));
+    assert!(
+        !hidden(
+            &layout,
+            Mode::Panelize,
+            RibbonAction::Tool(Tool::SelectTabs)
+        ),
+        "a fresh install can reach Select tabs"
+    );
     assert_eq!(panel, actions(&default_order(Mode::Panelize)));
 }
 
