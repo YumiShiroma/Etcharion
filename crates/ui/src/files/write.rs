@@ -46,6 +46,8 @@ pub(crate) struct WriteDone {
     pub(crate) save_path: Option<std::path::PathBuf>,
     /// The close or open this write was the first half of.
     pub(crate) then: Option<crate::unsaved::AfterWrite>,
+    /// The undo depth the snapshot was taken at.
+    pub(crate) saved_history: Option<usize>,
 }
 
 impl Shell {
@@ -89,6 +91,9 @@ impl Shell {
         let film = self.ui.documents.film.clone();
         let note = self.localizer.tr("status-saved");
         let shown = self.status_path(&path);
+        // The board snapshot and the undo depth travel together: an edit made
+        // while the worker runs is deeper than this number and must stay dirty.
+        let saved_history = self.history.depth();
         // A save that never starts must say so: the dialog closes on the way
         // out and the old `status-busy` sentence does not say the file was
         // left alone.
@@ -113,6 +118,7 @@ impl Shell {
                 recent: Some(path.clone()),
                 save_path: Some(path),
                 then,
+                saved_history: Some(saved_history),
             })
         });
         if !started {
@@ -207,6 +213,7 @@ impl Shell {
                     recent,
                     save_path,
                     then,
+                    saved_history,
                 } = done;
                 self.files.writer.clear();
                 self.saved = Some(note);
@@ -225,7 +232,11 @@ impl Shell {
                 }
                 // The board now matches the file, so a close or an open that
                 // follows this write must not ask about these edits again.
-                self.files.saved_history = self.history.depth();
+                // The marker is the depth the snapshot was taken at; an edit
+                // made while the worker ran is deeper and stays unsaved.
+                if let Some(depth) = saved_history {
+                    self.files.saved_history = depth;
+                }
                 match crate::unsaved::write_finished(Ok(()), then) {
                     Ok(crate::unsaved::Next::Close) => self.close_now(ctx),
                     Ok(crate::unsaved::Next::Open(paths)) => self.spawn_load(paths),

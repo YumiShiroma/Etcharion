@@ -99,6 +99,11 @@ impl UnsavedPrompt {
     }
 }
 
+/// Whether the board has edits the last save did not write.
+pub(crate) fn board_is_dirty(depth: usize, saved: usize) -> bool {
+    depth != saved
+}
+
 /// Whether the close request has to ask first.
 pub(crate) fn close_step(dirty: bool) -> CloseStep {
     if dirty {
@@ -165,7 +170,7 @@ pub(crate) fn write_replacement_copy(
 impl Shell {
     /// Whether the board has edits the last save did not write.
     pub(crate) fn board_dirty(&self) -> bool {
-        self.history.depth() != self.files.saved_history
+        crate::unsaved::board_is_dirty(self.history.depth(), self.files.saved_history)
     }
 
     /// Handles the window manager's close button.

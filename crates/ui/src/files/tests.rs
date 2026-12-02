@@ -31,6 +31,33 @@ fn a_disconnected_writer_clears_every_field() {
 }
 
 #[test]
+fn a_save_started_before_an_edit_does_not_mark_that_edit_saved() {
+    let mut history = etcharion_ops::History::new(10);
+    history.push(etcharion_ops::Commit::layers("first", Vec::new()));
+    // The snapshot and the marker are taken together at the start of the job.
+    let started_at = history.depth();
+    // An edit lands while the worker is still writing.
+    history.push(etcharion_ops::Commit::layers("second", Vec::new()));
+
+    let files = Files {
+        saved_history: started_at,
+        ..Files::default()
+    };
+
+    assert_eq!(
+        files.saved_history, started_at,
+        "the marker named a depth the file does not hold"
+    );
+    let dirty = crate::unsaved::board_is_dirty(history.depth(), files.saved_history);
+    assert!(dirty, "the edit made during the write was counted as saved");
+    assert_eq!(
+        crate::unsaved::open_step(dirty),
+        crate::unsaved::OpenStep::Ask,
+        "an open after the write lost the unsaved question"
+    );
+}
+
+#[test]
 fn a_busy_writer_refuses_a_save_instead_of_ignoring_it() {
     let mut files = Files::default();
     assert!(!files.busy(), "a fresh window has a free file worker");
