@@ -319,6 +319,166 @@ fn nonsense_matches_nothing() {
     assert!(matching_topics(&en(), "qqqq").is_empty());
 }
 
+/// The title of every floating window is its localizer key at the call site.
+///
+/// The scan reads the chrome helpers' call sites rather than a list beside this
+/// test, so a new window that is opened but never named in the guide fails here
+/// instead of drifting. Test modules are skipped: they open probes whose titles
+/// are not interface strings.
+fn window_title_keys() -> Vec<String> {
+    /// Every helper that puts a title on a real window.
+    const SINKS: [&str; 4] = [
+        "window_above_chrome(",
+        "sized_window(",
+        "floating_window(",
+        "preferences_frame(",
+    ];
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    collect_rust(&root, &mut files);
+    let mut keys = Vec::new();
+    for file in files {
+        let text = std::fs::read_to_string(&file).expect("a source file is readable");
+        for sink in SINKS {
+            let mut from = 0;
+            while let Some(offset) = text[from..].find(sink) {
+                let start = from + offset;
+                let call = call_block(&text, start);
+                let mut found = tr_keys(call);
+                if found.is_empty()
+                    && let Some(let_start) = text[..start].rfind("let title =")
+                {
+                    // `window_above_chrome(title)` in connect, cut, net, via,
+                    // save and the shortcut window: the title is a local.
+                    let end = text[let_start..]
+                        .find(';')
+                        .map_or(text.len(), |end| let_start + end);
+                    found = tr_keys(&text[let_start..end]);
+                }
+                keys.extend(found);
+                from = start + sink.len();
+            }
+        }
+    }
+    keys.sort();
+    keys.dedup();
+    keys
+}
+
+/// Every `.rs` file under `dir`, except the test modules.
+fn collect_rust(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            collect_rust(&path, out);
+            continue;
+        }
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        if path.extension().is_some_and(|ext| ext == "rs")
+            && name != "tests.rs"
+            && !name.ends_with("_tests.rs")
+        {
+            out.push(path);
+        }
+    }
+}
+
+/// The text of the call that starts at `start`, from its opening to its
+/// matching closing parenthesis.
+fn call_block(text: &str, start: usize) -> &str {
+    let Some(open) = text[start..].find('(').map(|open| start + open) else {
+        return &text[start..];
+    };
+    let mut depth = 0_i32;
+    for (index, character) in text[open..].char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => {
+                depth -= 1;
+                if depth == 0 {
+                    return &text[start..=open + index];
+                }
+            }
+            _ => {}
+        }
+    }
+    &text[start..]
+}
+
+/// Every quoted key inside the `.tr(...)` calls of `block`.
+fn tr_keys(block: &str) -> Vec<String> {
+    const TR_CALL: &str = ".tr\u{28}";
+    let mut keys = Vec::new();
+    let mut from = 0;
+    while let Some(offset) = block[from..].find(TR_CALL) {
+        let start = from + offset;
+        let arguments = call_block(block, start);
+        let mut rest = 0;
+        while let Some(open) = arguments[rest..].find('"') {
+            let begin = rest + open + 1;
+            let Some(close) = arguments[begin..].find('"') else {
+                break;
+            };
+            keys.push(arguments[begin..begin + close].to_owned());
+            rest = begin + close + 1;
+        }
+        from = start + 4;
+    }
+    keys
+}
+
+#[test]
+fn every_window_title_is_named_in_a_topic() {
+    let keys = window_title_keys();
+    assert!(
+        keys.len() > 20,
+        "the call-site scan found {} keys",
+        keys.len()
+    );
+    for locale in ["en", "ru"] {
+        let localizer = Localizer::new(locale).unwrap();
+        for key in &keys {
+            let title = localizer.tr(key).to_lowercase();
+            let title = title.trim_end_matches('…').trim();
+            assert!(
+                HelpTopic::ALL
+                    .iter()
+                    .any(|topic| topic_text(&localizer, *topic).contains(title)),
+                "{locale}: the window title {key} `{title}` is named in no topic"
+            );
+        }
+    }
+}
+
+#[test]
+fn the_search_finds_the_frame_footprint_and_delete_pages() {
+    let guide = en();
+    assert!(
+        matching_topics(&guide, "frame").contains(&HelpTopic::Stencil),
+        "a search for frame does not reach the Stencil page"
+    );
+    assert!(
+        matching_topics(&guide, "footprint").contains(&HelpTopic::Edit),
+        "a search for footprint does not reach the Parts section"
+    );
+    assert!(
+        !matching_topics(&guide, "delete part").is_empty(),
+        "a search for delete part finds nothing"
+    );
+    let russian = Localizer::new("ru").unwrap();
+    assert!(
+        matching_topics(&russian, "рамка").contains(&HelpTopic::Stencil),
+        "a search for рамка does not reach the Stencil page"
+    );
+    assert!(
+        !matching_topics(&russian, "удалить деталь").is_empty(),
+        "a search for удалить деталь finds nothing"
+    );
+}
+
 #[test]
 fn the_search_follows_the_guide_language() {
     let interface = en();
