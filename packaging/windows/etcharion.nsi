@@ -17,6 +17,9 @@ Unicode true
 !ifndef VERSION
   !define VERSION "0.0.1"
 !endif
+!ifndef FILE_VERSION
+  !define FILE_VERSION "0.0.1"
+!endif
 
 !define APP "Etcharion"
 !define PUBLISHER "Etcharion contributors"
@@ -34,7 +37,7 @@ BrandingText "${APP} ${VERSION}"
 Icon "..\..\design\logo\icons\etcharion.ico"
 UninstallIcon "..\..\design\logo\icons\etcharion.ico"
 
-VIProductVersion "${VERSION}.0"
+VIProductVersion "${FILE_VERSION}.0"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} CAM/DFM workstation"

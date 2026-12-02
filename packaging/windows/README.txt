@@ -28,8 +28,7 @@ Etcharion is free software under the GNU General Public License, version 3 or
 later; the full text is in LICENSE. THIRD-PARTY.md lists every bundled font,
 icon and logo with its licence and copyright, and reproduces the non-GPL terms.
 
-Corresponding source for this binary: the annotated tag v@VERSION@ at
-https://github.com/yumi_shiroma/etcharion/tree/v@VERSION@
+Corresponding source for this binary: @SOURCE@
 
 Requirements
 ------------

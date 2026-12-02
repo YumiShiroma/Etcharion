@@ -19,7 +19,28 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"
 
 VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-VERSION_COMMA="${VERSION//./,},0"
+# While the workspace version is the placeholder 0.0.1, the package is a
+# development build: it is named after the stage the log counts, the same number
+# the About window prints, and the file version stays numeric.
+if [ "$VERSION" = "0.0.1" ]; then
+    DEV_STAGE=$(sed -n 's/^| \(0\.0\.[0-9][0-9]*\) |.*/\1/p' docs/metrics-log.md | tail -1)
+    if [ -n "$DEV_STAGE" ]; then
+        VERSION="$DEV_STAGE-dev"
+    fi
+fi
+FILE_VERSION=${VERSION%-dev}
+VERSION_COMMA="${FILE_VERSION//./,},0"
+# The README points at the source this binary came from: a tag for a release, a
+# commit for a development build, because a tag with the stage number does not
+# exist.
+COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
+REPO=https://github.com/yumi_shiroma/etcharion
+case "$VERSION" in
+    *-dev) SOURCE_LINE="the source at commit $COMMIT at
+$REPO/tree/$COMMIT" ;;
+    *) SOURCE_LINE="the annotated tag v$VERSION at
+$REPO/tree/v$VERSION" ;;
+esac
 TARGET=x86_64-pc-windows-msvc
 OUT="$ROOT/dist/windows"
 STAGE="$OUT/staging"
@@ -86,7 +107,8 @@ fi
 
 echo "== payload =="
 cp "$EXE" "$STAGE/Etcharion.exe"
-sed "s/@VERSION@/$VERSION/g" packaging/windows/README.txt > "$STAGE/README.txt"
+sed -e "s/@VERSION@/$VERSION/g" -e "s|@SOURCE@|$SOURCE_LINE|g" \
+        packaging/windows/README.txt > "$STAGE/README.txt"
 sed "s/@VERSION@/$VERSION/g" packaging/windows/install.cmd > "$STAGE/install.cmd"
 cp packaging/windows/uninstall.cmd "$STAGE/uninstall.cmd"
 cp LICENSE "$STAGE/LICENSE"
@@ -123,13 +145,13 @@ if [ -n "$NSIS" ]; then
     case "$NSIS" in
         *.exe)
             if ! ( cd packaging/windows \
-                && WINEDEBUG=-all wine "$NSIS" -V2 "-DVERSION=$VERSION" etcharion.nsi ); then
+                && WINEDEBUG=-all wine "$NSIS" -V2 "-DVERSION=$VERSION" "-DFILE_VERSION=$FILE_VERSION" etcharion.nsi ); then
                 echo "NSIS under wine failed" >&2
                 rm -f "$SETUP"
             fi
             ;;
         *)
-            if ! ( cd packaging/windows && "$NSIS" -V2 "-DVERSION=$VERSION" etcharion.nsi ); then
+            if ! ( cd packaging/windows && "$NSIS" -V2 "-DVERSION=$VERSION" "-DFILE_VERSION=$FILE_VERSION" etcharion.nsi ); then
                 echo "NSIS failed" >&2
                 rm -f "$SETUP"
             fi
