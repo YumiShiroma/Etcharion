@@ -116,8 +116,8 @@ impl<T: Send + 'static> Worker<T> {
         let spawned = std::thread::Builder::new()
             .name(name.to_owned())
             .spawn(move || {
-                let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(stop)))
-                    .unwrap_or_else(|payload| Err(panic_note(payload)));
+                let result =
+                    crate::panic_guard::guard("worker", move || build(stop)).unwrap_or_else(Err);
                 let _ = tx.send(result);
             });
         match spawned {
@@ -186,16 +186,6 @@ impl<T: Send + 'static> Worker<T> {
         self.rx = None;
         self.started = None;
     }
-}
-
-/// The message a caught panic carries on the status line.
-pub(crate) fn panic_note(payload: Box<dyn std::any::Any + Send>) -> String {
-    let message = payload
-        .downcast_ref::<&str>()
-        .map(|text| (*text).to_owned())
-        .or_else(|| payload.downcast_ref::<String>().cloned())
-        .unwrap_or_else(|| "unknown panic".to_owned());
-    format!("worker panicked: {message}")
 }
 
 /// Builds the scene, the pass and the index of a board snapshot.
