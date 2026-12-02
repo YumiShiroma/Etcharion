@@ -36,10 +36,8 @@ VERSION_COMMA="${FILE_VERSION//./,},0"
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
 REPO=https://github.com/yumi_shiroma/etcharion
 case "$VERSION" in
-    *-dev) SOURCE_LINE="the source at commit $COMMIT at
-$REPO/tree/$COMMIT" ;;
-    *) SOURCE_LINE="the annotated tag v$VERSION at
-$REPO/tree/v$VERSION" ;;
+    *-dev) SOURCE_LINE="commit $COMMIT, $REPO/tree/$COMMIT" ;;
+    *) SOURCE_LINE="the annotated tag v$VERSION, $REPO/tree/v$VERSION" ;;
 esac
 TARGET=x86_64-pc-windows-msvc
 OUT="$ROOT/dist/windows"
