@@ -96,10 +96,8 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::documents::DocumentId;
-    use crate::panels::panel_mode::tabs_actions::{
-        switch_cancels_panel_tool, tab_tools_own_document,
-    };
+    use crate::documents::{DocumentId, panel_in_front};
+    use crate::panels::panel_mode::tabs_actions::switch_cancels_panel_tool;
 
     #[test]
     fn the_array_step_starts_open() {
@@ -114,10 +112,8 @@ mod tests {
     fn panel_keys_arm_the_board_tool_on_the_source_board() {
         // Before the first Build the document is the source, so the tab tools
         // must not own R or Delete even though the mode is Panel.
-        assert!(!tab_tools_own_document(DocumentId::Source, false));
-        assert!(!tab_tools_own_document(DocumentId::Source, true));
-        assert!(!tab_tools_own_document(DocumentId::Panel, false));
-        assert!(tab_tools_own_document(DocumentId::Panel, true));
+        assert!(!panel_in_front(DocumentId::Source));
+        assert!(panel_in_front(DocumentId::Panel));
     }
 
     #[test]

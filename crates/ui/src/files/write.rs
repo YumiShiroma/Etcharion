@@ -73,7 +73,7 @@ impl Shell {
         // The archive is the source document; the panel is derived and travels
         // as its specification, so saving while the panel is in front must not
         // store the array as the board.
-        let source = if self.ui.documents.active == crate::documents::DocumentId::Panel {
+        let source = if crate::documents::panel_in_front(self.ui.documents.active) {
             self.ui
                 .documents
                 .source

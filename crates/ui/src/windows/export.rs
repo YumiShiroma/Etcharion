@@ -61,6 +61,20 @@ impl Default for ExportUi {
     }
 }
 
+/// The folder suffix the export writes for a mode and the document in front.
+///
+/// Stencil jobs write their own document; otherwise the panel in front decides,
+/// through the same `panel_in_front` every command asks.
+fn export_scope_name(mode: Mode, active: crate::documents::DocumentId) -> &'static str {
+    if mode == Mode::Stencil {
+        "stencil"
+    } else if crate::documents::panel_in_front(active) {
+        "panel"
+    } else {
+        "board"
+    }
+}
+
 impl Shell {
     /// Opens the dialog with the mode's usual selection.
     ///
@@ -92,13 +106,7 @@ impl Shell {
 
     /// Which document the export will write, as a folder suffix.
     fn export_scope(&self) -> &'static str {
-        if self.mode == Mode::Stencil {
-            "stencil"
-        } else if self.ui.documents.active == crate::documents::DocumentId::Panel {
-            "panel"
-        } else {
-            "board"
-        }
+        export_scope_name(self.mode, self.ui.documents.active)
     }
 
     /// The board name without the project extension, for a file export.

@@ -266,7 +266,7 @@ impl Shell {
 
     /// Import, export, delete and the path they work on.
     fn library_actions(&mut self, ui: &mut egui::Ui) {
-        let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
+        let read_only = crate::documents::panel_in_front(self.ui.documents.active);
         if let Some(note) = &self.editors.aperture_state.manager.note {
             ui.add(
                 egui::Label::new(

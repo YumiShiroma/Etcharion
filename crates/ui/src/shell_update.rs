@@ -81,7 +81,7 @@ impl eframe::App for Shell {
     }
 
     fn on_exit(&mut self) {
-        if self.ui.documents.active == crate::documents::DocumentId::Panel {
+        if crate::documents::panel_in_front(self.ui.documents.active) {
             self.layout.panel_camera = Some(crate::documents::camera_value(*self.camera));
         }
         let write = self.layout.save();

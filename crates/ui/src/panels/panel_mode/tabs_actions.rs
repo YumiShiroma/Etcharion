@@ -146,27 +146,18 @@ fn push_dashed(lines: &mut Vec<([f32; 2], [f32; 2])>, a: [f32; 2], b: [f32; 2]) 
     }
 }
 
-/// Whether a tab tool owns the keys and the menu.
-///
-/// A tab belongs to the built panel, so the tab tools exist only while that
-/// document is in front. On the source board the same keys arm the board tool.
-#[must_use]
-pub(crate) fn tab_tools_own_document(active: DocumentId, has_panel: bool) -> bool {
-    active == DocumentId::Panel && has_panel
-}
-
 /// Whether a document switch leaves the panel and must cancel its tool first.
 ///
 /// The reverse switch arms nothing; cancelling on it would drop a pick set the
 /// panel still needs.
 pub(crate) fn switch_cancels_panel_tool(target: DocumentId, active: DocumentId) -> bool {
-    target == DocumentId::Source && active == DocumentId::Panel
+    target == DocumentId::Source && crate::documents::panel_in_front(active)
 }
 
 impl Shell {
     /// Whether the tab tools own the keys and the menu right now.
     pub(crate) fn tab_tools_in_front(&self) -> bool {
-        tab_tools_own_document(self.ui.documents.active, self.has_panel())
+        crate::documents::panel_in_front(self.ui.documents.active)
     }
 
     /// Arms a panel editing tool on the panel in front.
@@ -480,7 +471,7 @@ impl Shell {
     /// Unlike Build, this keeps the camera, the open steps and the document:
     /// the owner is editing the panel, not asking for a new one.
     pub(crate) fn rebuild_panel_board(&mut self) {
-        if self.ui.documents.active != DocumentId::Panel {
+        if !crate::documents::panel_in_front(self.ui.documents.active) {
             return;
         }
         let spec = self.editors.panel_spec.clone();
@@ -505,7 +496,7 @@ impl Shell {
 
     /// Undo in the panel restores a tab step; elsewhere it is the board history.
     pub(crate) fn undo_last(&mut self) {
-        if self.ui.documents.active == DocumentId::Panel {
+        if crate::documents::panel_in_front(self.ui.documents.active) {
             if self
                 .history
                 .undo_tabs(&mut self.board, &mut self.editors.panel_spec)
@@ -525,7 +516,7 @@ impl Shell {
 
     /// Redo in the panel restores a tab step; elsewhere it is the board history.
     pub(crate) fn redo_last(&mut self) {
-        if self.ui.documents.active == DocumentId::Panel {
+        if crate::documents::panel_in_front(self.ui.documents.active) {
             if self
                 .history
                 .redo_tabs(&mut self.board, &mut self.editors.panel_spec)

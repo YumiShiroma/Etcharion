@@ -194,8 +194,7 @@ impl Shell {
                 }
             }
         });
-        if self.ui.documents.active == crate::documents::DocumentId::Panel && self.panel_is_stale()
-        {
+        if crate::documents::panel_in_front(self.ui.documents.active) && self.panel_is_stale() {
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-stale"))
                     .size(9.0)

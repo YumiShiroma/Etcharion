@@ -90,7 +90,7 @@ impl Shell {
                             .color(shell.theme.warn()),
                     );
                 }
-                if shell.ui.documents.active == crate::documents::DocumentId::Panel
+                if crate::documents::panel_in_front(shell.ui.documents.active)
                     && shell
                         .board
                         .layers

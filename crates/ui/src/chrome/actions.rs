@@ -234,7 +234,7 @@ impl Shell {
         let spec = self.editors.panel_spec.clone();
         // The source is the active board in CAM, and the parked one in Panel.
         let (revision, built, metrics) = {
-            let source = if self.ui.documents.active == DocumentId::Panel {
+            let source = if crate::documents::panel_in_front(self.ui.documents.active) {
                 match &self.ui.documents.source {
                     Some(board) => board,
                     None => return,
@@ -252,7 +252,7 @@ impl Shell {
         match built {
             Ok((board, summary)) => {
                 let panel = crate::shared::SharedBoard::new(board);
-                if self.ui.documents.active == DocumentId::Panel {
+                if crate::documents::panel_in_front(self.ui.documents.active) {
                     self.board = panel;
                 } else {
                     self.leave_editing();

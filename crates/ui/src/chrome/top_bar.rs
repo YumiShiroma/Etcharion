@@ -68,7 +68,7 @@ impl Shell {
 
     /// The panel chip: the derived document says so, and clicking leaves it.
     pub(crate) fn panel_badge(&mut self, ui: &mut egui::Ui) {
-        if self.ui.documents.active != crate::documents::DocumentId::Panel {
+        if !crate::documents::panel_in_front(self.ui.documents.active) {
             return;
         }
         let label = self.localizer.tr("panel-read-only");

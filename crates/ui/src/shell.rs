@@ -702,7 +702,7 @@ impl Shell {
     pub(crate) fn run_dfm(&mut self) {
         // A report describes the source board; the panel is a derived document
         // and is not checked.
-        if self.ui.documents.active == crate::documents::DocumentId::Panel {
+        if crate::documents::panel_in_front(self.ui.documents.active) {
             self.set_mode(Mode::Dfm);
         }
         // DFM mode has the issue list in its own panel; the floating window is

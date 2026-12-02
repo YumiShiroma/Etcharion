@@ -18,6 +18,17 @@ pub(crate) enum DocumentId {
     Panel,
 }
 
+/// Whether the derived panel is the document in front.
+///
+/// The one answer to the question every command asks: a tab tool owns the keys
+/// only here, a board edit is refused here, and the export writes the panel
+/// document here. A predicate rather than a `Shell` method, so a test can flip
+/// the state without a window.
+#[must_use]
+pub(crate) fn panel_in_front(active: DocumentId) -> bool {
+    active == DocumentId::Panel
+}
+
 /// Which document Stencil works on.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -289,7 +300,7 @@ impl Shell {
             self.leave_editing();
         }
         let camera = self.camera;
-        if self.ui.documents.active == DocumentId::Panel {
+        if panel_in_front(self.ui.documents.active) {
             self.layout.panel_camera = Some(camera_value(*camera));
         }
         let keep = self.ui.documents.active == DocumentId::Source
@@ -359,7 +370,7 @@ impl Shell {
     /// A build leaves the panel active and the parked slot empty, so testing
     /// the slot alone would claim there is no panel right after a build.
     pub(crate) fn has_panel(&self) -> bool {
-        self.ui.documents.panel.is_some() || self.ui.documents.active == DocumentId::Panel
+        self.ui.documents.panel.is_some() || panel_in_front(self.ui.documents.active)
     }
 
     /// Parks the active source view before the panel takes its place.
@@ -375,7 +386,7 @@ impl Shell {
     /// edit made on it would vanish without a trace. Commands that write the
     /// board ask this first; the status line says where the edit belongs.
     pub(crate) fn panel_read_only(&mut self) -> bool {
-        if self.ui.documents.active != DocumentId::Panel {
+        if !panel_in_front(self.ui.documents.active) {
             return false;
         }
         self.saved = Some(self.localizer.tr("panel-source-edit"));
@@ -384,7 +395,7 @@ impl Shell {
 
     /// Refuses a datum edit on the panel, naming who owns the datum.
     pub(crate) fn panel_datum_read_only(&mut self) -> bool {
-        if self.ui.documents.active != DocumentId::Panel {
+        if !panel_in_front(self.ui.documents.active) {
             return false;
         }
         self.saved = Some(self.localizer.tr("datum-panel-read-only"));
@@ -492,7 +503,7 @@ pub(crate) fn write_datum(
     kind: OriginKind,
     point: Option<Point>,
 ) -> bool {
-    if active == DocumentId::Panel {
+    if panel_in_front(active) {
         return false;
     }
     board.origins.set(kind, point);
@@ -502,6 +513,31 @@ pub(crate) fn write_datum(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_panel_in_front_is_one_answer_for_every_call_site() {
+        assert!(!panel_in_front(DocumentId::Source));
+        assert!(panel_in_front(DocumentId::Panel));
+        assert!(
+            crate::panels::panel_mode::tabs_actions::switch_cancels_panel_tool(
+                DocumentId::Source,
+                DocumentId::Panel
+            ),
+            "a switch away from the panel must still cancel its tool"
+        );
+        let mut board = Board::new();
+        let point = Some(Point::new(Nm::new(1_000_000), Nm::new(2_000_000)));
+        assert!(
+            !write_datum(&mut board, DocumentId::Panel, OriginKind::Space, point),
+            "the datum was written on the panel"
+        );
+        assert!(write_datum(
+            &mut board,
+            DocumentId::Source,
+            OriginKind::Space,
+            point
+        ));
+    }
 
     #[test]
     fn a_datum_edit_on_a_built_panel_is_refused() {

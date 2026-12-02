@@ -371,7 +371,7 @@ impl Shell {
     /// resume is detected, and the copy lives beside the layout rather than in
     /// the job's own folder.
     pub(crate) fn write_recovery(&self, path: &std::path::Path) -> Result<(), String> {
-        let source = if self.ui.documents.active == crate::documents::DocumentId::Panel {
+        let source = if crate::documents::panel_in_front(self.ui.documents.active) {
             self.ui
                 .documents
                 .source

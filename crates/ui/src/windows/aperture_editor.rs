@@ -601,7 +601,7 @@ impl Shell {
 
     /// Revert, library and apply, pinned under the window.
     fn aperture_actions(&mut self, ui: &mut egui::Ui, close: &mut bool) {
-        let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
+        let read_only = crate::documents::panel_in_front(self.ui.documents.active);
         let shape = self.aperture_shape();
         let marks = self.field_marks();
         let code = self.editors.aperture_state.code;

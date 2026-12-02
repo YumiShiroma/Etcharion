@@ -44,6 +44,22 @@ fn the_file_count_and_progress_follow_the_writer_plan() {
 }
 
 #[test]
+fn the_export_scope_asks_the_panel_predicate() {
+    use crate::documents::DocumentId;
+    assert_eq!(export_scope_name(Mode::Cam, DocumentId::Source), "board");
+    assert_eq!(export_scope_name(Mode::Cam, DocumentId::Panel), "panel");
+    assert_eq!(
+        export_scope_name(Mode::Panelize, DocumentId::Panel),
+        "panel"
+    );
+    // Stencil writes its own document whatever the panel says.
+    assert_eq!(
+        export_scope_name(Mode::Stencil, DocumentId::Source),
+        "stencil"
+    );
+}
+
+#[test]
 fn a_frame_with_a_missing_source_is_not_counted_and_writes_nothing() {
     use crate::frame_book::{FrameEntry, FrameKind};
     let dir = tempfile::tempdir().unwrap();
