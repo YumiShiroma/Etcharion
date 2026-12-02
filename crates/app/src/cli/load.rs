@@ -256,8 +256,40 @@ fn border_line(board: &Board) -> String {
 
 /// Gives a freshly parsed board its stackup and render order.
 fn prepare_board(board: &mut Board) {
+    adopt_mechanical_border(board);
     board.stackup = etcharion_model::Stackup::auto_build(board);
     etcharion_model::order_for_render(board);
+}
+
+/// Lets a mechanical frame stand in for a board outline the set does not have.
+///
+/// Altium writes the board shape on the keep-out layer (`.GKO`) when it can,
+/// but many shops draw it on the mechanical layer instead and write `.GM`. An
+/// outline is what the panel, the stencil export and the DFM checks read, so a
+/// set with no border at all takes its first `.GM` mechanical layer as the
+/// border. A layer the operator drew as the frame is the best candidate, and a
+/// set that has its own outline is left alone.
+fn adopt_mechanical_border(board: &mut Board) {
+    use etcharion_model::{LayerKind, LayerSide, LayerType};
+    if board
+        .layers
+        .iter()
+        .any(|layer| layer.kind() == LayerKind::Outline)
+    {
+        return;
+    }
+    let Some(index) = board.layers.iter().position(|layer| {
+        layer.kind() == LayerKind::Mechanical
+            && layer
+                .name
+                .rsplit_once('.')
+                .is_some_and(|(_, extension)| extension.eq_ignore_ascii_case("gm"))
+    }) else {
+        return;
+    };
+    let layer = &mut board.layers[index];
+    layer.ty = LayerType::Border;
+    layer.side = LayerSide::None;
 }
 
 /// Reads an `.etchio` archive through the project loader.
@@ -575,6 +607,7 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
         unknown_macros += loaded.unknown_macros;
         unsupported += loaded.unsupported;
     }
+    adopt_mechanical_border(&mut board);
     if let Some(stackup) = stackup {
         board.stackup = stackup;
     }
@@ -788,4 +821,67 @@ pub(crate) fn fnv1a(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(0x0000_0100_0000_01b3);
     }
     hash
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn board_with(names: &[(&str, etcharion_model::LayerKind)]) -> Board {
+        use etcharion_model::{LayerKind, LayerType};
+        let mut board = Board::new();
+        for (name, kind) in names {
+            let mut layer =
+                etcharion_model::Layer::new(*name, *kind, etcharion_model::LayerSide::None);
+            // The kind is read from the type, which `Layer::new` leaves as the
+            // name suggests; these tests name the type they mean.
+            layer.ty = match kind {
+                LayerKind::Copper => LayerType::Top,
+                LayerKind::Mechanical => LayerType::AssemblyTop,
+                LayerKind::Outline => LayerType::Border,
+                _ => LayerType::AssemblyTop,
+            };
+            board.push(layer);
+        }
+        board
+    }
+
+    #[test]
+    fn a_mechanical_gm_becomes_the_border_when_there_is_none() {
+        let mut board = board_with(&[
+            ("top.gtl", etcharion_model::LayerKind::Copper),
+            ("frame.gm", etcharion_model::LayerKind::Mechanical),
+        ]);
+        adopt_mechanical_border(&mut board);
+        let frame = board
+            .layers
+            .iter()
+            .find(|layer| layer.name == "frame.gm")
+            .expect("the frame stays");
+        assert_eq!(frame.kind(), etcharion_model::LayerKind::Outline);
+        assert_eq!(frame.ty, etcharion_model::LayerType::Border);
+    }
+
+    #[test]
+    fn a_set_with_its_own_outline_keeps_the_gm_mechanical() {
+        let mut board = board_with(&[
+            ("outline.gko", etcharion_model::LayerKind::Outline),
+            ("frame.gm", etcharion_model::LayerKind::Mechanical),
+        ]);
+        adopt_mechanical_border(&mut board);
+        assert_eq!(
+            board.layers[1].kind(),
+            etcharion_model::LayerKind::Mechanical
+        );
+    }
+
+    #[test]
+    fn another_mechanical_extension_is_not_a_border() {
+        let mut board = board_with(&[("notes.gm1", etcharion_model::LayerKind::Mechanical)]);
+        adopt_mechanical_border(&mut board);
+        assert_eq!(
+            board.layers[0].kind(),
+            etcharion_model::LayerKind::Mechanical
+        );
+    }
 }
