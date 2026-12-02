@@ -328,6 +328,29 @@ mod tests {
             (LayerKind::Mechanical, LayerSide::None)
         );
         assert_eq!(classify("board.gbr"), (LayerKind::Other, LayerSide::None));
+        // The other exporters' habits, so a rename cannot silently lose a
+        // layer: KiCad's `-F_Cu`, CAM350's plain `.gbr`, OrCAD's `.art`, and
+        // an Altium `-B_SilkS` name.
+        assert_eq!(
+            classify("project-F_Cu.gbr"),
+            (LayerKind::Copper, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("project-B_Cu.gbr"),
+            (LayerKind::Copper, LayerSide::Bottom)
+        );
+        assert_eq!(
+            classify("project-F_Silkscreen.gbr"),
+            (LayerKind::Silkscreen, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("project-F_Mask.gbr"),
+            (LayerKind::SolderMask, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("art/board.art"),
+            (LayerKind::Other, LayerSide::None)
+        );
     }
 
     #[test]

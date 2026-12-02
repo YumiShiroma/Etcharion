@@ -50,8 +50,25 @@ fn a_rotated_rectangle_round_trips_through_the_macro() {
     assert!(text.contains("AM"), "a rotated rectangle needs a macro");
     let parsed = crate::parse("rot.gbr", text.as_bytes()).unwrap();
     let aperture = parsed.layer.apertures.get(&10).expect("aperture");
-    let points = aperture.shape.outline().expect("outline");
-    assert_eq!(points[0].len(), 4, "four corners survive");
+    let after = aperture.shape.outline().expect("outline");
+    assert_eq!(after[0].len(), 4, "four corners survive");
+    // The angle itself must survive, not just the corner count: a rectangle
+    // turned by 30 degrees that comes back axis-aligned is the bug this pins.
+    let before = layer
+        .apertures
+        .get(&10)
+        .and_then(|aperture| aperture.shape.outline())
+        .expect("the source outline");
+    for (source, parsed) in before.iter().zip(after.iter()) {
+        for (a, b) in source.iter().zip(parsed.iter()) {
+            assert!(
+                (a.x.get() - b.x.get()).abs() <= 2 && (a.y.get() - b.y.get()).abs() <= 2,
+                "a rotated corner moved: {:?} vs {:?}",
+                (a.x.get(), a.y.get()),
+                (b.x.get(), b.y.get())
+            );
+        }
+    }
 }
 
 #[test]
