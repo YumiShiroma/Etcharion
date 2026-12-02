@@ -46,6 +46,29 @@ pub(crate) struct MeasureUi {
 }
 
 impl Shell {
+    /// Leaves the measure tool and drops the pair with it.
+    ///
+    /// The dashed line belongs to the tool: a point that outlived its tool would
+    /// hang from a click the operator has already cancelled.
+    pub(crate) fn leave_measure(&mut self) {
+        self.tool_mode = ToolMode::Select;
+        if !self.measure.is_empty() {
+            self.measure.clear();
+            self.ui.measure_ui.popup = false;
+            self.refresh_overlay();
+        }
+    }
+
+    /// The measure key and the two buttons: armed once, dropped on the next
+    /// press.
+    pub(crate) fn toggle_measure(&mut self) {
+        if self.tool_mode == ToolMode::Measure {
+            self.leave_measure();
+        } else {
+            self.tool_mode = ToolMode::Measure;
+        }
+    }
+
     /// The measure block of the third panel: distance, ΔX and ΔY.
     pub(crate) fn measure_readout(&self, ui: &mut egui::Ui) {
         if measured(&self.measure).is_none() {

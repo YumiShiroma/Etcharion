@@ -424,11 +424,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.tool_mode = if self.tool_mode == ToolMode::Measure {
-                    ToolMode::Select
-                } else {
-                    ToolMode::Measure
-                };
+                self.toggle_measure();
             }
             self.add_menu(ui);
             ui.separator();

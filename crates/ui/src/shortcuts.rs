@@ -583,9 +583,7 @@ impl Shell {
         } else if self.tool_mode == ToolMode::Measure {
             // The line promises that Esc leaves the tool; the pair goes with it
             // so the next press does not measure from a stale point.
-            self.tool_mode = ToolMode::Select;
-            self.measure.clear();
-            self.ui.measure_ui.popup = false;
+            self.leave_measure();
         } else if self.tool_mode == ToolMode::Pan {
             self.tool_mode = ToolMode::Select;
         } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
@@ -646,16 +644,13 @@ impl Shell {
             self.layout.show_part_references = !self.layout.show_part_references;
         }
         if keys.has(Shortcut::Measure) && windows::measure_available(self.mode) {
-            self.tool_mode = if self.tool_mode == ToolMode::Measure {
-                ToolMode::Select
-            } else {
-                ToolMode::Measure
-            };
+            self.toggle_measure();
         }
         if keys.has(Shortcut::SelectTool) {
-            self.tool_mode = ToolMode::Select;
+            self.leave_measure();
         }
         if keys.has(Shortcut::PanTool) {
+            self.leave_measure();
             self.tool_mode = ToolMode::Pan;
         }
         if keys.has(Shortcut::Undo) {

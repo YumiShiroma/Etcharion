@@ -203,13 +203,7 @@ impl Shell {
             RibbonAction::Import => self.start_dialog(FileDialog::Import),
             RibbonAction::Copy => self.arm_command(Command::Copy),
             RibbonAction::Rotate => self.arm_rotate(90.0),
-            RibbonAction::Measure => {
-                self.tool_mode = if self.tool_mode == ToolMode::Measure {
-                    ToolMode::Select
-                } else {
-                    ToolMode::Measure
-                };
-            }
+            RibbonAction::Measure => self.toggle_measure(),
             RibbonAction::Align => self.open_align(),
             RibbonAction::Oversize => self.open_oversize(),
             RibbonAction::QuickPart => self.arm_command(Command::QuickPart),

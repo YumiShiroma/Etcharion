@@ -213,12 +213,9 @@ impl Shell {
             if mode == Mode::Dfm {
                 // DFM is a report: a measurement armed in CAM would keep
                 // consuming clicks and draw into the checklist column, which
-                // has rows for findings and none for a distance.
-                self.measure.clear();
-                self.ui.measure_ui.popup = false;
-                if self.tool_mode == ToolMode::Measure {
-                    self.tool_mode = ToolMode::Select;
-                }
+                // has rows for findings and none for a distance. The tool and
+                // its dashed line leave together.
+                self.leave_measure();
             }
             if mode == Mode::Stencil {
                 // Stencil draws no parts and lists none: a highlight or a list
