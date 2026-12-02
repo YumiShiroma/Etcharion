@@ -193,9 +193,12 @@ fn write_project(
     let mut manifest = manifest_value(title, sources);
     let mut board_members = Vec::new();
     if let Some(board) = board {
+        let stackup = serde_json::to_value(&board.stackup)
+            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
         manifest["board"] = json!({
             "components": components_value(board),
             "layers": [],
+            "stackup": stackup,
             "origins": origins_value(board),
             "net_voltages": net_voltages_value(board),
             "panel_spec": extras.panel.map_or(Value::Null, |spec| {
@@ -439,6 +442,7 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     };
     apply_components(&mut board, &manifest);
     apply_origins(&mut board, &manifest);
+    apply_stackup(&mut board, &manifest);
     apply_net_voltages(&mut board, &manifest)?;
     let sidecar = guard.read(&mut archive, LAYER_TYPES)?;
     layers::restore(sidecar.as_deref(), &mut board);
@@ -645,6 +649,20 @@ fn read_board_layers<R: Read + Seek>(
         }
     }
     Ok(Some(board))
+}
+
+/// Reads the optional stackup block; an older archive has none.
+///
+/// The stackup is physical data, not geometry, so a member that fails to parse
+/// leaves the default rather than refusing the whole archive. The board was
+/// parsed with an empty stackup, which is the same thing the default gives.
+fn apply_stackup(board: &mut Board, manifest: &Value) {
+    let Some(value) = manifest.get("board").and_then(|board| board.get("stackup")) else {
+        return;
+    };
+    if let Ok(stackup) = serde_json::from_value::<etcharion_model::Stackup>(value.clone()) {
+        board.stackup = stackup;
+    }
 }
 
 fn apply_components(board: &mut Board, manifest: &Value) {

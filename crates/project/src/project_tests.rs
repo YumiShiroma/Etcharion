@@ -77,6 +77,34 @@ fn a_written_archive_reads_back() {
 }
 
 #[test]
+fn the_stackup_round_trips() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stackup.etchio");
+    let sources = sample();
+    let mut board = parse_sources(&sources);
+    let mut stackup = etcharion_model::Stackup::default();
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::copper("top", 0, 70_000));
+    stackup.layers[0].copper_weight_oz = Some(2.0);
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::dielectric(
+            "core", 1_600_000, "FR-4",
+        ));
+    stackup.layers[1].dielectric_constant = Some(4.2);
+    board.stackup = stackup.clone();
+
+    write_board(&path, "stackup", &sources, &board).unwrap();
+    let project = read(&path).unwrap();
+
+    assert_eq!(
+        project.board.stackup, stackup,
+        "the stackup did not survive write → read"
+    );
+}
+
+#[test]
 fn a_net_voltage_survives_a_project_archive() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("voltages.etchio");
