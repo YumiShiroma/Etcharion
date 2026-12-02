@@ -10,7 +10,7 @@ impl Shell {
         }
 
         let query = self.menus.palette_query.trim().to_lowercase();
-        let entries = crate::palette::catalogue()
+        let entries = crate::palette::catalogue_for(self.mode)
             .into_iter()
             .filter_map(|row| {
                 let (label, hint) = self.palette_label(row);

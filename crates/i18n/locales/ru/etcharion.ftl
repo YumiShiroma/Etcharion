@@ -369,6 +369,7 @@ status-renderer-restarted = Рендерер перезапущен
 action-undo = Отменить
 action-redo = Повторить
 action-rotate = Повернуть на 90°
+action-rotate-ccw = Поворот −90°
 action-mirror-x = Отразить по X
 action-mirror-y = Отразить по Y
 action-delete = Удалить

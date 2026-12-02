@@ -7,6 +7,7 @@
 //! button uses.
 
 use super::*;
+use crate::origins_ui::origin_key;
 use crate::ribbon::RibbonAction;
 use crate::shortcuts::Shortcut;
 
@@ -15,6 +16,14 @@ use crate::shortcuts::Shortcut;
 pub(crate) enum PaletteAction {
     /// A command the ribbon already names.
     Ribbon(RibbonAction),
+    /// Arm one of the origins.
+    Origin(OriginKind),
+    /// Rotate the collected objects anticlockwise.
+    RotateCcw,
+    /// Mirror the collected objects across the vertical axis.
+    MirrorX,
+    /// Mirror the collected objects across the horizontal axis.
+    MirrorY,
     /// Switch the workspace mode.
     Mode(Mode),
     /// Open this help window.
@@ -36,40 +45,98 @@ pub(crate) struct PaletteRow {
     pub(crate) label_key: &'static str,
     /// The binding the row prints, when the table has one.
     pub(crate) shortcut: Option<Shortcut>,
+    /// The one mode that lists this row, or every mode when absent.
+    pub(crate) mode: Option<Mode>,
     /// The command a click runs.
     pub(crate) action: PaletteAction,
 }
 
-/// The rows the ribbon does not carry.
-const EXTRA_ROWS: [PaletteRow; 4] = [
+/// The submenu headers the palette does not run, and the children that replace
+/// them.
+///
+/// A header is right on the ribbon, where it opens a menu, but a palette row
+/// that runs nothing is a dead entry. Expanding it here keeps both tables
+/// together: a new header added to the ribbon fails the coverage test until its
+/// children are rows.
+pub(crate) const SUBMENU_CHILDREN: &[(RibbonAction, &[&str])] = &[
+    (
+        RibbonAction::Origins,
+        &[
+            "origin-space",
+            "origin-grid",
+            "origin-film-box",
+            "origin-panel-array",
+            "origin-stencil",
+        ],
+    ),
+    (RibbonAction::Mirror, &["mirror_x", "mirror_y"]),
+];
+
+/// The origins the Origins submenu offers, the Stencil datum included.
+const ORIGIN_KINDS: [OriginKind; 5] = [
+    OriginKind::Space,
+    OriginKind::Grid,
+    OriginKind::FilmBox,
+    OriginKind::PanelArray,
+    OriginKind::Stencil,
+];
+
+/// The rows the ribbon does not carry: window commands, the expanded mirror
+/// axes and the anticlockwise turn.
+const EXTRA_ROWS: [PaletteRow; 7] = [
     PaletteRow {
         key: "help",
         label_key: "action-help",
         shortcut: Some(Shortcut::Help),
+        mode: None,
         action: PaletteAction::Help,
     },
     PaletteRow {
         key: "left",
         label_key: "action-collapse-left",
         shortcut: Some(Shortcut::LeftStack),
+        mode: None,
         action: PaletteAction::Left,
     },
     PaletteRow {
         key: "right",
         label_key: "action-collapse-right",
         shortcut: Some(Shortcut::RightStack),
+        mode: None,
         action: PaletteAction::Right,
     },
     PaletteRow {
         key: "workspaces",
         label_key: "action-workspaces",
         shortcut: None,
+        mode: None,
         action: PaletteAction::Workspaces,
+    },
+    PaletteRow {
+        key: "mirror_x",
+        label_key: "action-mirror-x",
+        shortcut: Some(Shortcut::MirrorX),
+        mode: None,
+        action: PaletteAction::MirrorX,
+    },
+    PaletteRow {
+        key: "mirror_y",
+        label_key: "action-mirror-y",
+        shortcut: Some(Shortcut::MirrorY),
+        mode: None,
+        action: PaletteAction::MirrorY,
+    },
+    PaletteRow {
+        key: "rotate_ccw",
+        label_key: "action-rotate-ccw",
+        shortcut: Some(Shortcut::RotateAnticlockwise),
+        mode: None,
+        action: PaletteAction::RotateCcw,
     },
 ];
 
-/// Every command, one row each: the modes, the ribbon catalogue and the window
-/// commands.
+/// Every command, one row each: the modes, the ribbon catalogue, the submenu
+/// children and the window commands.
 ///
 /// No `Shell` and no GPU: a test checks coverage over this table alone. A
 /// ribbon row reads its key, label and binding from the ribbon entry, so a
@@ -81,17 +148,44 @@ pub(crate) fn catalogue() -> Vec<PaletteRow> {
             key: mode.key(),
             label_key: mode.key(),
             shortcut: None,
+            mode: None,
             action: PaletteAction::Mode(*mode),
         })
         .collect();
-    rows.extend(RibbonAction::ALL.into_iter().map(|action| PaletteRow {
-        key: action.key(),
-        label_key: action.label_key(),
-        shortcut: action.shortcut(),
-        action: PaletteAction::Ribbon(action),
-    }));
+    rows.extend(
+        RibbonAction::ALL
+            .into_iter()
+            .filter(|action| !is_header(*action))
+            .map(|action| PaletteRow {
+                key: action.key(),
+                label_key: action.label_key(),
+                shortcut: action.shortcut(),
+                mode: None,
+                action: PaletteAction::Ribbon(action),
+            }),
+    );
     rows.extend(EXTRA_ROWS);
+    rows.extend(ORIGIN_KINDS.into_iter().map(|kind| PaletteRow {
+        key: origin_key(kind),
+        label_key: origin_key(kind),
+        shortcut: None,
+        mode: (kind == OriginKind::Stencil).then_some(Mode::Stencil),
+        action: PaletteAction::Origin(kind),
+    }));
     rows
+}
+
+/// Every row the palette shows in `mode`.
+pub(crate) fn catalogue_for(mode: Mode) -> Vec<PaletteRow> {
+    catalogue()
+        .into_iter()
+        .filter(|row| row.mode.is_none_or(|only| only == mode))
+        .collect()
+}
+
+/// Whether `action` is a submenu header the palette expands instead of running.
+pub(crate) fn is_header(action: RibbonAction) -> bool {
+    SUBMENU_CHILDREN.iter().any(|(header, _)| *header == action)
 }
 
 /// Whether `query` names a row by its label, its key or its binding.
@@ -119,6 +213,10 @@ impl Shell {
     pub(crate) fn run_palette_action(&mut self, action: PaletteAction) {
         match action {
             PaletteAction::Ribbon(action) => self.run_ribbon_action(action),
+            PaletteAction::Origin(kind) => self.origins_ui.pending = Some(kind),
+            PaletteAction::RotateCcw => self.arm_rotate(-90.0),
+            PaletteAction::MirrorX => self.arm_command(Command::MirrorX),
+            PaletteAction::MirrorY => self.arm_command(Command::MirrorY),
             PaletteAction::Mode(mode) => self.set_mode(mode),
             PaletteAction::Help => self.menus.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,

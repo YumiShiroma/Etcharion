@@ -369,6 +369,7 @@ status-renderer-restarted = Renderer restarted
 action-undo = Undo
 action-redo = Redo
 action-rotate = Rotate 90°
+action-rotate-ccw = Rotate −90°
 action-mirror-x = Mirror X
 action-mirror-y = Mirror Y
 action-delete = Delete
