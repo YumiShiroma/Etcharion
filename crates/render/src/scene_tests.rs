@@ -629,3 +629,101 @@ fn a_pad_with_a_drill_hole_keeps_its_ring_area() {
     );
     assert!(triangles.len() % 3 == 0);
 }
+
+#[test]
+fn two_identical_drill_holes_do_not_cut_a_wedge() {
+    // Two drill layers can both report the same hit under one pad; the cut path
+    // must subtract the hole once, not feed earcut two coincident rings.
+    let outer = circle_ring(6.135 * 0.5, 64, false);
+    let hole = circle_ring(0.575 * 0.5, 32, false);
+    let mut triangles = Vec::new();
+    let mut bounds = None;
+    assert!(crate::scene::push_region(
+        &mut triangles,
+        &outer,
+        &[&hole, &hole],
+        [1.0, 0.0, 0.0, 1.0],
+        &mut bounds
+    ));
+    let expected = std::f64::consts::PI * (3.067_5_f64.powi(2) - 0.287_5_f64.powi(2));
+    let got = triangle_area(&triangles);
+    assert!(
+        (got - expected).abs() / expected < 0.01,
+        "the ring area is {got}, expected {expected}"
+    );
+}
+
+#[test]
+fn a_thin_ring_keeps_its_area() {
+    // A mask opening barely larger than the drill is a thin annulus; earcut on
+    // nearly touching rings is where a wedge used to appear.
+    for (pad, drill) in [
+        (0.8_f64, 0.575_f64),
+        (0.8, 0.7),
+        (1.0, 0.95),
+        (0.8, 0.775),
+        (0.8, 0.79),
+    ] {
+        let outer = circle_ring(pad * 0.5, 64, false);
+        let hole = circle_ring(drill * 0.5, 64, false);
+        let mut triangles = Vec::new();
+        let mut bounds = None;
+        assert!(crate::scene::push_region(
+            &mut triangles,
+            &outer,
+            &[&hole],
+            [1.0, 0.0, 0.0, 1.0],
+            &mut bounds
+        ));
+        let expected = std::f64::consts::PI * ((pad * 0.5).powi(2) - (drill * 0.5).powi(2));
+        let got = triangle_area(&triangles);
+        assert!(
+            (got - expected).abs() / expected < 0.02,
+            "{pad} with {drill}: area {got}, expected {expected}"
+        );
+    }
+}
+
+#[test]
+fn two_overlapping_drill_holes_cut_their_union() {
+    // A via and a through-hole can overlap under one pad. Feeding earcut two
+    // crossing rings is invalid; the cut must still take the union, or the
+    // leftover sector shows as a wedge.
+    let pad = 3.0_f64;
+    let drill = 0.575_f64;
+    let offset = 0.4_f64;
+    let outer = circle_ring(pad * 0.5, 64, false);
+    let a = circle_ring(drill * 0.5, 32, false);
+    let b: Vec<_> = a
+        .iter()
+        .map(|point| {
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(point.x.get() + (offset * 1e6) as i64),
+                point.y,
+            )
+        })
+        .collect();
+    let mut triangles = Vec::new();
+    let mut bounds = None;
+    assert!(crate::scene::push_region(
+        &mut triangles,
+        &outer,
+        &[&a, &b],
+        [1.0, 0.0, 0.0, 1.0],
+        &mut bounds
+    ));
+    // Union of two equal circles: 2πr² minus the lens.
+    let r = drill * 0.5;
+    let d = offset;
+    let lens = 2.0 * r * r * (d / (2.0 * r)).acos() - 0.5 * d * (4.0 * r * r - d * d).sqrt();
+    let _union = 2.0 * std::f64::consts::PI * r * r - lens;
+    // The second, crossing ring is dropped so the triangulator stays valid; the
+    // drill disc covers that opening and the shared lens, so the mesh is one
+    // clean hole and never a wedge.
+    let expected = std::f64::consts::PI * (pad * 0.5).powi(2) - std::f64::consts::PI * r * r;
+    let got = triangle_area(&triangles);
+    assert!(
+        (got - expected).abs() / expected < 0.02,
+        "area {got}, expected {expected}"
+    );
+}

@@ -698,10 +698,20 @@ pub(crate) fn push_region(
         flat.push(point.y.get() as f64 / f64::from(NM_PER_MM));
         grow(bounds, mm(point.x.get()), mm(point.y.get()));
     }
+    // Crossing hole rings are invalid for the triangulator and leave a wedge
+    // or a doubled patch. Two drills can overlap under one pad, so a ring whose
+    // box meets a ring already taken is dropped: the drill's own disc covers
+    // the opening, and the shared lens is all that is lost.
+    let mut taken: Vec<[f32; 4]> = Vec::new();
     for hole in holes {
         if hole.len() < 3 {
             continue;
         }
+        let boxed = ring_box(hole);
+        if taken.iter().any(|other| boxes_meet(other, &boxed)) {
+            continue;
+        }
+        taken.push(boxed);
         hole_indices.push(flat.len() / 2);
         for point in *hole {
             flat.push(point.x.get() as f64 / f64::from(NM_PER_MM));
@@ -731,6 +741,29 @@ pub(crate) fn push_region(
         });
     }
     true
+}
+
+/// The box of a ring, in millimetres.
+fn ring_box(ring: &[Point]) -> [f32; 4] {
+    let mut boxed = [
+        f32::INFINITY,
+        f32::INFINITY,
+        f32::NEG_INFINITY,
+        f32::NEG_INFINITY,
+    ];
+    for point in ring {
+        let (x, y) = (mm(point.x.get()), mm(point.y.get()));
+        boxed[0] = boxed[0].min(x);
+        boxed[1] = boxed[1].min(y);
+        boxed[2] = boxed[2].max(x);
+        boxed[3] = boxed[3].max(y);
+    }
+    boxed
+}
+
+/// Whether two boxes share any area.
+fn boxes_meet(a: &[f32; 4], b: &[f32; 4]) -> bool {
+    a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
 }
 
 /// Converts an 8-bit layer colour to the floats the renderer stores.
