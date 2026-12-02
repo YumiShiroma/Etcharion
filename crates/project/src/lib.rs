@@ -436,9 +436,13 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         ));
     }
 
-    let mut board = match read_board_layers(&mut archive, &mut guard, &manifest)? {
-        Some(board) => board,
-        None => crate::parse_sources(&sources),
+    let (board, skipped) = read_board_layers(&mut archive, &mut guard, &manifest)?;
+    let mut board = match board {
+        // A member that did not parse leaves the edited copy incomplete; the
+        // sources the archive also carries are the fallback, so a damaged
+        // board file never hides the layers the project was made from.
+        Some(board) if !skipped => board,
+        _ => crate::parse_sources(&sources),
     };
     apply_components(&mut board, &manifest);
     apply_origins(&mut board, &manifest);
@@ -612,21 +616,26 @@ fn components_value(board: &Board) -> Value {
 }
 
 /// Reads the optional `board/` copy of the edited layers.
+///
+/// The second value reports whether an entry was skipped because its bytes did
+/// not parse; the caller then falls back to the archive's sources.
 fn read_board_layers<R: Read + Seek>(
     archive: &mut zip::ZipArchive<R>,
     guard: &mut guard::Guard,
     manifest: &Value,
-) -> Result<Option<Board>, ProjectError> {
+) -> Result<(Option<Board>, bool), ProjectError> {
     let Some(entries) = manifest
         .get("board")
         .and_then(|board| board.get("layers"))
         .and_then(Value::as_array)
     else {
-        return Ok(None);
+        return Ok((None, false));
     };
     let mut board = Board::new();
+    let mut skipped = false;
     for entry in entries {
         let Some(fields) = manifest_entry(entry, LayerKind::Other) else {
+            skipped = true;
             continue;
         };
         let bytes = guard
@@ -646,9 +655,11 @@ fn read_board_layers<R: Read + Seek>(
             layer.name = fields.name;
             layer.side = fields.side;
             board.push(layer);
+        } else {
+            skipped = true;
         }
     }
-    Ok(Some(board))
+    Ok((Some(board), skipped))
 }
 
 /// Reads the optional stackup block; an older archive has none.

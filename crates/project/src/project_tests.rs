@@ -458,6 +458,48 @@ fn the_manifest_matches_the_reference_shape() {
 }
 
 #[test]
+fn a_broken_board_member_still_opens_the_sources() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("broken-member.etchio");
+    let sources = sample();
+    let mut manifest = manifest_value("broken", &sources);
+    manifest["board"]["layers"] = serde_json::json!([{
+        "path": "board/000-top.gbr",
+        "name": "top-F_Cu.gtl",
+        "kind": "copper",
+        "side": "top",
+    }]);
+
+    let file = std::fs::File::create(&path).unwrap();
+    let mut zip = zip::ZipWriter::new(file);
+    zip.start_file(MANIFEST, zip::write::SimpleFileOptions::default())
+        .unwrap();
+    zip.write_all(manifest.to_string().as_bytes()).unwrap();
+    for source in &sources {
+        zip.start_file(&source.member, zip::write::SimpleFileOptions::default())
+            .unwrap();
+        zip.write_all(&source.bytes).unwrap();
+    }
+    zip.start_file(
+        "board/000-top.gbr",
+        zip::write::SimpleFileOptions::default(),
+    )
+    .unwrap();
+    zip.write_all(b"%FSLAX36Y36*%\n%MOMM*%\n%SRX4000000000Y1I1J0*%\n%SR*%\nM02*\n")
+        .unwrap();
+    zip.finish().unwrap();
+
+    let project = read(&path).unwrap();
+
+    assert_eq!(
+        project.board.layers.len(),
+        1,
+        "the unreadable edited member hid the source layer"
+    );
+    assert_eq!(project.board.object_count(), 1);
+}
+
+#[test]
 fn a_foreign_archive_is_rejected() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("foreign.etchio");
