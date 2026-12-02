@@ -1098,3 +1098,6 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1038 | **done** — the ribbon lights for every armed command and no longer draws a tooltip |
 | 0.0.1039 | **done** — layout writes are debounced and the DFM list and translations stop allocating per call |
 | 0.0.1040 | **done** — ribbon hover hints are back and Measure and Trim no longer open an empty options strip |
+| 0.0.1041 | **done** — the tool strip lost the dead measure and trim parameters |
+| 0.0.1042 | **done** — the DFM copper filter lives in one helper |
+| 0.0.1043 | **done** — the UI tests share one English locale |
