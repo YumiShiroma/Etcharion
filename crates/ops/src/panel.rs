@@ -842,6 +842,10 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     }
 
     let mut panel = Board::new();
+    // The array is the same physical product as the source: the stencil datum
+    // and the stackup an export reads belong to it, not to a fresh board.
+    panel.origins = source.origins;
+    panel.stackup = source.stackup.clone();
     for layer in merged {
         panel.push(layer);
     }

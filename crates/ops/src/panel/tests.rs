@@ -112,6 +112,39 @@ fn the_measurement_agrees_with_the_build() {
 }
 
 #[test]
+fn a_panel_inherits_the_source_datum_and_stackup() {
+    let mut source = rectangular_board();
+    source.origins.set(
+        etcharion_model::OriginKind::Space,
+        Some(Point::new(mm(1.0), mm(2.0))),
+    );
+    source.origins.set(
+        etcharion_model::OriginKind::Stencil,
+        Some(Point::new(mm(3.0), mm(4.0))),
+    );
+    let mut stackup = etcharion_model::Stackup::default();
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::copper("top", 0, 70_000));
+    stackup
+        .layers
+        .push(etcharion_model::StackupLayer::dielectric(
+            "core", 1_600_000, "FR-4",
+        ));
+    source.stackup = stackup.clone();
+
+    let (panel, _) = panelize(&source, &PanelSpec::default()).expect("panel");
+
+    assert_eq!(
+        panel.origins.stencil(),
+        source.origins.stencil(),
+        "the panel's stencil datum is not the source's"
+    );
+    assert_eq!(panel.origins.space(), source.origins.space());
+    assert_eq!(panel.stackup, stackup, "the panel lost the stackup");
+}
+
+#[test]
 fn measuring_a_built_panel_would_array_the_array() {
     // Why the interface freezes the build's numbers: the panel replaced the
     // source board, so the same spec measures twice the panel.
