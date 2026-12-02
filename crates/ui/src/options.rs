@@ -30,8 +30,8 @@ pub struct ViewOptions {
     pub commit: &'static str,
     /// Date of that commit, or `unknown`.
     pub built: &'static str,
-    /// Development stage the source carried, or `unknown`.
-    pub stage: &'static str,
+    /// What About prints as the version: the release, else the stage.
+    pub version: &'static str,
     /// Sources that came with the board, for saving a project.
     pub sources: Vec<etcharion_project::SourceFile>,
     /// Where the board came from, if the command line named it.
@@ -55,7 +55,7 @@ impl Default for ViewOptions {
             no_recent: false,
             commit: "unknown",
             built: "unknown",
-            stage: "unknown",
+            version: "unknown",
             sources: Vec::new(),
             path: None,
             open: Vec::new(),

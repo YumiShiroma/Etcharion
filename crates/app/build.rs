@@ -67,8 +67,21 @@ fn stage(path: &Path) -> Option<String> {
 }
 
 /// Publishes the identity to `env!` in the application crate.
+///
+/// The version reads as the release while the workspace version is above the
+/// placeholder `0.0.1`, and as the development stage while it is not: a release
+/// moves the package version, a development build leaves it alone.
 fn emit(commit: &str, built: &str, stage: &str) {
+    let package = std::env::var("CARGO_PKG_VERSION").unwrap_or_else(|_| "0.0.1".to_owned());
+    let version = if package != "0.0.1" {
+        package
+    } else if stage != "unknown" {
+        stage.to_owned()
+    } else {
+        package
+    };
     println!("cargo:rustc-env=ETCHARION_GIT={commit}");
     println!("cargo:rustc-env=ETCHARION_BUILT={built}");
     println!("cargo:rustc-env=ETCHARION_STAGE={stage}");
+    println!("cargo:rustc-env=ETCHARION_VERSION={version}");
 }

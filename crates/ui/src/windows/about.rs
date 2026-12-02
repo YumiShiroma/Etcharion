@@ -133,7 +133,7 @@ impl AboutModel {
         lit_pixels: (u32, u32),
         commit: &str,
         built: &str,
-        stage: &str,
+        version: &str,
     ) -> Self {
         let profile = if cfg!(debug_assertions) {
             "debug"
@@ -141,20 +141,9 @@ impl AboutModel {
             "release"
         };
         Self {
-            // The version reads as the development stage, because that is the
-            // number that moves; a source tree without the log falls back to
-            // the product version rather than printing `unknown`.
-            version: localizer.tr_args(
-                "about-version",
-                &[(
-                    "version",
-                    if stage == "unknown" {
-                        env!("CARGO_PKG_VERSION").to_owned()
-                    } else {
-                        stage.to_owned()
-                    },
-                )],
-            ),
+            // The version is settled at build time: a release prints its own
+            // number, a development build the stage the log counts.
+            version: localizer.tr_args("about-version", &[("version", version.to_owned())]),
             build: localizer.tr_args(
                 "about-build",
                 &[
@@ -199,7 +188,7 @@ impl Shell {
             self.frame.lit_pixels,
             self.build_commit,
             self.build_date,
-            self.build_stage,
+            self.build_version,
         );
         let theme = self.theme;
         let window = sized_window(
@@ -579,14 +568,14 @@ mod tests {
             (1920, 1080),
             "8ea1c3f",
             "2026-11-23",
-            "0.0.1053",
+            "0.0.1055",
         )
     }
 
     #[test]
-    fn the_version_is_the_development_stage_and_the_build_names_the_source() {
+    fn the_version_is_what_the_build_settled_and_the_build_names_the_source() {
         let model = model("test adapter");
-        assert_eq!(model.version, "Etcharion 0.0.1053");
+        assert_eq!(model.version, "Etcharion 0.0.1055");
         assert!(
             model.build.starts_with("8ea1c3f · 2026-11-23"),
             "{}",
