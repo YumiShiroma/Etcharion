@@ -212,6 +212,25 @@ impl Files {
     }
 }
 
+/// Creates the projects folder an operator looks for after installing.
+///
+/// The save dialog used to create it on the first save, so a fresh install had
+/// no `Documents/Etcharion` at all and the person had nothing to find. An empty
+/// folder costs nothing and says where projects go; a failure is not worth
+/// stopping a launch for.
+pub(crate) fn ensure_projects_folder() {
+    let Some(documents) = crate::layout::home_folder().map(|home| home.join("Documents")) else {
+        return;
+    };
+    let _ = ensure_projects_under(&documents);
+}
+
+/// The same, under a chosen `Documents`, so the folder is tested without
+/// touching the user's home.
+fn ensure_projects_under(documents: &std::path::Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(documents.join("Etcharion").join("Projects"))
+}
+
 /// The default project path: `~/Documents/Etcharion/Projects/<name>/<name>.etchio`.
 fn default_project_path(name: &str) -> std::path::PathBuf {
     default_project_path_in(None, name)

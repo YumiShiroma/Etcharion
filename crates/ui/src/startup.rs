@@ -85,6 +85,7 @@ pub(crate) fn state_folder() -> Option<PathBuf> {
 /// history, and a crash loop would otherwise hide the newest failure at the
 /// bottom of an ever-growing file.
 pub fn begin(version: &str) {
+    crate::files::ensure_projects_folder();
     begin_at(&path(), version);
 }
 

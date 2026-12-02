@@ -3,6 +3,15 @@
 use super::*;
 
 #[test]
+fn the_projects_folder_is_ready_before_the_first_save() {
+    let dir = tempfile::tempdir().expect("a temporary directory");
+    ensure_projects_under(dir.path()).expect("the folder is created");
+    assert!(dir.path().join("Etcharion").join("Projects").is_dir());
+    // A second launch finds it and is not an error.
+    ensure_projects_under(dir.path()).expect("an existing folder is fine");
+}
+
+#[test]
 fn a_disconnected_writer_clears_every_field() {
     let (sender, receiver) = crossbeam_channel::bounded::<Result<WriteDone, String>>(1);
     drop(sender);
