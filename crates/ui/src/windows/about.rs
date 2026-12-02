@@ -141,14 +141,23 @@ impl AboutModel {
             "release"
         };
         Self {
+            // The version reads as the development stage, because that is the
+            // number that moves; a source tree without the log falls back to
+            // the product version rather than printing `unknown`.
             version: localizer.tr_args(
                 "about-version",
-                &[("version", env!("CARGO_PKG_VERSION").to_owned())],
+                &[(
+                    "version",
+                    if stage == "unknown" {
+                        env!("CARGO_PKG_VERSION").to_owned()
+                    } else {
+                        stage.to_owned()
+                    },
+                )],
             ),
             build: localizer.tr_args(
                 "about-build",
                 &[
-                    ("stage", stage.to_owned()),
                     ("commit", commit.to_owned()),
                     ("date", built.to_owned()),
                     ("profile", profile.to_owned()),
@@ -575,10 +584,11 @@ mod tests {
     }
 
     #[test]
-    fn the_build_line_names_the_development_stage_first() {
+    fn the_version_is_the_development_stage_and_the_build_names_the_source() {
         let model = model("test adapter");
+        assert_eq!(model.version, "Etcharion 0.0.1053");
         assert!(
-            model.build.starts_with("0.0.1053 · 8ea1c3f · 2026-11-23"),
+            model.build.starts_with("8ea1c3f · 2026-11-23"),
             "{}",
             model.build
         );

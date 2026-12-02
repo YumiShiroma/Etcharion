@@ -1676,7 +1676,7 @@ panel-below-count = below threshold
 
 about-title = About Etcharion
 about-version = Etcharion { $version }
-about-build = { $stage } · { $commit } · { $date } · { $profile }
+about-build = { $commit } · { $date } · { $profile }
 about-author = Viktor Kunavin
 about-role = author and maintainer
 about-github = Project on GitHub
