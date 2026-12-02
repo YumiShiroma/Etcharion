@@ -184,6 +184,40 @@ pub(crate) fn keep_unusable(path: &Path) -> Option<LayoutLoadNote> {
     Some(note)
 }
 
+/// Reads a book's entries one at a time, keeping every readable entry.
+///
+/// A struct read fails whole when one entry is malformed, and the next save
+/// then replaces the book with the survivors. Here a bad entry is dropped, the
+/// original file is set aside so nothing is silently overwritten, and the note
+/// names the copy. A missing file is an empty book with no note.
+pub(crate) fn salvage<T: serde::de::DeserializeOwned>(
+    path: &Path,
+    key: &str,
+    valid: impl Fn(&T) -> bool,
+) -> (Vec<T>, Option<LayoutLoadNote>) {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return (Vec::new(), None);
+    };
+    let mut damaged = false;
+    let mut entries = Vec::new();
+    match serde_json::from_str::<serde_json::Value>(&text) {
+        Ok(value) => match value.get(key).and_then(serde_json::Value::as_array) {
+            Some(array) => {
+                for entry in array {
+                    match serde_json::from_value::<T>(entry.clone()) {
+                        Ok(entry) if valid(&entry) => entries.push(entry),
+                        _ => damaged = true,
+                    }
+                }
+            }
+            None => damaged = true,
+        },
+        Err(_) => damaged = true,
+    }
+    let note = if damaged { keep_unusable(path) } else { None };
+    (entries, note)
+}
+
 /// Moves an unusable settings file aside, never overwriting it.
 ///
 /// The first name is `layout.json.<suffix>-<unix-seconds>`; a second file with

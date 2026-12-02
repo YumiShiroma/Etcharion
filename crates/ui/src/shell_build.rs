@@ -44,6 +44,29 @@ impl Shell {
         if let Some(note) = self.layout.load_note.clone() {
             self.saved = Some(note.text(&self.localizer));
         }
+        self.report_book_notes();
+    }
+
+    /// Reports a profile, workspace, recipe or frame book that lost an entry.
+    ///
+    /// The layout's own note has priority; the books are read after it, so a
+    /// session with two damaged files says at least where the first copy is.
+    fn report_book_notes(&mut self) {
+        if self.saved.is_some() {
+            return;
+        }
+        let note = self
+            .ui
+            .profiles
+            .book
+            .load_note
+            .clone()
+            .or_else(|| self.workspaces.load_note.clone())
+            .or_else(|| self.recipes.load_note.clone())
+            .or_else(|| self.ui.frame_book.load_note.clone());
+        if let Some(note) = note {
+            self.saved = Some(note.text(&self.localizer));
+        }
     }
 
     /// The layout for this board, with its origins adopted from the saved data.

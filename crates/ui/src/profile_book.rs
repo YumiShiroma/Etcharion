@@ -13,6 +13,9 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct ProfileBook {
     /// Profiles in the order they were saved.
     pub(crate) profiles: Vec<Profile>,
+    /// What happened to a file one of whose entries could not be read.
+    #[serde(skip)]
+    pub(crate) load_note: Option<crate::layout_io::LayoutLoadNote>,
 }
 
 impl ProfileBook {
@@ -27,17 +30,14 @@ impl ProfileBook {
         let Some(path) = path else {
             return Self::default();
         };
-        let Ok(book) = etcharion_model::json::read::<Self>(path) else {
-            return Self::default();
-        };
-        if book
-            .profiles
-            .iter()
-            .any(|profile| profile.validate().is_err())
-        {
-            return Self::default();
+        let (profiles, load_note) =
+            crate::layout_io::salvage(path, "profiles", |profile: &Profile| {
+                profile.validate().is_ok()
+            });
+        Self {
+            profiles,
+            load_note,
         }
-        book
     }
 
     /// Writes the book and reports a failure to the caller.
@@ -161,6 +161,32 @@ mod tests {
         let missing = dir.path().join("missing.json");
         let book = ProfileBook::load_from(Some(&missing));
         assert!(book.profiles.is_empty());
+    }
+
+    #[test]
+    fn a_broken_entry_keeps_the_readable_profiles_and_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-profiles.json");
+        let value = serde_json::json!({
+            "profiles": [
+                serde_json::to_value(profile("custom-1")).unwrap(),
+                { "id": 5 }
+            ]
+        });
+        std::fs::write(&path, serde_json::to_string(&value).unwrap()).unwrap();
+
+        let book = ProfileBook::load_from(Some(&path));
+
+        assert_eq!(book.profiles.len(), 1, "the readable profile was lost");
+        assert_eq!(book.profiles[0].id, "custom-1");
+        let note = book.load_note.expect("the loss is reported");
+        assert!(note.moved, "the unreadable file was not set aside");
+        assert!(note.kept.exists(), "the original file is gone");
+        assert!(
+            std::fs::read_to_string(&note.kept)
+                .unwrap()
+                .contains("custom-1")
+        );
     }
 
     #[test]

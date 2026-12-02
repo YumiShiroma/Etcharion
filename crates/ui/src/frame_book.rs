@@ -20,6 +20,9 @@ use serde::{Deserialize, Serialize};
 pub(crate) struct FrameBook {
     /// Frames in the order they were added.
     pub(crate) frames: Vec<FrameEntry>,
+    /// What happened to a file one of whose entries could not be read.
+    #[serde(skip)]
+    pub(crate) load_note: Option<crate::layout_io::LayoutLoadNote>,
 }
 
 /// One frame in the book.
@@ -171,7 +174,8 @@ impl FrameBook {
         let Some(path) = path else {
             return Self::default();
         };
-        etcharion_model::json::read::<Self>(path).unwrap_or_default()
+        let (frames, load_note) = crate::layout_io::salvage(path, "frames", |_entry| true);
+        Self { frames, load_note }
     }
 
     /// Writes the book to `path`.
@@ -506,6 +510,32 @@ M02*
         book.save_to(&path).expect("the folder is writable");
         let back = FrameBook::load_from(Some(&path));
         assert_eq!(back, book);
+    }
+
+    #[test]
+    fn a_broken_entry_keeps_the_readable_frames_and_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stencil-frames.json");
+        let mut book = FrameBook::default();
+        book.frames.push(rectangle());
+        let mut value = serde_json::to_value(&book).unwrap();
+        value["frames"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "id": 5 }));
+        std::fs::write(&path, serde_json::to_string(&value).unwrap()).unwrap();
+
+        let loaded = FrameBook::load_from(Some(&path));
+
+        assert_eq!(loaded.frames.len(), 1, "the readable frame was lost");
+        assert_eq!(loaded.frames[0].id, "frame-1");
+        let note = loaded.load_note.expect("the loss is reported");
+        assert!(note.moved, "the unreadable file was not set aside");
+        assert!(
+            std::fs::read_to_string(&note.kept)
+                .unwrap()
+                .contains("frame-1")
+        );
     }
 
     #[test]

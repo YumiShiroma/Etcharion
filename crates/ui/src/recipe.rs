@@ -37,6 +37,9 @@ pub(crate) struct StencilRecipe {
 pub(crate) struct RecipeBook {
     /// Recipes in the order they were saved.
     pub(crate) recipes: Vec<StencilRecipe>,
+    /// What happened to a file one of whose entries could not be read.
+    #[serde(skip)]
+    pub(crate) load_note: Option<crate::layout_io::LayoutLoadNote>,
 }
 
 impl StencilRecipe {
@@ -77,13 +80,11 @@ impl RecipeBook {
         let Some(path) = path else {
             return Self::default();
         };
-        let Ok(book) = etcharion_model::json::read::<Self>(path) else {
-            return Self::default();
-        };
-        if book.recipes.iter().any(|recipe| recipe.validate().is_err()) {
-            return Self::default();
-        }
-        book
+        let (recipes, load_note) =
+            crate::layout_io::salvage(path, "recipes", |recipe: &StencilRecipe| {
+                recipe.validate().is_ok()
+            });
+        Self { recipes, load_note }
     }
 
     /// Writes the book and reports a failure to the caller.
@@ -189,6 +190,37 @@ mod tests {
         };
         let error = recipe.validate().expect_err("infinite");
         assert!(error.contains("expansion_mm"), "{error}");
+    }
+
+    #[test]
+    fn a_broken_entry_keeps_the_readable_recipes_and_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stencil-recipes.json");
+        let good = StencilRecipe {
+            name: "fine".to_owned(),
+            expansion_mm: -0.05,
+            thickness_mm: 0.1,
+            overrides: Vec::new(),
+        };
+        let value = serde_json::json!({
+            "recipes": [
+                serde_json::to_value(&good).unwrap(),
+                { "name": 5 }
+            ]
+        });
+        std::fs::write(&path, serde_json::to_string(&value).unwrap()).unwrap();
+
+        let book = RecipeBook::load_from(Some(&path));
+
+        assert_eq!(book.recipes.len(), 1, "the readable recipe was lost");
+        assert_eq!(book.recipes[0].name, "fine");
+        let note = book.load_note.expect("the loss is reported");
+        assert!(note.moved, "the unreadable file was not set aside");
+        assert!(
+            std::fs::read_to_string(&note.kept)
+                .unwrap()
+                .contains("fine")
+        );
     }
 
     #[test]

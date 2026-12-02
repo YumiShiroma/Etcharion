@@ -28,6 +28,9 @@ pub(crate) struct Workspace {
 pub(crate) struct WorkspaceBook {
     /// Workspaces in the order they were saved.
     pub(crate) workspaces: Vec<Workspace>,
+    /// What happened to a file one of whose entries could not be read.
+    #[serde(skip)]
+    pub(crate) load_note: Option<crate::layout_io::LayoutLoadNote>,
 }
 
 impl WorkspaceBook {
@@ -42,7 +45,12 @@ impl WorkspaceBook {
         let Some(path) = path else {
             return Self::default();
         };
-        etcharion_model::json::read(path).unwrap_or_default()
+        let (workspaces, load_note) =
+            crate::layout_io::salvage(path, "workspaces", |_workspace| true);
+        Self {
+            workspaces,
+            load_note,
+        }
     }
 
     /// Writes the book and reports a failure to the caller.
@@ -135,6 +143,32 @@ mod tests {
         let missing = dir.path().join("missing.json");
         let book = WorkspaceBook::load_from(Some(&missing));
         assert!(book.workspaces.is_empty());
+    }
+
+    #[test]
+    fn a_broken_entry_keeps_the_readable_workspaces_and_a_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspaces.json");
+        let mut book = WorkspaceBook::default();
+        book.record("cam", Layout::default(), Mode::Cam, Theme::Dark);
+        let mut value = serde_json::to_value(&book).unwrap();
+        value["workspaces"]
+            .as_array_mut()
+            .unwrap()
+            .push(serde_json::json!({ "name": 5 }));
+        std::fs::write(&path, serde_json::to_string(&value).unwrap()).unwrap();
+
+        let loaded = WorkspaceBook::load_from(Some(&path));
+
+        assert_eq!(
+            loaded.workspaces.len(),
+            1,
+            "the readable workspace was lost"
+        );
+        assert_eq!(loaded.workspaces[0].name, "cam");
+        let note = loaded.load_note.expect("the loss is reported");
+        assert!(note.moved, "the unreadable file was not set aside");
+        assert!(std::fs::read_to_string(&note.kept).unwrap().contains("cam"));
     }
 
     #[test]
