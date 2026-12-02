@@ -243,7 +243,6 @@ fn a_glossary_row_appears_for_each_single_line_concept() {
         ("Mode chip", HelpTopic::Window),
         ("Zoom anchor", HelpTopic::Window),
         ("Datum", HelpTopic::Window),
-        ("3D view", HelpTopic::Window),
         ("Stackup", HelpTopic::Cam),
         ("Netlist", HelpTopic::Dfm),
         ("Recipe", HelpTopic::Stencil),

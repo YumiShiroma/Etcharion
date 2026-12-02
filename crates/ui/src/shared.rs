@@ -12,10 +12,7 @@
 use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
-use crate::scene3d::Artwork;
-
 use etcharion_model::{Board, Component, LayerColors};
-use etcharion_render::linear;
 
 /// The key a stored answer about the board is valid for.
 ///
@@ -57,7 +54,6 @@ impl BoardKey {
 /// the board thickness.
 pub(crate) struct SharedBoard {
     board: Arc<Board>,
-    artwork: Option<Arc<Artwork>>,
     revision: u64,
     components_epoch: u64,
     stackup_epoch: u64,
@@ -72,7 +68,6 @@ impl SharedBoard {
     pub(crate) fn new(board: Board) -> Self {
         Self {
             board: Arc::new(board),
-            artwork: None,
             revision: 0,
             components_epoch: 0,
             stackup_epoch: 0,
@@ -133,20 +128,6 @@ impl SharedBoard {
         Arc::as_ptr(&self.board) as usize
     }
 
-    /// Outer copper for the 3D preview, built once per board.
-    ///
-    /// The cache hangs off the board rather than the shell so `DerefMut` can
-    /// drop it on the first edit: a stale preview is not a possibility.
-    pub(crate) fn artwork(&mut self) -> Arc<Artwork> {
-        if let Some(artwork) = &self.artwork {
-            return Arc::clone(artwork);
-        }
-        let scene = etcharion_render::Scene::build(&self.board);
-        let artwork = Arc::new(Artwork::from_scene(&scene, &self.board));
-        self.artwork = Some(Arc::clone(&artwork));
-        artwork
-    }
-
     /// A snapshot to send to a worker.
     pub(crate) fn snapshot(&self) -> Arc<Board> {
         Arc::clone(&self.board)
@@ -195,9 +176,7 @@ impl SharedBoard {
     /// and every other cache keyed on [`revision`](Self::revision) still
     /// describe the board in front. The stackup window used to write its rows
     /// through `DerefMut`, which moved the revision on every frame it was open
-    /// and rebuilt all of those caches on every one of those frames. The 3D
-    /// solid is extruded from the stackup on every paint and keeps no cache, so
-    /// it follows a thickness change without an invalidation here.
+    /// and rebuilt all of those caches on every one of those frames.
     pub(crate) fn edit_stackup<T>(
         &mut self,
         edit: impl FnOnce(&mut etcharion_model::Stackup) -> T,
@@ -214,9 +193,8 @@ impl SharedBoard {
     ///
     /// The revision is the key of every per-board cache — the nets, the pin
     /// report, the aperture rows, the checklist text, the waivers — and a
-    /// colour is not geometry, so a recolour must not move it. The 3D artwork
-    /// is repainted in place when it exists, because its triangles carry the
-    /// colours but not a shape that moved. Returns whether anything changed.
+    /// colour is not geometry, so a recolour must not move it. Returns whether
+    /// anything changed.
     pub(crate) fn recolour_layers(
         &mut self,
         history: &mut etcharion_ops::History,
@@ -224,14 +202,7 @@ impl SharedBoard {
         coalesce: bool,
     ) -> bool {
         let board = Arc::make_mut(&mut self.board);
-        let changed = etcharion_ops::set_layer_colors(board, history, edits, coalesce);
-        if changed && let Some(artwork) = &mut self.artwork {
-            let artwork = Arc::make_mut(artwork);
-            for &(layer, colours) in edits {
-                artwork.recolour(layer, linear(colours.flash), linear(colours.draw));
-            }
-        }
-        changed
+        etcharion_ops::set_layer_colors(board, history, edits, coalesce)
     }
 }
 
@@ -246,7 +217,6 @@ impl Deref for SharedBoard {
 impl DerefMut for SharedBoard {
     #[track_caller]
     fn deref_mut(&mut self) -> &mut Board {
-        self.artwork = None;
         self.revision = self.revision.wrapping_add(1);
         #[cfg(debug_assertions)]
         {

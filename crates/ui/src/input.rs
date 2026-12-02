@@ -93,7 +93,7 @@ pub(crate) fn disable_scroll_zoom(ctx: &egui::Context) {
 
 /// Whether a pinch factor is bigger than noise.
 ///
-/// Shared with the 3D orbit so that both views read the same rule.
+/// One rule for the canvas: a pinch must not also pan.
 pub(crate) fn is_pinch(zoom: f32) -> bool {
     (zoom - 1.0).abs() > ZOOM_EPSILON
 }

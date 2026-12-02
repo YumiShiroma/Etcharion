@@ -37,7 +37,6 @@ pub(super) enum ViewAction {
     Padstack,
     TopParts,
     BottomParts,
-    View3d,
     ZoomAnchorCursor,
     ZoomAnchorCentre,
     ZoomAnchorOrigin,
@@ -127,7 +126,6 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
         key: "view-group-camera",
         folded: true,
         rows: &[
-            ViewRow::Action(ViewAction::View3d),
             ViewRow::Caption("zoom-anchor"),
             ViewRow::Action(ViewAction::ZoomAnchorCursor),
             ViewRow::Action(ViewAction::ZoomAnchorCentre),
@@ -266,9 +264,6 @@ impl Shell {
                     &mut self.layout.show_hud,
                     self.localizer.tr("camera-hud"),
                 );
-            }
-            ViewAction::View3d => {
-                check(ui, &mut self.view3d, self.localizer.tr("view-3d"));
             }
             ViewAction::Vsync => {
                 check(ui, &mut self.layout.vsync, self.localizer.tr("view-vsync"))
@@ -545,7 +540,6 @@ mod tests {
             ViewAction::Padstack,
             ViewAction::TopParts,
             ViewAction::BottomParts,
-            ViewAction::View3d,
             ViewAction::ZoomAnchorCursor,
             ViewAction::ZoomAnchorCentre,
             ViewAction::ZoomAnchorOrigin,
@@ -597,7 +591,6 @@ mod tests {
         assert_eq!(
             groups[3],
             vec![
-                ViewAction::View3d,
                 ViewAction::ZoomAnchorCursor,
                 ViewAction::ZoomAnchorCentre,
                 ViewAction::ZoomAnchorOrigin,

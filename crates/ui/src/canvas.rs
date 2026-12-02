@@ -94,10 +94,6 @@ impl Shell {
                 // unplugged mid-drag never sends the release, so the canvas
                 // drops its own half instead of holding the pointer for ever.
                 self.drop_orphan_drag(ui.ctx());
-                if self.view3d {
-                    self.paint_3d(ui, rect, &response);
-                    return;
-                }
                 // A pinch on a touchpad reports a drag and a scroll beside it;
                 // panning with both makes the board fly away from the cursor.
                 // `input::resolve` owns that rule, and the mouse/touchpad split.

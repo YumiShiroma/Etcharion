@@ -10,8 +10,8 @@ the interface — a deliberate choice, and the reason `F` has to decide what
 Four workspaces, each with its own toolbar, in the order a job goes:
 `CAM`, `DFM`, `Panel`, `Stencil`. Apertures and components are not modes: the
 aperture library and the parts window open from `Tools`, and placing a library
-item writes an aperture or a footprint depending on what the item is. 2D and 3D
-are a `View` toggle, and the theme is chosen in `Preferences` only.
+item writes an aperture or a footprint depending on what the item is. The theme
+is chosen in `Preferences` only.
 
 In the Parts window a placed component's pins are selectable and the selected
 pin's net can be edited or cleared from the inspector.
@@ -37,11 +37,6 @@ drill hit in view, the hole and the outline of the pad it sits in. Part
 centroids are a box with a centre cross; they were always on and the switch now
 hides them, with `Top parts`/`Bottom parts` filtering by side.
 
-3D draws the board outline hull as an orbitable solid: drag to rotate, scroll to
-zoom. The thickness comes from the stackup; a thin board is stretched visually
-until it reads as a solid, and the factor is printed next to the thickness.
-Outer copper is drawn on the face turned towards the camera — top in red, bottom
-in blue, taken from a cached scene and rebuilt only after an edit. Inner copper,
 components and mask/silkscreen are not drawn. The OBJ/STL export is still a
 geometry-only solid.
 
@@ -497,8 +492,6 @@ selections until its dot brings it back.
 
 ## What is still open
 
-- The 3D view draws outer copper only; inner layers, components and real
-  material colours are not drawn, and the OBJ/STL export stays geometry-only.
 - Export (Gerber, Excellon, ODB++, IPC-2581, release) is available from the
   command line; File → Export opens the same writers as a dialog with a format
   card for each, per-layer selection and a destination browser. The release

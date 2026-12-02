@@ -10,63 +10,6 @@ use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, OverlayLin
 const ACCENT: [f32; 4] = [1.0, 0.82, 0.18, 1.0];
 
 impl Shell {
-    /// Paints the extruded board solid with a simple orbit camera.
-    pub(crate) fn paint_3d(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: egui::Rect,
-        response: &egui::Response,
-    ) {
-        let painter = ui.painter_at(rect);
-        painter.rect_filled(rect, 0.0, self.theme.background());
-
-        // One gesture, one effect, the same rule the flat canvas uses: a pinch
-        // reports a small drag beside it, and turning the solid while scaling it
-        // is the 3D form of the board jumping. The wheel still scales the solid
-        // for whatever is under the pointer.
-        let (delta, scroll, zoom) = ui.ctx().input(|input| {
-            (
-                input.pointer.delta(),
-                input.smooth_scroll_delta.y,
-                input.zoom_delta(),
-            )
-        });
-        let over = ui.rect_contains_pointer(rect);
-        if over && input::is_pinch(zoom) {
-            self.orbit_zoom = (self.orbit_zoom * zoom).clamp(0.2, 8.0);
-        } else if over && scroll != 0.0 {
-            self.orbit_zoom = (self.orbit_zoom * 1.001_5_f32.powf(scroll)).clamp(0.2, 8.0);
-        } else if response.dragged() && ui.ctx().input(|input| input.pointer.any_down()) {
-            self.orbit_yaw += delta.x * 0.01;
-            self.orbit_pitch = (self.orbit_pitch - delta.y * 0.01).clamp(-1.45, 1.45);
-        }
-
-        let artwork = self.board.artwork();
-        let orbit = scene3d::Orbit {
-            yaw: self.orbit_yaw,
-            pitch: self.orbit_pitch,
-            zoom: self.orbit_zoom,
-        };
-        let painted = scene3d::paint(
-            &painter,
-            rect,
-            &self.board,
-            &artwork,
-            orbit,
-            &self.theme,
-            &self.localizer,
-        );
-        if !painted {
-            painter.text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                self.localizer.tr("panel-nothing"),
-                egui::FontId::proportional(13.0),
-                self.theme.text_tertiary(),
-            );
-        }
-    }
-
     /// Draws D-code labels for flashes in the viewport.
     ///
     /// Labels appear only when a millimetre is at least 25 points wide, which

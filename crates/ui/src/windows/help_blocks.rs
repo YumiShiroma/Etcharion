@@ -140,7 +140,6 @@ const WINDOW: Page = p(
         ("help-window-units-term-2", "help-window-units-term-2-def"),
         ("help-window-datum-term-1", "help-window-datum-term-1-def"),
         ("help-window-check-term-1", "help-window-check-term-1-def"),
-        ("help-window-three-d-term", "help-window-three-d-term-def"),
     ],
     Some("help-window-check"),
 );

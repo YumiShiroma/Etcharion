@@ -84,7 +84,6 @@ mod recovery_ui;
 mod refresh;
 mod relaunch;
 mod round;
-mod scene3d;
 mod shared;
 mod shell;
 mod shell_build;
@@ -805,7 +804,6 @@ struct Shell {
     /// What this session may remember and which folders it must hide.
     privacy: privacy::Privacy,
     mode: Mode,
-    view3d: bool,
     nets: Option<usize>,
     dfm: Option<etcharion_dfm::Report>,
     /// The folded findings of `dfm`, kept until the report, the filter or the
@@ -847,9 +845,6 @@ struct Shell {
     overlay: paint::Overlay,
     units_mil: bool,
     filters: Filters,
-    orbit_yaw: f32,
-    orbit_pitch: f32,
-    orbit_zoom: f32,
     /// Armed origin and datum dialog.
     origins_ui: origins_ui::OriginsUi,
     applied_theme: Option<Theme>,
