@@ -1142,3 +1142,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1082 | **done** — a picked layer row is tinted behind its content, so the visibility dot is never covered |
 | 0.0.1083 | **done** — the selection band lives only while the button is held and leaves with Esc |
 | 0.0.1084 | **done** — crossing drill rings no longer cut a wedge out of the pad above them |
+| 0.0.1085 | **done** — every drill reports the copper layers it joins, its class and its span |
+| 0.0.1086 | **done** — the stackup window follows the approved mockup and shows the transitions |
