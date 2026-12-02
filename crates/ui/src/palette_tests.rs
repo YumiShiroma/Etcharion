@@ -205,23 +205,22 @@ fn the_mirror_axes_and_the_anticlockwise_turn_run_their_commands() {
 }
 
 #[test]
-fn the_stencil_datum_lists_only_in_stencil() {
+fn the_stencil_datum_is_offered_in_every_mode() {
     let has_stencil = |rows: Vec<PaletteRow>| {
         rows.iter()
             .any(|row| row.action == PaletteAction::Origin(OriginKind::Stencil))
     };
-    assert!(has_stencil(catalogue_for(Mode::Stencil)));
-    for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
+    for mode in Mode::ALL {
         assert!(
-            !has_stencil(catalogue_for(mode)),
-            "{mode:?} offers the stencil datum"
+            has_stencil(catalogue_for(mode)),
+            "{mode:?} lacks the stencil datum"
         );
     }
     let stencil = catalogue()
         .into_iter()
         .find(|row| row.action == PaletteAction::Origin(OriginKind::Stencil))
         .expect("the stencil datum is in the static table");
-    assert_eq!(stencil.mode, Some(Mode::Stencil));
+    assert_eq!(stencil.mode, None);
 }
 
 #[test]

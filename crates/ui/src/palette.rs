@@ -181,7 +181,7 @@ pub(crate) fn catalogue() -> Vec<PaletteRow> {
         key: origin_key(kind),
         label_key: origin_key(kind),
         shortcut: None,
-        mode: (kind == OriginKind::Stencil).then_some(Mode::Stencil),
+        mode: None,
         action: PaletteAction::Origin(kind),
     }));
     rows

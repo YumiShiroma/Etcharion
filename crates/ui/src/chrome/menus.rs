@@ -140,17 +140,16 @@ impl Shell {
 
     /// The rows of the Origins menu, shared by the menu bar and the ribbon.
     pub(crate) fn origins_items(&mut self, ui: &mut egui::Ui) {
-        let mut rows = vec![
+        // The list is the same in every mode. The stencil datum is stored with
+        // the board and read by the stencil export, so it is set from where the
+        // operator happens to be; only its marker belongs to the stencil stage.
+        let rows = vec![
             (Icon::SpaceOrigin, OriginKind::Space),
             (Icon::GridOrigin, OriginKind::Grid),
             (Icon::FilmBoxOrigin, OriginKind::FilmBox),
             (Icon::PanelArrayOrigin, OriginKind::PanelArray),
+            (Icon::Generate, OriginKind::Stencil),
         ];
-        // The stencil datum belongs to the stencil job: offering it in CAM would
-        // arm a click that nothing on that stage reads.
-        if self.mode == Mode::Stencil {
-            rows.push((Icon::Generate, OriginKind::Stencil));
-        }
         for (icon, kind) in rows {
             let name = self.localizer.tr(origin_key(kind));
             if self.menu_item(ui, Some(icon), name, None).clicked() {
