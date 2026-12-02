@@ -466,10 +466,17 @@ impl Shell {
                 let Some(bounds) = layer.object_bounds_geometry(object) else {
                     continue;
                 };
-                if bounds.max().x.get() >= min_x
-                    && bounds.min().x.get() <= max_x
-                    && bounds.max().y.get() >= min_y
-                    && bounds.min().y.get() <= max_y
+                // The box is a cheap prefilter; the geometry below is the
+                // answer, because a diagonal trace can pass beside a band its
+                // box crosses.
+                if bounds.max().x.get() < min_x
+                    || bounds.min().x.get() > max_x
+                    || bounds.max().y.get() < min_y
+                    || bounds.min().y.get() > max_y
+                {
+                    continue;
+                }
+                if object_meets_band(layer, object, (min_x, min_y, max_x, max_y))
                     && self.filter.allows_aperture(object.aperture)
                     && self
                         .filter
@@ -514,6 +521,113 @@ impl Shell {
     }
 }
 
+/// Whether an object's own geometry meets the band, not just its bounding box.
+///
+/// The band used to test bounding boxes, so a trace running across the corner of
+/// a dense area was caught by a band it never entered: its box overlapped even
+/// when its line did not. A flash keeps the box test (the aperture's box is its
+/// shape), every other object is tested along its centreline, grown by half its
+/// stroke, and a filled region also passes when it encloses the band.
+fn object_meets_band(
+    layer: &etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+    band: (i64, i64, i64, i64),
+) -> bool {
+    let (min_x, min_y, max_x, max_y) = band;
+    let boxed = |bounds: etcharion_model::BBox| {
+        bounds.max().x.get() >= min_x
+            && bounds.min().x.get() <= max_x
+            && bounds.max().y.get() >= min_y
+            && bounds.min().y.get() <= max_y
+    };
+    if object.kind == etcharion_model::ObjectKind::Flash {
+        return layer.object_bounds_geometry(object).is_some_and(boxed);
+    }
+    let half = object.width.get() / 2;
+    let (left, right) = (min_x - half, max_x + half);
+    let (bottom, top) = (min_y - half, max_y + half);
+    let points = layer.object_points(object);
+    let Some(&first) = points.first() else {
+        return false;
+    };
+    if points.len() == 1 {
+        return first.x.get() >= left
+            && first.x.get() <= right
+            && first.y.get() >= bottom
+            && first.y.get() <= top;
+    }
+    let mut previous = first;
+    for &point in &points[1..] {
+        if segment_meets_band(previous, point, left, bottom, right, top) {
+            return true;
+        }
+        previous = point;
+    }
+    // A filled region that surrounds the band touches none of its edges from
+    // outside; the corners are enough to tell.
+    object.kind == etcharion_model::ObjectKind::Region
+        && [(left, bottom), (right, bottom), (right, top), (left, top)]
+            .into_iter()
+            .any(|(x, y)| point_in_ring(points, x, y))
+}
+
+/// Whether the segment `a`–`b` meets the axis-aligned box, Liang–Barsky.
+fn segment_meets_band(
+    a: etcharion_model::Point,
+    b: etcharion_model::Point,
+    left: i64,
+    bottom: i64,
+    right: i64,
+    top: i64,
+) -> bool {
+    let (x0, y0) = (a.x.get() as f64, a.y.get() as f64);
+    let (x1, y1) = (b.x.get() as f64, b.y.get() as f64);
+    let (dx, dy) = (x1 - x0, y1 - y0);
+    let (mut enter, mut exit) = (0.0_f64, 1.0_f64);
+    for (p, q) in [
+        (-dx, x0 - left as f64),
+        (dx, right as f64 - x0),
+        (-dy, y0 - bottom as f64),
+        (dy, top as f64 - y0),
+    ] {
+        if p == 0.0 {
+            if q < 0.0 {
+                return false;
+            }
+            continue;
+        }
+        let at = q / p;
+        if p < 0.0 {
+            if at > exit {
+                return false;
+            }
+            enter = enter.max(at);
+        } else {
+            if at < enter {
+                return false;
+            }
+            exit = exit.min(at);
+        }
+    }
+    true
+}
+
+/// Even-odd point-in-ring, for a region that may enclose the band.
+fn point_in_ring(points: &[etcharion_model::Point], x: i64, y: i64) -> bool {
+    let (x, y) = (x as f64, y as f64);
+    let mut inside = false;
+    let mut j = points.len() - 1;
+    for i in 0..points.len() {
+        let (xi, yi) = (points[i].x.get() as f64, points[i].y.get() as f64);
+        let (xj, yj) = (points[j].x.get() as f64, points[j].y.get() as f64);
+        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
+            inside = !inside;
+        }
+        j = i;
+    }
+    inside
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -548,6 +662,90 @@ mod tests {
         toggle_hit(&mut primary, &mut multi, first);
         assert_eq!(primary, None);
         assert!(multi.is_empty(), "an empty set has no primary");
+    }
+
+    /// A layer with one object, for the band tests.
+    fn one(kind: ObjectKind, points: &[(f64, f64)]) -> etcharion_model::Layer {
+        let mut layer = etcharion_model::Layer::new(
+            "F.Cu",
+            etcharion_model::LayerKind::Copper,
+            etcharion_model::LayerSide::Top,
+        );
+        let points: Vec<etcharion_model::Point> = points
+            .iter()
+            .map(|(x, y)| {
+                etcharion_model::Point::new(
+                    etcharion_model::Nm::new((x * 1e6) as i64),
+                    etcharion_model::Nm::new((y * 1e6) as i64),
+                )
+            })
+            .collect();
+        layer.add_object(kind, 0, etcharion_model::Nm::new(100_000), &points, &[]);
+        layer
+    }
+
+    /// A band in millimetres as the nanometre tuple the selection uses.
+    fn band(x0: f64, y0: f64, x1: f64, y1: f64) -> (i64, i64, i64, i64) {
+        (
+            (x0 * 1e6) as i64,
+            (y0 * 1e6) as i64,
+            (x1 * 1e6) as i64,
+            (y1 * 1e6) as i64,
+        )
+    }
+
+    #[test]
+    fn a_band_ignores_a_trace_it_does_not_touch() {
+        // The box of this diagonal covers the band, the line does not: the old
+        // bounding-box test caught it.
+        let layer = one(ObjectKind::Trace, &[(0.0, 0.0), (10.0, 10.0)]);
+        let object = &layer.objects[0];
+        assert!(
+            !object_meets_band(&layer, object, band(4.0, 0.0, 6.0, 1.0)),
+            "a trace beside the band stays out"
+        );
+        assert!(
+            object_meets_band(&layer, object, band(4.0, 4.0, 6.0, 6.0)),
+            "a band the line crosses takes it"
+        );
+    }
+
+    #[test]
+    fn a_band_takes_a_trace_that_crosses_it() {
+        let layer = one(ObjectKind::Trace, &[(4.0, -1.0), (4.0, 2.0)]);
+        assert!(object_meets_band(
+            &layer,
+            &layer.objects[0],
+            band(4.0, 0.0, 6.0, 1.0)
+        ));
+    }
+
+    #[test]
+    fn a_region_that_surrounds_the_band_is_taken() {
+        let layer = one(
+            ObjectKind::Region,
+            &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)],
+        );
+        assert!(object_meets_band(
+            &layer,
+            &layer.objects[0],
+            band(4.0, 4.0, 6.0, 6.0)
+        ));
+        assert!(!object_meets_band(
+            &layer,
+            &layer.objects[0],
+            band(20.0, 20.0, 22.0, 22.0)
+        ));
+    }
+
+    #[test]
+    fn a_band_ignores_an_object_outside_it() {
+        let layer = one(ObjectKind::Trace, &[(20.0, 20.0), (22.0, 22.0)]);
+        assert!(!object_meets_band(
+            &layer,
+            &layer.objects[0],
+            band(4.0, 0.0, 6.0, 1.0)
+        ));
     }
 
     #[test]
