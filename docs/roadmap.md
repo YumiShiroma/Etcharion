@@ -1138,3 +1138,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1078 | **done** — the import summary names layers it could not type |
 | 0.0.1079 | **done** — a repeated clearance stroke is offset once, so mask layers open in about a second |
 | 0.0.1080 | **done** — a property test proves the polarity grid offers exactly the rings a linear scan found |
+| 0.0.1081 | **done** — Shift and Ctrl pick several layers, and the eye and the minus act on the picked set |
