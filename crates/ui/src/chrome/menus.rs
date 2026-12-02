@@ -370,7 +370,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.new_project();
+                self.request_new_project();
                 ui.close();
             }
             if self

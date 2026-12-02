@@ -12,6 +12,10 @@ pub(crate) enum PendingAction {
     Quit,
     /// Replace the board with these paths.
     Open(Vec<std::path::PathBuf>),
+    /// Start an empty project.
+    New,
+    /// Import these paths as a replacement board.
+    Import(Vec<std::path::PathBuf>),
 }
 
 /// What the question's buttons mean.
@@ -32,6 +36,10 @@ pub(crate) enum AfterWrite {
     Quit,
     /// Load these paths.
     Open(Vec<std::path::PathBuf>),
+    /// Start an empty project.
+    New,
+    /// Import these paths as a replacement board.
+    Import(Vec<std::path::PathBuf>),
 }
 
 /// What a finished write means for the window.
@@ -43,6 +51,10 @@ pub(crate) enum Next {
     Close,
     /// Load these paths.
     Open(Vec<std::path::PathBuf>),
+    /// Start an empty project.
+    New,
+    /// Import these paths as a replacement board.
+    Import(Vec<std::path::PathBuf>),
 }
 
 /// The step a choice asks for.
@@ -54,6 +66,10 @@ pub(crate) enum Choice {
     Close,
     /// Replace the board now.
     Open(Vec<std::path::PathBuf>),
+    /// Start an empty project now.
+    New,
+    /// Import as a replacement now.
+    Import(Vec<std::path::PathBuf>),
     /// Write first, then continue with the wrapped action.
     Save(AfterWrite),
 }
@@ -129,10 +145,14 @@ pub(crate) fn choice(answer: Answer, action: &PendingAction) -> Choice {
         Answer::Discard => match action {
             PendingAction::Quit => Choice::Close,
             PendingAction::Open(paths) => Choice::Open(paths.clone()),
+            PendingAction::New => Choice::New,
+            PendingAction::Import(paths) => Choice::Import(paths.clone()),
         },
         Answer::Save => Choice::Save(match action {
             PendingAction::Quit => AfterWrite::Quit,
             PendingAction::Open(paths) => AfterWrite::Open(paths.clone()),
+            PendingAction::New => AfterWrite::New,
+            PendingAction::Import(paths) => AfterWrite::Import(paths.clone()),
         }),
     }
 }
@@ -152,6 +172,8 @@ pub(crate) fn write_finished(
         None => Next::Stay,
         Some(AfterWrite::Quit) => Next::Close,
         Some(AfterWrite::Open(paths)) => Next::Open(paths),
+        Some(AfterWrite::New) => Next::New,
+        Some(AfterWrite::Import(paths)) => Next::Import(paths),
     })
 }
 
@@ -225,6 +247,16 @@ impl Shell {
                 self.localizer.tr("action-save-and-open"),
                 self.localizer.tr("action-open-without-saving"),
             ),
+            PendingAction::New => (
+                self.localizer.tr("unsaved-new-question"),
+                self.localizer.tr("action-save-and-new"),
+                self.localizer.tr("action-new-without-saving"),
+            ),
+            PendingAction::Import(_) => (
+                self.localizer.tr("unsaved-import-question"),
+                self.localizer.tr("action-save-and-import"),
+                self.localizer.tr("action-import-without-saving"),
+            ),
         };
         let mut answer = None;
         window_above_chrome(self.localizer.tr("unsaved-title"))
@@ -268,6 +300,11 @@ impl Shell {
             Choice::Stay => self.ui.unsaved.cancel(),
             Choice::Close => self.close_now(ctx),
             Choice::Open(paths) => self.open_replacing(paths),
+            Choice::New => {
+                self.ui.unsaved.cancel();
+                self.new_project();
+            }
+            Choice::Import(paths) => self.open_replacing(paths),
             Choice::Save(then) => {
                 let path = self
                     .project_path()

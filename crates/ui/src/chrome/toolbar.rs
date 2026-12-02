@@ -197,7 +197,7 @@ impl Shell {
     pub(crate) fn run_ribbon_action(&mut self, action: RibbonAction) {
         match action {
             RibbonAction::Tool(tool) => self.run_tool(tool),
-            RibbonAction::New => self.new_project(),
+            RibbonAction::New => self.request_new_project(),
             RibbonAction::Save => self.save_project(),
             RibbonAction::Open => self.start_dialog(FileDialog::Open),
             RibbonAction::Import => self.start_dialog(FileDialog::Import),

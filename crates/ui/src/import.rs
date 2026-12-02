@@ -81,6 +81,24 @@ pub(crate) struct ImportState {
 }
 
 impl Shell {
+    /// Imports `paths`, asking first when the import replaces the board.
+    ///
+    /// Adding to the open board keeps it, so it needs no question; an import
+    /// that replaces takes the board away, so it asks like an open does.
+    fn import_chosen_paths(&mut self, paths: Vec<std::path::PathBuf>, merge: bool) {
+        if !merge && self.ui.unsaved.pending().is_some() {
+            return;
+        }
+        if !merge && crate::unsaved::open_step(self.board_dirty()) == crate::unsaved::OpenStep::Ask
+        {
+            self.ui
+                .unsaved
+                .ask(crate::unsaved::PendingAction::Import(paths));
+            return;
+        }
+        self.open_paths_with(paths, merge);
+    }
+
     /// Draws the import dialog and imports on confirmation.
     pub(crate) fn import_window(&mut self, ctx: &egui::Context) {
         let mut open = true;
@@ -103,9 +121,10 @@ impl Shell {
             });
         if let Some(paths) = run {
             // Adding keeps the open board and appends the chosen layers to it,
-            // so two exports of one design can be compared in place.
+            // so two exports of one design can be compared in place. A
+            // replacement replaces the board, so it asks first like an open.
             let merge = self.files.import.add_to_board;
-            self.open_paths_with(paths, merge);
+            self.import_chosen_paths(paths, merge);
             if self.files.dialog == FileDialog::None {
                 close = true;
             }

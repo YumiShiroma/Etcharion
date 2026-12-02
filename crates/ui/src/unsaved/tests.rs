@@ -51,6 +51,48 @@ fn save_and_open_loads_only_after_the_write() {
 }
 
 #[test]
+fn new_on_a_dirty_board_asks_and_cancel_keeps_the_board() {
+    assert_eq!(
+        open_step(true),
+        OpenStep::Ask,
+        "a dirty board starts no new project"
+    );
+    assert_eq!(
+        choice(Answer::Cancel, &PendingAction::New),
+        Choice::Stay,
+        "Cancel started an empty project"
+    );
+    assert_eq!(
+        choice(Answer::Save, &PendingAction::New),
+        Choice::Save(AfterWrite::New)
+    );
+    assert_eq!(write_finished(Ok(()), Some(AfterWrite::New)), Ok(Next::New));
+}
+
+#[test]
+fn an_import_that_replaces_asks_and_cancel_keeps_the_board() {
+    let action = PendingAction::Import(vec![project()]);
+    assert_eq!(
+        open_step(true),
+        OpenStep::Ask,
+        "a dirty board replaces without asking"
+    );
+    assert_eq!(
+        choice(Answer::Cancel, &action),
+        Choice::Stay,
+        "Cancel replaced the board with an import"
+    );
+    assert_eq!(
+        choice(Answer::Discard, &action),
+        Choice::Import(vec![project()])
+    );
+    assert_eq!(
+        write_finished(Ok(()), Some(AfterWrite::Import(vec![project()]))),
+        Ok(Next::Import(vec![project()]))
+    );
+}
+
+#[test]
 fn opening_without_saving_leaves_a_recovery_copy() {
     use etcharion_model::{LayerKind, LayerSide};
     let dir = tempfile::tempdir().unwrap();

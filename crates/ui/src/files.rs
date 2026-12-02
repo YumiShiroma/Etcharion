@@ -699,6 +699,22 @@ impl Shell {
         }
     }
 
+    /// The File → New path: asks before an edited board is replaced.
+    ///
+    /// New installs an empty board at once and there is no undo across that,
+    /// so it takes the same question an open does. `Cancel` leaves the board
+    /// and its history exactly where they were.
+    pub(crate) fn request_new_project(&mut self) {
+        if self.ui.unsaved.pending().is_some() {
+            return;
+        }
+        if crate::unsaved::open_step(self.board_dirty()) == crate::unsaved::OpenStep::Ask {
+            self.ui.unsaved.ask(crate::unsaved::PendingAction::New);
+            return;
+        }
+        self.new_project();
+    }
+
     /// Starts an empty project in CAM mode.
     pub(crate) fn new_project(&mut self) {
         self.install_board(

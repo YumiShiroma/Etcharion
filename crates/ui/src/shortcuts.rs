@@ -759,7 +759,7 @@ impl Shell {
             self.start_dialog(FileDialog::Save);
         }
         if keys.has(Shortcut::NewProject) {
-            self.new_project();
+            self.request_new_project();
         }
         if keys.has(Shortcut::Import) {
             self.start_dialog(FileDialog::Import);
