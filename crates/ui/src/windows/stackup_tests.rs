@@ -63,11 +63,43 @@ fn locale() -> Localizer {
 
 const BOUNDS: [f32; 4] = [0.0, 0.0, 200.0, 150.0];
 
+/// Refreshes a view with a fresh report, as the shell's cache would hand it one.
+fn refresh(
+    view: &mut StackupView,
+    board: &SharedBoard,
+    bounds: [f32; 4],
+    localizer: &Localizer,
+    language: &str,
+) {
+    let summary = etcharion_netlist::spans::report(board);
+    view.refresh(board, bounds, localizer, language, &summary);
+}
+
 fn refreshed(board: Board) -> StackupView {
     let board = SharedBoard::new(board);
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &locale(), "en");
+    refresh(&mut view, &board, BOUNDS, &locale(), "en");
     view
+}
+
+#[test]
+fn the_transition_report_is_reused_until_the_board_moves() {
+    let mut board = SharedBoard::new(drilled(outlined(board(4)), 20));
+    let mut cache = crate::shell_state::TransitionCache::default();
+    let first = cache.summary(&board);
+    assert_eq!(cache.built, 20, "the first call walked the holes");
+    let second = cache.summary(&board);
+    assert_eq!(cache.built, 0, "an idle frame reuses the report");
+    assert!(std::sync::Arc::ptr_eq(&first, &second));
+
+    board.push(etcharion_model::Layer::new(
+        "extra",
+        LayerKind::Copper,
+        etcharion_model::LayerSide::Inner,
+    ));
+    let third = cache.summary(&board);
+    assert_eq!(cache.built, 20, "a board edit rebuilds the report");
+    assert!(!std::sync::Arc::ptr_eq(&first, &third));
 }
 
 #[test]
@@ -75,7 +107,7 @@ fn the_cached_copy_is_built_once_per_stackup() {
     let board = SharedBoard::new(drilled(outlined(board(10)), 500));
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     let bands = view.bands.len();
     assert_eq!(bands, 19, "ten copper layers make nineteen rows");
     assert_eq!(view.built, bands, "the first frame built the section");
@@ -84,7 +116,7 @@ fn the_cached_copy_is_built_once_per_stackup() {
         "the drill sample is bounded"
     );
 
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 0, "an idle frame rebuilds no band");
     assert_eq!(view.bands.len(), bands);
     assert_eq!(view.rows.len(), 19);
@@ -95,7 +127,7 @@ fn a_row_edit_rebuilds_the_copy_and_keeps_the_revision() {
     let mut board = SharedBoard::new(board(10));
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 19);
     let revision = board.revision();
     let before = view.total_label.clone();
@@ -106,7 +138,7 @@ fn a_row_edit_rebuilds_the_copy_and_keeps_the_revision() {
         revision,
         "a stackup row is data, not artwork"
     );
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 19, "the thickness moved the cached copy");
     assert_ne!(view.total_label, before, "the total follows the row");
 }
@@ -140,7 +172,7 @@ fn a_board_edit_rebuilds_the_copy_and_moves_the_revision() {
     let mut board = SharedBoard::new(outlined(board(2)));
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 3);
 
     let revision = board.revision();
@@ -158,7 +190,7 @@ fn a_board_edit_rebuilds_the_copy_and_moves_the_revision() {
         board.revision() > revision,
         "the artwork moved the revision"
     );
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 3, "the board edit moved the cached copy");
 }
 
@@ -187,7 +219,7 @@ fn rows_follow_the_board_and_number_dielectrics_by_position() {
     let board = SharedBoard::new(board);
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
 
     let kinds: Vec<_> = view.rows.iter().map(|row| row.row.kind).collect();
     assert_eq!(
@@ -224,7 +256,7 @@ fn a_copper_layer_missing_from_the_stackup_is_added() {
     let board = SharedBoard::new(board);
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
 
     assert!(view.rows[0].added);
     assert_eq!(view.rows[0].row.material, "2 oz");
@@ -239,7 +271,7 @@ fn the_chip_reason_names_the_first_mismatch() {
     let board = SharedBoard::new(board);
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
 
     assert!(!view.consistent);
     let reason = view.reason.as_deref().unwrap_or_default();
@@ -250,11 +282,11 @@ fn the_chip_reason_names_the_first_mismatch() {
 fn a_malformed_stackup_stops_at_the_band_cap() {
     let board = SharedBoard::new(board(150));
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &locale(), "en");
+    refresh(&mut view, &board, BOUNDS, &locale(), "en");
     assert_eq!(view.bands.len(), MAX_SLABS, "the strip is bounded");
 
     let mut second = StackupView::default();
-    second.refresh(&board, BOUNDS, &locale(), "en");
+    refresh(&mut second, &board, BOUNDS, &locale(), "en");
     assert_eq!(view.bands, second.bands, "the sample is deterministic");
 }
 
@@ -262,9 +294,9 @@ fn a_malformed_stackup_stops_at_the_band_cap() {
 fn the_hole_sample_is_bounded_and_deterministic() {
     let board = SharedBoard::new(drilled(outlined(board(2)), 10_000));
     let mut first = StackupView::default();
-    first.refresh(&board, BOUNDS, &locale(), "en");
+    refresh(&mut first, &board, BOUNDS, &locale(), "en");
     let mut second = StackupView::default();
-    second.refresh(&board, BOUNDS, &locale(), "en");
+    refresh(&mut second, &board, BOUNDS, &locale(), "en");
     assert!(
         first.section.count() <= MAX_HOLES,
         "the sample stops at the cap"
@@ -276,7 +308,7 @@ fn the_hole_sample_is_bounded_and_deterministic() {
         "the stride is deterministic"
     );
 
-    first.refresh(&board, BOUNDS, &locale(), "en");
+    refresh(&mut first, &board, BOUNDS, &locale(), "en");
     assert_eq!(first.built, 0, "the cached bands are not rebuilt");
 }
 
@@ -333,15 +365,15 @@ fn the_cache_key_still_covers_the_stackup_and_the_board() {
     let mut board = SharedBoard::new(outlined(board(2)));
     let localizer = locale();
     let mut view = StackupView::default();
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     let bands = view.built;
     assert!(bands > 0, "the first frame built the section");
 
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, 0, "the stackup and the board are unchanged");
 
     board.edit_stackup(|stackup| stackup.layers[1].thickness_nm += 10_000);
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, bands, "a row edit still rebuilds the section");
 
     board.layers[0].add_object(
@@ -354,7 +386,7 @@ fn the_cache_key_still_covers_the_stackup_and_the_board() {
         ],
         &[],
     );
-    view.refresh(&board, BOUNDS, &localizer, "en");
+    refresh(&mut view, &board, BOUNDS, &localizer, "en");
     assert_eq!(view.built, bands, "a board edit still rebuilds the section");
 }
 
@@ -384,9 +416,13 @@ fn drawing_the_window_leaves_the_board_revision_alone() {
     let mut harness = Harness::new_ui_state(
         |ui, probe: &mut Probe| {
             crate::Theme::Dark.apply(ui.ctx());
-            probe
-                .view
-                .refresh(&probe.board, probe.bounds, &probe.localizer, "en");
+            refresh(
+                &mut probe.view,
+                &probe.board,
+                probe.bounds,
+                &probe.localizer,
+                "en",
+            );
             egui::ScrollArea::vertical().show(ui, |ui| {
                 header(ui, &mut probe.board, &probe.view, &probe.localizer);
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
@@ -413,9 +449,13 @@ fn the_title_bar_closes_the_window_on_the_first_frames() {
     let mut harness = Harness::new_ui_state(
         |ui, probe: &mut Probe| {
             crate::Theme::Dark.apply(ui.ctx());
-            probe
-                .view
-                .refresh(&probe.board, probe.bounds, &probe.localizer, "en");
+            refresh(
+                &mut probe.view,
+                &probe.board,
+                probe.bounds,
+                &probe.localizer,
+                "en",
+            );
             floating_window(None, "stackup-probe", "Stackup", [600.0, 640.0])
                 .open(&mut probe.open)
                 .show(ui.ctx(), |ui| {
@@ -462,9 +502,13 @@ fn the_stackup_window_measures_its_frames() {
     for frame in 0..30 {
         let started = std::time::Instant::now();
         let mut output = ctx.run_ui(input(frame), |ctx| {
-            probe
-                .view
-                .refresh(&probe.board, probe.bounds, &probe.localizer, "en");
+            refresh(
+                &mut probe.view,
+                &probe.board,
+                probe.bounds,
+                &probe.localizer,
+                "en",
+            );
             floating_window(None, "stackup-measure", "Stackup", [600.0, 640.0]).show(ctx, |ui| {
                 header(ui, &mut probe.board, &probe.view, &probe.localizer);
                 rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);

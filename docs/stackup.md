@@ -39,6 +39,17 @@ instance's holes in it rather than one strip per body. The ruler keeps the drawn
 scale honest, and `Real heights` switches between the stored proportions and
 equal bands.
 
+## Transitions
+
+The window also reports how the drills cross the copper, computed by the
+connectivity pass's own copper index (`etcharion_netlist::spans`): every hit or
+slot names the copper layers it lands in, in stack order, and its span such as
+`L1–L4`. A hole is `through` when top and bottom copper are joined, `blind` when
+one outer copper and an inner one are, `buried` between two inner layers, `npth`
+when it is not plated, and `open` when it is plated but joins no copper. The
+report is kept per board identity and revision; a stackup edit, which changes no
+artwork, does not rebuild it.
+
 It is a diagram, not a renderer. A real 3D view needs normals, lighting and the
 copper artwork projected onto each face, which is a separate GPU path and is
 recorded as open work.

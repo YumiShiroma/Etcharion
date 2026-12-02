@@ -19,6 +19,8 @@ use crate::*;
 
 #[path = "stackup_section.rs"]
 mod section;
+#[path = "stackup_summary.rs"]
+mod summary;
 
 use section::preview;
 
@@ -110,6 +112,8 @@ pub(crate) struct StackupView {
     section: stackup_preview::SectionModel,
     /// How the section is drawn: real heights or equal bands.
     options: ViewOptions,
+    /// The left card's numbers, built with the rest of the copy.
+    summary: summary::SummaryView,
     /// Bands the last refresh built; zero on a cache hit.
     built: usize,
 }
@@ -132,6 +136,7 @@ impl StackupView {
         bounds: [f32; 4],
         localizer: &Localizer,
         language: &str,
+        transitions: &etcharion_netlist::spans::SpanSummary,
     ) {
         let key = StackupKey {
             identity: board.identity(),
@@ -143,7 +148,7 @@ impl StackupView {
             self.built = 0;
             return;
         }
-        self.build(board, bounds, localizer, language);
+        self.build(board, bounds, localizer, language, transitions);
         self.key = Some(key);
         self.built = self.bands.len();
     }
@@ -160,6 +165,7 @@ impl StackupView {
         bounds: [f32; 4],
         localizer: &Localizer,
         language: &str,
+        transitions: &etcharion_netlist::spans::SpanSummary,
     ) {
         let stackup = &board.stackup;
         self.headers = [
@@ -220,6 +226,7 @@ impl StackupView {
         self.span = preview.span;
         self.section = preview.section;
         self.rows = rows;
+        self.summary = summary::SummaryView::build(&self.rows, transitions, localizer);
 
         self.language.clear();
         self.language.push_str(language);
@@ -536,23 +543,26 @@ impl Shell {
     /// on the section line and reads the cached copy, so editing above still
     /// shows a thickness change in the same window.
     pub(crate) fn stackup_window(&mut self, ctx: &egui::Context) {
+        let transitions = self.transitions.summary(&self.board);
         self.stackup_view.refresh(
             &self.board,
             self.frame.bounds,
             &self.localizer,
             &self.layout.language,
+            &transitions,
         );
         let mut open = self.menus.show_stackup;
         let window = floating_window(
             self.layout.windows.get("stackup").copied(),
             "stackup",
             self.localizer.tr("action-stackup"),
-            [600.0, 640.0],
+            [1040.0, 640.0],
         );
         let (board, view, localizer) = (&mut self.board, &mut self.stackup_view, &self.localizer);
         let theme = self.theme;
         let shown = window.open(&mut open).show(ctx, |ui| {
             header(ui, board, view, localizer);
+            ui.horizontal(|ui| summary::card(ui, theme, view, localizer));
             ui.separator();
             rows(ui, view, board, localizer);
             actions(ui, view, board, localizer);

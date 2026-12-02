@@ -11,6 +11,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 pub mod ipc356;
+pub mod spans;
 pub mod testpoints;
 
 pub use ipc356::{Comparison, Record, compare, parse as parse_ipc356, write as write_ipc356};
@@ -306,11 +307,27 @@ fn group_nets(entries: Vec<(usize, usize)>, parent: &mut [usize]) -> Netlist {
     }
 }
 
-/// Joins copper through plated drill hits, across layers.
-fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) {
-    // A plated drill joins every copper object it lands in, across layers. The
-    // index keeps this linear: a scan over every object per hole was quadratic
-    // and took 141 s on the board-A board.
+/// Every copper object the connectivity set can use, as `(layer, object)`.
+fn copper_entries(board: &Board) -> Vec<(usize, usize)> {
+    let mut entries = Vec::new();
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if layer.kind() != LayerKind::Copper {
+            continue;
+        }
+        for candidate in candidates_on(layer) {
+            entries.push((layer_index, candidate.object as usize));
+        }
+    }
+    entries
+}
+
+/// The copper index a drill is queried against.
+///
+/// The index keeps the drill join linear: a scan over every object per hole was
+/// quadratic and took 141 s on the board-A board. Both the connectivity pass and
+/// the span report build the same index, so neither can disagree about which
+/// copper a hit reaches.
+fn landing_index(board: &Board, entries: &[(usize, usize)]) -> RTree<Indexed> {
     let mut copper_index = Vec::with_capacity(entries.len());
     for (index, entry) in entries.iter().enumerate() {
         let Some(copper) = board.layers.get(entry.0) else {
@@ -330,12 +347,52 @@ fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) 
             index,
         ));
     }
-    let copper_tree = RTree::bulk_load(
+    RTree::bulk_load(
         copper_index
             .into_iter()
             .map(|(envelope, index)| Indexed { envelope, index })
             .collect::<Vec<_>>(),
-    );
+    )
+}
+
+/// The candidate slots one drill hit lands in.
+///
+/// The bounding box is the cheap reject; the shape decides. A bent trace's box
+/// or a pour's cutout would otherwise report a connection the copper does not
+/// have. The slots index `entries`, so both the union and the report read the
+/// same answer.
+fn landing_slots(
+    board: &Board,
+    tree: &RTree<Indexed>,
+    entries: &[(usize, usize)],
+    hit: Point,
+) -> Vec<usize> {
+    let point = [hit.x.to_mm(), hit.y.to_mm()];
+    let mut slots = Vec::new();
+    for candidate in tree.locate_in_envelope_intersecting(AABB::from_point(point)) {
+        let entry = entries[candidate.index];
+        let Some(copper) = board.layers.get(entry.0) else {
+            continue;
+        };
+        let Some(copper_object) = copper.objects.get(entry.1) else {
+            continue;
+        };
+        let Some(bounds) = copper.object_bounds_geometry(copper_object) else {
+            continue;
+        };
+        if !bounds.contains(hit) || !hole_lands_in(copper, copper_object, hit) {
+            continue;
+        }
+        if !slots.contains(&candidate.index) {
+            slots.push(candidate.index);
+        }
+    }
+    slots
+}
+
+/// Joins copper through plated drill hits, across layers.
+fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) {
+    let copper_tree = landing_index(board, entries);
 
     for layer in &board.layers {
         if layer.kind() != LayerKind::Drill {
@@ -355,27 +412,12 @@ fn join_drills(board: &Board, entries: &[(usize, usize)], parent: &mut [usize]) 
             let Some(hit) = layer.object_points(object).first().copied() else {
                 continue;
             };
-            let point = [hit.x.to_mm(), hit.y.to_mm()];
             let mut joined: Option<usize> = None;
-            for candidate in copper_tree.locate_in_envelope_intersecting(AABB::from_point(point)) {
-                let entry = entries[candidate.index];
-                let Some(copper) = board.layers.get(entry.0) else {
-                    continue;
-                };
-                let Some(copper_object) = copper.objects.get(entry.1) else {
-                    continue;
-                };
-                let Some(bounds) = copper.object_bounds_geometry(copper_object) else {
-                    continue;
-                };
-                // The box is the cheap reject; the shape decides.
-                if !bounds.contains(hit) || !hole_lands_in(copper, copper_object, hit) {
-                    continue;
-                }
+            for slot in landing_slots(board, &copper_tree, entries, hit) {
                 if let Some(first) = joined {
-                    union(parent, first, candidate.index);
+                    union(parent, first, slot);
                 } else {
-                    joined = Some(candidate.index);
+                    joined = Some(slot);
                 }
             }
         }

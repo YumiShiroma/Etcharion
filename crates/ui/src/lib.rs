@@ -832,6 +832,8 @@ struct Shell {
     stencil_apertures: StencilApertures,
     /// The stackup window's preview, labels and rows, kept per stackup edit.
     stackup_view: StackupView,
+    /// The drill transitions the stackup window shows, kept per board revision.
+    transitions: shell_state::TransitionCache,
     /// The board and drawing sizes of the empty inspector, measured per board.
     board_sizes: panels::BoardSizes,
     /// The part frames of the board, rebuilt when a component or pad moves.

@@ -151,6 +151,7 @@ impl Shell {
             part_search: PartSearch::default(),
             stencil_apertures: StencilApertures::default(),
             stackup_view: StackupView::default(),
+            transitions: shell_state::TransitionCache::default(),
             board_sizes: panels::BoardSizes::default(),
             part_frames: parts_view::PartFrames::default(),
             drill_rows: panels::DrillRows::default(),

@@ -6,12 +6,49 @@
 //! than a hundred single fields.
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 
-use crate::shared::BoardKey;
+use crate::shared::{BoardKey, SharedBoard};
 use crate::{JobKind, JobResult, ShapeChoice, panels, windows};
+
+/// The stackup window's drill transitions, rebuilt only when the board moves.
+///
+/// The report walks every drill and queries the connectivity pass's own copper
+/// index, which is tens of milliseconds on a dense board. The window asks for it
+/// on every frame it is open, so it is kept by the board's identity and
+/// revision, exactly as the aperture and drill rows are; a stackup edit is data
+/// and does not move either, and therefore does not rebuild it.
+#[derive(Default)]
+pub(crate) struct TransitionCache {
+    key: Option<(usize, u64)>,
+    summary: Option<Arc<etcharion_netlist::spans::SpanSummary>>,
+    /// Holes the last call built, for the cache test.
+    pub(crate) built: usize,
+}
+
+impl TransitionCache {
+    /// The transitions of the board in front, rebuilt only when its key moved.
+    pub(crate) fn summary(
+        &mut self,
+        board: &SharedBoard,
+    ) -> Arc<etcharion_netlist::spans::SpanSummary> {
+        self.built = 0;
+        let key = (board.identity(), board.revision());
+        if self.key == Some(key)
+            && let Some(summary) = &self.summary
+        {
+            return Arc::clone(summary);
+        }
+        let summary = Arc::new(etcharion_netlist::spans::report(board));
+        self.built = summary.holes.len();
+        self.summary = Some(Arc::clone(&summary));
+        self.key = Some(key);
+        summary
+    }
+}
 
 /// What the frame measured: its timing, the counters the GPU reported and the
 /// viewport they were measured in.
