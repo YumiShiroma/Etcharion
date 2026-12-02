@@ -1125,3 +1125,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1065 | **done** — a dense view keeps every D-code label |
 | 0.0.1066 | **done** — the panel Reset question is drawn where it can be clicked |
 | 0.0.1067 | **done** — the View menu stays open while its toggles change |
+| 0.0.1068 | **done** — the program can compose a privacy-safe problem report and open an issue with it |
+| 0.0.1069 | **done** — the rubber band selects by geometry, not by bounding boxes |
