@@ -167,7 +167,15 @@ impl Shell {
     /// View menu: four groups over what the window shows and how the board is
     /// annotated, sided and framed.
     pub(crate) fn view_menu(&mut self, ui: &mut egui::Ui) {
-        ui.menu_button(self.localizer.tr("menu-view"), |ui| self.view_menu_body(ui));
+        // egui closes a menu on any click inside it, which made every checkbox
+        // in Annotations a one-shot: the panel vanished as the toggle changed.
+        // A command row closes the menu itself; a toggle leaves it open.
+        egui::containers::menu::MenuButton::new(self.localizer.tr("menu-view"))
+            .config(
+                egui::containers::menu::MenuConfig::new()
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside),
+            )
+            .ui(ui, |ui| self.view_menu_body(ui));
     }
 
     /// Draws the list: a submenu row for a folded group, the rows themselves
@@ -462,6 +470,8 @@ impl Shell {
                     self.preferences.reset_all.ask();
                 }
             }
+            // The menu stays open for toggles, so a command closes it here.
+            ui.close();
         }
     }
 }
