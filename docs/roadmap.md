@@ -1101,3 +1101,12 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1041 | **done** — the tool strip lost the dead measure and trim parameters |
 | 0.0.1042 | **done** — the DFM copper filter lives in one helper |
 | 0.0.1043 | **done** — the UI tests share one English locale |
+| 0.0.1044 | **done** — a save marks only the edits it actually wrote |
+| 0.0.1045 | **done** — File → New and a replacing import ask before dropping the board |
+| 0.0.1046 | **done** — the waiver book keeps its readable entries |
+| 0.0.1047 | **done** — the stencil frame is counted once by footer, progress and writer |
+| 0.0.1048 | **done** — one predicate answers whether the panel is in front |
+| 0.0.1049 | **done** — two tests that could not fail now can |
+| 0.0.1050 | **done** — the panic gate counts boundaries by their call |
+| 0.0.1051 | **done** — every panic boundary uses the shared guard |
+| 0.0.1052 | **done** — records that contradicted the code are corrected |
