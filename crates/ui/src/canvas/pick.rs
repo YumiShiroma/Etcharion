@@ -312,7 +312,13 @@ impl Shell {
             if response.drag_started_by(egui::PointerButton::Primary) {
                 self.drag_select = response.interact_pointer_pos();
             }
-            if let (Some(start), Some(now)) = (self.drag_select, response.interact_pointer_pos()) {
+            // The band exists only while the button is held: a release that
+            // lands outside the canvas is not reported to this widget, and the
+            // rectangle used to stay pinned across the whole view.
+            if response.dragged_by(egui::PointerButton::Primary)
+                && let (Some(start), Some(now)) =
+                    (self.drag_select, response.interact_pointer_pos())
+            {
                 ui.painter_at(rect).rect_stroke(
                     egui::Rect::from_two_pos(start, now),
                     egui::CornerRadius::ZERO,

@@ -480,6 +480,8 @@ impl Shell {
     /// Escape: close whatever is floating, then the armed command, then the
     /// selection.
     fn close_floating(&mut self) {
+        // A band whose release never reached the canvas leaves with Esc.
+        self.drag_select = None;
         let floating = self.menus.palette_open
             || self.menus.show_help
             || self.menus.show_shortcuts
