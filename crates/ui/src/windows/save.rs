@@ -11,19 +11,20 @@ impl Shell {
     /// The save dialog for a project or a report.
     pub(crate) fn save_window(&mut self, ctx: &egui::Context) {
         let report = self.files.dialog == FileDialog::SaveReport;
+        let problem = self.files.dialog == FileDialog::SaveProblem;
+        let extension = if report {
+            "csv"
+        } else if problem {
+            "txt"
+        } else {
+            crate::files::PROJECT_EXTENSION
+        };
         let mut open = true;
         let mut close = false;
         let mut save = false;
-        let title = self.localizer.tr(if report {
-            "save-report-title"
-        } else {
-            "save-title"
-        });
-        let subtitle = self.localizer.tr(if report {
-            "save-report-subtitle"
-        } else {
-            "save-subtitle"
-        });
+        let (title_key, subtitle_key) = save_heading(report, problem);
+        let title = self.localizer.tr(title_key);
+        let subtitle = self.localizer.tr(subtitle_key);
         let quiet = self.theme.text_tertiary();
         window_above_chrome(title)
             .open(&mut open)
@@ -37,7 +38,7 @@ impl Shell {
                 ui.add_space(2.0);
                 self.save_folder_row(ui);
                 let selected = self.files.save_dir.clone().unwrap_or_default();
-                let target = self.files.target(report);
+                let target = self.files.target_for(extension);
                 if let Some(choice) = self.files.browser.show_save(
                     ui,
                     self.theme,
@@ -67,11 +68,11 @@ impl Shell {
                     }
                 }
                 ui.add_space(6.0);
-                if self.save_name_row(ui, report) {
+                if self.save_name_row(ui, extension) {
                     save = true;
                 }
                 self.save_recent_row(ui);
-                self.save_summary_row(ui, report);
+                self.save_summary_row(ui, extension);
                 ui.add_space(6.0);
                 ui.separator();
                 let hint = self.localizer.tr("save-hint");
@@ -105,9 +106,11 @@ impl Shell {
                 });
             });
         if save {
-            let path = self.files.target(report);
+            let path = self.files.target_for(extension);
             if report {
                 self.save_report_to(path);
+            } else if problem {
+                self.save_problem_report(path);
             } else {
                 self.save_to(path);
             }
@@ -187,10 +190,10 @@ impl Shell {
     }
 
     /// The name field, its fixed extension and Enter-to-save.
-    fn save_name_row(&mut self, ui: &mut egui::Ui, report: bool) -> bool {
+    fn save_name_row(&mut self, ui: &mut egui::Ui, extension: &str) -> bool {
         let label = self.localizer.tr("save-name");
         let quiet = self.theme.text_tertiary();
-        let extension = if report { ".csv" } else { ".etchio" };
+        let shown = format!(".{extension}");
         let theme = self.theme;
         let mut save = false;
         ui.horizontal(|ui| {
@@ -216,7 +219,7 @@ impl Shell {
                 .inner_margin(egui::Margin::symmetric(6, 2))
                 .show(ui, |ui| {
                     ui.label(
-                        egui::RichText::new(extension)
+                        egui::RichText::new(&shown)
                             .size(10.0)
                             .color(theme.accent_strong()),
                     );
@@ -268,8 +271,8 @@ impl Shell {
     }
 
     /// The full target path and, when it exists, the overwrite warning.
-    fn save_summary_row(&mut self, ui: &mut egui::Ui, report: bool) {
-        let target = self.files.target(report);
+    fn save_summary_row(&mut self, ui: &mut egui::Ui, extension: &str) {
+        let target = self.files.target_for(extension);
         let quiet = self.theme.text_tertiary();
         let secondary = self.theme.text_secondary();
         let label = self.localizer.tr("save-target");
@@ -296,6 +299,17 @@ impl Shell {
                     .color(self.theme.danger()),
             );
         }
+    }
+}
+
+/// The save card's title and subtitle keys for the file it writes.
+fn save_heading(report: bool, problem: bool) -> (&'static str, &'static str) {
+    if report {
+        ("save-report-title", "save-report-subtitle")
+    } else if problem {
+        ("report-save-title", "report-save-subtitle")
+    } else {
+        ("save-title", "save-subtitle")
     }
 }
 

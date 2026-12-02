@@ -632,6 +632,10 @@ impl Shell {
             self.help_window(ctx);
         }
 
+        if self.ui.report.open {
+            self.report_window(ctx);
+        }
+
         if self.menus.show_shortcuts {
             self.shortcuts_window(ctx);
         }

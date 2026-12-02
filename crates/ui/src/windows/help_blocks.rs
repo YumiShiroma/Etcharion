@@ -611,6 +611,16 @@ const TROUBLE: Page = p(
             &["help-trouble-status-step-1", "help-trouble-status-step-2"],
             &[],
         ),
+        b(
+            "help-trouble-report-title",
+            "help-trouble-report-body",
+            &[
+                "help-trouble-report-step-1",
+                "help-trouble-report-step-2",
+                "help-trouble-report-step-3",
+            ],
+            &[],
+        ),
     ],
     &[
         ("help-trouble-term-1", "help-trouble-term-1-def"),

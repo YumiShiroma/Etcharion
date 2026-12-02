@@ -37,6 +37,24 @@ pub fn path() -> PathBuf {
         .join("startup.log")
 }
 
+/// The last `count` lines of the startup log, or `None` when it is missing.
+///
+/// The reader never opens the log for writing: a report is a look at the launch
+/// that already happened, not a new launch.
+#[must_use]
+pub fn last_lines(count: usize) -> Option<Vec<String>> {
+    last_lines_at(&path(), count)
+}
+
+/// The last `count` lines of the log at `path`, for tests and callers that
+/// already hold the path.
+pub(crate) fn last_lines_at(path: &Path, count: usize) -> Option<Vec<String>> {
+    let text = std::fs::read_to_string(path).ok()?;
+    let mut lines = text.lines().map(str::to_owned).collect::<Vec<_>>();
+    let start = lines.len().saturating_sub(count);
+    Some(lines.split_off(start))
+}
+
 #[cfg(windows)]
 pub(crate) fn state_folder() -> Option<PathBuf> {
     std::env::var_os("LOCALAPPDATA")

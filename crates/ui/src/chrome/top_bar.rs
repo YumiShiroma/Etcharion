@@ -24,6 +24,17 @@ impl Shell {
                     if self
                         .menu_item(
                             ui,
+                            Some(Icon::Report),
+                            self.localizer.tr("action-report-problem"),
+                            None,
+                        )
+                        .clicked()
+                    {
+                        self.open_report();
+                    }
+                    if self
+                        .menu_item(
+                            ui,
                             Some(Icon::About),
                             self.localizer.tr("action-about"),
                             None,

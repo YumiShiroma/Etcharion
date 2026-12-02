@@ -189,9 +189,8 @@ impl Files {
         self.save_focus = true;
     }
 
-    /// The file the save card will write.
-    pub(crate) fn target(&self, report: bool) -> std::path::PathBuf {
-        let extension = if report { "csv" } else { PROJECT_EXTENSION };
+    /// The file the save card will write, with its fixed extension.
+    pub(crate) fn target_for(&self, extension: &str) -> std::path::PathBuf {
         let dir = self.save_dir.clone().unwrap_or_default();
         save_target(&dir, &self.save_name, extension)
     }
@@ -277,7 +276,10 @@ impl Shell {
     /// Opens a dialog, pre-filled with the most useful path.
     pub(crate) fn start_dialog(&mut self, dialog: FileDialog) {
         self.files.path = match dialog {
-            FileDialog::Save | FileDialog::SaveReport | FileDialog::None => String::new(),
+            FileDialog::Save
+            | FileDialog::SaveReport
+            | FileDialog::SaveProblem
+            | FileDialog::None => String::new(),
             FileDialog::Import => String::new(),
             FileDialog::Netlist => String::new(),
             FileDialog::Template => String::new(),
@@ -290,6 +292,10 @@ impl Shell {
             }
             FileDialog::SaveReport => {
                 let path = self.report_save_path();
+                self.files.set_save_origin(&path);
+            }
+            FileDialog::SaveProblem => {
+                let path = self.problem_save_path();
                 self.files.set_save_origin(&path);
             }
             FileDialog::Import => {
@@ -739,7 +745,7 @@ impl Shell {
                 self.import_window(ctx);
                 return;
             }
-            FileDialog::Save | FileDialog::SaveReport => {
+            FileDialog::Save | FileDialog::SaveReport | FileDialog::SaveProblem => {
                 self.save_window(ctx);
                 return;
             }
@@ -800,6 +806,20 @@ impl Shell {
             .or_else(|| std::env::current_dir().ok())
             .unwrap_or_default();
         base.join("report.csv")
+    }
+
+    /// Where a problem report save starts: beside the project, or in the
+    /// working directory for a board opened from sources.
+    pub(crate) fn problem_save_path(&self) -> std::path::PathBuf {
+        let base = self
+            .files
+            .save_path
+            .as_ref()
+            .and_then(|path| path.parent())
+            .map(std::path::Path::to_path_buf)
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_default();
+        base.join("problem-report.txt")
     }
 
     /// The path field with its confirm button; reports the chosen path.

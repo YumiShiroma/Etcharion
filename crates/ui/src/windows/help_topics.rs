@@ -161,7 +161,10 @@ const TOPICS: [TopicFacts; 16] = [
         title: "help-topic-trouble",
         intro: "help-trouble-intro",
         keywords: "help-trouble-keywords",
-        windows: &[("help-trouble-w1n", "help-trouble-w1p")],
+        windows: &[
+            ("help-trouble-w1n", "help-trouble-w1p"),
+            ("help-trouble-w2n", "help-trouble-w2p"),
+        ],
     },
 ];
 

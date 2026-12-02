@@ -83,6 +83,7 @@ mod recovery;
 mod recovery_ui;
 mod refresh;
 mod relaunch;
+mod report;
 mod round;
 mod shared;
 mod shell;
@@ -604,6 +605,8 @@ pub(crate) enum FileDialog {
     Save,
     /// Choose where to write a report.
     SaveReport,
+    /// Choose where to write a problem report as plain text.
+    SaveProblem,
     /// Choose an IPC-D-356 netlist for the DFM report.
     Netlist,
     /// Choose a DFM template JSON file to import.
@@ -627,6 +630,8 @@ struct Hooks {
 struct ShellUi {
     /// The About window's forced rect and copy feedback.
     about: windows::AboutUi,
+    /// The problem report: description, opt-in name and preview.
+    report: windows::ReportUi,
     /// The oversize window, its numbers and whether it is open.
     oversize: windows::OversizeUi,
     /// The aperture recognition window and its last scan.

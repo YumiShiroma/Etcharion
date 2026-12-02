@@ -490,6 +490,7 @@ impl Shell {
             || self.ui.parts_open
             || self.editors.show_footprint_editor
             || self.menus.show_about
+            || self.ui.report.open
             || self.preferences.open
             || self.menus.show_stackup
             || self.menus.show_dfm
@@ -514,6 +515,7 @@ impl Shell {
         self.ui.parts_open = false;
         self.editors.show_footprint_editor = false;
         self.menus.show_about = false;
+        self.ui.report.open = false;
         self.preferences.open = false;
         self.menus.show_stackup = false;
         self.menus.show_dfm = false;
