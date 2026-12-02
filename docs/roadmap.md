@@ -1144,3 +1144,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1084 | **done** — crossing drill rings no longer cut a wedge out of the pad above them |
 | 0.0.1085 | **done** — every drill reports the copper layers it joins, its class and its span |
 | 0.0.1086 | **done** — the stackup window follows the approved mockup and shows the transitions |
+| 0.0.1087 | **done** — the stackup summary card stacks its rows vertically |
