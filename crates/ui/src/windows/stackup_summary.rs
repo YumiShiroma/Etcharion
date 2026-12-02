@@ -99,17 +99,22 @@ pub(super) fn card(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) {
         .inner_margin(CARD_PAD)
         .show(ui, |ui| {
             ui.set_width(CARD_WIDTH - CARD_PAD * 2.0);
-            super::section::controls(ui, theme, view);
-            ui.add_space(10.0);
-            let summary = &view.summary;
-            row(ui, theme, &summary.copper, &summary.copper_value);
-            row(ui, theme, &summary.dielectric, &summary.dielectric_value);
-            row(ui, theme, &summary.layers, &summary.layers_value);
-            row(ui, theme, &summary.drills, &summary.drills_value);
-            ui.add_space(8.0);
-            transitions(ui, theme, summary);
-            ui.add_space(10.0);
-            total(ui, theme, summary);
+            // The window lays its three columns out horizontally; a frame
+            // inherits that direction, so the card must state its own vertical
+            // one or every row lands on the first line.
+            ui.vertical(|ui| {
+                super::section::controls(ui, theme, view);
+                ui.add_space(10.0);
+                let summary = &view.summary;
+                row(ui, theme, &summary.copper, &summary.copper_value);
+                row(ui, theme, &summary.dielectric, &summary.dielectric_value);
+                row(ui, theme, &summary.layers, &summary.layers_value);
+                row(ui, theme, &summary.drills, &summary.drills_value);
+                ui.add_space(8.0);
+                transitions(ui, theme, summary);
+                ui.add_space(10.0);
+                total(ui, theme, summary);
+            });
         });
 }
 
