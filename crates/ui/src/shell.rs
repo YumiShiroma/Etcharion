@@ -288,27 +288,34 @@ impl Shell {
         }
     }
 
-    /// Duplicates the selected object in place and selects the copy.
+    /// Duplicates the collected set in place as one undo step.
+    ///
+    /// Every copy is selected, so the move mode starts on the whole set the
+    /// operator just made instead of only the last object.
     pub(crate) fn copy_selected(&mut self) {
         if self.panel_read_only() {
             return;
         }
-        let Some((layer, object)) = self.selection_targets() else {
+        let targets = self.selection_list();
+        if targets.is_empty() {
             self.arm_pending(Pending::Copy);
             return;
-        };
-        if let Ok(copy) =
-            etcharion_ops::duplicate(&mut self.board, &mut self.history, layer, object)
-        {
-            self.selection = Some(Hit {
-                layer,
-                object: copy,
-            });
-            self.multi_selection.clear();
-            self.cursor.move_mode = true;
-            self.tool_mode = ToolMode::Select;
-            self.rebuild();
-            self.saved = Some(self.localizer.tr("status-copied"));
+        }
+        match etcharion_ops::duplicate_many(&mut self.board, &mut self.history, &targets) {
+            Ok(copies) if !copies.is_empty() => {
+                let mut hits: Vec<Hit> = copies
+                    .into_iter()
+                    .map(|(layer, object)| Hit { layer, object })
+                    .collect();
+                self.selection = hits.pop();
+                self.multi_selection = hits;
+                self.cursor.move_mode = true;
+                self.tool_mode = ToolMode::Select;
+                self.rebuild();
+                self.saved = Some(self.localizer.tr("status-copied"));
+            }
+            Ok(_) => {}
+            Err(error) => self.saved = Some(error.to_string()),
         }
     }
 

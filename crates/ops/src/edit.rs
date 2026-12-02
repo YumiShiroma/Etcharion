@@ -117,6 +117,7 @@ pub struct LibraryEdit {
 }
 
 mod align;
+mod copy;
 mod cut;
 mod error;
 mod flash;
@@ -132,6 +133,7 @@ mod voltage;
 mod width;
 
 pub use align::{AlignShift, align_layer};
+pub use copy::{duplicate, duplicate_many};
 pub use cut::{cut_region, cut_trace};
 pub use error::EditError;
 pub use flash::{draw_to_flash, place_flash};
@@ -653,55 +655,6 @@ pub fn translate(
     transform(board, history, "move", layer, objects, |point| {
         Point::new(point.x + dx, point.y + dy)
     })
-}
-
-/// Copies an object in place and returns the index of the copy.
-///
-/// The copy is the last object of the layer; selecting it lets the user drag it
-/// away. Undo truncates the layer back to its previous length.
-///
-/// # Errors
-///
-/// Returns [`EditError`] when the layer or the object is missing.
-pub fn duplicate(
-    board: &mut Board,
-    history: &mut History,
-    layer_index: usize,
-    object: usize,
-) -> Result<usize, EditError> {
-    let (layer, before) = capture_in(board, layer_index, object)?;
-    let base_len = layer.objects.len();
-    let attributes = before.object.attributes;
-
-    let layer = &mut board.layers[layer_index];
-    let holes = before.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    let copy = layer.add_object_with_polarity(
-        before.object.kind,
-        before.object.aperture,
-        before.object.width,
-        &before.points,
-        &holes,
-        before.object.clear,
-    );
-    let index = layer.objects.len() - 1;
-    if attributes != 0 {
-        layer.assign_attributes(index, attributes);
-    }
-    // The copy shares the points, so the hint still describes it.
-    layer.set_arc(index, before.object.arc);
-
-    history.push(Commit {
-        label: "copy".to_owned(),
-        base_len: vec![(layer_index, base_len)],
-        added: vec![Added {
-            layer: layer_index,
-            object: copy,
-            points: before.points,
-            holes: before.holes,
-        }],
-        ..Commit::default()
-    });
-    Ok(index)
 }
 
 /// Translates objects from any layer, as one undo step.

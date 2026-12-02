@@ -312,6 +312,47 @@ fn duplicate_appends_an_identical_object_and_undo_removes_it() {
 }
 
 #[test]
+fn duplicate_many_copies_two_objects_as_one_step() {
+    let mut board = board();
+    let mut second = Layer::new("b", LayerKind::Copper, LayerSide::Bottom);
+    second.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(200_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(2_000_000)),
+            Point::new(Nm::new(1_000_000), Nm::new(2_000_000)),
+        ],
+        &[],
+    );
+    board.push(second);
+    let mut history = History::new(10);
+
+    let copies = duplicate_many(&mut board, &mut history, &[(0, 0), (1, 0)]).unwrap();
+    assert_eq!(copies, vec![(0, 1), (1, 1)]);
+    assert_eq!(board.layers[0].objects.len(), 2);
+    assert_eq!(board.layers[1].objects.len(), 2);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1]),
+        board.layers[0].object_points(&board.layers[0].objects[0]),
+        "the first copy matches its object"
+    );
+    assert_eq!(
+        board.layers[1].object_points(&board.layers[1].objects[1]),
+        board.layers[1].object_points(&board.layers[1].objects[0]),
+        "the second copy matches its object"
+    );
+    assert_eq!(history.depth(), 1, "both copies are one undo step");
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+    assert_eq!(board.layers[1].objects.len(), 1);
+    history.redo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 2);
+    assert_eq!(board.layers[1].objects.len(), 2);
+}
+
+#[test]
 fn widen_changes_every_collected_object_in_one_step() {
     let mut board = Board::new();
     for (name, width) in [("top", 200_000), ("bottom", 300_000)] {

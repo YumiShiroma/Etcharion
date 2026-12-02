@@ -14,11 +14,6 @@ impl Shell {
         Picks::from_selection(self.selection, self.multi_selection.clone())
     }
 
-    /// Layer and object index of the current selection.
-    pub(crate) fn selection_targets(&self) -> Option<(usize, usize)> {
-        self.selection.map(|hit| (hit.layer, hit.object))
-    }
-
     /// Every selected object as `(layer, object)`, primary first.
     ///
     /// Multi-selection can span layers, so commands that move geometry take the
