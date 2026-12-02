@@ -261,6 +261,24 @@ fn prepare_board(board: &mut Board) {
     etcharion_model::order_for_render(board);
 }
 
+/// A sentence naming the layers the reader could not type.
+///
+/// A fabrication folder carries the function in its names, and every exporter
+/// spells it differently; when none of the known spellings match, the layer is
+/// kept as `Other` and the operator has to say what it is. Saying so in the load
+/// summary is the difference between a wrong picture and a question.
+fn untyped_note(board: &Board) -> String {
+    let untyped = board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == etcharion_model::LayerKind::Other)
+        .count();
+    if untyped == 0 {
+        return String::new();
+    }
+    format!("\n{untyped} layers are not typed — set their function in the layer table")
+}
+
 /// Lets a mechanical frame stand in for a board outline the set does not have.
 ///
 /// Altium writes the board shape on the keep-out layer (`.GKO`) when it can,
@@ -613,11 +631,12 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     }
     etcharion_model::order_for_render(&mut board);
     let summary = format!(
-        "\n{} paths, {} layers, {} objects, {} components",
+        "\n{} paths, {} layers, {} objects, {} components{}",
         paths.len(),
         board.layers.len(),
         board.object_count(),
-        board.components.len()
+        board.components.len(),
+        untyped_note(&board),
     );
     Ok(Loaded::new(
         board,
@@ -665,11 +684,12 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
     }
 
     let summary = format!(
-        "\n{} layers, {} objects, {} unknown macros, {} unsupported commands",
+        "\n{} layers, {} objects, {} unknown macros, {} unsupported commands{}",
         board.layers.len(),
         board.object_count(),
         unknown_macros,
         unsupported,
+        untyped_note(&board),
     );
 
     let board_name = document_name(path);
@@ -844,6 +864,23 @@ mod tests {
             board.push(layer);
         }
         board
+    }
+
+    #[test]
+    fn the_load_summary_asks_about_layers_it_could_not_type() {
+        let mut board = Board::new();
+        board.push(etcharion_model::Layer::new(
+            "board.gbr",
+            etcharion_model::LayerKind::Other,
+            etcharion_model::LayerSide::None,
+        ));
+        assert!(
+            board.layers[0].kind() == etcharion_model::LayerKind::Other,
+            "the fixture is an untyped layer"
+        );
+        assert!(untyped_note(&board).contains("not typed"));
+        board.layers[0].ty = etcharion_model::LayerType::Top;
+        assert!(untyped_note(&board).is_empty());
     }
 
     #[test]
