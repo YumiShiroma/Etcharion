@@ -116,32 +116,6 @@ impl eframe::App for Shell {
 }
 
 impl Shell {
-    /// The status-line sentence for a settings or book write that failed.
-    pub(crate) fn settings_write_failed(&self, error: &str) -> String {
-        self.localizer.tr_args(
-            "status-settings-write-failed",
-            &[("error", error.to_owned())],
-        )
-    }
-
-    /// Names a refused write; a successful one leaves the line as it was.
-    pub(crate) fn report_write(&mut self, write: Result<(), String>) {
-        if let Err(error) = write {
-            self.saved = Some(self.settings_write_failed(&error));
-        }
-    }
-
-    /// Writes the layout now, for a path that closes or restarts the window.
-    ///
-    /// Best effort: the caller goes on, but a refused write is named on the
-    /// status line instead of being dropped.
-    pub(crate) fn save_layout_now(&mut self) {
-        let write = self.layout.save();
-        self.report_write(write);
-    }
-}
-
-impl Shell {
     /// Timing, theme, jobs, dropped files and shortcuts.
     fn frame_start(&mut self, ui: &mut egui::Ui) {
         let now = Instant::now();
@@ -840,7 +814,7 @@ impl Shell {
             self.files.loader.started = None;
             self.files.loader.paths.clear();
             self.files.dialog = FileDialog::None;
-            self.saved = Some(self.localizer.tr("status-cancelled").to_owned());
+            self.saved = Some(self.localizer.tr("status-cancelled"));
         }
         // The spinner animates, so the empty window keeps repainting while the
         // worker reads.
@@ -923,7 +897,7 @@ impl Shell {
             self.files.writer.progress = None;
             self.files.writer.label = None;
             self.files.writer.started = None;
-            self.saved = Some(self.localizer.tr("status-cancelled").to_owned());
+            self.saved = Some(self.localizer.tr("status-cancelled"));
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
     }
@@ -934,21 +908,27 @@ impl Shell {
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
         self.layout.panel_spec = self.editors.panel_spec.clone();
-        if self.layout != self.persisted && self.unsaved.as_ref() != Some(&self.layout) {
-            let path = crate::layout::config_path();
-            let write = crate::layout_io::save_automatically(
-                &self.layout,
-                &mut self.persisted,
-                path.as_deref(),
-            );
-            if let Err(error) = write {
-                // `persisted` still holds the copy on disk, so the guard above
-                // retries on the next edit rather than on every frame.
-                self.saved = Some(self.settings_write_failed(&error));
-                self.unsaved = Some(self.layout.clone());
-            } else {
-                self.unsaved = None;
+        let now = ui.ctx().input(|input| input.time);
+        match crate::layout_io::save_when_settled(
+            &self.layout,
+            &mut self.layout_save.persisted,
+            &self.layout_save.unsaved,
+            &mut self.layout_save.settle,
+            now,
+        ) {
+            crate::layout_io::Settle::Waiting(wait) => {
+                // An idle window still has to wake once the window closes.
+                ui.ctx()
+                    .request_repaint_after(Duration::from_secs_f64(wait));
             }
+            crate::layout_io::Settle::Refused(error) => {
+                // `persisted` still holds the copy on disk, so the guard in
+                // `save_when_settled` retries on the next edit.
+                self.saved = Some(self.settings_write_failed(&error));
+                self.layout_save.unsaved = Some(self.layout.clone());
+            }
+            crate::layout_io::Settle::Written => self.layout_save.unsaved = None,
+            crate::layout_io::Settle::Clean => {}
         }
 
         if finish_frame(ui.ctx(), self.frame.exit_after, self.frame.frames) {

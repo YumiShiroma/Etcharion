@@ -93,7 +93,7 @@ impl Shell {
         // out and the old `status-busy` sentence does not say the file was
         // left alone.
         if self.files.busy() {
-            self.saved = Some(self.localizer.tr("status-save-refused").to_owned());
+            self.saved = Some(self.localizer.tr("status-save-refused"));
             return false;
         }
         let started = self.write_board_in_background(source, move |board| {
@@ -116,7 +116,7 @@ impl Shell {
             })
         });
         if !started {
-            self.saved = Some(self.localizer.tr("status-save-refused").to_owned());
+            self.saved = Some(self.localizer.tr("status-save-refused"));
         }
         started
     }
@@ -162,7 +162,7 @@ impl Shell {
         + 'static,
     ) -> bool {
         if self.files.writer.rx.is_some() || self.files.loader.rx.is_some() {
-            self.saved = Some(self.localizer.tr("status-busy").to_owned());
+            self.saved = Some(self.localizer.tr("status-busy"));
             return false;
         }
         self.files.writer.progress = Some(std::sync::Arc::clone(&progress));
@@ -182,7 +182,7 @@ impl Shell {
         match spawned {
             Ok(_) => {
                 self.files.writer.rx = Some(rx);
-                self.saved = Some(self.localizer.tr("status-writing").to_owned());
+                self.saved = Some(self.localizer.tr("status-writing"));
                 true
             }
             Err(error) => {
@@ -235,7 +235,7 @@ impl Shell {
             Ok(Err(message)) => {
                 let message = self.privacy.redact(&message);
                 self.saved = Some(if message == "cancelled" {
-                    self.localizer.tr("status-cancelled").to_owned()
+                    self.localizer.tr("status-cancelled")
                 } else {
                     message
                 });
@@ -248,7 +248,7 @@ impl Shell {
                 // The worker is gone with no result: clear the card too, or its
                 // spinner and 100 ms repaint outlive the write for the session.
                 self.files.writer.clear();
-                self.saved = Some(self.localizer.tr("status-write-lost").to_owned());
+                self.saved = Some(self.localizer.tr("status-write-lost"));
             }
         }
     }

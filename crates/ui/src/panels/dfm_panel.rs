@@ -40,11 +40,11 @@ fn source_text(row: &LimitRow, localizer: &Localizer) -> String {
 /// The age of the report in the kicker: just now, minutes, hours or days.
 fn age_text(age: Option<Duration>, localizer: &Localizer) -> String {
     let Some(age) = age else {
-        return localizer.tr("dfm-panel-just-now").to_owned();
+        return localizer.tr("dfm-panel-just-now");
     };
     let seconds = age.as_secs();
     if seconds < 60 {
-        localizer.tr("dfm-panel-just-now").to_owned()
+        localizer.tr("dfm-panel-just-now")
     } else if seconds < 3_600 {
         localizer.tr_args(
             "dfm-panel-minutes-ago",
@@ -150,14 +150,14 @@ fn netlist_line(
             Some(etcharion_model::NetSource::Extracted) => {
                 localizer.tr_args("dfm-panel-netlist-extracted", &[("count", count)])
             }
-            None => localizer.tr("dfm-nets-needed").to_owned(),
+            None => localizer.tr("dfm-nets-needed"),
         };
     }
     if let Some(name) = attachment {
         return localizer.tr_args("dfm-panel-netlist-attached", &[("name", name.to_owned())]);
     }
     nets.map_or_else(
-        || localizer.tr("dfm-nets-needed").to_owned(),
+        || localizer.tr("dfm-nets-needed"),
         |count| {
             localizer.tr_args(
                 "dfm-panel-netlist-extracted",

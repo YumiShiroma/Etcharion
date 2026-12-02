@@ -9,8 +9,8 @@
 //! The file is `%LOCALAPPDATA%\etcharion\startup.log` on Windows and
 //! `$XDG_STATE_HOME/etcharion/startup.log` (or
 //! `~/.local/state/etcharion/startup.log`) elsewhere. Every line is written and
-//! flushed at once, so a release build with `panic = "abort"` still leaves the
-//! panic line on disk.
+//! flushed at once, so the panic hook's line reaches the disk before the
+//! release profile unwinds.
 
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -188,7 +188,7 @@ pub fn panic(info: &std::panic::PanicHookInfo<'_>) {
 /// Installs a hook that logs the panic, then runs the default hook.
 ///
 /// The write and flush happen inside `panic`, before the default hook, so the
-/// log exists even when the release profile aborts on the panic.
+/// log exists before the release profile unwinds.
 pub fn install_panic_hook() {
     let default = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {

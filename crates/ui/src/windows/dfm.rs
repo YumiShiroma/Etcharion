@@ -152,6 +152,56 @@ pub(crate) fn severity_buttons(
     chosen
 }
 
+/// The checklist's rows after the filter and the search, kept until they move.
+///
+/// The checklist, the finding card and the step buttons all ask for the list in
+/// one frame; walking every finding once per ask rebuilt the same `Vec`. The
+/// report epoch names the report, so a new report with the same findings is a
+/// new key, exactly as the folded groups treat it.
+#[derive(Default)]
+pub(crate) struct FilteredFindings {
+    /// Report the list was folded from; `None` before a report.
+    epoch: Option<u64>,
+    /// Severity and rule in force when it was folded.
+    filter: DfmFilter,
+    /// Search text in force when it was folded, as typed.
+    search: String,
+    /// Indices of the findings the filter and search keep, in report order.
+    listed: Arc<Vec<usize>>,
+}
+
+impl FilteredFindings {
+    /// The kept finding indices for these inputs, folded once while they hold.
+    pub(crate) fn list(
+        &mut self,
+        epoch: u64,
+        filter: &DfmFilter,
+        search: &str,
+        text: &[String],
+        report: &etcharion_dfm::Report,
+    ) -> Arc<Vec<usize>> {
+        if self.epoch == Some(epoch) && self.filter == *filter && self.search == search {
+            return Arc::clone(&self.listed);
+        }
+        let needle = search.trim().to_lowercase();
+        let listed = report
+            .findings
+            .iter()
+            .enumerate()
+            .filter(|(index, finding)| {
+                crate::shell::finding_kept(*index, finding, filter, &needle, text)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        self.epoch = Some(epoch);
+        self.filter = filter.clone();
+        self.search.clear();
+        self.search.push_str(search);
+        self.listed = Arc::new(listed);
+        Arc::clone(&self.listed)
+    }
+}
+
 /// Error Explorer state: the search field and the waivers of this session.
 #[derive(Default)]
 pub(crate) struct DfmUi {
@@ -214,6 +264,8 @@ pub(crate) struct DfmUi {
     pub(crate) report_epoch: u64,
     /// The rules that fire most often, folded once per report.
     pub(crate) top_rules: TopRules,
+    /// The rows the checklist keeps, folded once per report, filter and query.
+    pub(crate) listed: FilteredFindings,
     /// When the report on screen was installed, for the kicker's age.
     pub(crate) report_at: Option<std::time::Instant>,
     /// When this board was last checked, kept after the report is cleared so

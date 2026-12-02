@@ -10,7 +10,7 @@ fn saved_status(options: &ViewOptions, localizer: &Localizer) -> Option<String> 
     options
         .path
         .is_none()
-        .then(|| localizer.tr("status-no-board").to_owned())
+        .then(|| localizer.tr("status-no-board"))
 }
 
 impl Shell {
@@ -171,8 +171,7 @@ impl Shell {
             orbit_zoom: 1.0,
             origins_ui: origins_ui::OriginsUi::default(),
             applied_theme: None,
-            persisted: layout.clone(),
-            unsaved: None,
+            layout_save: LayoutSave::new(&layout),
             applied: layout.clone(),
             workspace_name: String::new(),
             workspaces: WorkspaceBook::load(),

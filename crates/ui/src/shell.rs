@@ -3,6 +3,7 @@
 //! `lib.rs` keeps the types and `new`; everything that mutates or measures the
 //! shell after construction lives here.
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use super::*;
@@ -325,26 +326,44 @@ impl Shell {
     }
 
     /// Findings that pass the checklist's filter and search, in report order.
-    pub(crate) fn filtered_findings(&self) -> Vec<usize> {
+    ///
+    /// The list is folded once per report, filter and query and shared, since
+    /// the checklist and the finding card both draw from it in one frame.
+    pub(crate) fn filtered_findings(&mut self) -> Arc<Vec<usize>> {
         let Some(report) = self.dfm.as_ref() else {
-            return Vec::new();
+            return Arc::new(Vec::new());
         };
-        let needle = self.ui.dfm.search.trim().to_lowercase();
-        report
-            .findings
-            .iter()
-            .enumerate()
-            .filter(|(index, finding)| {
-                finding_kept(
-                    *index,
-                    finding,
-                    &self.ui.dfm.filter,
-                    &needle,
-                    &self.ui.dfm.search_text,
-                )
-            })
-            .map(|(index, _)| index)
-            .collect()
+        self.ui.dfm.listed.list(
+            self.ui.dfm.report_epoch,
+            &self.ui.dfm.filter,
+            &self.ui.dfm.search,
+            &self.ui.dfm.search_text,
+            report,
+        )
+    }
+
+    /// The status-line sentence for a settings or book write that failed.
+    pub(crate) fn settings_write_failed(&self, error: &str) -> String {
+        self.localizer.tr_args(
+            "status-settings-write-failed",
+            &[("error", error.to_owned())],
+        )
+    }
+
+    /// Names a refused write; a successful one leaves the line as it was.
+    pub(crate) fn report_write(&mut self, write: Result<(), String>) {
+        if let Err(error) = write {
+            self.saved = Some(self.settings_write_failed(&error));
+        }
+    }
+
+    /// Writes the layout now, for a path that closes or restarts the window.
+    ///
+    /// Best effort: the caller goes on, but a refused write is named on the
+    /// status line instead of being dropped.
+    pub(crate) fn save_layout_now(&mut self) {
+        let write = self.layout.save();
+        self.report_write(write);
     }
 
     /// Empties the finding card and ends the focus it had on the board.

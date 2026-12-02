@@ -131,7 +131,7 @@ fn header_state_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
             .to_owned();
     }
     view.last_run_age.map_or_else(
-        || localizer.tr("dfm-panel-not-run").to_owned(),
+        || localizer.tr("dfm-panel-not-run"),
         |age| age_text(Some(age), localizer),
     )
 }
@@ -201,7 +201,7 @@ fn result_meta_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
 /// `634 nets imported`, `368 extracted` or `no netlist`, from the report.
 fn result_net_text(report: Option<&etcharion_dfm::Report>, localizer: &Localizer) -> String {
     let Some(report) = report else {
-        return localizer.tr("dfm-panel-no-netlist").to_owned();
+        return localizer.tr("dfm-panel-no-netlist");
     };
     match report.net_source {
         Some(etcharion_model::NetSource::Imported) => localizer.tr_args(
@@ -212,7 +212,7 @@ fn result_net_text(report: Option<&etcharion_dfm::Report>, localizer: &Localizer
             "dfm-panel-netlist-extracted",
             &[("count", report.nets.to_string())],
         ),
-        None => localizer.tr("dfm-panel-no-netlist").to_owned(),
+        None => localizer.tr("dfm-panel-no-netlist"),
     }
 }
 
@@ -711,7 +711,7 @@ fn setup_meta_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
             }
         }
     } else {
-        parts.push(localizer.tr("dfm-panel-no-profile").to_owned());
+        parts.push(localizer.tr("dfm-panel-no-profile"));
     }
     if let Some(count) = view.nets {
         parts.push(localizer.tr_args(
@@ -965,7 +965,7 @@ fn footer(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, view: &PanelVi
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let text = if view.report.is_none() {
-                localizer.tr("dfm-panel-no-report").to_owned()
+                localizer.tr("dfm-panel-no-report")
             } else {
                 header_state_text(view, localizer)
             };
@@ -979,5 +979,5 @@ fn footer(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, view: &PanelVi
 
 /// The stale report note, present only when the board moved after the run.
 pub(super) fn stale_note(stale: bool, localizer: &Localizer) -> Option<String> {
-    stale.then(|| localizer.tr("dfm-stale").to_owned())
+    stale.then(|| localizer.tr("dfm-stale"))
 }

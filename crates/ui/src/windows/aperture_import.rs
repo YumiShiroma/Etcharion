@@ -159,8 +159,7 @@ impl Shell {
         }) {
             IoStart::Started => {}
             IoStart::Busy => {
-                self.editors.aperture_state.import.note =
-                    Some(self.localizer.tr("status-busy").to_owned());
+                self.editors.aperture_state.import.note = Some(self.localizer.tr("status-busy"));
             }
             IoStart::Failed(error) => {
                 self.editors.aperture_state.import.note = Some(format!("read: {error}"));

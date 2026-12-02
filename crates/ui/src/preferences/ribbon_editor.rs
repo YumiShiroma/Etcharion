@@ -122,7 +122,7 @@ impl Shell {
             });
             if confirmed && self.preferences.reset_ribbon_all.take() {
                 ribbon::reset_unsaved(&mut self.layout);
-                self.saved = Some(self.localizer.tr("prefs-ribbon-reset-all-done").to_owned());
+                self.saved = Some(self.localizer.tr("prefs-ribbon-reset-all-done"));
             }
             if cancelled {
                 self.preferences.reset_ribbon_all.cancel();

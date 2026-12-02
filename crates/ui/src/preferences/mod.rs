@@ -686,7 +686,7 @@ impl Shell {
         };
         let (outcome, closes) = apply_and_close(&self.layout, &mut self.applied, &path, now_secs());
         if outcome.ok() {
-            self.persisted = self.layout.clone();
+            self.layout_save.persisted = self.layout.clone();
         }
         self.report_apply(outcome);
         closes
@@ -706,7 +706,7 @@ impl Shell {
         reset_settings(&mut self.layout);
         self.theme = Theme::from_name(&self.layout.theme);
         self.preferences.apply_note = None;
-        self.saved = Some(self.localizer.tr("prefs-reset-done").to_owned());
+        self.saved = Some(self.localizer.tr("prefs-reset-done"));
     }
 
     fn prefs_hint(&self, ui: &mut egui::Ui, key: &str) {

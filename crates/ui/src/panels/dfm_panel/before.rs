@@ -133,12 +133,12 @@ fn run_meta_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
 /// One note under the action: the netlist it holds, or the profile it needs.
 fn run_note_text(view: &PanelView<'_>, localizer: &Localizer) -> String {
     if view.profile.is_none() {
-        return localizer.tr("dfm-panel-run-note-no-profile").to_owned();
+        return localizer.tr("dfm-panel-run-note-no-profile");
     }
     if let Some(name) = view.attachment {
         return localizer.tr_args("dfm-panel-run-note-attached", &[("name", name.to_owned())]);
     }
-    localizer.tr("dfm-panel-run-note-extracted").to_owned()
+    localizer.tr("dfm-panel-run-note-extracted")
 }
 
 /// The wide amber action: the label over its sub-line, full width of the dock.

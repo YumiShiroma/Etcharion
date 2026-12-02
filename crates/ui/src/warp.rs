@@ -121,7 +121,7 @@ impl Shell {
                 startup::note(
                     "warp: helper disabled for the session after two moves that did not land",
                 );
-                self.saved = Some(self.localizer.tr("status-warp-disabled").to_owned());
+                self.saved = Some(self.localizer.tr("status-warp-disabled"));
             }
         }
         let Some(target) = settlement.target else {

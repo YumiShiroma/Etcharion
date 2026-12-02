@@ -735,6 +735,34 @@ impl ShellUi {
     }
 }
 
+/// The layout on disk and the changes that are not there yet.
+///
+/// Automatic saves move `persisted`; only that baseline decides whether an
+/// edit still owes a write. `unsaved` is the exact layout the last automatic
+/// save refused, so the end of a frame reports the failure once and retries
+/// only when the layout changes instead of on every frame. `settle` holds a
+/// change until it has stood still, with the instant it was last seen in the
+/// frame context's seconds.
+pub(crate) struct LayoutSave {
+    /// The copy the settings file holds; a write moves it only when it worked.
+    pub(crate) persisted: Layout,
+    /// The layout the last automatic save refused, if it is still current.
+    pub(crate) unsaved: Option<Layout>,
+    /// The change waiting for the debounce to close, and when it last moved.
+    pub(crate) settle: Option<(Layout, f64)>,
+}
+
+impl LayoutSave {
+    /// Starts a session whose file already holds `layout`.
+    pub(crate) fn new(layout: &Layout) -> Self {
+        Self {
+            persisted: layout.clone(),
+            unsaved: None,
+            settle: None,
+        }
+    }
+}
+
 struct Shell {
     localizer: Localizer,
     open: OpenHook,
@@ -823,11 +851,8 @@ struct Shell {
     /// Armed origin and datum dialog.
     origins_ui: origins_ui::OriginsUi,
     applied_theme: Option<Theme>,
-    persisted: Layout,
-    /// The exact layout the last automatic save refused. The end of a frame
-    /// reports the failure once and retries only when the layout changes, so a
-    /// read-only settings folder does not become a write per frame.
-    unsaved: Option<Layout>,
+    /// The layout on disk, the failed write and the change waiting to settle.
+    layout_save: LayoutSave,
     /// The layout the person last confirmed with **Apply**, or the startup one.
     /// Automatic saves move `persisted`; only this baseline decides whether
     /// Apply is still offered.

@@ -304,7 +304,7 @@ pub(super) fn later_card(
         egui::StrokeKind::Inside,
     );
     let pad = 9.0;
-    let title = localizer.tr("export-ncmill").to_owned();
+    let title = localizer.tr("export-ncmill");
     painter.text(
         egui::pos2(rect.left() + pad, rect.top() + pad),
         egui::Align2::LEFT_TOP,

@@ -401,8 +401,7 @@ impl Shell {
             && etcharion_ops::delete_library_item(&mut self.board, &mut self.history, &id)
         {
             self.editors.aperture_state.manager.selection = None;
-            self.editors.aperture_state.manager.note =
-                Some(self.localizer.tr("aperture-deleted").to_owned());
+            self.editors.aperture_state.manager.note = Some(self.localizer.tr("aperture-deleted"));
         }
         if confirmed || cancelled {
             self.editors.aperture_state.manager.delete_confirm = None;

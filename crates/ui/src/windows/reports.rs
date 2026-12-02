@@ -227,7 +227,7 @@ impl Shell {
             IoResult::ReportPrinted { rows, result }
         }) {
             IoStart::Started => {}
-            IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy").to_owned()),
+            IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy")),
             IoStart::Failed(error) => self.saved = Some(format!("print: {error}")),
         }
     }
@@ -260,7 +260,7 @@ impl Shell {
             }
         }) {
             IoStart::Started => {}
-            IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy").to_owned()),
+            IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy")),
             IoStart::Failed(error) => self.saved = Some(format!("report: {error}")),
         }
     }

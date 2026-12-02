@@ -1,7 +1,42 @@
 //! The end of a frame asks for another only when the loop owes one.
 
 use super::*;
+use crate::layout_io::due;
 use egui_kittest::Harness;
+
+#[test]
+fn a_layout_change_waits_for_the_debounce_window() {
+    let changed = 10.0;
+    assert!(
+        !due(changed + 0.1, changed, true),
+        "a change wrote before the window closed"
+    );
+    assert!(!due(changed + 0.39, changed, true));
+    assert!(
+        due(changed + 0.4, changed, true),
+        "a settled change never wrote"
+    );
+}
+
+#[test]
+fn a_second_change_moves_the_deadline() {
+    let first = 10.0;
+    let second = first + 0.3;
+    assert!(due(first + 0.4, first, true), "the first deadline came");
+    assert!(
+        !due(first + 0.4, second, true),
+        "the old deadline ignored the second change"
+    );
+    assert!(
+        due(second + 0.4, second, true),
+        "the moved deadline never wrote"
+    );
+}
+
+#[test]
+fn a_clean_layout_is_never_due() {
+    assert!(!due(100.0, 0.0, false));
+}
 
 #[test]
 fn an_idle_frame_asks_for_no_repaint() {

@@ -149,6 +149,72 @@ pub(crate) fn save_automatically(
     Ok(())
 }
 
+/// How long a layout change must stand still before it is written.
+pub(crate) const LAYOUT_SETTLE: f64 = 0.4;
+
+/// Whether a dirty layout has settled long enough to write.
+///
+/// `last_write` is the instant of the last observed change (or the write that
+/// ended it), in the frame context's seconds. A further change moves it, so
+/// the deadline moves with the edit; an unchanged dirty layout reaches it
+/// exactly once.
+pub(crate) fn due(now: f64, last_write: f64, dirty: bool) -> bool {
+    dirty && now - last_write >= LAYOUT_SETTLE
+}
+
+/// What the end of a frame did with a layout change.
+pub(crate) enum Settle {
+    /// The layout matches the file, or a refused copy is waiting for an edit.
+    Clean,
+    /// The change has not stood still long enough; wait this many seconds.
+    Waiting(f64),
+    /// The write landed and `persisted` is the new copy.
+    Written,
+    /// The write was refused; the caller reports it and keeps the retry.
+    Refused(String),
+}
+
+/// Saves a changed layout once it has settled, or says how long to wait.
+///
+/// A drag changes a field on every frame; writing each one would rewrite
+/// `layout.json` many times a second. The change is held until it has stood
+/// still for [`LAYOUT_SETTLE`], and a refused write keeps the existing retry:
+/// `unsaved` names the refused copy, so no frame tries again until the layout
+/// moves.
+pub(crate) fn save_when_settled(
+    layout: &Layout,
+    persisted: &mut Layout,
+    unsaved: &Option<Layout>,
+    settle: &mut Option<(Layout, f64)>,
+    now: f64,
+) -> Settle {
+    if layout == persisted || unsaved.as_ref() == Some(layout) {
+        *settle = None;
+        return Settle::Clean;
+    }
+    let at = match settle.as_ref().filter(|(seen, _)| seen == layout) {
+        Some((_, at)) => *at,
+        None => {
+            *settle = Some((layout.clone(), now));
+            now
+        }
+    };
+    if !due(now, at, true) {
+        return Settle::Waiting((LAYOUT_SETTLE - (now - at)).max(0.0));
+    }
+    let path = config_path();
+    match save_automatically(layout, persisted, path.as_deref()) {
+        Ok(()) => {
+            *settle = None;
+            Settle::Written
+        }
+        Err(error) => {
+            *settle = None;
+            Settle::Refused(error)
+        }
+    }
+}
+
 /// Writes a JSON book through a temporary file and renames it into place.
 ///
 /// A full disk or a refused permission therefore leaves the previous book

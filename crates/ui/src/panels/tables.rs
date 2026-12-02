@@ -298,6 +298,7 @@ impl Shell {
     /// Flattening costs one index per row and formats nothing, so the order,
     /// the group headers and the clicks are the ones the nested loops produced.
     pub(crate) fn table_findings(&mut self, ui: &mut egui::Ui) {
+        let included = self.filtered_findings();
         let Some(report) = self.dfm.as_ref() else {
             ui.weak(self.localizer.tr("panel-run-dfm"));
             return;
@@ -306,7 +307,6 @@ impl Shell {
             ui.weak(self.localizer.tr("status-clean"));
             return;
         }
-        let included = self.filtered_findings();
         if included.is_empty() {
             ui.weak(self.localizer.tr("dfm-filter-empty"));
             return;
@@ -326,7 +326,7 @@ impl Shell {
             &self.ui.dfm.filter,
             &self.ui.dfm.search,
             report,
-            &included,
+            included.as_slice(),
         );
         let open = self.ui.dfm.open_rule.clone();
         let rows = finding_rows(

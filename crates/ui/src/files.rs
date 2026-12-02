@@ -418,7 +418,7 @@ impl Shell {
             }
             Some(IoResult::Apertures { path, result }) => self.apply_imported(&path, result),
             Some(IoResult::Lost) => {
-                self.saved = Some(self.localizer.tr("status-io-lost").to_owned());
+                self.saved = Some(self.localizer.tr("status-io-lost"));
             }
             Some(IoResult::Crashed(error)) => {
                 self.saved = Some(self.privacy.redact(&error));
@@ -612,7 +612,7 @@ impl Shell {
         };
         self.disarm_warp();
         if self.files.loader.rx.is_some() {
-            self.saved = Some(self.localizer.tr("status-loading").to_owned());
+            self.saved = Some(self.localizer.tr("status-loading"));
             return;
         }
         let (tx, rx) = crossbeam_channel::bounded(1);
@@ -646,7 +646,7 @@ impl Shell {
         self.files.loader.label = Some(self.status_path(&first));
         self.files.loader.rx = Some(rx);
         self.files.loader.started = Some(std::time::Instant::now());
-        self.saved = Some(self.localizer.tr("status-loading").to_owned());
+        self.saved = Some(self.localizer.tr("status-loading"));
     }
 
     /// Installs a finished load, or reports why it failed.
@@ -691,7 +691,7 @@ impl Shell {
                 self.files.loader.rx = Some(receiver);
             }
             Err(crossbeam_channel::TryRecvError::Disconnected) => {
-                self.saved = Some(self.localizer.tr("status-load-lost").to_owned());
+                self.saved = Some(self.localizer.tr("status-load-lost"));
                 self.files.loader.label = None;
                 self.files.loader.started = None;
                 self.files.loader.paths.clear();

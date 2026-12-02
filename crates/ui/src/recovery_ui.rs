@@ -409,7 +409,7 @@ impl Shell {
         self.gpu_watch
             .note("relaunch", &format!("blocked {reason}"));
         if reason == relaunch::ENTRY_IN_PROGRESS {
-            self.saved = Some(self.localizer.tr("status-renderer-restarted").to_owned());
+            self.saved = Some(self.localizer.tr("status-renderer-restarted"));
         }
     }
 
