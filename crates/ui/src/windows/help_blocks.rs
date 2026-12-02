@@ -384,6 +384,7 @@ const STENCIL: Page = p(
                 "help-stencil-job-step-1",
                 "help-stencil-job-step-2",
                 "help-stencil-job-step-3",
+                "help-stencil-job-step-4",
             ],
             &[(HelpClip::StencilAperture, 2)],
         ),

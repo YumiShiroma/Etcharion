@@ -57,8 +57,9 @@ frame.
 The Stencil panel carries the frame card above `Layers`: a thumbnail of the
 contour with a centre cross, the frame's name, its size (`737.00 × 737.00 mm ·
 corner 1.00 mm`), and `origin centre · in the export on`, with `Library…` and
-`Import…`. The `×` on the card puts the frame aside: the canvas, the export and
-the `Frame` row stop using it, and the entry stays in the library. The card says
+`Import…`. The `Don't use` button puts the frame aside: the canvas and the export
+stop using it, the `Frame` row leaves the list, and the entry stays in the
+library. The card says
 that the eye on the `Frame` row hides the frame from the canvas and the export
 without forgetting the choice.
 
