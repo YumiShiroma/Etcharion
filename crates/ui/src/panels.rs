@@ -12,7 +12,7 @@ mod inspector;
 pub(crate) mod layers;
 mod modes;
 mod net;
-mod panel_mode;
+pub(crate) mod panel_mode;
 mod parts_table;
 mod sections;
 mod status;

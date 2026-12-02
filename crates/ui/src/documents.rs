@@ -264,6 +264,15 @@ impl Shell {
         if target == self.ui.documents.active {
             return;
         }
+        // A tab tool belongs to the panel and stages its edit in the
+        // specification. Cancel it while the panel is still in front, so a drag
+        // is restored and the rebuilt board is the one that gets parked.
+        if super::panels::panel_mode::tabs_actions::switch_cancels_panel_tool(
+            target,
+            self.ui.documents.active,
+        ) {
+            self.cancel_panel_tool();
+        }
         if target == DocumentId::Panel {
             self.leave_editing();
         }
@@ -331,13 +340,6 @@ impl Shell {
         // A report names the document it was built from, so it follows the
         // switch instead of keeping the parked board's rows.
         self.refresh_open_report();
-        // A tab tool belongs to the panel document. Leaving it has to drop
-        // the arm: on the source board the tool would keep eating clicks for
-        // tabs that document does not have.
-        if !self.tab_tools_in_front() && self.ui.tab.armed_tool().is_some() {
-            self.ui.tab.cancel(&mut self.editors.panel_spec);
-            self.refresh_overlay();
-        }
     }
 
     /// Whether a panel exists, parked or in front.

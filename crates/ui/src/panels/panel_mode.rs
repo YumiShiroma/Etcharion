@@ -12,7 +12,7 @@ use etcharion_ops::{FiducialSides, FrameAttachment, PanelMetrics, PanelSummary, 
 mod result;
 mod settings;
 mod tabs;
-mod tabs_actions;
+pub(crate) mod tabs_actions;
 
 pub(crate) use tabs::{PanelTool, TabSelection, TabTool};
 
@@ -97,7 +97,9 @@ impl Shell {
 mod tests {
     use super::*;
     use crate::documents::DocumentId;
-    use crate::panels::panel_mode::tabs_actions::tab_tools_own_document;
+    use crate::panels::panel_mode::tabs_actions::{
+        switch_cancels_panel_tool, tab_tools_own_document,
+    };
 
     #[test]
     fn the_array_step_starts_open() {
@@ -116,5 +118,27 @@ mod tests {
         assert!(!tab_tools_own_document(DocumentId::Source, true));
         assert!(!tab_tools_own_document(DocumentId::Panel, false));
         assert!(tab_tools_own_document(DocumentId::Panel, true));
+    }
+
+    #[test]
+    fn leaving_the_panel_cancels_its_tool() {
+        // Panel → Source drops the arm before the boards swap.
+        assert!(switch_cancels_panel_tool(
+            DocumentId::Source,
+            DocumentId::Panel
+        ));
+        // Source → Panel and a switch to the document already in front do not.
+        assert!(!switch_cancels_panel_tool(
+            DocumentId::Panel,
+            DocumentId::Source
+        ));
+        assert!(!switch_cancels_panel_tool(
+            DocumentId::Source,
+            DocumentId::Source
+        ));
+        assert!(!switch_cancels_panel_tool(
+            DocumentId::Panel,
+            DocumentId::Panel
+        ));
     }
 }

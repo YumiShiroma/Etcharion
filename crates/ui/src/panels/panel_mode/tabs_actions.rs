@@ -155,6 +155,14 @@ pub(crate) fn tab_tools_own_document(active: DocumentId, has_panel: bool) -> boo
     active == DocumentId::Panel && has_panel
 }
 
+/// Whether a document switch leaves the panel and must cancel its tool first.
+///
+/// The reverse switch arms nothing; cancelling on it would drop a pick set the
+/// panel still needs.
+pub(crate) fn switch_cancels_panel_tool(target: DocumentId, active: DocumentId) -> bool {
+    target == DocumentId::Source && active == DocumentId::Panel
+}
+
 impl Shell {
     /// Whether the tab tools own the keys and the menu right now.
     pub(crate) fn tab_tools_in_front(&self) -> bool {
