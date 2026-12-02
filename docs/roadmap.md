@@ -1096,3 +1096,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1036 | **done** — deleting a part and the footprint editor are documented |
 | 0.0.1037 | **done** — every window title must be named in a Help topic, or the gate fails |
 | 0.0.1038 | **done** — the ribbon lights for every armed command and no longer draws a tooltip |
+| 0.0.1039 | **done** — layout writes are debounced and the DFM list and translations stop allocating per call |
+| 0.0.1040 | **done** — ribbon hover hints are back and Measure and Trim no longer open an empty options strip |
