@@ -424,11 +424,13 @@ fn drawing_the_window_leaves_the_board_revision_alone() {
                 "en",
             );
             egui::ScrollArea::vertical().show(ui, |ui| {
-                header(ui, &mut probe.board, &probe.view, &probe.localizer);
-                rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
-                actions(ui, &probe.view, &mut probe.board, &probe.localizer);
-                issues(ui, &probe.view);
-                preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer);
+                window_body(
+                    ui,
+                    &mut probe.board,
+                    &mut probe.view,
+                    crate::Theme::Dark,
+                    &probe.localizer,
+                );
             });
         },
         Probe::new(10),
@@ -442,6 +444,100 @@ fn drawing_the_window_leaves_the_board_revision_alone() {
         "no frame takes a mutable borrow of the board"
     );
     assert_eq!(harness.state().view.built, 0, "the copy is not rebuilt");
+}
+
+#[test]
+fn a_through_hole_fills_the_transitions_block() {
+    let mut board = board(4);
+    for layer in &mut board.layers {
+        let code = layer.alloc_aperture(ApertureShape::Circle {
+            diameter: Nm::new(1_500_000),
+        });
+        layer.add_object(
+            ObjectKind::Flash,
+            code,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::new(5_000_000))],
+            &[],
+        );
+    }
+    let view = refreshed(drilled(board, 1));
+    let through = view
+        .summary
+        .classes
+        .iter()
+        .find(|(label, _)| label == "through")
+        .map(|(_, count)| *count);
+    assert_eq!(through, Some(1), "one plated hit joins all four layers");
+    assert!(
+        view.summary
+            .spans
+            .iter()
+            .any(|span| span == "L1\u{2013}L4: 1"),
+        "the common span names the range: {:?}",
+        view.summary.spans
+    );
+    assert!(
+        view.summary.drills_value.starts_with("1 · 0.3"),
+        "the drill row counts the hit and its diameter: {}",
+        view.summary.drills_value
+    );
+}
+
+#[test]
+fn the_window_shows_the_tab_chip_segment_and_transitions() {
+    let mut harness = Harness::new_ui_state(
+        |ui, probe: &mut Probe| {
+            crate::Theme::Dark.apply(ui.ctx());
+            refresh(
+                &mut probe.view,
+                &probe.board,
+                probe.bounds,
+                &probe.localizer,
+                "en",
+            );
+            window_body(
+                ui,
+                &mut probe.board,
+                &mut probe.view,
+                crate::Theme::Dark,
+                &probe.localizer,
+            );
+        },
+        Probe::new(4),
+    );
+    harness.run();
+    for label in [
+        "2D — section",
+        "natural thickness",
+        "2D",
+        "2.5D",
+        "Transitions",
+        "through",
+        "blind",
+        "buried",
+        "NPTH",
+        "open",
+        "Real heights",
+    ] {
+        assert!(
+            harness.query_by_label(label).is_some(),
+            "{label} is not in the window"
+        );
+    }
+    assert!(
+        harness.query_all_by_label("0.740 mm").count() >= 1,
+        "the total is missing"
+    );
+    assert!(
+        harness
+            .query_by_label(
+                "In 2D the section shows where the drill passes and which copper it borders; \
+                 thicknesses are proportional, the drill columns are not.",
+            )
+            .is_some(),
+        "the explanatory line is missing"
+    );
 }
 
 #[test]
@@ -459,9 +555,13 @@ fn the_title_bar_closes_the_window_on_the_first_frames() {
             floating_window(None, "stackup-probe", "Stackup", [600.0, 640.0])
                 .open(&mut probe.open)
                 .show(ui.ctx(), |ui| {
-                    header(ui, &mut probe.board, &probe.view, &probe.localizer);
-                    rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
-                    preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer);
+                    window_body(
+                        ui,
+                        &mut probe.board,
+                        &mut probe.view,
+                        crate::Theme::Dark,
+                        &probe.localizer,
+                    );
                 });
         },
         Probe::new(10),
@@ -510,11 +610,13 @@ fn the_stackup_window_measures_its_frames() {
                 "en",
             );
             floating_window(None, "stackup-measure", "Stackup", [600.0, 640.0]).show(ctx, |ui| {
-                header(ui, &mut probe.board, &probe.view, &probe.localizer);
-                rows(ui, &mut probe.view, &mut probe.board, &probe.localizer);
-                actions(ui, &probe.view, &mut probe.board, &probe.localizer);
-                issues(ui, &probe.view);
-                preview(ui, &mut probe.view, crate::Theme::Dark, &probe.localizer);
+                window_body(
+                    ui,
+                    &mut probe.board,
+                    &mut probe.view,
+                    crate::Theme::Dark,
+                    &probe.localizer,
+                );
             });
         });
         output.textures_delta.clear();

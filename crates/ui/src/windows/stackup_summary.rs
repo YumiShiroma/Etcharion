@@ -91,12 +91,7 @@ impl SummaryView {
 }
 
 /// The card: the one view toggle, the summary rows and the total.
-pub(super) fn card(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    view: &mut StackupView,
-    _localizer: &Localizer,
-) {
+pub(super) fn card(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) {
     egui::Frame::NONE
         .fill(theme.field())
         .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
@@ -104,16 +99,7 @@ pub(super) fn card(
         .inner_margin(CARD_PAD)
         .show(ui, |ui| {
             ui.set_width(CARD_WIDTH - CARD_PAD * 2.0);
-            if crate::widgets::toggle_chip(
-                ui,
-                theme,
-                view.options.real_heights,
-                &view.view_labels.real_heights,
-            )
-            .clicked()
-            {
-                view.options.real_heights = !view.options.real_heights;
-            }
+            super::section::controls(ui, theme, view);
             ui.add_space(10.0);
             let summary = &view.summary;
             row(ui, theme, &summary.copper, &summary.copper_value);

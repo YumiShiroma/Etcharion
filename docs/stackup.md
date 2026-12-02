@@ -33,7 +33,14 @@ Anything an importer half-fills still shows, with the problems listed.
 ## Preview
 
 **Tools > Stackup preview** draws the stack as a 2D section: one band per row,
-cut on the section line and running the board's full width. A hole the line
+cut on the section line and running the board's full width. The window is laid
+out as the approved mockup: the `2D — section` tab and the natural-thickness
+chip on the left of the top row, the `2D | 2.5D` segment on its right, the
+summary card on the left, the editable `Kind | Name | Thickness` table in the
+centre and the section on the right. The `2.5D` button is drawn disabled and
+stays that way until the owner asks for the 2.5D path; no cutaway exists.
+
+A hole the line
 crosses is a gap at the hole's own x, so a panel is one strip with every
 instance's holes in it rather than one strip per body. The ruler keeps the drawn
 scale honest, and `Real heights` switches between the stored proportions and

@@ -24,16 +24,13 @@ use super::stackup_preview::{
 use crate::*;
 
 /// Height of the section pane, in points.
-const PANE_HEIGHT: f32 = 260.0;
+const PANE_HEIGHT: f32 = 420.0;
 
 /// Room inside the pane's border, in points.
 const PAD: f32 = 8.0;
 
 /// Width of the ruler's column, in points.
 const RULER_WIDTH: f32 = 54.0;
-
-/// Width of the name and kind column, in points.
-const NAME_WIDTH: f32 = 112.0;
 
 /// Width of the thickness and material column, in points.
 const VALUE_WIDTH: f32 = 132.0;
@@ -65,19 +62,13 @@ const FAINT: egui::Color32 = egui::Color32::from_gray(126);
 /// The row name and the thickness.
 const TEXT: egui::Color32 = egui::Color32::from_gray(196);
 
-/// The caption, the section's controls and the strip, with the totals below.
+/// The section's controls and strip, with the totals below.
 pub(super) fn preview(
     ui: &mut egui::Ui,
     view: &mut StackupView,
-    theme: Theme,
+    _theme: Theme,
     localizer: &Localizer,
 ) {
-    ui.label(
-        egui::RichText::new(view.preview_label.as_str())
-            .size(9.0)
-            .color(egui::Color32::from_gray(140)),
-    );
-    controls(ui, theme, view);
     draw(ui, view, localizer);
     footer(ui, view);
 }
@@ -102,13 +93,13 @@ pub(super) fn controls(ui: &mut egui::Ui, theme: Theme, view: &mut StackupView) 
 fn footer(ui: &mut egui::Ui, view: &StackupView) {
     ui.horizontal(|ui| {
         ui.label(
-            egui::RichText::new(view.total_label.as_str())
+            egui::RichText::new(view.outline_label.as_str())
                 .size(9.0)
                 .color(egui::Color32::from_gray(150)),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
-                egui::RichText::new(view.outline_label.as_str())
+                egui::RichText::new(view.total_label.as_str())
                     .size(9.0)
                     .color(egui::Color32::from_gray(150)),
             );
@@ -148,7 +139,7 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
 
 /// The strip the bands occupy, inside the label columns.
 fn strip_rect(rect: egui::Rect) -> egui::Rect {
-    let left = rect.left() + PAD + RULER_WIDTH + NAME_WIDTH;
+    let left = rect.left() + PAD + RULER_WIDTH;
     let right = rect.right() - PAD - VALUE_WIDTH;
     egui::Rect::from_min_max(
         egui::pos2(left, rect.top() + PAD + CAPTION_HEIGHT),
@@ -249,25 +240,10 @@ fn paint_frame(painter: &egui::Painter, strip: egui::Rect) {
     );
 }
 
-/// One band's name and kind on the left, thickness and material on the right.
+/// One band's thickness and material on the right edge.
 fn paint_labels(painter: &egui::Painter, band_rect: egui::Rect, band: &Band) {
     let middle = band_rect.center().y;
-    let left = egui::pos2(band_rect.left() - LABEL_GAP, middle);
     let right = egui::pos2(band_rect.right() + LABEL_GAP, middle);
-    painter.text(
-        left - egui::vec2(0.0, 4.5),
-        egui::Align2::RIGHT_CENTER,
-        band.name.as_str(),
-        egui::FontId::proportional(9.5),
-        TEXT,
-    );
-    painter.text(
-        left + egui::vec2(0.0, 5.5),
-        egui::Align2::RIGHT_CENTER,
-        band.kind.as_str(),
-        egui::FontId::proportional(8.0),
-        FAINT,
-    );
     painter.text(
         right - egui::vec2(0.0, 4.5),
         egui::Align2::LEFT_CENTER,
