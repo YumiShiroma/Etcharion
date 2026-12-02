@@ -45,20 +45,37 @@ impl WaiverBook {
     /// A file that is there but unusable is moved aside first, so the next save
     /// writes a fresh book instead of overwriting decisions this session could
     /// not read. One that cannot be moved blocks saving rather than losing it.
+    /// A single bad waiver drops only itself: the readable ones stay, and the
+    /// original file is kept beside the new book with its note.
     fn load_from(path: Option<&std::path::Path>) -> Self {
         let Some(path) = path else {
             return Self::default();
         };
-        let Ok(book) = etcharion_model::json::read::<Self>(path) else {
+        let Ok(text) = std::fs::read_to_string(path) else {
             return Self::keep(path);
         };
-        let valid = book
-            .boards
-            .values()
-            .chain(book.signatures.values())
-            .flatten()
-            .all(|waiver| waiver.validate().is_ok());
-        if valid { book } else { Self::keep(path) }
+        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+            return Self::keep(path);
+        };
+        let (boards, boards_damaged) = salvage_entries(value.get("boards"));
+        let (signatures, signatures_damaged) = salvage_entries(value.get("signatures"));
+        if !(boards_damaged || signatures_damaged) {
+            return Self {
+                boards,
+                signatures,
+                ..Self::default()
+            };
+        }
+        let mut book = Self {
+            boards,
+            signatures,
+            ..Self::default()
+        };
+        if let Some(note) = crate::layout_io::keep_unusable(path) {
+            book.blocked = !note.moved;
+            book.load_note = Some(note);
+        }
+        book
     }
 
     /// Starts empty and puts an unusable file aside, never overwriting it.
@@ -72,7 +89,6 @@ impl WaiverBook {
             None => Self::default(),
         }
     }
-
     /// The status-line sentence for a book this load could not read.
     pub(crate) fn note_text(&self, localizer: &crate::Localizer) -> Option<String> {
         let note = self.load_note.as_ref()?;
@@ -185,6 +201,40 @@ impl WaiverBook {
     fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
         crate::layout_io::write_json(path, self)
     }
+}
+
+/// Reads one map of waiver lists, keeping every waiver that validates.
+///
+/// A malformed entry fails only itself: a bad number in one waiver must not
+/// throw away the decisions filed beside it. The `damaged` flag tells the
+/// loader to keep the original file, so the entry this session could not read
+/// is still there to be repaired by hand.
+fn salvage_entries(value: Option<&serde_json::Value>) -> (BTreeMap<String, Vec<Waiver>>, bool) {
+    let Some(value) = value else {
+        return (BTreeMap::new(), false);
+    };
+    let Some(map) = value.as_object() else {
+        return (BTreeMap::new(), true);
+    };
+    let mut damaged = false;
+    let mut entries = BTreeMap::new();
+    for (board, list) in map {
+        let Some(list) = list.as_array() else {
+            damaged = true;
+            continue;
+        };
+        let mut valid = Vec::new();
+        for waiver in list {
+            match serde_json::from_value::<Waiver>(waiver.clone()) {
+                Ok(waiver) if waiver.validate().is_ok() => valid.push(waiver),
+                _ => damaged = true,
+            }
+        }
+        if !valid.is_empty() {
+            entries.insert(board.clone(), valid);
+        }
+    }
+    (entries, damaged)
 }
 
 /// The board's content signature: its layer names, hashed.
@@ -328,7 +378,7 @@ mod tests {
     fn an_unreadable_book_is_set_aside_instead_of_read_as_empty() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("dfm-waivers.json");
-        let broken = "{ waivers stopped halfway";
+        let broken = "waivers stopped halfway";
         std::fs::write(&path, broken).unwrap();
 
         let book = WaiverBook::load_from(Some(&path));
@@ -345,6 +395,48 @@ mod tests {
         let localizer = crate::test_support::english();
         let text = book.note_text(&localizer).expect("the load is reported");
         assert!(text.contains("waiver book"), "{text}");
+    }
+
+    #[test]
+    fn one_bad_waiver_keeps_the_others_and_the_stamped_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-waivers.json");
+        let text = r#"{
+            "signatures": {
+                "abc": [
+                    {"rule": "copper.spacing", "layer": "F.Cu", "position_mm": [1.0, 2.0], "reason": "accepted"},
+                    {"rule": "copper.spacing", "layer": "F.Cu", "position_mm": [1e30, 2.0], "reason": "accepted"}
+                ]
+            },
+            "boards": {
+                "video": [
+                    {"rule": "mask.expansion", "position_mm": null, "reason": "accepted"}
+                ]
+            }
+        }"#;
+        std::fs::write(&path, text).unwrap();
+
+        let book = WaiverBook::load_from(Some(&path));
+
+        assert_eq!(
+            book.signatures["abc"].len(),
+            1,
+            "one bad waiver emptied the board"
+        );
+        assert_eq!(book.signatures["abc"][0].position_mm, Some([1.0, 2.0]));
+        assert_eq!(
+            book.boards["video"].len(),
+            1,
+            "the other list was dropped too"
+        );
+        assert!(
+            !path.exists(),
+            "the damaged book is still where a save lands"
+        );
+        let note = book.load_note.as_ref().expect("the old file is named");
+        assert!(note.moved, "the old file was not moved");
+        assert!(note.kept.exists(), "the unreadable waiver is gone");
+        assert_eq!(std::fs::read_to_string(&note.kept).unwrap(), text);
     }
 
     #[test]
