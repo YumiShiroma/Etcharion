@@ -1,4 +1,4 @@
-//! One side stack: its width, its split and whether it is collapsed.
+//! One side stack: its width and whether it is collapsed.
 
 use serde::{Deserialize, Serialize};
 
