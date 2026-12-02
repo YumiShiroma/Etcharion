@@ -906,13 +906,13 @@ pub(crate) fn now_secs() -> u64 {
 
 /// Whether this build is a developer build.
 ///
-/// The HUD, the frame timings and the other diagnostics belong to the person
-/// building the program, not to the operator at the machine: a release build
-/// hides them and the layout cannot turn them back on. A debug build shows
-/// them, and `ETCHARION_DEV` shows them in a release build for a developer
-/// chasing a number.
-pub(crate) fn dev_mode() -> bool {
-    cfg!(debug_assertions) || std::env::var_os("ETCHARION_DEV").is_some()
+/// The channel is fixed while the crate is compiled (`build.rs`): the
+/// placeholder `0.0.1` in `Cargo.toml` means a day's build, a raised version
+/// means a release. Developer surfaces — the camera HUD, its switch and its
+/// Help entry — are compiled into a day's build and stay out of a release, and
+/// no environment variable can turn them back on there.
+pub(crate) fn dev_build() -> bool {
+    option_env!("ETCHARION_CHANNEL") == Some("dev")
 }
 
 /// Whether a saved switch may draw, given the build it is read in.

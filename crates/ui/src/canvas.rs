@@ -182,7 +182,7 @@ impl Shell {
                     self.select_drag(ui, &response, rect, pixels_per_point);
                 }
 
-                if crate::allowed_in_build(crate::dev_mode(), self.layout.show_hud) {
+                if crate::allowed_in_build(crate::dev_build(), self.layout.show_hud) {
                     self.paint_hud(&ui.painter_at(rect), self.frame.fit_target);
                 }
                 if self.origins_ui.show {

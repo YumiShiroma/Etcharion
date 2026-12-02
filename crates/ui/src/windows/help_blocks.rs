@@ -15,6 +15,17 @@
 
 use crate::windows::help_clips::HelpClip;
 
+/// Glossary rows only a development build carries.
+///
+/// The camera HUD is a developer's instrument: a release build has no switch for
+/// it, so the guide written for that build must not describe one either.
+pub(crate) const DEV_TERMS: &[&str] = &["help-window-hud-term-1"];
+
+/// Whether a glossary row belongs in the build the guide is drawn in.
+pub(crate) fn term_in_build(term: &str) -> bool {
+    crate::dev_build() || !DEV_TERMS.contains(&term)
+}
+
 /// One thematic block of a page.
 pub(crate) struct Block {
     /// Heading, `help-<topic>-<block>-title`.

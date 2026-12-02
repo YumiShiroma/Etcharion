@@ -5,7 +5,7 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
-use crate::windows::help_blocks::{Block, page};
+use crate::windows::help_blocks::{Block, page, term_in_build};
 use crate::windows::help_clips::draw_help_clip;
 use crate::windows::help_topics;
 use crate::windows::help_type::{
@@ -435,6 +435,9 @@ fn help_glossary(
         .spacing([10.0, 4.0])
         .show(ui, |ui| {
             for (word, meaning) in glossary {
+                if !term_in_build(word) {
+                    continue;
+                }
                 let word = guide.help.tr(word);
                 guide.paint(ui, &word, TERM, theme.text(), theme.accent());
                 let meaning = guide.help.tr(meaning);
@@ -539,6 +542,9 @@ fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
         }
     }
     for (word, meaning) in page.glossary {
+        if !term_in_build(word) {
+            continue;
+        }
         for key in [*word, *meaning] {
             text.push_str(&localizer.tr(key));
             text.push(' ');

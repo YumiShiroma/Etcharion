@@ -219,7 +219,7 @@ impl Shell {
                 // The HUD is a developer's instrument: a release build does not
                 // draw its rows at all, so the saved switch cannot be turned on
                 // again by a menu click.
-                ViewRow::Action(ViewAction::Hud) if !crate::dev_mode() => {}
+                ViewRow::Action(ViewAction::Hud) if !crate::dev_build() => {}
                 ViewRow::Action(action) => self.view_action(ui, *action),
             }
         }
