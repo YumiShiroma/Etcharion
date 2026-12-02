@@ -1140,3 +1140,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1080 | **done** — a property test proves the polarity grid offers exactly the rings a linear scan found |
 | 0.0.1081 | **done** — Shift and Ctrl pick several layers, and the eye and the minus act on the picked set |
 | 0.0.1082 | **done** — a picked layer row is tinted behind its content, so the visibility dot is never covered |
+| 0.0.1083 | **done** — the selection band lives only while the button is held and leaves with Esc |
