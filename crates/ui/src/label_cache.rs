@@ -43,6 +43,15 @@ const GROW: f32 = 0.25;
 /// The smallest growth of the box, in points, for a very small canvas.
 const GROW_MIN: f32 = 24.0;
 
+/// How large a label is on this screen.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct LabelSize {
+    /// Camera scale, pixels per millimetre.
+    pub(crate) pixels_per_mm: f32,
+    /// Interface scale, pixels per point.
+    pub(crate) pixels_per_point: f32,
+}
+
 /// The D-code anchors inside a world box, one per pad, in a stable order.
 ///
 /// A mask opening, a paste pad and the copper pad under them sit on the same
@@ -58,8 +67,10 @@ pub(crate) fn collect_anchors(
     hidden: &std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>,
     min: Point,
     max: Point,
-    scale: f32,
+    size: LabelSize,
 ) -> Vec<LabelAnchor> {
+    let scale = size.pixels_per_mm.max(0.000_1);
+    let pixels_per_point = size.pixels_per_point;
     let mut hits = index.query(
         board,
         min,
@@ -79,8 +90,11 @@ pub(crate) fn collect_anchors(
             layer.objects[hit.object].aperture,
         )
     });
-    let near = (18.0 / scale, 10.0 / scale);
-    let mut spread = Spread::new(near);
+    // One label per patch of screen wide enough for the text itself: a row of
+    // pads with the same four-digit D-code otherwise printed a solid band of
+    // overlapping glyphs. The glyph advance is eleven points and a code is `D`
+    // plus its digits.
+    let mut spread = Spread::new(8.0 / scale);
     // One code belongs to one layer, but which layer that is depends on what is
     // visible: a code shared by the copper pad and a mask opening must label the
     // pad when the mask is hidden.
@@ -112,7 +126,16 @@ pub(crate) fn collect_anchors(
             centre.x.get() as f32 / 1_000_000.0,
             centre.y.get() as f32 / 1_000_000.0,
         ];
-        if !spread.take(world) {
+        let digits = if object.aperture == 0 {
+            1.0
+        } else {
+            (object.aperture.ilog10() + 1) as f32
+        };
+        let near = (
+            (digits + 1.0) * 11.0 * pixels_per_point / scale + 2.0 / scale,
+            13.0 * pixels_per_point / scale,
+        );
+        if !spread.take(world, near) {
             continue;
         }
         owner.insert(object.aperture, hit.layer);
@@ -133,30 +156,35 @@ pub(crate) fn collect_anchors(
 /// to cut the view short; the grid keeps it linear and lets the whole viewport
 /// through, so no corner loses its labels at a zoom.
 struct Spread {
-    near: (f32, f32),
+    /// Side of one grid cell, in millimetres.
+    cell: f32,
     cells: std::collections::HashMap<(i64, i64), Vec<[f32; 2]>>,
 }
 
 impl Spread {
-    fn new(near: (f32, f32)) -> Self {
+    fn new(cell: f32) -> Self {
         Self {
-            near,
+            cell: cell.max(0.000_1),
             cells: std::collections::HashMap::new(),
         }
     }
 
-    /// Takes `world` when no label within `near` already sits there.
-    fn take(&mut self, world: [f32; 2]) -> bool {
+    /// Takes `world` when no label within its own `near` already sits there.
+    ///
+    /// `near` is the label's own box, not a constant: a four-digit code is
+    /// wider than a one-digit code, and both must be readable.
+    fn take(&mut self, world: [f32; 2], near: (f32, f32)) -> bool {
         let cell = (
-            (world[0] / self.near.0).floor() as i64,
-            (world[1] / self.near.1).floor() as i64,
+            (world[0] / self.cell).floor() as i64,
+            (world[1] / self.cell).floor() as i64,
         );
-        for across in -1..=1 {
-            for down in -1..=1 {
+        let reach_x = (near.0 / self.cell).ceil() as i64;
+        let reach_y = (near.1 / self.cell).ceil() as i64;
+        for across in -reach_x..=reach_x {
+            for down in -reach_y..=reach_y {
                 if let Some(points) = self.cells.get(&(cell.0 + across, cell.1 + down))
                     && points.iter().any(|other| {
-                        (other[0] - world[0]).abs() < self.near.0
-                            && (other[1] - world[1]).abs() < self.near.1
+                        (other[0] - world[0]).abs() < near.0 && (other[1] - world[1]).abs() < near.1
                     })
                 {
                     return false;
@@ -325,11 +353,11 @@ mod tests {
         // overlap. The view used to stop after two thousand of them, which left
         // a corner of the board bare at some zooms.
         let near = (0.45, 0.25);
-        let mut spread = Spread::new(near);
+        let mut spread = Spread::new(0.1);
         let mut taken = 0;
         for row in 0..50 {
             for column in 0..60 {
-                if spread.take([column as f32, row as f32]) {
+                if spread.take([column as f32, row as f32], near) {
                     taken += 1;
                 }
             }
@@ -339,12 +367,30 @@ mod tests {
 
     #[test]
     fn a_label_too_close_to_its_neighbour_is_dropped() {
-        let mut spread = Spread::new((0.45, 0.25));
-        assert!(spread.take([0.0, 0.0]));
-        assert!(!spread.take([0.0, 0.0]), "the same pad twice");
-        assert!(!spread.take([0.2, 0.0]), "inside the horizontal gap");
-        assert!(!spread.take([0.0, 0.1]), "inside the vertical gap");
-        assert!(spread.take([0.5, 0.0]), "past the gap");
+        let near = (0.45, 0.25);
+        let mut spread = Spread::new(0.1);
+        assert!(spread.take([0.0, 0.0], near));
+        assert!(!spread.take([0.0, 0.0], near), "the same pad twice");
+        assert!(!spread.take([0.2, 0.0], near), "inside the horizontal gap");
+        assert!(!spread.take([0.0, 0.1], near), "inside the vertical gap");
+        assert!(spread.take([0.5, 0.0], near), "past the gap");
+    }
+
+    #[test]
+    fn a_wider_code_needs_a_wider_gap() {
+        // A four-digit D-code is four glyphs wider than a one-digit one, so a
+        // neighbour that fits beside `D1` does not fit beside `D1234`.
+        let mut short = Spread::new(0.1);
+        assert!(short.take([0.0, 0.0], (0.25, 0.2)));
+        assert!(short.take([0.3, 0.0], (0.25, 0.2)));
+
+        let mut long = Spread::new(0.1);
+        assert!(long.take([0.0, 0.0], (1.1, 0.2)));
+        assert!(
+            !long.take([0.3, 0.0], (1.1, 0.2)),
+            "the long code would overlap"
+        );
+        assert!(long.take([1.3, 0.0], (1.1, 0.2)));
     }
 
     #[test]
@@ -493,7 +539,18 @@ mod tests {
         for step in 0..frames {
             let start = std::time::Instant::now();
             let (min, max) = anchor_box(camera(step), SCALE, VIEW);
-            let anchors = collect_anchors(&board, &index, &visible, &hidden, min, max, SCALE);
+            let anchors = collect_anchors(
+                &board,
+                &index,
+                &visible,
+                &hidden,
+                min,
+                max,
+                LabelSize {
+                    pixels_per_mm: SCALE,
+                    pixels_per_point: 1.0,
+                },
+            );
             let segments = etcharion_render::label_segments(
                 &anchors,
                 etcharion_render::Camera {
@@ -521,7 +578,20 @@ mod tests {
                 drill_hidden_key(&hidden),
                 cam(camera(step), SCALE),
                 VIEW,
-                |min, max| collect_anchors(&board, &index, &visible, &hidden, min, max, SCALE),
+                |min, max| {
+                    collect_anchors(
+                        &board,
+                        &index,
+                        &visible,
+                        &hidden,
+                        min,
+                        max,
+                        LabelSize {
+                            pixels_per_mm: SCALE,
+                            pixels_per_point: 1.0,
+                        },
+                    )
+                },
             );
             found = anchors.len();
             if set != last {

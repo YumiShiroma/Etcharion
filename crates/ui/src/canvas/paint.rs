@@ -88,7 +88,10 @@ impl Shell {
                     &ui.drill.hidden,
                     min,
                     max,
-                    scale,
+                    crate::label_cache::LabelSize {
+                        pixels_per_mm: scale,
+                        pixels_per_point: self.editors.ppp,
+                    },
                 )
             },
         );
