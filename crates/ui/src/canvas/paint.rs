@@ -9,6 +9,38 @@ use etcharion_render::{CursorKind, CursorMark, GridSpec, LabelAnchor, OverlayLin
 /// The colour selection boxes and measurement lines keep.
 const ACCENT: [f32; 4] = [1.0, 0.82, 0.18, 1.0];
 
+/// One dash of a measurement line, in screen points.
+const DASH_POINTS: f32 = 5.0;
+/// The gap that follows it, in screen points.
+const DASH_GAP_POINTS: f32 = 4.0;
+
+/// The dashes of the measurement line, in world millimetres.
+///
+/// The pattern is set in screen points and converted through the camera's
+/// pixels-per-millimetre, so a dash reads the same at every zoom instead of
+/// turning into a solid line when the board is zoomed out.
+fn dashes(a: [f32; 2], b: [f32; 2], scale: f32) -> Vec<([f32; 2], [f32; 2])> {
+    let length = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+    if !length.is_finite() || length <= 0.0 {
+        return Vec::new();
+    }
+    let pixels_per_mm = scale.max(0.01);
+    let step = DASH_POINTS / pixels_per_mm;
+    let gap = DASH_GAP_POINTS / pixels_per_mm;
+    let direction = [(b[0] - a[0]) / length, (b[1] - a[1]) / length];
+    let mut out = Vec::new();
+    let mut at = 0.0;
+    while at < length {
+        let end = (at + step).min(length);
+        out.push((
+            [a[0] + direction[0] * at, a[1] + direction[1] * at],
+            [a[0] + direction[0] * end, a[1] + direction[1] * end],
+        ));
+        at = end + gap;
+    }
+    out
+}
+
 impl Shell {
     /// Draws D-code labels for flashes in the viewport.
     ///
@@ -138,8 +170,19 @@ impl Shell {
             }
         }
 
-        if self.measure.len() == 2 {
-            lines.push((self.measure[0], self.measure[1]));
+        // The measurement reads as a dashed line: from the first point to the
+        // pointer while the pair is open, and between the two once it is placed.
+        // The point that follows the cursor is the snapped one, so the line ends
+        // where the next click would land.
+        if let Some(first) = self.measure.first().copied() {
+            let second = match self.measure.get(1) {
+                Some(second) => Some(*second),
+                None if self.tool_mode == ToolMode::Measure => self.cursor.world,
+                None => None,
+            };
+            if let Some(second) = second {
+                lines.extend(dashes(first, second, self.camera.scale));
+            }
         }
 
         // A selected placed tab shows its rectangle and hole row; the panel
@@ -301,5 +344,46 @@ viewport {:.0} x {:.0}
         self.paint_trim_preview(&ui.painter_at(rect), rect, self.editors.ppp);
         self.paint_origins(&ui.painter_at(rect), rect);
         self.paint_view_labels(&ui.painter_at(rect), rect, self.editors.ppp);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_measurement_line_is_drawn_in_dashes_that_reach_both_ends() {
+        let line = dashes([0.0, 0.0], [10.0, 0.0], 10.0);
+        assert!(
+            line.len() > 1,
+            "a ten-millimetre line is more than one dash"
+        );
+        assert_eq!(line[0].0, [0.0, 0.0]);
+        assert!((line.last().expect("dashes").1[0] - 10.0).abs() < 1e-4);
+        for (a, b) in &line {
+            assert!(b[0] >= a[0] - 1e-4, "dashes run forward");
+            assert!(b[0] - a[0] <= DASH_POINTS / 10.0 + 1e-4);
+        }
+    }
+
+    #[test]
+    fn the_dash_length_is_set_in_screen_points() {
+        let near = dashes([0.0, 0.0], [10.0, 0.0], 10.0);
+        let far = dashes([0.0, 0.0], [10.0, 0.0], 20.0);
+        let shortest = |line: &[([f32; 2], [f32; 2])]| {
+            line.iter()
+                .map(|(a, b)| b[0] - a[0])
+                .fold(f32::MAX, f32::min)
+        };
+        let _ = shortest(&near);
+        assert!(
+            far.len() > near.len(),
+            "zooming in keeps the screen pattern, so more dashes fit"
+        );
+    }
+
+    #[test]
+    fn a_point_has_no_dashes() {
+        assert!(dashes([1.0, 1.0], [1.0, 1.0], 10.0).is_empty());
     }
 }

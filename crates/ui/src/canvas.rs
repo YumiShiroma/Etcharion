@@ -147,6 +147,12 @@ impl Shell {
                         self.ui.flash.preview = Some(world);
                         self.refresh_overlay();
                     }
+                    // A measurement with its first point placed follows the
+                    // pointer: the dashed preview ends where the next click
+                    // would land, so it is rebuilt with the snapped point.
+                    if self.tool_mode == ToolMode::Measure && self.measure.len() == 1 {
+                        self.refresh_overlay();
+                    }
                     if let Some(factor) = zoom {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, factor);
