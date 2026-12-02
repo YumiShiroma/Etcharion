@@ -1117,3 +1117,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1057 | **done** — the palette is a narrower bar under the ribbon, centred on the stage |
 | 0.0.1058 | **done** — the measurement draws a dashed accent line that follows the pointer until the second point |
 | 0.0.1059 | **done** — Esc drops the measurement together with the measure tool |
+| 0.0.1060 | **done** — Windows development packages are named after the stage and point at the commit |
