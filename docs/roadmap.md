@@ -1090,3 +1090,9 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1030 | **done** — the palette lists every command and runs it the way the ribbon does |
 | 0.0.1031 | **done** — submenus expand into palette rows, and anticlockwise rotation has one |
 | 0.0.1032 | **done** — every edit command, part delete and draw flash included, has a palette row |
+| 0.0.1033 | **done** — the layer table text matches the row and names the modes that really list the outline |
+| 0.0.1034 | **done** — measure and the stored origins are described where they are |
+| 0.0.1035 | **done** — the stencil frame is documented in Help and the guide |
+| 0.0.1036 | **done** — deleting a part and the footprint editor are documented |
+| 0.0.1037 | **done** — every window title must be named in a Help topic, or the gate fails |
+| 0.0.1038 | **done** — the ribbon lights for every armed command and no longer draws a tooltip |
