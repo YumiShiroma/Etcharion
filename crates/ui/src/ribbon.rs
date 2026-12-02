@@ -206,7 +206,13 @@ impl RibbonAction {
             // The datum, the measure tool and the layer align act on whatever
             // board is in front, and every mode has one — the source board in
             // CAM, DFM and Stencil, the panel's own in Panel.
-            Self::Origins | Self::Measure | Self::Align => true,
+            //
+            // Measure is the exception: DFM is a report, and a measurement
+            // drawn into its checklist column is not one of its rows. The
+            // predicate is a hint for the ribbon factory; the menus and the
+            // palette are not restricted by it.
+            Self::Measure => !matches!(mode, Mode::Dfm),
+            Self::Origins | Self::Align => true,
             Self::Oversize | Self::QuickPart | Self::Report | Self::Tool(Tool::NewFootprint) => {
                 matches!(mode, Mode::Cam)
             }
@@ -331,7 +337,7 @@ const DFM_FACTORY: Factory = Factory {
     ),
     hidden: concat!(
         "new,save,open,import,origins,undo,redo,move,copy,rotate,",
-        "mirror,delete,measure,align,fit,fit_window,pour"
+        "mirror,delete,align,fit,fit_window,pour"
     ),
 };
 

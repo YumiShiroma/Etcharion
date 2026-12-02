@@ -467,6 +467,8 @@ impl Shell {
             panel_spec,
             film,
         } = opened;
+        // The summary belongs to the board that was open, not the one arriving.
+        self.editors.stencil = None;
         self.ui.documents.film = film;
         let rebuilt = panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec));
         self.frame.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);

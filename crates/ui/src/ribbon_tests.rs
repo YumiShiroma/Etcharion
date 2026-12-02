@@ -68,7 +68,6 @@ const DFM_HIDDEN: &[&str] = &[
     "rotate",
     "mirror",
     "delete",
-    "measure",
     "align",
     "fit",
     "fit_window",
@@ -404,6 +403,19 @@ const STENCIL_EDITS: [RibbonAction; 8] = [
 ];
 
 #[test]
+fn measure_is_not_a_dfm_ribbon_entry() {
+    // DFM draws a checklist, not a measured distance; a factory reset must not
+    // put the tool back. The predicate is only a hint for the factory.
+    assert!(!RibbonAction::Measure.applies(Mode::Dfm));
+    assert!(RibbonAction::Measure.applies(Mode::Cam));
+    let dfm = actions(&default_order(Mode::Dfm));
+    assert!(
+        !dfm.contains(&RibbonAction::Measure),
+        "the DFM factory still carries measure"
+    );
+}
+
+#[test]
 fn every_mode_runs_the_edits_that_touch_its_own_board() {
     let stencil = actions(&default_order(Mode::Stencil));
     for action in STENCIL_EDITS {
@@ -418,9 +430,12 @@ fn every_mode_runs_the_edits_that_touch_its_own_board() {
             action.key()
         );
         for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
-            assert!(
+            // DFM is the one mode the measure hint leaves out.
+            let skipped = action == RibbonAction::Measure && mode == Mode::Dfm;
+            assert_eq!(
                 action.applies(mode),
-                "{} is skipped in {mode:?}",
+                !skipped,
+                "{} applicability in {mode:?}",
                 action.key()
             );
         }

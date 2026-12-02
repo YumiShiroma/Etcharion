@@ -199,6 +199,16 @@ impl Shell {
             if matches!(self.pending, Some(Pending::Trim(_))) {
                 self.pending = None;
             }
+            if mode == Mode::Dfm {
+                // DFM is a report: a measurement armed in CAM would keep
+                // consuming clicks and draw into the checklist column, which
+                // has rows for findings and none for a distance.
+                self.measure.clear();
+                self.ui.measure_ui.popup = false;
+                if self.tool_mode == ToolMode::Measure {
+                    self.tool_mode = ToolMode::Select;
+                }
+            }
             if mode == Mode::Stencil {
                 // Stencil draws no parts and lists none: a highlight or a list
                 // left open from CAM would name something the mode cannot show.
@@ -264,6 +274,8 @@ impl Shell {
         if target == self.ui.documents.active {
             return;
         }
+        // A paste summary names apertures of the document that was in front.
+        self.editors.stencil = None;
         // A tab tool belongs to the panel and stages its edit in the
         // specification. Cancel it while the panel is still in front, so a drag
         // is restored and the rebuilt board is the one that gets parked.
@@ -383,6 +395,9 @@ impl Shell {
         if target == StencilTarget::Panel && !self.has_panel() {
             return;
         }
+        // The summary describes a paste build of the document that was in
+        // front; another target means another board.
+        self.editors.stencil = None;
         self.ui.stencil_target = target;
         self.layout.stencil_target = target;
         if self.mode == Mode::Stencil {
