@@ -448,6 +448,7 @@ mod tests {
                     crate::Pending::DeletePart,
                     part_picks.len(),
                     0,
+                    0,
                 ),
             ),
             Some("part-delete-needs-part"),
@@ -455,10 +456,13 @@ mod tests {
         );
         toggle_part_pick(&mut part_picks, 0);
         toggle_part_pick(&mut part_picks, 1);
-        let count =
-            crate::commands::confirmation_count(crate::Pending::DeletePart, part_picks.len(), 0);
         assert_eq!(
-            crate::commands::refusal(crate::Pending::DeletePart, count),
+            crate::commands::confirmation_refusal(
+                crate::Pending::DeletePart,
+                part_picks.len(),
+                0,
+                0,
+            ),
             None,
             "two collected parts confirm"
         );

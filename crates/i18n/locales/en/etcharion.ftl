@@ -582,6 +582,7 @@ status-move = Move: drag the selection
 status-moving = Moving
 status-pending = select objects
 status-picked = picked
+status-filter-hides-picks = The selection filter hides every picked object
 status-warp-helper = Pointer moved
 status-warp-blocked = The compositor does not move the pointer
 status-warp-disabled = The pointer helper did not arrive twice; it is off for this session

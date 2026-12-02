@@ -226,15 +226,60 @@ impl Picks {
     }
 }
 
+/// Whether a command applies the filtered object list.
+///
+/// Rotate, Mirror, Oversize, DrawFlash and Copy read `selection_list`, which
+/// the layer, aperture and net filter narrows; the rest read the unfiltered
+/// picks, because a mark or a window is the operator's own decision.
+pub(crate) const fn uses_filtered(command: Pending) -> bool {
+    matches!(
+        command,
+        Pending::Copy
+            | Pending::Rotate(_)
+            | Pending::MirrorX
+            | Pending::MirrorY
+            | Pending::Oversize
+            | Pending::DrawFlash
+    )
+}
+
 /// The collection a command's confirmation must count.
 ///
 /// A part set lives beside the board selection, so a part command that counted
-/// the board slots would refuse every confirmation the operator collected.
-pub(crate) const fn confirmation_count(command: Pending, parts: usize, selection: usize) -> usize {
-    match command {
-        Pending::DeletePart => parts,
-        _ => selection,
+/// the board slots would refuse every confirmation the operator collected. A
+/// filtered board command counts what the filter lets through, so the number
+/// in the status line is the number the command will move.
+pub(crate) const fn confirmation_count(
+    command: Pending,
+    parts: usize,
+    selection: usize,
+    visible: usize,
+) -> usize {
+    if matches!(command, Pending::DeletePart) {
+        parts
+    } else if uses_filtered(command) {
+        visible
+    } else {
+        selection
     }
+}
+
+/// The refusal a confirmation shows, counting what the command will apply.
+///
+/// A non-empty set that the filter hides is its own answer: saying "select
+/// objects" over picked objects leaves the operator looking for a click that
+/// already happened.
+pub(crate) fn confirmation_refusal(
+    command: Pending,
+    parts: usize,
+    selection: usize,
+    visible: usize,
+) -> Option<&'static str> {
+    let count = confirmation_count(command, parts, selection, visible);
+    if uses_filtered(command) && count == 0 && selection > 0 {
+        return Some("status-filter-hides-picks");
+    }
+    refusal(command, count)
 }
 
 /// Why a command cannot run with `count` collected objects, if it cannot.
@@ -590,5 +635,44 @@ mod tests {
                 "Delete refused a {kind:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_part_delete_counts_the_part_set_not_the_board_slots() {
+        assert_eq!(confirmation_count(Pending::DeletePart, 2, 0, 0), 2);
+        assert_eq!(
+            confirmation_refusal(Pending::DeletePart, 2, 0, 0),
+            None,
+            "two collected parts are a confirmable set"
+        );
+        assert_eq!(
+            confirmation_refusal(Pending::DeletePart, 0, 0, 0),
+            Some("part-delete-needs-part")
+        );
+    }
+
+    #[test]
+    fn a_filtered_command_counts_what_the_filter_shows() {
+        assert_eq!(confirmation_count(Pending::Rotate(90.0), 0, 2, 1), 1);
+        assert_eq!(
+            confirmation_refusal(Pending::Rotate(90.0), 0, 2, 1),
+            None,
+            "one visible object moves"
+        );
+        assert_eq!(
+            confirmation_refusal(Pending::MirrorX, 0, 2, 0),
+            Some("status-filter-hides-picks"),
+            "picking on a hidden layer says the filter hides the set"
+        );
+        assert_eq!(
+            confirmation_refusal(Pending::DrawFlash, 0, 0, 0),
+            Some("status-pending"),
+            "no picks at all is still the ordinary empty answer"
+        );
+        assert_eq!(
+            confirmation_count(Pending::Delete, 0, 2, 0),
+            2,
+            "Delete uses the marks as collected, not the filter"
+        );
     }
 }

@@ -582,6 +582,7 @@ status-move = Перемещение: тяните выделенное
 status-moving = Перемещение
 status-pending = выделите объекты
 status-picked = выбрано
+status-filter-hides-picks = Фильтр выделения скрывает все выбранные объекты
 status-warp-helper = Указатель передвинут
 status-warp-blocked = Композитор не двигает указатель
 status-warp-disabled = Помощник указателя не попал дважды; до конца сеанса он выключен

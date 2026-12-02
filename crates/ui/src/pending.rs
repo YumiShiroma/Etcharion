@@ -42,13 +42,14 @@ impl Shell {
         }
         // The count is the collection the command will apply, not whatever the
         // shell's board slots happen to hold: a part command reads the part
-        // table's picks.
-        let count = commands::confirmation_count(
+        // table's picks, and a filtered command reads what the filter lets
+        // through.
+        if let Some(key) = commands::confirmation_refusal(
             command,
             self.editors.part_picks.len(),
             self.selection_count(),
-        );
-        if let Some(key) = commands::refusal(command, count) {
+            self.selection_list().len(),
+        ) {
             self.saved = Some(self.localizer.tr(key));
             return;
         }
