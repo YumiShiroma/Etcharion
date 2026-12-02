@@ -1119,3 +1119,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1059 | **done** — Esc drops the measurement together with the measure tool |
 | 0.0.1060 | **done** — Windows development packages are named after the stage and point at the commit |
 | 0.0.1061 | **done** — the Windows installer removes the previous installation and keeps the operator's settings |
+| 0.0.1062 | **done** — the stencil datum is offered in every mode |
+| 0.0.1063 | **done** — the camera HUD and its guide entry exist only in development builds |
