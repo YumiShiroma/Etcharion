@@ -2,7 +2,28 @@
 
 use crate::*;
 
+/// Width of the command bar: narrower than a dialog and wide enough for a
+/// command name beside its binding.
+const PALETTE_WIDTH: f32 = 380.0;
+/// Distance between the ribbon and the bar.
+const PALETTE_GAP: f32 = 6.0;
+
 impl Shell {
+    /// Where the bar sits: under the ribbon, centred on the stage.
+    ///
+    /// The stage, not the window: with a side stack collapsed the board moves,
+    /// and a bar pinned to the window would drift off the work area.
+    fn palette_anchor(&self, ctx: &egui::Context) -> egui::Vec2 {
+        let screen = ctx.content_rect();
+        let stage = self
+            .layout
+            .visible_rect_with(screen, true, self.strip_visible());
+        egui::vec2(
+            stage.center().x - screen.center().x,
+            stage.min.y - screen.min.y + PALETTE_GAP,
+        )
+    }
+
     /// The command palette: type, filter, run.
     pub(crate) fn command_palette(&mut self, ctx: &egui::Context) {
         if !self.menus.palette_open {
@@ -34,9 +55,11 @@ impl Shell {
         let mut chosen = None;
         let mut close = false;
 
+        let width = PALETTE_WIDTH;
+        let anchor = self.palette_anchor(ctx);
         egui::Area::new(egui::Id::new("palette"))
             .order(egui::Order::Foreground)
-            .anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 96.0))
+            .anchor(egui::Align2::CENTER_TOP, anchor)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
                     .fill(egui::Color32::from_rgb(17, 23, 31))
@@ -44,10 +67,10 @@ impl Shell {
                     .corner_radius(egui::CornerRadius::same(8))
                     .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
-                        ui.set_width(520.0);
+                        ui.set_width(width);
 
                         let response = ui.add_sized(
-                            [520.0, 26.0],
+                            [width, 26.0],
                             egui::TextEdit::singleline(&mut self.menus.palette_query)
                                 .hint_text(self.localizer.tr("palette-hint")),
                         );
@@ -61,7 +84,7 @@ impl Shell {
 
                         ui.add_space(6.0);
                         egui::ScrollArea::vertical()
-                            .max_height(300.0)
+                            .max_height(320.0)
                             .show(ui, |ui| {
                                 if entries.is_empty() {
                                     ui.weak(self.localizer.tr("palette-empty"));
@@ -76,7 +99,7 @@ impl Shell {
                                     };
                                     if crate::widgets::bordered_button_sized(
                                         ui,
-                                        egui::vec2(520.0, 22.0),
+                                        egui::vec2(width, 22.0),
                                         egui::Button::new(text).selected(selected),
                                         egui::Stroke::NONE,
                                         4,
