@@ -82,10 +82,7 @@ impl Shell {
                     egui::RichText::new(self.localizer.tr("action-more")).size(11.0),
                     |ui| {
                         for action in rest {
-                            if ui.button(self.localizer.tr(action.label_key())).clicked() {
-                                self.run_ribbon_action(action);
-                                ui.close();
-                            }
+                            self.ribbon_more_entry(ui, action);
                         }
                     },
                 );
@@ -93,6 +90,26 @@ impl Shell {
             return;
         }
         ribbon_row(ui, &entries, |ui, action| self.ribbon_action(ui, action));
+    }
+
+    /// One row of the narrow ribbon's More menu.
+    ///
+    /// A folded entry keeps the submenu it has on the full row. Origins and
+    /// Mirror used to run as plain buttons, whose action arm is empty, so the
+    /// two rows did nothing when the ribbon was too narrow.
+    fn ribbon_more_entry(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
+        let label = self.localizer.tr(action.label_key());
+        if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
+            ui.menu_button(label, |ui| match action {
+                RibbonAction::Origins => self.origins_items(ui),
+                _ => self.mirror_items(ui),
+            });
+            return;
+        }
+        if ui.button(label).clicked() {
+            self.run_ribbon_action(action);
+            ui.close();
+        }
     }
 
     /// The ribbon's own menu: the one editor for the arrangement it draws.
