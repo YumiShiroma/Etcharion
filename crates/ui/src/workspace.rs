@@ -56,7 +56,9 @@ impl WorkspaceBook {
     /// Writes the book and reports a failure to the caller.
     ///
     /// The text goes to a temporary beside the file and is renamed over it, so
-    /// a refused or short write leaves every workspace on disk untouched.
+    /// a refused or short write leaves every workspace on disk untouched. Each
+    /// stored layout is scrubbed first: a workspace does not own the recent
+    /// list or the folder preferences, but an old book may still carry them.
     pub(crate) fn save(&self) -> Result<(), String> {
         let Some(path) = path() else {
             return Ok(());
@@ -66,7 +68,20 @@ impl WorkspaceBook {
 
     /// The write of [`Self::save`], for a chosen destination.
     fn save_to(&self, path: &std::path::Path) -> Result<(), String> {
-        crate::layout_io::write_json(path, self)
+        self.save_to_with(path, &crate::privacy::Privacy::from_env(false))
+    }
+
+    /// The write with the session's private-folder rule made explicit.
+    fn save_to_with(
+        &self,
+        path: &std::path::Path,
+        privacy: &crate::privacy::Privacy,
+    ) -> Result<(), String> {
+        let mut scrubbed = self.clone();
+        for workspace in &mut scrubbed.workspaces {
+            workspace.layout = privacy.scrub_layout(&workspace.layout);
+        }
+        crate::layout_io::write_json(path, &scrubbed)
     }
 
     /// Saves the current state under a name, replacing a workspace with that
@@ -111,6 +126,22 @@ fn path() -> Option<std::path::PathBuf> {
     crate::layout::config_path().map(|path| path.with_file_name("workspaces.json"))
 }
 
+/// Applies only the panel geometry a workspace owns.
+///
+/// A workspace is a place to work, not a second settings file: it stores the
+/// side stacks, the window rectangles and the panel camera, while language,
+/// recent paths, folders, shortcuts and the stencil frame stay the session's.
+pub(crate) fn apply_geometry(layout: &mut Layout, workspace: &Layout) {
+    layout.left.width = workspace.left.width;
+    layout.left.split = workspace.left.split;
+    layout.left.collapsed = workspace.left.collapsed;
+    layout.right.width = workspace.right.width;
+    layout.right.split = workspace.right.split;
+    layout.right.collapsed = workspace.right.collapsed;
+    layout.windows = workspace.windows.clone();
+    layout.panel_camera = workspace.panel_camera;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +166,69 @@ mod tests {
         let text = serde_json::to_string(&book).unwrap();
         let back: WorkspaceBook = serde_json::from_str(&text).unwrap();
         assert_eq!(back, book);
+    }
+
+    #[test]
+    fn applying_a_workspace_keeps_the_settings_it_does_not_own() {
+        let mut current = Layout {
+            language: "ru".to_owned(),
+            recent: vec!["/work/board.etchio".to_owned()],
+            ..Layout::default()
+        };
+        let mut saved = Layout {
+            language: "en".to_owned(),
+            recent: vec!["/elsewhere/board.etchio".to_owned()],
+            panel_camera: Some([1.0, 2.0, 3.0]),
+            ..Layout::default()
+        };
+        saved.left.width = 511.0;
+        saved.left.split = 0.4;
+        saved.left.collapsed = true;
+        saved.right.width = 377.0;
+        saved
+            .windows
+            .insert("dfm".to_owned(), [1.0, 2.0, 300.0, 400.0]);
+
+        apply_geometry(&mut current, &saved);
+
+        assert_eq!(current.language, "ru", "the language was overwritten");
+        assert_eq!(
+            current.recent,
+            vec!["/work/board.etchio"],
+            "the recent list was overwritten"
+        );
+        assert_eq!(current.left.width, 511.0);
+        assert_eq!(current.left.split, 0.4);
+        assert!(current.left.collapsed);
+        assert_eq!(current.right.width, 377.0);
+        assert_eq!(current.windows.get("dfm"), Some(&[1.0, 2.0, 300.0, 400.0]));
+        assert_eq!(current.panel_camera, Some([1.0, 2.0, 3.0]));
+    }
+
+    #[test]
+    fn a_saved_workspace_carries_no_home_path() {
+        let home = std::env::var("HOME").expect("the test has a home folder");
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspaces.json");
+        let layout = Layout {
+            recent: vec![format!("{home}/board.etchio")],
+            import_folders: vec![format!("{home}/imports")],
+            project_folder: format!("{home}/projects"),
+            export_folder: format!("{home}/exports"),
+            ..Layout::default()
+        };
+        let mut book = WorkspaceBook::default();
+        book.record("private", layout, Mode::Cam, Theme::Dark);
+        let privacy = crate::privacy::Privacy::new(false, vec![home.clone().into()]);
+
+        book.save_to_with(&path, &privacy)
+            .expect("the folder is writable");
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(
+            !text.contains(&home),
+            "a home path reached the book: {text}"
+        );
     }
 
     #[test]

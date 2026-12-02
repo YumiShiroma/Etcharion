@@ -86,8 +86,7 @@ impl Shell {
                     removed = Some(self.workspaces.remove(&name));
                 }
                 if let Some(workspace) = apply {
-                    self.layout = workspace.layout;
-                    self.editors.panel_spec = self.layout.panel_spec.clone();
+                    crate::workspace::apply_geometry(&mut self.layout, &workspace.layout);
                     self.set_mode(workspace.mode);
                     self.theme = workspace.theme;
                     self.saved = Some(format!(
