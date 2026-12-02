@@ -416,7 +416,7 @@ fn an_untouched_path_shows_no_error_and_does_not_import() {
 }
 
 #[test]
-fn the_empty_state_names_no_path_and_keeps_the_example_as_text() {
+fn the_empty_state_names_where_the_examples_ship() {
     let mut harness = harness([1000.0, 900.0], probe());
     harness.run();
     assert!(
@@ -428,10 +428,8 @@ fn the_empty_state_names_no_path_and_keeps_the_example_as_text() {
         "the empty state does not offer the picker"
     );
     assert!(
-        harness
-            .query_by_label_contains("docs/templates/rezonit-rigid.json")
-            .is_some(),
-        "the example link is gone"
+        harness.query_by_label_contains("docs/templates").is_some(),
+        "the example location is gone"
     );
     assert!(
         harness.query_by_label_contains("cannot read").is_none(),
