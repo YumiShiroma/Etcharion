@@ -425,8 +425,16 @@ impl Shell {
     }
 
     /// Build and reset, pinned under the steps.
+    ///
+    /// The Reset question replaces the two buttons instead of growing under
+    /// them: the footer is pinned, and a row added below it was clipped by the
+    /// dock, so the answer could never be clicked.
     pub(super) fn panel_build_footer(&mut self, ui: &mut egui::Ui) {
         ui.separator();
+        if self.ui.panel_reset.pending() {
+            self.panel_reset_row(ui);
+            return;
+        }
         ui.horizontal(|ui| {
             let build = crate::widgets::bordered_button(
                 ui,

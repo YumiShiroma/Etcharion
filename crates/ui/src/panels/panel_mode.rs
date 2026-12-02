@@ -79,7 +79,12 @@ impl Shell {
 
         // The footer never scrolls: Build is the one control that must stay
         // reachable whatever is unfolded above it.
-        let body = (ui.available_height() - 42.0).max(160.0);
+        let footer = if self.ui.panel_reset.pending() {
+            64.0
+        } else {
+            42.0
+        };
+        let body = (ui.available_height() - footer).max(160.0);
         egui::ScrollArea::vertical()
             .id_salt("panel-steps")
             .max_height(body)
