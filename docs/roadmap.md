@@ -1127,3 +1127,7 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1067 | **done** — the View menu stays open while its toggles change |
 | 0.0.1068 | **done** — the program can compose a privacy-safe problem report and open an issue with it |
 | 0.0.1069 | **done** — the rubber band selects by geometry, not by bounding boxes |
+| 0.0.1070 | **done** — a mechanical `.gm` becomes the border when the set has no outline |
+| 0.0.1071 | **done** — the template hint names the repository, not a path an install lacks |
+| 0.0.1072 | **done** — an installed copy can add the six example DFM templates |
+| 0.0.1073 | **done** — the projects folder is created at launch |
