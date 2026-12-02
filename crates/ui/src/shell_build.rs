@@ -117,6 +117,8 @@ impl Shell {
             localizer,
             open,
             active_layer: None,
+            layer_selection: std::collections::BTreeSet::new(),
+            layer_anchor: None,
             files: Files::new(options.path.as_deref()),
             layers,
             camera: CameraController::new(camera),

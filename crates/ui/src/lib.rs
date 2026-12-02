@@ -773,6 +773,12 @@ struct Shell {
     localizer: Localizer,
     open: OpenHook,
     active_layer: Option<usize>,
+    /// Layers picked in the data panel: a Shift range or Ctrl toggles. The
+    /// active layer is the last one clicked; the set is what the eye and the
+    /// delete act on.
+    layer_selection: std::collections::BTreeSet<usize>,
+    /// Where a Shift range starts.
+    layer_anchor: Option<usize>,
     files: Files,
     layers: Vec<LayerRow>,
     camera: CameraController,

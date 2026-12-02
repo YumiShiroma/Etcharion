@@ -9,6 +9,8 @@ use crate::stack_order::stack_rows;
 
 use crate::*;
 
+mod row;
+
 /// The question the minus button asks before a layer goes.
 ///
 /// It names the layer and how many objects go with it: a one-point glyph is not
@@ -26,6 +28,33 @@ pub(crate) fn layer_delete_report(localizer: &Localizer, name: &str, count: usiz
         "layer-delete-done",
         &[("name", name.to_owned()), ("count", count.to_string())],
     )
+}
+
+/// The picked layers after a click, and where a Shift range now starts.
+///
+/// A plain click picks one; Ctrl adds or removes one; Shift takes every layer
+/// between the anchor and the clicked one, in either direction. The anchor stays
+/// where the range began, so dragging a second Shift click widens or narrows the
+/// band instead of starting a new one.
+fn layer_selection_after(
+    current: &std::collections::BTreeSet<usize>,
+    anchor: Option<usize>,
+    index: usize,
+    shift: bool,
+    toggle: bool,
+) -> (std::collections::BTreeSet<usize>, Option<usize>) {
+    if shift && let Some(anchor) = anchor {
+        let (low, high) = (anchor.min(index), anchor.max(index));
+        return ((low..=high).collect(), Some(anchor));
+    }
+    if toggle {
+        let mut next = current.clone();
+        if !next.remove(&index) {
+            next.insert(index);
+        }
+        return (next, Some(index));
+    }
+    (std::iter::once(index).collect(), Some(index))
 }
 
 impl Shell {
@@ -174,6 +203,8 @@ impl Shell {
                 return;
             }
             self.active_layer = Some(target);
+            self.layer_selection.clear();
+            self.layer_anchor = None;
             self.rebuild();
         }
         self.layout.parts_order = step.order;
@@ -462,7 +493,9 @@ impl Shell {
                     .small_button(fonts::ICON_MINUS)
                     .on_hover_text(self.localizer.tr("action-layer-delete"))
                     .clicked()
-                    && let Some(index) = self.active_layer
+                    && let Some(index) = self
+                        .active_layer
+                        .or_else(|| self.layer_selection.iter().next_back().copied())
                     && !self.panel_read_only()
                 {
                     self.ui.layer_delete = Some(index);
@@ -479,6 +512,8 @@ impl Shell {
                         etcharion_model::LayerType::Graphic,
                     );
                     self.active_layer = Some(index);
+                    self.layer_selection = std::iter::once(index).collect();
+                    self.layer_anchor = Some(index);
                     self.rebuild();
                 }
                 if ui
@@ -519,18 +554,44 @@ impl Shell {
         });
     }
 
-    /// The minus button's question: the layer's name and its object count.
+    /// The minus button's question: one layer, or the picked set.
     ///
-    /// The answer is a row, not a window: `Delete` removes the layer and every
-    /// object on it as one undo step, `Cancel` leaves the board alone.
+    /// A row answers alone; a press on a picked row asks about every picked
+    /// layer, with the objects they carry. `Delete` removes them from the top
+    /// down so the indices below keep their places; `Cancel` leaves the board
+    /// alone. Each removal is its own undo step.
     fn layer_delete_row(&mut self, ui: &mut egui::Ui, index: usize) {
-        let Some(row) = self.layers.get(index) else {
+        if self.layers.get(index).is_none() {
             self.ui.layer_delete = None;
             return;
+        }
+        let targets: Vec<usize> =
+            if self.layer_selection.contains(&index) && self.layer_selection.len() > 1 {
+                self.layer_selection
+                    .iter()
+                    .copied()
+                    .filter(|target| self.layers.get(*target).is_some())
+                    .collect()
+            } else {
+                vec![index]
+            };
+        let count: usize = targets
+            .iter()
+            .filter_map(|target| self.layers.get(*target))
+            .map(|row| row.objects)
+            .sum();
+        let question = if let [only] = targets.as_slice() {
+            let row = &self.layers[*only];
+            layer_delete_question(&self.localizer, &row.name, row.objects)
+        } else {
+            self.localizer.tr_args(
+                "layer-delete-many-confirm",
+                &[
+                    ("layers", targets.len().to_string()),
+                    ("count", count.to_string()),
+                ],
+            )
         };
-        let name = row.name.clone();
-        let count = row.objects;
-        let question = layer_delete_question(&self.localizer, &name, count);
         let mut confirmed = false;
         let mut cancelled = false;
         ui.horizontal(|ui| {
@@ -550,13 +611,36 @@ impl Shell {
             }
         });
         if confirmed && !self.panel_read_only() {
-            match etcharion_ops::delete_layer(&mut self.board, &mut self.history, index) {
-                Ok(()) => {
+            let mut failed = None;
+            // Descending: a removal shifts every row above it.
+            for &target in targets.iter().rev() {
+                if let Err(error) =
+                    etcharion_ops::delete_layer(&mut self.board, &mut self.history, target)
+                {
+                    failed = Some(error.to_string());
+                    break;
+                }
+            }
+            match failed {
+                None => {
                     self.active_layer = None;
-                    self.saved = Some(layer_delete_report(&self.localizer, &name, count));
+                    self.layer_selection.clear();
+                    self.layer_anchor = None;
+                    self.saved = Some(if let [only] = targets.as_slice() {
+                        let row = &self.layers[*only];
+                        layer_delete_report(&self.localizer, &row.name, row.objects)
+                    } else {
+                        self.localizer.tr_args(
+                            "layer-delete-many-done",
+                            &[
+                                ("layers", targets.len().to_string()),
+                                ("count", count.to_string()),
+                            ],
+                        )
+                    });
                     self.rebuild();
                 }
-                Err(error) => self.saved = Some(error.to_string()),
+                Some(error) => self.saved = Some(error),
             }
         }
         if confirmed || cancelled {
@@ -621,246 +705,6 @@ impl Shell {
         self.cursor.layer_solo = restore;
         self.remember_layer_visibility();
     }
-
-    /// One layer in a single row: visibility, type, name and two colours.
-    ///
-    /// The type sits left of the name so the stack reads as "what this layer is,
-    /// then what it is called", which is the order the sketch uses.
-    fn layer_row_editor(&mut self, ui: &mut egui::Ui, index: usize) -> egui::Rect {
-        let Some(row) = self.layers.get(index) else {
-            return egui::Rect::NOTHING;
-        };
-        let name = row.name.clone();
-        let ty = row.ty;
-        let visible = row.visible;
-        let active = self.active_layer == Some(index);
-        let Some(colours) = row_layer(&self.board, index).map(|layer| layer.colors) else {
-            // The row outlived its board layer (a stale plan); draw nothing
-            // rather than index past the stack.
-            return egui::Rect::NOTHING;
-        };
-        let flash = colour32(colours.flash);
-        // The row itself is the target: a click selects, a double click shows or
-        // hides, a drag reorders, and the body, the grip and the name all answer
-        // it. The row is registered before its own widgets, so the type combo
-        // and the colour buttons keep their clicks.
-        // The scrollbar eats the right edge of the content area: a row that used
-        // the whole width had its colour buttons and its frame cut by it.
-        let spec = layer_row::RowSpec {
-            id: egui::Id::new(("layer-row", index)),
-            theme: self.theme,
-            dot: flash,
-            visible,
-            name: &name,
-            trailing: layer_row::RowTrailing {
-                colours: self.layout.layer_colours,
-                objects: self.layout.layer_objects,
-            },
-        };
-        let scaffold = layer_row::row_scaffold(ui, spec, |ui, columns, trailing, clicked| {
-            if clicked {
-                self.layers[index].visible = !self.layers[index].visible;
-                self.cursor.layer_solo = None;
-                self.remember_layer_visibility();
-            }
-
-            self.layer_type_picker(ui, index, ty, columns.ty);
-
-            let name_rect = if self.layer_rename_field(ui, index, columns.name) {
-                egui::Rect::NOTHING
-            } else {
-                let text = egui::RichText::new(&name).size(11.5);
-                let text = if visible {
-                    text
-                } else {
-                    text.color(egui::Color32::from_gray(120))
-                };
-                // A plain label leaves the clicks to the row interaction; the
-                // active row is framed, not filled, so the colours and the
-                // visibility dot keep their contrast.
-                layer_name_cell(ui, &name, text, columns.name).rect
-            };
-
-            self.layer_row_trailing(ui, index, trailing.colours, trailing.objects);
-            name_rect
-        });
-        if scaffold.gestures.clicked {
-            self.active_layer = Some(index);
-        }
-        if scaffold.gestures.double_clicked {
-            self.solo_layer(index);
-        }
-        if scaffold.gestures.drag_started {
-            self.cursor.drag_row = Some(StackRow::Layer(index));
-        }
-        if active {
-            ui.painter().rect_stroke(
-                scaffold.rect.shrink(0.5),
-                egui::CornerRadius::same(4),
-                egui::Stroke::new(1.0, self.theme.accent_line()),
-                egui::StrokeKind::Inside,
-            );
-        }
-        scaffold.rect
-    }
-
-    /// The object count and the two swatches at a layer row's right edge.
-    ///
-    /// The fixed columns are placed from the right, so whatever room the name
-    /// did or did not take cannot move them: the swatches keep the row's right
-    /// edge in every panel width.
-    fn layer_row_trailing(
-        &mut self,
-        ui: &mut egui::Ui,
-        index: usize,
-        show_colours: bool,
-        show_objects: bool,
-    ) {
-        if !show_colours && !show_objects {
-            return;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if show_colours {
-                self.layer_colour_buttons(ui, index);
-            }
-            if show_objects {
-                let objects = self.layers[index].objects;
-                let text = format!("{objects}");
-                let mut cell = super::table_rows::cell(ui, layer_row::OBJECTS_WIDTH, 20.0);
-                cell.add(
-                    egui::Label::new(
-                        egui::RichText::new(&text)
-                            .size(9.5)
-                            .monospace()
-                            .color(self.theme.text_tertiary()),
-                    )
-                    .truncate(),
-                )
-                .on_hover_text(text);
-            }
-        });
-    }
-
-    /// The type combo for one row, and the layer-type change it makes.
-    fn layer_type_picker(
-        &mut self,
-        ui: &mut egui::Ui,
-        index: usize,
-        ty: etcharion_model::LayerType,
-        width: f32,
-    ) {
-        let mut picked = None;
-        // The picker is a fixed column: the cell keeps the width even when the
-        // selected type is longer than a narrow panel can show, and the label
-        // truncates inside it instead of pushing the name and the swatches.
-        let mut cell = super::table_rows::cell(ui, width, 20.0);
-        egui::ComboBox::from_id_salt(("layer-type", index))
-            .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
-            .width(width)
-            .wrap_mode(egui::TextWrapMode::Truncate)
-            .show_ui(&mut cell, |ui| {
-                egui::ScrollArea::vertical()
-                    .max_height(320.0)
-                    .show(ui, |ui| {
-                        for candidate in etcharion_model::LayerType::ALL {
-                            if ui
-                                .selectable_label(candidate == ty, candidate.to_string())
-                                .clicked()
-                            {
-                                picked = Some(candidate);
-                            }
-                        }
-                    });
-            })
-            .response
-            .on_hover_text(ty.to_string());
-        if let Some(candidate) = picked
-            && !self.panel_read_only()
-            && etcharion_ops::set_layer_type(&mut self.board, &mut self.history, index, candidate)
-                .is_ok()
-        {
-            self.rebuild();
-        }
-    }
-
-    /// The rename field for a row, when that row is being renamed.
-    ///
-    /// Returns whether it drew: the caller draws the plain name otherwise.
-    fn layer_rename_field(&mut self, ui: &mut egui::Ui, index: usize, width: f32) -> bool {
-        if self.renaming != Some(index) {
-            return false;
-        }
-        let Some(row) = self.layers.get_mut(index) else {
-            return false;
-        };
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut row.name)
-                .desired_width(width)
-                .hint_text(self.localizer.tr("action-layer-rename")),
-        );
-        // The row is searched by its stored lowercase name, so typing a new one
-        // updates it without waiting for the rebuild.
-        row.name_lower = row.name.to_lowercase();
-        if response.lost_focus() {
-            let name = row.name.clone();
-            self.renaming = None;
-            let Some((side, kind)) =
-                row_layer(&self.board, index).map(|layer| (layer.side, layer.kind()))
-            else {
-                // The row outlived its board layer; keep the field open rather
-                // than renaming a layer that is no longer there.
-                return true;
-            };
-            if !self.panel_read_only()
-                && etcharion_ops::set_layer_properties(
-                    &mut self.board,
-                    &mut self.history,
-                    index,
-                    &name,
-                    kind,
-                    side,
-                )
-                .is_ok()
-            {
-                self.rebuild();
-            }
-        }
-        true
-    }
-
-    /// The two colour buttons on the right of a row.
-    ///
-    /// They are added to the row's right-to-left layout, draw first so it sits
-    /// at the outer edge. A colour lands on the layer, on the canvas and in the
-    /// history at once: the scene is patched in place, only the layer's
-    /// vertices are rewritten on the GPU, and the picker's frames fold into one
-    /// undo step. Nothing here scans, rebuilds or re-runs the board.
-    fn layer_colour_buttons(&mut self, ui: &mut egui::Ui, index: usize) {
-        let Some(layer) = self.board.layers.get(index) else {
-            return;
-        };
-        let stored = layer.colors;
-        // A picker reports every frame of a drag; the frames belong to the step
-        // the drag began, so they are coalesced while the pointer is down.
-        let coalesce = self.colour_coalesce(ui);
-        let mut draw = colour32(stored.draw);
-        let mut changed = ui
-            .color_edit_button_srgba(&mut draw)
-            .on_hover_text(self.localizer.tr("layer-draw-colour"))
-            .changed();
-        let mut flash = colour32(stored.flash);
-        changed |= ui
-            .color_edit_button_srgba(&mut flash)
-            .on_hover_text(self.localizer.tr("layer-flash-colour"))
-            .changed();
-        if changed {
-            let colours = etcharion_model::LayerColors {
-                flash: rgba(flash),
-                draw: rgba(draw),
-            };
-            self.apply_layer_colours(&[(index, colours)], coalesce);
-        }
-    }
 }
 
 /// A name drawn in the column its row leaves it.
@@ -882,8 +726,6 @@ pub(crate) fn layer_name_cell(
     cell.response()
 }
 
-/// The board layer a row stands for, or nothing when the plan is stale.
-///
 /// A plan is built from the rows at the top of the frame, but the board can
 /// move underneath it — an undo, a load, a layer removed in another window —
 /// and leave an index past the stack. Every lookup by index refuses instead of
@@ -974,5 +816,52 @@ mod delete_tests {
             question.contains("top") && question.contains("11763"),
             "{question}"
         );
+    }
+}
+
+#[cfg(test)]
+mod selection_tests {
+    use super::layer_selection_after;
+    use std::collections::BTreeSet;
+
+    fn set(items: &[usize]) -> BTreeSet<usize> {
+        items.iter().copied().collect()
+    }
+
+    #[test]
+    fn a_plain_click_picks_one_row_and_moves_the_anchor() {
+        let (picked, anchor) = layer_selection_after(&set(&[1, 2, 3]), Some(1), 5, false, false);
+        assert_eq!(picked, set(&[5]));
+        assert_eq!(anchor, Some(5));
+    }
+
+    #[test]
+    fn ctrl_toggles_a_row_in_and_out() {
+        let (picked, anchor) = layer_selection_after(&set(&[1, 2]), Some(1), 4, false, true);
+        assert_eq!(picked, set(&[1, 2, 4]));
+        assert_eq!(anchor, Some(4));
+        let (picked, _) = layer_selection_after(&picked, Some(4), 2, false, true);
+        assert_eq!(
+            picked,
+            set(&[1, 4]),
+            "a second Ctrl click takes it back out"
+        );
+    }
+
+    #[test]
+    fn shift_takes_the_range_in_both_directions() {
+        let (down, anchor) = layer_selection_after(&set(&[2]), Some(2), 5, true, false);
+        assert_eq!(down, set(&[2, 3, 4, 5]));
+        assert_eq!(anchor, Some(2), "the anchor stays where the range began");
+        let (up, anchor) = layer_selection_after(&down, anchor, 0, true, false);
+        assert_eq!(up, set(&[0, 1, 2]), "the same anchor narrows the band");
+        assert_eq!(anchor, Some(2));
+    }
+
+    #[test]
+    fn shift_without_an_anchor_picks_the_clicked_row() {
+        let (picked, anchor) = layer_selection_after(&set(&[3]), None, 7, true, false);
+        assert_eq!(picked, set(&[7]));
+        assert_eq!(anchor, Some(7));
     }
 }

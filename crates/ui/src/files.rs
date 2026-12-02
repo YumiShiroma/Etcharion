@@ -485,6 +485,9 @@ impl Shell {
     /// Installs a board whose scene and buffers were built off the interface
     /// thread by the loader.
     fn install_loaded(&mut self, opened: crate::OpenedBoard, scene: Scene, gpu: BoardGpu) {
+        // The rows belong to the board that is leaving.
+        self.layer_selection.clear();
+        self.layer_anchor = None;
         let crate::OpenedBoard {
             board,
             name,
