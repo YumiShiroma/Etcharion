@@ -218,7 +218,7 @@ impl Shell {
                 if custom {
                     self.ui
                         .stencil_overrides
-                        .insert(key, self.editors.stencil_expansion_mm);
+                        .insert(key, self.layout.stencil_expansion_mm);
                 } else {
                     self.ui.stencil_overrides.remove(&key);
                 }
@@ -230,7 +230,7 @@ impl Shell {
                     .stencil_overrides
                     .get(&key)
                     .copied()
-                    .unwrap_or(self.editors.stencil_expansion_mm);
+                    .unwrap_or(self.layout.stencil_expansion_mm);
                 if ui
                     .add(
                         egui::DragValue::new(&mut value)
@@ -247,7 +247,7 @@ impl Shell {
                 ui.label(
                     egui::RichText::new(format!(
                         "{:.3} {}",
-                        self.editors.stencil_expansion_mm,
+                        self.layout.stencil_expansion_mm,
                         self.localizer.tr("panel-stencil-default")
                     ))
                     .size(9.0)
@@ -307,7 +307,7 @@ impl Shell {
             .show(ui, |ui| {
                 ui.label(self.localizer.tr("panel-expansion"));
                 ui.add(
-                    egui::DragValue::new(&mut self.editors.stencil_expansion_mm)
+                    egui::DragValue::new(&mut self.layout.stencil_expansion_mm)
                         .speed(0.01)
                         .range(-0.1..=0.3)
                         .suffix(" mm"),
@@ -316,7 +316,7 @@ impl Shell {
 
                 ui.label(self.localizer.tr("panel-thickness"));
                 ui.add(
-                    egui::DragValue::new(&mut self.editors.stencil_thickness_mm)
+                    egui::DragValue::new(&mut self.layout.stencil_thickness_mm)
                         .speed(0.01)
                         .range(0.02..=0.5)
                         .suffix(" mm"),
@@ -339,8 +339,8 @@ impl Shell {
             ui.horizontal(|ui| {
                 if ui
                     .selectable_label(
-                        (recipe.expansion_mm - self.editors.stencil_expansion_mm).abs() < 1e-4
-                            && (recipe.thickness_mm - self.editors.stencil_thickness_mm).abs()
+                        (recipe.expansion_mm - self.layout.stencil_expansion_mm).abs() < 1e-4
+                            && (recipe.thickness_mm - self.layout.stencil_thickness_mm).abs()
                                 < 1e-4,
                         format!(
                             "{}  {:+.3} / {:.2}",
@@ -349,8 +349,8 @@ impl Shell {
                     )
                     .clicked()
                 {
-                    self.editors.stencil_expansion_mm = recipe.expansion_mm;
-                    self.editors.stencil_thickness_mm = recipe.thickness_mm;
+                    self.layout.stencil_expansion_mm = recipe.expansion_mm;
+                    self.layout.stencil_thickness_mm = recipe.thickness_mm;
                     self.ui.stencil_overrides.clear();
                     for entry in &recipe.overrides {
                         if let Some(index) = self

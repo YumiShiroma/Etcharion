@@ -247,6 +247,19 @@ pub struct Layout {
     /// Whether Stencil prefers the panel; honoured once a panel exists.
     #[serde(default)]
     pub(crate) stencil_target: crate::documents::StencilTarget,
+    /// Paste expansion in millimetres.
+    ///
+    /// This is the shop setting, not the board's: it is shared by the paste
+    /// build and the DFM area-ratio rule, so it lives beside the other settings
+    /// rather than in the session-only editor draft.
+    #[serde(default)]
+    pub(crate) stencil_expansion_mm: f32,
+    /// Stencil foil thickness in millimetres.
+    #[serde(default = "default_stencil_thickness")]
+    pub(crate) stencil_thickness_mm: f32,
+    /// The DFM profile the checklist runs, by identifier.
+    #[serde(default)]
+    pub(crate) dfm_profile: String,
     /// The stencil frame chosen from the library, by its identifier.
     ///
     /// The frame's file is read in place, so the layout remembers the library
@@ -520,6 +533,11 @@ impl Layout {
 
 pub(crate) fn default_theme() -> String {
     "dark".to_owned()
+}
+
+/// The stencil foil thickness a fresh install starts from, in millimetres.
+pub(crate) fn default_stencil_thickness() -> f32 {
+    0.12
 }
 
 /// The folder this program keeps its settings in.

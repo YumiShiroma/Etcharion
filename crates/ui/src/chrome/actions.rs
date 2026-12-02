@@ -298,8 +298,8 @@ impl Shell {
     }
 
     pub(crate) fn build_paste(&mut self) {
-        let expansion = (f64::from(self.editors.stencil_expansion_mm) * 1e6) as i64;
-        let thickness = (f64::from(self.editors.stencil_thickness_mm) * 1e6) as i64;
+        let expansion = (f64::from(self.layout.stencil_expansion_mm) * 1e6) as i64;
+        let thickness = (f64::from(self.layout.stencil_thickness_mm) * 1e6) as i64;
         let paste_before = self
             .board
             .layers
@@ -372,8 +372,8 @@ impl Shell {
             .collect();
         let write = self.recipes.put(StencilRecipe {
             name: name.clone(),
-            expansion_mm: self.editors.stencil_expansion_mm,
-            thickness_mm: self.editors.stencil_thickness_mm,
+            expansion_mm: self.layout.stencil_expansion_mm,
+            thickness_mm: self.layout.stencil_thickness_mm,
             overrides,
         });
         self.recipe_name = name;

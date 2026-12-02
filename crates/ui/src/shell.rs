@@ -717,7 +717,7 @@ impl Shell {
                     // The area ratio needs the stencil the job will use; the
                     // profile is a document and does not own the shop setting.
                     profile.stencil_thickness_nm =
-                        (f64::from(self.editors.stencil_thickness_mm) * 1e6).round() as i64;
+                        (f64::from(self.layout.stencil_thickness_mm) * 1e6).round() as i64;
                     Some(profile)
                 }
                 None => {

@@ -75,7 +75,7 @@ impl Shell {
     /// The selected profile, from the user's store only.
     #[must_use]
     pub(crate) fn current_profile(&self) -> Option<Profile> {
-        self.ui.profiles.book.get(&self.editors.profile)
+        self.ui.profiles.book.get(&self.layout.dfm_profile)
     }
 
     /// Opens the creation wizard. No profile ships, so this is how the first
@@ -102,7 +102,7 @@ impl Shell {
 
     /// Opens the selected profile for editing.
     pub(crate) fn edit_profile(&mut self) {
-        let Some(draft) = self.ui.profiles.book.get(&self.editors.profile) else {
+        let Some(draft) = self.ui.profiles.book.get(&self.layout.dfm_profile) else {
             return;
         };
         let origin = draft.template_origin();
@@ -124,11 +124,17 @@ impl Shell {
 
     /// Deletes the selected profile. No profile is left selected.
     pub(crate) fn delete_profile(&mut self) {
-        if self.ui.profiles.book.get(&self.editors.profile).is_none() {
+        if self
+            .ui
+            .profiles
+            .book
+            .get(&self.layout.dfm_profile)
+            .is_none()
+        {
             return;
         }
-        let write = self.ui.profiles.book.remove(&self.editors.profile);
-        self.editors.profile.clear();
+        let write = self.ui.profiles.book.remove(&self.layout.dfm_profile);
+        self.layout.dfm_profile.clear();
         self.report_write(write);
     }
 
@@ -243,7 +249,7 @@ impl Shell {
                 foil_um,
                 &templates,
             );
-            self.editors.profile = saved.id;
+            self.layout.dfm_profile = saved.id;
             self.ui.profiles.open = false;
             self.ui.profiles.creating = false;
             self.ui.profiles.baseline = None;

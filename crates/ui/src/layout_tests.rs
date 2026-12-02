@@ -473,6 +473,27 @@ fn the_layout_round_trips_through_json() {
 }
 
 #[test]
+fn stencil_settings_survive_a_restart() {
+    let mut layout = Layout {
+        stencil_expansion_mm: 0.05,
+        stencil_thickness_mm: 0.18,
+        dfm_profile: "custom-2".to_owned(),
+        ..Layout::default()
+    };
+    current_ribbons(&mut layout);
+
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    layout.save_to(&path).unwrap();
+
+    let back = Layout::load_from(Some(&path), &Privacy::default());
+    assert_eq!(back, layout, "the layout changed on the way to disk");
+    assert_eq!(back.stencil_expansion_mm, 0.05);
+    assert_eq!(back.stencil_thickness_mm, 0.18);
+    assert_eq!(back.dfm_profile, "custom-2", "the DFM profile was lost");
+}
+
+#[test]
 fn per_tool_strip_values_survive_a_restart() {
     let mut layout = Layout::default();
     layout.tool_widths.insert("trace".to_owned(), 0.35);

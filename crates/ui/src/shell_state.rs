@@ -230,17 +230,14 @@ pub(crate) struct EditorState {
     pub(crate) show_footprint_editor: bool,
     pub(crate) footprint_name: String,
     pub(crate) footprint_pads: Vec<[f32; 3]>,
-    /// Stencil expansion and thickness, and the last paste summary.
-    pub(crate) stencil_expansion_mm: f32,
-    pub(crate) stencil_thickness_mm: f32,
+    /// Stencil expansion and thickness live in [`Layout`](crate::layout::Layout);
+    /// the last paste summary is session-only, because it describes a build.
     pub(crate) stencil: Option<etcharion_ops::StencilSummary>,
     /// Etch and film compensation: what a plot is compensated with.
     pub(crate) film_spec: etcharion_ops::FilmSpec,
     pub(crate) film: Option<etcharion_ops::FilmSummary>,
     /// Pixels per point, which the aperture preview and the canvas share.
     pub(crate) ppp: f32,
-    /// The DFM profile the checklist runs.
-    pub(crate) profile: String,
     /// The panel specification and the last build, frozen while its board is
     /// in use.
     pub(crate) panel_spec: etcharion_ops::PanelSpec,
@@ -267,13 +264,10 @@ impl Default for EditorState {
             show_footprint_editor: false,
             footprint_name: "0603".to_owned(),
             footprint_pads: vec![[-0.5, 0.0, 0.6], [0.5, 0.0, 0.6]],
-            stencil_expansion_mm: 0.0,
-            stencil_thickness_mm: 0.12,
             stencil: None,
             film_spec: etcharion_ops::FilmSpec::default(),
             film: None,
             ppp: 1.0,
-            profile: String::new(),
             panel_spec: etcharion_ops::PanelSpec::default(),
             panel_build: panels::PanelBuild::default(),
             library_selection: None,
