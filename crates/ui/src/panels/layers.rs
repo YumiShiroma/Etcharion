@@ -448,16 +448,8 @@ impl Shell {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.menu_button(fonts::ICON_COLUMNS, |ui| {
                     ui.checkbox(
-                        &mut self.layout.layer_types,
-                        self.localizer.tr("layer-col-type"),
-                    );
-                    ui.checkbox(
                         &mut self.layout.layer_colours,
                         self.localizer.tr("layer-col-colours"),
-                    );
-                    ui.checkbox(
-                        &mut self.layout.layer_side,
-                        self.localizer.tr("layer-col-side"),
                     );
                     ui.checkbox(
                         &mut self.layout.layer_objects,

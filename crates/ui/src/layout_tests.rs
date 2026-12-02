@@ -493,6 +493,119 @@ fn stencil_settings_survive_a_restart() {
     assert_eq!(back.dfm_profile, "custom-2", "the DFM profile was lost");
 }
 
+/// Every key `Layout` writes.
+///
+/// A new field must be added here, and to [`DEAD_FIELDS`] when nothing reads it;
+/// the key-set assertion is what fails otherwise. `ribbon_order`, `ribbon_hidden`
+/// and `load_note` are skipped by serde and therefore absent.
+const CLASSIFIED_FIELDS: &[&str] = &[
+    "toolbar_width",
+    "density",
+    "topbar_h",
+    "toolbar_h",
+    "left",
+    "right",
+    "theme",
+    "mode",
+    "panel_spec",
+    "version",
+    "origin_mm",
+    "input",
+    "pointer_helper",
+    "zoom_anchor",
+    "show_hud",
+    "compositing",
+    "show_padstack",
+    "show_net_names",
+    "show_pin_numbers",
+    "show_part_centroids",
+    "show_part_references",
+    "show_labels",
+    "snap_grid",
+    "snap_object",
+    "snap_step_mm",
+    "layer_visibility",
+    "vsync",
+    "panel_scene_limit",
+    "export_format",
+    "panel_camera",
+    "selection_px",
+    "windows",
+    "import_folders",
+    "recent",
+    "recent_count",
+    "project_folder",
+    "units_mil",
+    "ribbons",
+    "ribbon_seen",
+    "strip_h",
+    "strip_min_w",
+    "tool_widths",
+    "tool_apertures",
+    "flash_code",
+    "flash_draft",
+    "width_presets",
+    "polygon_mode",
+    "export_folder",
+    "ui_scale",
+    "shortcut_overrides",
+    "layer_defaults",
+    "stencil_target",
+    "stencil_expansion_mm",
+    "stencil_thickness_mm",
+    "dfm_profile",
+    "stencil_frame",
+    "show_stencil_frame",
+    "stencil_frame_colours",
+    "language",
+    "preferences_topic",
+    "preferences_ribbon_mode",
+    "panel_ratio_tolerance",
+    "layer_colours",
+    "layer_objects",
+    "show_top_parts",
+    "show_bottom_parts",
+    "parts_order",
+    "top_parts_colours",
+    "bottom_parts_colours",
+];
+
+/// Fields written but never read. Empty after the dead settings were removed.
+const DEAD_FIELDS: &[&str] = &[];
+
+#[test]
+fn a_trimmed_layout_file_still_opens() {
+    let value = serde_json::to_value(Layout::default()).unwrap();
+    let object = value.as_object().unwrap();
+    let keys = object
+        .keys()
+        .map(String::as_str)
+        .collect::<std::collections::BTreeSet<_>>();
+    let classified = CLASSIFIED_FIELDS
+        .iter()
+        .copied()
+        .collect::<std::collections::BTreeSet<_>>();
+    assert_eq!(
+        keys, classified,
+        "a layout field is not classified in CLASSIFIED_FIELDS"
+    );
+    for dead in DEAD_FIELDS {
+        assert!(
+            classified.contains(dead),
+            "DEAD_FIELDS names an unknown key"
+        );
+    }
+    for key in &keys {
+        if *key == "version" {
+            continue;
+        }
+        let mut trimmed = object.clone();
+        trimmed.remove(*key);
+        serde_json::from_value::<Layout>(serde_json::Value::Object(trimmed))
+            .unwrap_or_else(|error| panic!("removing `{key}` broke the read: {error}"));
+    }
+}
+
 #[test]
 fn per_tool_strip_values_survive_a_restart() {
     let mut layout = Layout::default();
@@ -801,7 +914,6 @@ fn apply_writes_every_field_and_a_fresh_layout_reads_it_back() {
     layout.units_mil = true;
     layout.left.width = 511.0;
     layout.right.width = 377.0;
-    layout.right.split = 0.42;
     let outcome = apply_layout(&layout, &mut applied, &path, 1_700_000_000);
     assert!(
         matches!(outcome, ApplyOutcome::Saved { .. }),
@@ -816,5 +928,4 @@ fn apply_writes_every_field_and_a_fresh_layout_reads_it_back() {
     assert!(back.units_mil);
     assert_eq!(back.left.width, 511.0);
     assert_eq!(back.right.width, 377.0);
-    assert_eq!(back.right.split, 0.42);
 }

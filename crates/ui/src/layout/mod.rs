@@ -69,19 +69,23 @@ pub struct RibbonArrangement {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Layout {
     /// Toolbar placement.
+    #[serde(default)]
     pub toolbar_width: ToolbarWidth,
     /// Toolbar density.
+    #[serde(default)]
     pub density: Density,
     /// Height of the top bar.
+    #[serde(default)]
     pub topbar_h: f32,
     /// Height of the toolbar.
+    #[serde(default)]
     pub toolbar_h: f32,
     /// Left stack.
+    #[serde(default)]
     pub left: Side,
     /// Right stack.
+    #[serde(default)]
     pub right: Side,
-    /// Height of the bottom margin.
-    pub status_h: f32,
     /// Saved palette: `dark`, `midnight` or `light`.
     #[serde(default = "default_theme")]
     pub theme: String,
@@ -293,15 +297,9 @@ pub struct Layout {
     /// How far a panel may stray from 3:2 before the result warns, in percent.
     #[serde(default = "default_panel_ratio_tolerance")]
     pub(crate) panel_ratio_tolerance: f64,
-    /// Layer table: show the type column.
-    #[serde(default = "yes")]
-    pub layer_types: bool,
     /// Layer table: show the flash and draw colours.
     #[serde(default = "yes")]
     pub layer_colours: bool,
-    /// Layer table: show the board side.
-    #[serde(default)]
-    pub layer_side: bool,
     /// Layer table: show the object count.
     #[serde(default)]
     pub layer_objects: bool,

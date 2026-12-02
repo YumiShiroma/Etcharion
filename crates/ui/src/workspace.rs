@@ -133,10 +133,8 @@ fn path() -> Option<std::path::PathBuf> {
 /// recent paths, folders, shortcuts and the stencil frame stay the session's.
 pub(crate) fn apply_geometry(layout: &mut Layout, workspace: &Layout) {
     layout.left.width = workspace.left.width;
-    layout.left.split = workspace.left.split;
     layout.left.collapsed = workspace.left.collapsed;
     layout.right.width = workspace.right.width;
-    layout.right.split = workspace.right.split;
     layout.right.collapsed = workspace.right.collapsed;
     layout.windows = workspace.windows.clone();
     layout.panel_camera = workspace.panel_camera;
@@ -182,7 +180,6 @@ mod tests {
             ..Layout::default()
         };
         saved.left.width = 511.0;
-        saved.left.split = 0.4;
         saved.left.collapsed = true;
         saved.right.width = 377.0;
         saved
@@ -198,7 +195,6 @@ mod tests {
             "the recent list was overwritten"
         );
         assert_eq!(current.left.width, 511.0);
-        assert_eq!(current.left.split, 0.4);
         assert!(current.left.collapsed);
         assert_eq!(current.right.width, 377.0);
         assert_eq!(current.windows.get("dfm"), Some(&[1.0, 2.0, 300.0, 400.0]));

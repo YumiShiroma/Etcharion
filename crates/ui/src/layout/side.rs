@@ -8,10 +8,10 @@ use super::{SIDE_MAX, SIDE_MIN};
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Side {
     /// Width in points.
+    #[serde(default)]
     pub width: f32,
-    /// Share of the height taken by the top panel.
-    pub split: f32,
     /// Whether the side is collapsed.
+    #[serde(default)]
     pub collapsed: bool,
 }
 
@@ -19,7 +19,6 @@ impl Default for Side {
     fn default() -> Self {
         Self {
             width: 300.0,
-            split: 0.62,
             collapsed: false,
         }
     }
