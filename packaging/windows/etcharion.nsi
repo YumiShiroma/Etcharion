@@ -53,6 +53,22 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Etcharion contributors. GPL
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 
+; An upgrade, not a second copy: the previous installation's own uninstaller
+; removes exactly the files it wrote, and it is written to leave the settings in
+; %APPDATA%\etcharion and the projects in Documents alone. Running it first also
+; clears the shortcuts and the registry entry, so the sections below rebuild one
+; installation instead of two.
+Section "-Previous version"
+  ReadRegStr $R0 HKCU "${REGAPP}" "InstallDir"
+  StrCmp $R0 "" previous_done
+  IfFileExists "$R0\uninstall.exe" 0 previous_done
+  DetailPrint "Removing the previous installation in $R0"
+  ExecWait '"$R0\uninstall.exe" /S _?=$R0'
+  Delete "$R0\uninstall.exe"
+  RMDir "$R0"
+previous_done:
+SectionEnd
+
 Section "Etcharion" SecMain
   SectionIn RO
   SetOutPath "$INSTDIR"
