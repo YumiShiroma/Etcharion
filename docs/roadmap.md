@@ -1121,3 +1121,7 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1061 | **done** — the Windows installer removes the previous installation and keeps the operator's settings |
 | 0.0.1062 | **done** — the stencil datum is offered in every mode |
 | 0.0.1063 | **done** — the camera HUD and its guide entry exist only in development builds |
+| 0.0.1064 | **done** — Shift+wheel pans horizontally on Windows |
+| 0.0.1065 | **done** — a dense view keeps every D-code label |
+| 0.0.1066 | **done** — the panel Reset question is drawn where it can be clicked |
+| 0.0.1067 | **done** — the View menu stays open while its toggles change |
