@@ -19,6 +19,10 @@ use etcharion_geom::boolean::boolean;
 use etcharion_geom::{BooleanOp, Compound, stroke};
 use etcharion_model::{GraphicObject, Layer, ObjectKind, Point, Ring};
 
+/// A stroked clearance shape: its width and its path relative to the first
+/// point, so two copies of one arc share one offset.
+type StrokeShape = (i64, Vec<(i64, i64)>);
+
 /// One object, copied out of the layer so the layer can be rebuilt.
 struct Description {
     kind: ObjectKind,
@@ -47,12 +51,18 @@ pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
     // flashes one macro tens of thousands of times, and rebuilding its rings
     // per object was the whole cost of opening the file.
     let mut outlines = HashMap::new();
+    let mut strokes = HashMap::new();
     let clears = layer
         .objects
         .iter()
         .enumerate()
         .filter(|(_, object)| object.clear)
-        .map(|(index, object)| (index, clear_rings(layer, object, &mut outlines)))
+        .map(|(index, object)| {
+            (
+                index,
+                clear_rings(layer, object, &mut outlines, &mut strokes),
+            )
+        })
         .filter(|(_, rings)| !rings.is_empty())
         .collect::<Vec<_>>();
     if clears.is_empty() {
@@ -318,6 +328,7 @@ fn clear_rings(
     layer: &Layer,
     object: &GraphicObject,
     outlines: &mut HashMap<u32, Vec<Ring>>,
+    strokes: &mut HashMap<StrokeShape, Vec<Ring>>,
 ) -> Vec<Ring> {
     match object.kind {
         ObjectKind::Region => {
@@ -334,9 +345,53 @@ fn clear_rings(
             if points.len() < 2 {
                 return Vec::new();
             }
-            stroke(points, object.width)
-                .map(|compounds| compounds.into_iter().map(|c| c.outer).collect())
-                .unwrap_or_default()
+            // A mask draws the same clearance arc thousands of times at
+            // different places; offsetting it once and moving the result is
+            // the difference between seconds and milliseconds.
+            let origin = points[0];
+            let key = (
+                object.width.get(),
+                points
+                    .iter()
+                    .map(|point| {
+                        (
+                            point.x.get().saturating_sub(origin.x.get()),
+                            point.y.get().saturating_sub(origin.y.get()),
+                        )
+                    })
+                    .collect::<Vec<_>>(),
+            );
+            let local = strokes.entry(key).or_insert_with(|| {
+                let local_points = points
+                    .iter()
+                    .map(|point| {
+                        Point::new(
+                            etcharion_model::Nm::new(point.x.get().saturating_sub(origin.x.get())),
+                            etcharion_model::Nm::new(point.y.get().saturating_sub(origin.y.get())),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                stroke(&local_points, object.width)
+                    .map(|compounds| compounds.into_iter().map(|c| c.outer).collect())
+                    .unwrap_or_default()
+            });
+            local
+                .iter()
+                .map(|ring| {
+                    ring.iter()
+                        .map(|point| {
+                            Point::new(
+                                etcharion_model::Nm::new(
+                                    point.x.get().saturating_add(origin.x.get()),
+                                ),
+                                etcharion_model::Nm::new(
+                                    point.y.get().saturating_add(origin.y.get()),
+                                ),
+                            )
+                        })
+                        .collect()
+                })
+                .collect()
         }
         ObjectKind::Flash => {
             let Some(centre) = layer.object_points(object).first().copied() else {
@@ -448,6 +503,30 @@ mod grid_tests {
         let grid = ClearGrid::new(&clears);
         assert_eq!(grid.clip([0, 0], [1_000_000, 1_000_000], 4).len(), 1);
         assert!(grid.clip([0, 0], [1_000_000, 1_000_000], 5).is_empty());
+    }
+
+    #[test]
+    fn a_repeated_clear_stroke_is_moved_as_a_whole() {
+        // The mask repeats one clearance thousands of times; the outline is
+        // offset once and moved, so a moved copy must be the same shape shifted.
+        use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind};
+        let mut layer = Layer::new("mask", LayerKind::SolderMask, LayerSide::Top);
+        let a = [point(0, 0), point(1_000_000, 0)];
+        let b = [point(5_000_000, 2_000_000), point(6_000_000, 2_000_000)];
+        layer.add_object_with_polarity(ObjectKind::Trace, 0, Nm::new(200_000), &a, &[], true);
+        layer.add_object_with_polarity(ObjectKind::Trace, 0, Nm::new(200_000), &b, &[], true);
+        let mut outlines = HashMap::new();
+        let mut strokes = HashMap::new();
+        let first = clear_rings(&layer, &layer.objects[0], &mut outlines, &mut strokes);
+        let second = clear_rings(&layer, &layer.objects[1], &mut outlines, &mut strokes);
+        assert_eq!(first.len(), second.len());
+        for (one, two) in first.iter().zip(second.iter()) {
+            assert_eq!(one.len(), two.len());
+            for (from, to) in one.iter().zip(two.iter()) {
+                assert_eq!(to.x.get() - from.x.get(), 5_000_000);
+                assert_eq!(to.y.get() - from.y.get(), 2_000_000);
+            }
+        }
     }
 
     #[test]
