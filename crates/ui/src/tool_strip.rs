@@ -1,11 +1,12 @@
 //! The tool-options strip under the ribbon.
 //!
 //! A setting is not a command. The width, the aperture that width comes from
-//! and the polygon flow are chosen here while a draw or measure tool is armed;
-//! the Tools menu lists only what can be started. The strip owns a band of its
-//! own - `Layout::strip_band` adds it to the stage the same way the ribbon's is
-//! added - so the canvas is fitted to one rectangle whether or not a tool is
-//! armed, and arming one does not resize the board.
+//! and the polygon flow are chosen here while a drawing tool is armed; the
+//! Tools menu lists only what can be started. Measure and Trim have nothing to
+//! set, so they leave the band unallocated and the canvas where it was. The
+//! strip owns a band of its own - `Layout::strip_band` adds it to the stage the
+//! same way the ribbon's is added - so the canvas is fitted to one rectangle
+//! whether or not a tool is armed, and arming one does not resize the board.
 //!
 //! Per-tool values live in the layout: the width each tool last used, the
 //! aperture it took that width from, the polygon flow, the two preset widths
@@ -28,8 +29,6 @@ const SIZE_MAX_MM: f32 = 20.0;
 /// Which tool's options the strip shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum StripTool {
-    /// The measure tool: a name and nothing to set.
-    Measure,
     /// Draw trace.
     Trace,
     /// Add polygon, in its chosen flow.
@@ -42,8 +41,6 @@ pub(crate) enum StripTool {
     Arc,
     /// Add flash: the aperture the next click places, or a new one.
     Flash,
-    /// Trim: the object cut or the drawn line.
-    Trim,
 }
 
 impl StripTool {
@@ -53,34 +50,30 @@ impl StripTool {
     /// width and one aperture.
     pub(crate) const fn key(self) -> &'static str {
         match self {
-            Self::Measure => "measure",
             Self::Trace => "trace",
             Self::Polygon(_) => "polygon",
             Self::Circle => "circle",
             Self::Ellipse => "ellipse",
             Self::Arc => "arc",
             Self::Flash => "flash",
-            Self::Trim => "trim",
         }
     }
 
     /// The localisation key of the tool's name.
     pub(crate) const fn label_key(self) -> &'static str {
         match self {
-            Self::Measure => "panel-measure",
             Self::Trace => "action-draw-trace",
             Self::Polygon(_) => "action-add-polygon",
             Self::Circle => "action-add-circle",
             Self::Ellipse => "action-add-ellipse",
             Self::Arc => "action-add-arc",
             Self::Flash => "action-add-flash",
-            Self::Trim => "action-trim",
         }
     }
 
     /// Whether the tool draws a line and therefore has a width.
     pub(crate) const fn has_width(self) -> bool {
-        !matches!(self, Self::Measure | Self::Flash | Self::Trim)
+        !matches!(self, Self::Flash)
     }
 
     /// The round tool a kind stands for.
@@ -95,15 +88,17 @@ impl StripTool {
 
 /// Which tool's options belong in the strip, or none.
 ///
-/// One tool is armed at a time: whichever it is, its options replace the band,
-/// and no tool at all leaves the band unallocated. This is the whole visibility
-/// rule, kept apart from the shell so it can be read and tested as a table.
+/// One drawing tool is armed at a time: whichever it is, its options replace
+/// the band, and no tool at all leaves the band unallocated. Measure and Trim
+/// are accepted as inputs but have nothing to set, so they return `None` and
+/// the canvas keeps its full height. This is the whole visibility rule, kept
+/// apart from the shell so it can be read and tested as a table.
 pub(crate) fn strip_for(
-    measure: bool,
+    _measure: bool,
     trace: bool,
     polygon: Option<PolygonMode>,
     round: Option<RoundKind>,
-    trim: Option<TrimMode>,
+    _trim: Option<TrimMode>,
     flash: bool,
 ) -> Option<StripTool> {
     if let Some(kind) = round {
@@ -115,13 +110,7 @@ pub(crate) fn strip_for(
     if trace {
         return Some(StripTool::Trace);
     }
-    if trim.is_some() {
-        return Some(StripTool::Trim);
-    }
-    if flash {
-        return Some(StripTool::Flash);
-    }
-    measure.then_some(StripTool::Measure)
+    flash.then_some(StripTool::Flash)
 }
 
 /// Room the panel frame spends on both sides of the row, in points.
@@ -159,14 +148,12 @@ fn button_width(chars: usize, size: f32) -> f32 {
 /// How many characters the tool's name takes in the languages we ship.
 const fn name_chars(tool: StripTool) -> usize {
     match tool {
-        StripTool::Measure => 7,
         StripTool::Trace => 10,
         StripTool::Polygon(_) => 11,
         StripTool::Circle => 10,
         StripTool::Ellipse => 11,
         StripTool::Arc => 7,
         StripTool::Flash => 9,
-        StripTool::Trim => 8,
     }
 }
 
@@ -213,11 +200,6 @@ fn flash_row_width() -> f32 {
     total + ITEM_GAP + button_width(10, BUTTON_SIZE)
 }
 
-/// The two mode chips of the Trim row.
-fn trim_row_width() -> f32 {
-    button_width(6, CHIP_SIZE) + ITEM_GAP + button_width(6, CHIP_SIZE)
-}
-
 /// The width the strip's row needs for `tool`, including the frame's padding.
 ///
 /// A pure estimate: the row is built from localised labels that no test can
@@ -226,7 +208,6 @@ fn trim_row_width() -> f32 {
 /// what keeps the row unscrolled when a tool is armed.
 pub(crate) fn needed_width(tool: StripTool) -> f32 {
     let body = match tool {
-        StripTool::Measure => 0.0,
         StripTool::Trace | StripTool::Circle | StripTool::Ellipse => {
             picker_width() + width_field_width()
         }
@@ -235,7 +216,6 @@ pub(crate) fn needed_width(tool: StripTool) -> f32 {
             picker_width() + width_field_width() + ITEM_GAP + text_width(18, CHIP_SIZE)
         }
         StripTool::Flash => flash_row_width(),
-        StripTool::Trim => trim_row_width(),
     };
     text_width(name_chars(tool), NAME_SIZE)
         + ITEM_GAP
@@ -517,12 +497,10 @@ impl Shell {
     /// The layer the armed tool writes to, when it has one.
     fn strip_layer(&self, tool: StripTool) -> Option<usize> {
         let layer = match tool {
-            StripTool::Measure => None,
             StripTool::Trace => self.ui.trace.layer,
             StripTool::Polygon(_) => self.ui.polygon.layer,
             StripTool::Circle | StripTool::Ellipse | StripTool::Arc => self.ui.round.layer,
             StripTool::Flash => self.ui.flash.layer,
-            StripTool::Trim => None,
         };
         layer.filter(|index| *index < self.board.layers.len())
     }
@@ -530,11 +508,10 @@ impl Shell {
     /// The width of one draw tool, in millimetres.
     pub(crate) fn tool_width_mm(&self, tool: StripTool) -> f32 {
         match tool {
-            StripTool::Measure | StripTool::Flash => 0.0,
+            StripTool::Flash => 0.0,
             StripTool::Trace => self.ui.trace.width_mm,
             StripTool::Polygon(_) => self.ui.polygon.width_mm,
             StripTool::Circle | StripTool::Ellipse | StripTool::Arc => self.ui.round.width_mm,
-            StripTool::Trim => 0.0,
         }
     }
 
@@ -542,7 +519,7 @@ impl Shell {
     pub(crate) fn set_tool_width_mm(&mut self, tool: StripTool, mm: f32) {
         let mm = mm.clamp(WIDTH_MIN_MM, WIDTH_MAX_MM);
         match tool {
-            StripTool::Measure | StripTool::Flash | StripTool::Trim => return,
+            StripTool::Flash => return,
             StripTool::Trace => self.ui.trace.width_mm = mm,
             StripTool::Polygon(_) => self.ui.polygon.width_mm = mm,
             StripTool::Circle | StripTool::Ellipse | StripTool::Arc => {
@@ -554,7 +531,7 @@ impl Shell {
 
     /// The aperture the tool's width comes from, if it took one.
     fn chosen_aperture(&self, tool: StripTool) -> Option<u32> {
-        if matches!(tool, StripTool::Flash | StripTool::Trim) {
+        if tool == StripTool::Flash {
             return None;
         }
         self.layout.tool_apertures.get(tool.key()).copied()
@@ -584,14 +561,11 @@ impl Shell {
             self.choose_flash_code(choice.code);
             return;
         }
-        if tool == StripTool::Trim {
-            return;
-        }
         self.layout
             .tool_apertures
             .insert(tool.key().to_owned(), choice.code);
         match tool {
-            StripTool::Measure | StripTool::Flash | StripTool::Trim => return,
+            StripTool::Flash => return,
             StripTool::Trace => self.ui.trace.aperture = Some(choice.code),
             StripTool::Polygon(_) => self.ui.polygon.aperture = Some(choice.code),
             StripTool::Circle | StripTool::Ellipse | StripTool::Arc => {
@@ -607,7 +581,6 @@ impl Shell {
     fn strip_clear_aperture(&mut self, tool: StripTool) {
         self.layout.tool_apertures.remove(tool.key());
         match tool {
-            StripTool::Measure | StripTool::Trim => {}
             StripTool::Flash => {
                 self.ui.flash.code = None;
                 self.ui.flash.preview = None;
@@ -674,9 +647,7 @@ impl Shell {
                     .color(theme.text_secondary()),
             );
             ui.separator();
-            if tool == StripTool::Trim {
-                self.strip_trim_mode(ui);
-            } else if tool == StripTool::Flash {
+            if tool == StripTool::Flash {
                 self.stabilize_flash_code();
                 self.strip_flash(ui);
             } else if tool.has_width() {
@@ -694,17 +665,6 @@ impl Shell {
                 );
             }
         });
-    }
-
-    /// The Trim row: its two gestures as one segmented pair.
-    fn strip_trim_mode(&mut self, ui: &mut egui::Ui) {
-        let theme = self.theme;
-        for mode in TrimMode::ALL {
-            let label = self.localizer.tr(mode.label_key());
-            if crate::widgets::toggle_chip(ui, theme, self.ui.trim.mode == mode, label).clicked() {
-                self.switch_trim_mode(mode);
-            }
-        }
     }
 
     /// The flash strip: the pad's code, then a new aperture in place.

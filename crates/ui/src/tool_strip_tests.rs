@@ -8,7 +8,8 @@ fn the_strip_appears_only_for_the_armed_tool() {
     assert_eq!(strip_for(false, false, None, None, None, false), None);
     assert_eq!(
         strip_for(true, false, None, None, None, false),
-        Some(StripTool::Measure)
+        None,
+        "Measure has nothing to set"
     );
     assert_eq!(
         strip_for(false, true, None, None, None, false),
@@ -31,16 +32,17 @@ fn the_strip_appears_only_for_the_armed_tool() {
 }
 
 #[test]
-fn the_trim_row_is_one_tool_with_two_mode_chips() {
-    for mode in TrimMode::ALL {
+fn measure_and_trim_leave_the_band_unallocated() {
+    let layout = Layout::default();
+    for (measure, trim) in [(true, None), (false, Some(TrimMode::Object))] {
+        let strip = strip_for(measure, false, None, None, trim, false);
+        assert_eq!(strip, None, "a setting-less tool built a strip");
         assert_eq!(
-            strip_for(false, false, None, None, Some(mode), false),
-            Some(StripTool::Trim)
+            layout.strip_band(strip.is_some()),
+            0.0,
+            "a setting-less tool reserved the band"
         );
     }
-    assert_eq!(StripTool::Trim.label_key(), "action-trim");
-    assert!(!StripTool::Trim.has_width(), "the trim tool has no width");
-    assert_eq!(StripTool::Trim.key(), "trim");
 }
 
 #[test]
@@ -156,20 +158,17 @@ fn a_zero_draft_size_is_made_usable_before_it_reaches_the_layer() {
 
 #[test]
 fn every_strip_tool_asks_for_the_items_it_draws() {
-    let measure = needed_width(StripTool::Measure);
     let trace = needed_width(StripTool::Trace);
     let polygon = needed_width(StripTool::Polygon(PolygonMode::Basic));
     let circle = needed_width(StripTool::Circle);
     let ellipse = needed_width(StripTool::Ellipse);
     let arc = needed_width(StripTool::Arc);
     let flash = needed_width(StripTool::Flash);
-    let trim = needed_width(StripTool::Trim);
 
     assert!(trace >= picker_width() + width_field_width());
     assert!(polygon >= trace + polygon_row_width());
     assert!(arc >= picker_width() + width_field_width() + text_width(18, CHIP_SIZE));
     assert!(flash >= flash_row_width());
-    assert!(trim >= trim_row_width());
     assert_eq!(circle, trace, "a round tool shows the same row as a trace");
 
     assert!(flash > polygon, "the flash row carries the shape chips");
@@ -177,8 +176,7 @@ fn every_strip_tool_asks_for_the_items_it_draws() {
     assert!(polygon > trace);
     assert!(arc > trace);
     assert!(ellipse > trace);
-    assert!(ellipse > measure);
-    assert!(measure > 0.0);
+    assert!(trace > 0.0);
 }
 
 #[test]

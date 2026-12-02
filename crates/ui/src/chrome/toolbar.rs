@@ -143,16 +143,36 @@ impl Shell {
     /// Draws one entry and, on a click, runs it.
     fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
         if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
-            self.cam_menu(ui, action.icon(), |shell, ui| match action {
-                RibbonAction::Origins => shell.origins_items(ui),
-                _ => shell.mirror_items(ui),
-            });
+            self.cam_menu(
+                ui,
+                action.icon(),
+                action.label_key(),
+                "",
+                |shell, ui| match action {
+                    RibbonAction::Origins => shell.origins_items(ui),
+                    _ => shell.mirror_items(ui),
+                },
+            );
             return;
         }
         let enabled = self.ribbon_enabled(action);
         let active = self.ribbon_active(action);
         let theme = self.theme;
-        if !icon_button(ui, theme, &self.icons, action.icon(), active, enabled) {
+        let label = self.localizer.tr(action.label_key());
+        let hint = match action {
+            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
+            _ => self.shortcut_hint_or_blank(action.shortcut()),
+        };
+        if !icon_button(
+            ui,
+            theme,
+            &self.icons,
+            action.icon(),
+            &label,
+            &hint,
+            active,
+            enabled,
+        ) {
             return;
         }
         self.run_ribbon_action(action);
@@ -203,9 +223,12 @@ impl Shell {
         &mut self,
         ui: &mut egui::Ui,
         icon: Icon,
+        key: &str,
+        hint: &str,
         items: impl FnOnce(&mut Self, &mut egui::Ui),
     ) {
         let theme = self.theme;
+        let label = self.localizer.tr(key);
         let image = self
             .icons
             .image(ui.ctx(), icon)
@@ -215,7 +238,13 @@ impl Shell {
             .frame(false)
             .corner_radius(egui::CornerRadius::same(5))
             .min_size(egui::vec2(30.0, 28.0));
-        widgets::side_menu(ui, button, |ui| items(self, ui));
+        let response = widgets::side_menu(ui, button, |ui| items(self, ui));
+        let tip = if hint.is_empty() {
+            label
+        } else {
+            format!("{label}\n{hint}")
+        };
+        response.on_hover_text(tip);
     }
 
     /// The current mode's row width and the padding the band adds around it.
@@ -424,12 +453,53 @@ impl Tool {
     }
 }
 
-/// A tinted SVG icon with a filled accent state and no hover popup.
+/// One-line explanation of a tool, shown under its name on hover.
+///
+/// The editor and the stencil collection are two commands now, so each hint
+/// says what its own button does.
+fn tool_hint(tool: Tool) -> &'static str {
+    match tool {
+        Tool::Fit => "tool-hint-fit",
+        Tool::Dfm => "tool-hint-dfm",
+        Tool::Checklist => "tool-hint-checklist",
+        Tool::ExtractNets => "tool-hint-nets",
+        Tool::Net => "tool-hint-net",
+        Tool::Connect => "tool-hint-connect",
+        Tool::Trim => "tool-hint-trim",
+        Tool::Via => "tool-hint-via",
+        Tool::FocusCopper => "tool-hint-copper",
+        Tool::FocusSilk => "tool-hint-silk",
+        Tool::FocusMask => "tool-hint-mask",
+        Tool::DrawTrace => "tool-hint-draw-trace",
+        Tool::PlaceTab => "tool-hint-place-tab",
+        Tool::SelectTabs => "tool-hint-select-tabs",
+        Tool::RotateTabs => "tool-hint-rotate-tabs",
+        Tool::DeleteTabs => "tool-hint-delete-tabs",
+        Tool::Move => "tool-hint-move",
+        Tool::Delete => "tool-hint-delete",
+        Tool::Undo => "tool-hint-undo",
+        Tool::Redo => "tool-hint-redo",
+        Tool::GeneratePaste => "tool-hint-generate-paste",
+        Tool::NewAperture => "tool-hint-new-aperture",
+        Tool::StencilAperture => "tool-hint-stencil-aperture",
+        Tool::ApertureLibrary => "tool-hint-aperture-library",
+        Tool::Collect => "tool-hint-collect",
+        Tool::Apply => "tool-hint-apply",
+        Tool::SaveRecipe => "tool-hint-save-recipe",
+        Tool::Labels => "tool-hint-labels",
+        _ => "tool-hint-default",
+    }
+}
+
+/// A tinted SVG icon with a filled accent state and a name/hint tooltip.
+#[allow(clippy::too_many_arguments)]
 fn icon_button(
     ui: &mut egui::Ui,
     theme: Theme,
     icons: &icons::IconPack,
     icon: Icon,
+    label: &str,
+    hint: &str,
     active: bool,
     enabled: bool,
 ) -> bool {
@@ -450,20 +520,26 @@ fn icon_button(
         .min_size(egui::vec2(30.0, 28.0));
     // The border of a running tool is painted, not given to the button: a
     // border in the frame widens it by two points and shifts its neighbours.
-    ui.add_enabled_ui(enabled, |ui| {
-        if active {
-            crate::widgets::bordered_button(
-                ui,
-                button,
-                egui::Stroke::new(1.0, theme.accent_line()),
-                5,
-            )
-        } else {
-            ui.add(button)
-        }
-    })
-    .inner
-    .clicked()
+    let response = ui
+        .add_enabled_ui(enabled, |ui| {
+            if active {
+                crate::widgets::bordered_button(
+                    ui,
+                    button,
+                    egui::Stroke::new(1.0, theme.accent_line()),
+                    5,
+                )
+            } else {
+                ui.add(button)
+            }
+        })
+        .inner;
+    let tip = if hint.is_empty() {
+        label.to_owned()
+    } else {
+        format!("{label}\n{hint}")
+    };
+    response.on_hover_text(tip).clicked()
 }
 
 #[cfg(test)]
