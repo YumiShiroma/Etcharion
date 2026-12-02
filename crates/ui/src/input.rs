@@ -156,6 +156,13 @@ pub(crate) fn resolve(profile: InputProfile, pointer: Pointer) -> Reaction {
                     [0.0, scroll[1]]
                 });
             }
+            // A platform that splits the wheel itself reports a horizontal
+            // scroll for Shift+wheel — Windows does — so the axis is already
+            // decided and the pan follows it. Without this the board ignored a
+            // Shift+wheel on Windows entirely.
+            if !pointer.ctrl && scrolled(scroll[0]) {
+                return Reaction::Pan([scroll[0], 0.0]);
+            }
             drag(pointer)
         }
         InputProfile::Touchpad => {
@@ -228,6 +235,29 @@ mod tests {
             },
         );
         assert_eq!(right, Reaction::Pan([-40.0, 0.0]), "shift + wheel down");
+    }
+
+    #[test]
+    fn a_platform_horizontal_scroll_pans_across() {
+        // Windows turns Shift+wheel into a horizontal scroll before egui sees
+        // it: the axis is already decided, so the pan follows it.
+        let right = resolve(
+            InputProfile::Mouse,
+            Pointer {
+                scroll: [40.0, 0.0],
+                shift: true,
+                ..Pointer::default()
+            },
+        );
+        assert_eq!(right, Reaction::Pan([40.0, 0.0]));
+        let plain = resolve(
+            InputProfile::Mouse,
+            Pointer {
+                scroll: [-40.0, 0.0],
+                ..Pointer::default()
+            },
+        );
+        assert_eq!(plain, Reaction::Pan([-40.0, 0.0]));
     }
 
     #[test]
