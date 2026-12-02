@@ -569,3 +569,63 @@ fn clear_objects_are_counted_not_drawn() {
     assert_eq!(scene.skipped_clear, 1);
     assert!(scene.shapes.is_empty());
 }
+
+/// A circle ring in millimetres, counter-clockwise, as apertures sample one.
+fn circle_ring(radius: f64, segments: usize, reverse: bool) -> Vec<etcharion_model::Point> {
+    let mut ring = Vec::new();
+    for index in 0..segments {
+        let angle = std::f64::consts::TAU * index as f64 / segments as f64;
+        let (sin, cos) = angle.sin_cos();
+        let mut point = etcharion_model::Point::new(
+            etcharion_model::Nm::new((radius * cos * 1e6) as i64),
+            etcharion_model::Nm::new((radius * sin * 1e6) as i64),
+        );
+        if reverse {
+            point = etcharion_model::Point::new(point.x, etcharion_model::Nm::new(-point.y.get()));
+        }
+        ring.push(point);
+    }
+    ring
+}
+
+fn triangle_area(vertices: &[crate::scene::RegionVertex]) -> f64 {
+    vertices
+        .chunks(3)
+        .map(|triangle| {
+            let [a, b, c] = [
+                triangle[0].position,
+                triangle[1].position,
+                triangle[2].position,
+            ];
+            ((b[0] - a[0]) as f64 * (c[1] - a[1]) as f64
+                - (c[0] - a[0]) as f64 * (b[1] - a[1]) as f64)
+                .abs()
+                * 0.5
+        })
+        .sum()
+}
+
+#[test]
+fn a_pad_with_a_drill_hole_keeps_its_ring_area() {
+    // The drill is cut out of the top pad, so the mesh is an annulus. A gap in
+    // the fan shows as a wedge of the layers behind — the artifact a 0.575 mm
+    // drill left in a 2.585 mm pad.
+    let outer = circle_ring(2.584_957 * 0.5, 64, false);
+    let hole = circle_ring(0.575 * 0.5, 32, false);
+    let mut triangles = Vec::new();
+    let mut bounds = None;
+    assert!(crate::scene::push_region(
+        &mut triangles,
+        &outer,
+        &[&hole],
+        [1.0, 0.0, 0.0, 1.0],
+        &mut bounds
+    ));
+    let expected = std::f64::consts::PI * (1.292_478_5_f64.powi(2) - 0.287_5_f64.powi(2));
+    let got = triangle_area(&triangles);
+    assert!(
+        (got - expected).abs() / expected < 0.01,
+        "the ring area is {got}, expected {expected}"
+    );
+    assert!(triangles.len() % 3 == 0);
+}
