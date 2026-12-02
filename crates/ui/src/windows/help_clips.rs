@@ -75,7 +75,7 @@ pub(crate) enum HelpClip {
     Export,
     /// The Stencil layer list: copper, paste and the outline, with no parts row.
     StencilPaste,
-    /// `Open stencil aperture` arming and collecting pads.
+    /// `New stencil aperture` arming and collecting pads.
     StencilAperture,
     /// A ribbon row lifted by its grip and dropped in another place.
     RibbonDrag,

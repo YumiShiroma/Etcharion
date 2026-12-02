@@ -110,14 +110,22 @@ const STENCIL_ORDER: &[&str] = &[
     "trim_line",
     "separator",
     "generate_paste",
-    "new_aperture",
+    "stencil_aperture",
     "aperture_library",
     "collect",
     "apply",
     "save_recipe",
     "labels",
 ];
-const STENCIL_HIDDEN: &[&str] = &["new", "save", "open", "import", "fit", "fit_window"];
+const STENCIL_HIDDEN: &[&str] = &[
+    "new",
+    "save",
+    "open",
+    "import",
+    "fit",
+    "fit_window",
+    "new_aperture",
+];
 
 const FACTORIES: [(Mode, &[&str], &[&str]); 4] = [
     (Mode::Cam, CAM_ORDER, CAM_HIDDEN),

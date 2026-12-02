@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 45] = [
+    pub(crate) const ALL: [Self; 46] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -82,6 +82,7 @@ impl RibbonAction {
         Self::Tool(Tool::Pour),
         Self::Tool(Tool::GeneratePaste),
         Self::Tool(Tool::NewAperture),
+        Self::Tool(Tool::StencilAperture),
         Self::Tool(Tool::ApertureLibrary),
         Self::Tool(Tool::Collect),
         Self::Tool(Tool::NewFootprint),
@@ -238,6 +239,7 @@ impl RibbonAction {
             Self::Tool(
                 Tool::GeneratePaste
                 | Tool::NewAperture
+                | Tool::StencilAperture
                 | Tool::ApertureLibrary
                 | Tool::Collect
                 | Tool::Apply
@@ -360,9 +362,9 @@ const STENCIL_FACTORY: Factory = Factory {
     order: concat!(
         "undo,redo,separator,move,copy,rotate,mirror,delete,separator,",
         "origins,measure,align,trim_line,separator,generate_paste,",
-        "new_aperture,aperture_library,collect,apply,save_recipe,labels"
+        "stencil_aperture,aperture_library,collect,apply,save_recipe,labels"
     ),
-    hidden: "new,save,open,import,fit,fit_window",
+    hidden: "new,save,open,import,fit,fit_window,new_aperture",
 };
 
 /// The table a mode's factory ribbon is read from.
@@ -898,6 +900,7 @@ const fn tool_key(tool: Tool) -> &'static str {
         Tool::DeleteTabs => "delete_tabs",
         Tool::Collect => "collect",
         Tool::NewAperture => "new_aperture",
+        Tool::StencilAperture => "stencil_aperture",
         Tool::ApertureLibrary => "aperture_library",
         Tool::NewFootprint => "new_footprint",
         Tool::Apply => "apply",
@@ -959,6 +962,7 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::RotateTabs
         | Tool::DeleteTabs
         | Tool::NewAperture
+        | Tool::StencilAperture
         | Tool::ApertureLibrary
         | Tool::Collect
         | Tool::Apply => "output",
@@ -971,3 +975,7 @@ const fn tool_group(tool: Tool) -> &'static str {
 #[cfg(test)]
 #[path = "ribbon_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "ribbon_stencil_tests.rs"]
+mod stencil_tests;

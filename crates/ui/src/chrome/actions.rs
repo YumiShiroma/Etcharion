@@ -16,6 +16,7 @@ impl Tool {
                 | Self::Undo
                 | Self::Redo
                 | Self::NewAperture
+                | Self::StencilAperture
                 | Self::NewFootprint
                 | Self::Apply
                 | Self::Move
@@ -88,15 +89,10 @@ impl Shell {
             Tool::Collect => {
                 self.collect_library();
             }
+            Tool::NewAperture => self.open_aperture_editor(),
             // Stencil's opening is built over pads the operator picks afterwards:
             // the command comes first, the pads second, the right button last.
-            Tool::NewAperture => {
-                if self.mode == Mode::Stencil {
-                    self.arm_command(Command::StencilAperture);
-                } else {
-                    self.open_aperture_editor();
-                }
-            }
+            Tool::StencilAperture => self.arm_command(Command::StencilAperture),
             Tool::ApertureLibrary => self.editors.aperture_state.manager_open = true,
             Tool::NewFootprint => self.editors.show_footprint_editor = true,
             Tool::Apply => {

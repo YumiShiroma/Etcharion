@@ -372,6 +372,8 @@ enum Tool {
     Collect,
     /// Open the aperture editor.
     NewAperture,
+    /// Collect copper pads into a stencil opening.
+    StencilAperture,
     /// Open the aperture library.
     ApertureLibrary,
     /// Open the footprint editor.
@@ -425,6 +427,7 @@ impl Tool {
             Self::DeleteTabs => "action-delete-tabs",
             Self::Collect => "action-collect",
             Self::NewAperture => "action-new-aperture",
+            Self::StencilAperture => "action-new-stencil-aperture",
             Self::ApertureLibrary => "action-aperture-library",
             Self::NewFootprint => "action-new-footprint",
             Self::Apply => "action-place",

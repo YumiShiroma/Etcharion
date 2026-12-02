@@ -53,6 +53,7 @@ mod tool_tests {
             Tool::Connect,
             Tool::DrawTrace,
             Tool::NewAperture,
+            Tool::StencilAperture,
             Tool::Apply,
         ] {
             assert!(tool.edits_board(), "{tool:?} writes the board");

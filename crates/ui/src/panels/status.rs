@@ -546,11 +546,11 @@ mod tests {
         let en = Localizer::new("en").expect("the test locale loads");
         assert_eq!(
             stencil_aperture_line(&en, 2),
-            "Open stencil aperture: 2 pads · right-click to confirm · Esc to cancel"
+            "Stencil aperture: 2 pads · right-click to confirm · Esc to cancel"
         );
         assert_eq!(
             stencil_aperture_line(&en, 0),
-            "Open stencil aperture: 0 pads · right-click to confirm · Esc to cancel",
+            "Stencil aperture: 0 pads · right-click to confirm · Esc to cancel",
             "the line still counts the empty set"
         );
         for locale in ["en", "ru"] {

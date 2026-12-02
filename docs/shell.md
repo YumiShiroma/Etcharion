@@ -225,7 +225,7 @@ many objects it removed.
 Clicking a panel tab selects the tab and leaves the board's own picks alone; a
 tab belongs to the panel, so only an armed tab tool collects tabs.
 
-`Open stencil aperture` in Stencil follows the same order: it collects copper
+`New stencil aperture` in Stencil follows the same order: it collects copper
 flashes on the top or bottom layer, a second click takes a pad back out and a box
 adds every eligible pad inside it, while a silkscreen mark, a pour, an inner layer
 or a paste opening is refused at the click with the command's wording. The right

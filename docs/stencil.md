@@ -83,6 +83,15 @@ paste layers. The frame is placed on the same datum the paste is written from,
 so the file's coordinates are the frame's own numbers around the datum, and the
 status line names that datum.
 
+## Openings
+
+`New stencil aperture` is the Stencil command that builds an opening: it arms
+the collection, copper flashes on the top or bottom layer join by a click or a
+box, the right button confirms and `Esc` drops the tool and the set. The
+status line calls it `Stencil aperture`. `New aperture` is the other command:
+it always opens the `Stencil aperture` editor, in every mode, so a stored
+`new_aperture` key from an older layout still loads the editor it named.
+
 ## Tests
 
 `crates/project/src/frame.rs` reads a synthetic Gerber written to a `TempDir`,

@@ -160,7 +160,7 @@ impl Shell {
         let theme = self.theme;
         let label = self.localizer.tr(action.label_key());
         let hint = match action {
-            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool, self.mode)),
+            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
             _ => self.shortcut_hint_or_blank(action.shortcut()),
         };
         if !icon_button(
@@ -194,7 +194,7 @@ impl Shell {
         }
     }
 
-    fn run_ribbon_action(&mut self, action: RibbonAction) {
+    pub(crate) fn run_ribbon_action(&mut self, action: RibbonAction) {
         match action {
             RibbonAction::Tool(tool) => self.run_tool(tool),
             RibbonAction::New => self.new_project(),
@@ -307,7 +307,7 @@ impl Shell {
             Tool::Net => self.pending == Some(Pending::Net),
             Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),
-            Tool::NewAperture => self.pending == Some(Pending::StencilAperture),
+            Tool::StencilAperture => self.pending == Some(Pending::StencilAperture),
             Tool::DrawTrace => self.trace_armed(),
             Tool::Apply => self.ui.library_place.armed(),
             Tool::PlaceTab => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Place),
@@ -395,7 +395,7 @@ impl Tool {
     pub(crate) const fn icon(self) -> Icon {
         match self {
             Tool::GeneratePaste => Icon::Generate,
-            Tool::NewAperture => Icon::Aperture,
+            Tool::NewAperture | Tool::StencilAperture => Icon::Aperture,
             Tool::ApertureLibrary => Icon::Library,
             Tool::Collect => Icon::Collect,
             Tool::Apply => Icon::Apply,
@@ -434,12 +434,9 @@ impl Tool {
 
 /// One-line explanation of a tool, shown under its name on hover.
 ///
-/// The same button opens a different thing in Stencil: there it arms the pad
-/// collection, so the hint says what the click collects before it is pressed.
-fn tool_hint(tool: Tool, mode: Mode) -> &'static str {
-    if tool == Tool::NewAperture && mode == Mode::Stencil {
-        return "tool-hint-stencil-aperture";
-    }
+/// The editor and the stencil collection are two commands now, so each hint
+/// says what its own button does.
+fn tool_hint(tool: Tool) -> &'static str {
     match tool {
         Tool::Fit => "tool-hint-fit",
         Tool::Dfm => "tool-hint-dfm",
@@ -463,6 +460,7 @@ fn tool_hint(tool: Tool, mode: Mode) -> &'static str {
         Tool::Redo => "tool-hint-redo",
         Tool::GeneratePaste => "tool-hint-generate-paste",
         Tool::NewAperture => "tool-hint-new-aperture",
+        Tool::StencilAperture => "tool-hint-stencil-aperture",
         Tool::ApertureLibrary => "tool-hint-aperture-library",
         Tool::Collect => "tool-hint-collect",
         Tool::Apply => "tool-hint-apply",

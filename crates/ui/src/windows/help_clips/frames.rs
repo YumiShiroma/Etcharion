@@ -549,7 +549,7 @@ fn ribbon_drag(t: f32) -> ClipFrame {
     frame
 }
 
-/// Stencil aperture: `Open stencil aperture` arms and collects pads, then opens.
+/// Stencil aperture: `New stencil aperture` arms and collects pads, then opens.
 fn stencil_aperture(t: f32) -> ClipFrame {
     let armed = reached(t, 0.12);
     let first = reached(t, 0.32);
