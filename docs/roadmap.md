@@ -1110,3 +1110,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1050 | **done** — the panic gate counts boundaries by their call |
 | 0.0.1051 | **done** — every panic boundary uses the shared guard |
 | 0.0.1052 | **done** — records that contradicted the code are corrected |
+| 0.0.1053 | **done** — the 3D view is cut from the product and kept in the private repository for rework |
