@@ -245,7 +245,7 @@ impl SelectionFilter {
 pub(crate) enum Pending {
     /// Duplicate the selection in place.
     Copy,
-    /// Rotate by degrees around the selection centre.
+    /// Rotate by degrees around the mode datum.
     Rotate(f64),
     /// Mirror across the vertical axis.
     MirrorX,

@@ -3,9 +3,10 @@
 //! The Delete *tool* arms like every other edit command and collects marks
 //! click by click. A click marks or unmarks any object kind; a click on bare
 //! board leaves the set as it is, and the right button deletes every mark in
-//! one commit across all the layers they belong to. The Delete *key* is not an
-//! arm: with objects selected it removes exactly those, with only a part
-//! selected it removes the part, and with nothing selected it does nothing.
+//! one commit across all the layers they belong to. The Delete *key* is an arm
+//! too: selected objects choose the board tool, a selected part chooses the
+//! part tool, and with nothing selected the key still arms the board tool so
+//! the next clicks can mark objects.
 
 use crate::commands::Picks;
 use crate::*;

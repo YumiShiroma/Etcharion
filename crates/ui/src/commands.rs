@@ -18,7 +18,7 @@ use etcharion_model::LayerSide;
 pub(crate) enum Command {
     /// Duplicate the collected objects in place.
     Copy,
-    /// Rotate the collected objects around the space origin.
+    /// Rotate the collected objects around the mode datum.
     Rotate(f64),
     /// Mirror the collected objects across the vertical axis.
     MirrorX,
