@@ -529,6 +529,61 @@ mod grid_tests {
         }
     }
 
+    /// The ring as a comparable value: its points in order, in nanometres.
+    fn signature(ring: &Ring) -> Vec<(i64, i64)> {
+        ring.iter()
+            .map(|point| (point.x.get(), point.y.get()))
+            .collect()
+    }
+
+    fn signatures(rings: Vec<Ring>) -> Vec<Vec<(i64, i64)>> {
+        let mut out: Vec<Vec<(i64, i64)>> = rings.iter().map(signature).collect();
+        out.sort();
+        out
+    }
+
+    proptest::proptest! {
+        /// The grid is an index, not a filter: it must offer exactly the rings
+        /// the old linear scan did, for any placement and any query box.
+        #[test]
+        fn the_grid_offers_the_same_rings_as_a_linear_scan(
+            rings in proptest::collection::vec(
+                (0_i64..20, 0_i64..20, 1_i64..5, 0_usize..3),
+                0..20,
+            ),
+            (qx, qy) in (0_i64..20, 0_i64..20),
+            (qw, qh) in (1_i64..8, 1_i64..8),
+            after in 0_usize..3,
+        ) {
+            let clears = rings
+                .iter()
+                .map(|(x, y, size, at)| {
+                    (
+                        *at,
+                        vec![square(x * 1_000_000, y * 1_000_000, size * 1_000_000)],
+                    )
+                })
+                .collect::<Vec<_>>();
+            let grid = ClearGrid::new(&clears);
+            let min = [qx * 1_000_000, qy * 1_000_000];
+            let max = [(qx + qw) * 1_000_000, (qy + qh) * 1_000_000];
+            let from_grid = signatures(grid.clip(min, max, after));
+            let mut linear = Vec::new();
+            for (at, group) in &clears {
+                if *at <= after {
+                    continue;
+                }
+                for ring in group {
+                    let (low, high) = extent(ring);
+                    if low[0] <= max[0] && high[0] >= min[0] && low[1] <= max[1] && high[1] >= min[1] {
+                        linear.push(open(ring));
+                    }
+                }
+            }
+            proptest::prop_assert_eq!(from_grid, signatures(linear));
+        }
+    }
+
     #[test]
     fn a_point_inside_a_clear_is_covered() {
         let clears = vec![(5, vec![square(0, 0, 4_000_000)])];
