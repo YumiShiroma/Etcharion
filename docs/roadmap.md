@@ -1115,3 +1115,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1055 | **done** — About shows the stage instead of 0.0.1 as the version |
 | 0.0.1056 | **done** — About prints the release version once the workspace version moves, and the stage before that |
 | 0.0.1057 | **done** — the palette is a narrower bar under the ribbon, centred on the stage |
+| 0.0.1058 | **done** — the measurement draws a dashed accent line that follows the pointer until the second point |
