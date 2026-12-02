@@ -800,6 +800,8 @@ struct Shell {
     build_commit: &'static str,
     /// Date of that commit.
     build_date: &'static str,
+    /// Development stage the source carried.
+    build_stage: &'static str,
     layout: Layout,
     /// What this session may remember and which folders it must hide.
     privacy: privacy::Privacy,

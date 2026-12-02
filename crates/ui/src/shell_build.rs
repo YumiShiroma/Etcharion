@@ -137,6 +137,7 @@ impl Shell {
             icons: icons::IconPack::load(),
             build_commit: options.commit,
             build_date: options.built,
+            build_stage: options.stage,
             layout: layout.clone(),
             privacy,
             mode: layout.mode,

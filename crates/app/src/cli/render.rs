@@ -153,6 +153,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
         no_recent: parsed.no_recent,
         commit: env!("ETCHARION_GIT"),
         built: env!("ETCHARION_BUILT"),
+        stage: env!("ETCHARION_STAGE"),
         sources,
         path: parsed.path.clone(),
         open: match (&parsed.path, deferred) {

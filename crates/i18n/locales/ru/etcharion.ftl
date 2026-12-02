@@ -1696,7 +1696,7 @@ panel-below-count = ниже порога
 
 about-title = О программе
 about-version = Etcharion { $version }
-about-build = { $commit } · { $date } · { $profile }
+about-build = { $stage } · { $commit } · { $date } · { $profile }
 about-author = Viktor Kunavin
 about-role = автор и сопровождающий
 about-github = Проект на GitHub

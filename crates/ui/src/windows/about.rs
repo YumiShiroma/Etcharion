@@ -133,6 +133,7 @@ impl AboutModel {
         lit_pixels: (u32, u32),
         commit: &str,
         built: &str,
+        stage: &str,
     ) -> Self {
         let profile = if cfg!(debug_assertions) {
             "debug"
@@ -147,6 +148,7 @@ impl AboutModel {
             build: localizer.tr_args(
                 "about-build",
                 &[
+                    ("stage", stage.to_owned()),
                     ("commit", commit.to_owned()),
                     ("date", built.to_owned()),
                     ("profile", profile.to_owned()),
@@ -188,6 +190,7 @@ impl Shell {
             self.frame.lit_pixels,
             self.build_commit,
             self.build_date,
+            self.build_stage,
         );
         let theme = self.theme;
         let window = sized_window(
@@ -561,7 +564,24 @@ mod tests {
 
     fn model(adapter: &str) -> AboutModel {
         let localizer = crate::test_support::english();
-        AboutModel::new(&localizer, adapter, (1920, 1080), "8ea1c3f", "2026-11-23")
+        AboutModel::new(
+            &localizer,
+            adapter,
+            (1920, 1080),
+            "8ea1c3f",
+            "2026-11-23",
+            "0.0.1053",
+        )
+    }
+
+    #[test]
+    fn the_build_line_names_the_development_stage_first() {
+        let model = model("test adapter");
+        assert!(
+            model.build.starts_with("0.0.1053 · 8ea1c3f · 2026-11-23"),
+            "{}",
+            model.build
+        );
     }
 
     /// The About window as the shell mounts it, without the shell.
