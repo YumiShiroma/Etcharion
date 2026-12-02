@@ -74,10 +74,24 @@ fn release_panic_in(text: &str) -> Result<String, String> {
     Err("check-panics: `[profile.release]` has no `panic` setting".to_owned())
 }
 
-/// Every tracked `.rs` file that mentions `catch_unwind`, relative to the root.
+/// Every tracked crate source that calls a panic boundary, relative to the root.
+///
+/// The check used to count files that merely mention `catch_unwind`, which made
+/// it match its own source and `panic_guard.rs`'s doc comment: with `abort` it
+/// failed on itself, and with `unwind` a deleted boundary still passed because
+/// the word remained. Match the call on a line that is not a comment, under
+/// `crates/` only; `panic_guard.rs` holds the one `catch_unwind` every other
+/// caller reaches through `guard`, so it is not a second boundary.
 fn catch_unwind_sites(root: &std::path::Path) -> Result<Vec<String>, String> {
     let output = Command::new("git")
-        .args(["grep", "-l", "catch_unwind", "--", "*.rs"])
+        .args([
+            "grep",
+            "-n",
+            "-E",
+            "catch_unwind\\(|panic_guard::guard\\(",
+            "--",
+            "crates",
+        ])
         .current_dir(root)
         .output()
         .map_err(|error| format!("check-panics: cannot run git: {error}"))?;
@@ -85,11 +99,35 @@ fn catch_unwind_sites(root: &std::path::Path) -> Result<Vec<String>, String> {
         // `git grep` exits 1 when nothing matches.
         return Ok(Vec::new());
     }
-    Ok(String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|line| line.trim().to_owned())
-        .filter(|line| !line.is_empty())
-        .collect())
+    let mut sites: Vec<String> = Vec::new();
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        // `path:line:text`; the path has no colon in this tree.
+        let Some((path, rest)) = line.split_once(':') else {
+            continue;
+        };
+        let Some((_, text)) = rest.split_once(':') else {
+            continue;
+        };
+        if !is_boundary(path, text) || sites.iter().any(|seen| seen == path) {
+            continue;
+        }
+        sites.push(path.to_owned());
+    }
+    Ok(sites)
+}
+
+/// Whether a matched line is a call, in a crate source that is not the guard.
+fn is_boundary(path: &str, text: &str) -> bool {
+    path.starts_with("crates/")
+        && path.ends_with(".rs")
+        && path != "crates/ui/src/panic_guard.rs"
+        && !is_comment(text)
+}
+
+/// Whether a source line is a comment rather than code.
+fn is_comment(line: &str) -> bool {
+    let line = line.trim_start();
+    line.starts_with("//") || line.starts_with('*') || line.starts_with("/*")
 }
 
 /// The rules must name the same choice as the profile.
@@ -121,5 +159,39 @@ mod tests {
     #[test]
     fn a_profile_without_the_setting_is_refused() {
         assert!(release_panic_in("[profile.release]\nlto = \"thin\"\n").is_err());
+    }
+
+    #[test]
+    fn a_boundary_is_a_call_in_a_crate_source() {
+        assert!(is_boundary(
+            "crates/ui/src/files/write.rs",
+            "let result = crate::panic_guard::guard(\"write\", work);"
+        ));
+        assert!(is_boundary(
+            "crates/ui/src/shell.rs",
+            "let result = std::panic::catch_unwind(work);"
+        ));
+        // The guard's own definition is the boundary every worker uses, not a
+        // second site: counting it made the abort profile fail on itself.
+        assert!(!is_boundary(
+            "crates/ui/src/panic_guard.rs",
+            "match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {"
+        ));
+        assert!(!is_boundary(
+            "xtask/src/panics.rs",
+            "// catch_unwind( is what this check looks for"
+        ));
+        assert!(!is_boundary(
+            "crates/ui/src/refresh.rs",
+            "//! every worker goes through panic_guard::guard("
+        ));
+    }
+
+    #[test]
+    fn a_comment_is_not_a_call() {
+        assert!(is_comment("// catch_unwind(work)"));
+        assert!(is_comment("/// catch_unwind(work)"));
+        assert!(is_comment("   * catch_unwind(work)"));
+        assert!(!is_comment("let result = std::panic::catch_unwind(work);"));
     }
 }
