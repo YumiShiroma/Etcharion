@@ -13,6 +13,8 @@
 //! Only regions are cut. A pad inside a clearance area is a mistake in the file
 //! rather than a pattern worth a boolean, and a track clears its own path.
 
+use std::collections::{BTreeSet, HashMap};
+
 use etcharion_geom::boolean::boolean;
 use etcharion_geom::{BooleanOp, Compound, stroke};
 use etcharion_model::{GraphicObject, Layer, ObjectKind, Point, Ring};
@@ -41,18 +43,23 @@ pub(crate) struct Resolved {
 
 /// Subtracts every clear area from the regions drawn before it.
 pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
+    // The aperture outline is the same for every flash of a code; a mask layer
+    // flashes one macro tens of thousands of times, and rebuilding its rings
+    // per object was the whole cost of opening the file.
+    let mut outlines = HashMap::new();
     let clears = layer
         .objects
         .iter()
         .enumerate()
         .filter(|(_, object)| object.clear)
-        .map(|(index, object)| (index, clear_rings(layer, object)))
+        .map(|(index, object)| (index, clear_rings(layer, object, &mut outlines)))
         .filter(|(_, rings)| !rings.is_empty())
         .collect::<Vec<_>>();
     if clears.is_empty() {
         return Resolved::default();
     }
-    let over_artwork = clear_over_artwork(layer, &clears);
+    let grid = ClearGrid::new(&clears);
+    let over_artwork = clear_over_artwork(layer, &grid);
 
     let mut fresh = shell(layer);
     let mut changed = 0;
@@ -61,7 +68,7 @@ pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
             continue;
         }
         let cut = description.kind == ObjectKind::Region
-            && cut_region(&description, &clears, index, &mut fresh);
+            && cut_region(&description, &grid, index, &mut fresh);
         if !cut {
             add(
                 &mut fresh,
@@ -85,19 +92,14 @@ pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
 /// pad lying inside one means the file erases that copper — which this reader
 /// cuts out of regions only. The count is the honest measure of what is left
 /// undone, and it is zero for every file of the corpus.
-fn clear_over_artwork(layer: &Layer, clears: &[(usize, Vec<Ring>)]) -> usize {
+fn clear_over_artwork(layer: &Layer, grid: &ClearGrid<'_>) -> usize {
     let mut covered = 0;
     for (index, object) in layer.objects.iter().enumerate() {
         if object.clear || object.kind == ObjectKind::Region {
             continue;
         }
         let points = layer.object_points(object);
-        let hit = clears.iter().any(|(at, rings)| {
-            *at > index
-                && points
-                    .iter()
-                    .any(|point| rings.iter().any(|ring| inside(ring, point)))
-        });
+        let hit = points.iter().any(|point| grid.covers(point, index));
         covered += usize::from(hit);
     }
     covered
@@ -125,13 +127,134 @@ fn inside(ring: &[Point], point: &Point) -> bool {
     inside
 }
 
+/// A grid over the clear rings, so a region asks only about its neighbours.
+///
+/// A mask export is the worst case for this pass: thousands of small regions
+/// and tens of thousands of clear openings between them. Every region testing
+/// every clear ring is quadratic and cost half a minute on a real board; the
+/// grid lets each region look at the few rings near it. A ring too large to
+/// live in a handful of cells goes to `big` and is always a candidate.
+struct ClearGrid<'a> {
+    clears: &'a [(usize, Vec<Ring>)],
+    cell: i64,
+    cells: HashMap<(i64, i64), Vec<u32>>,
+    big: Vec<u32>,
+    boxes: Vec<([i64; 2], [i64; 2])>,
+    entries: Vec<(usize, usize)>,
+}
+
+impl<'a> ClearGrid<'a> {
+    fn new(clears: &'a [(usize, Vec<Ring>)]) -> Self {
+        // Two millimetres: a mask opening is far smaller, a pour is far larger.
+        let cell = 2_000_000;
+        let mut entries = Vec::new();
+        let mut boxes = Vec::new();
+        for (clear, (_, rings)) in clears.iter().enumerate() {
+            for (ring, _) in rings.iter().enumerate() {
+                entries.push((clear, ring));
+                boxes.push(extent(&rings[ring]));
+            }
+        }
+        let mut cells: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
+        let mut big = Vec::new();
+        for (index, (low, high)) in boxes.iter().enumerate() {
+            let (x0, x1) = (low[0].div_euclid(cell), high[0].div_euclid(cell));
+            let (y0, y1) = (low[1].div_euclid(cell), high[1].div_euclid(cell));
+            if (x1 - x0 + 1).saturating_mul(y1 - y0 + 1) > 64 {
+                big.push(index as u32);
+                continue;
+            }
+            for x in x0..=x1 {
+                for y in y0..=y1 {
+                    cells.entry((x, y)).or_default().push(index as u32);
+                }
+            }
+        }
+        Self {
+            clears,
+            cell,
+            cells,
+            big,
+            boxes,
+            entries,
+        }
+    }
+
+    /// Whether a clear ring drawn after `after` contains `point`.
+    fn covers(&self, point: &Point, after: usize) -> bool {
+        let cell = (
+            point.x.get().div_euclid(self.cell),
+            point.y.get().div_euclid(self.cell),
+        );
+        let hit = |index: u32| {
+            let (clear, ring) = self.entries[index as usize];
+            let (at, group) = &self.clears[clear];
+            if *at <= after {
+                return false;
+            }
+            let (low, high) = self.boxes[index as usize];
+            if point.x.get() < low[0]
+                || point.x.get() > high[0]
+                || point.y.get() < low[1]
+                || point.y.get() > high[1]
+            {
+                return false;
+            }
+            inside(&group[ring], point)
+        };
+        self.cells
+            .get(&cell)
+            .is_some_and(|list| list.iter().any(|&index| hit(index)))
+            || self.big.iter().any(|&index| hit(index))
+    }
+
+    /// The clear rings that meet the box and were drawn after `after`.
+    ///
+    /// A ring that spans many cells is listed more than once; the set keeps the
+    /// clip list free of repeats, which the boolean would read as a doubled
+    /// cut.
+    fn clip(&self, min: [i64; 2], max: [i64; 2], after: usize) -> Vec<Ring> {
+        let mut seen = BTreeSet::new();
+        let mut rings = Vec::new();
+        let (x0, x1) = (min[0].div_euclid(self.cell), max[0].div_euclid(self.cell));
+        let (y0, y1) = (min[1].div_euclid(self.cell), max[1].div_euclid(self.cell));
+        let take = |index: u32, seen: &mut BTreeSet<u32>, rings: &mut Vec<Ring>| {
+            if !seen.insert(index) {
+                return;
+            }
+            let (clear, ring) = self.entries[index as usize];
+            let (at, group) = &self.clears[clear];
+            if *at <= after {
+                return;
+            }
+            let (low, high) = self.boxes[index as usize];
+            if low[0] <= max[0] && high[0] >= min[0] && low[1] <= max[1] && high[1] >= min[1] {
+                rings.push(open(&group[ring]));
+            }
+        };
+        for x in x0..=x1 {
+            for y in y0..=y1 {
+                if let Some(list) = self.cells.get(&(x, y)) {
+                    for &index in list {
+                        take(index, &mut seen, &mut rings);
+                    }
+                }
+            }
+        }
+        for &index in &self.big {
+            take(index, &mut seen, &mut rings);
+        }
+        rings
+    }
+}
+
 /// Adds the region with the clear areas that follow it cut away.
 ///
 /// Returns false when there was nothing to cut, so the caller adds the region
 /// as it was.
 fn cut_region(
     description: &Description,
-    clears: &[(usize, Vec<Ring>)],
+    grid: &ClearGrid<'_>,
     index: usize,
     fresh: &mut Layer,
 ) -> bool {
@@ -139,13 +262,7 @@ fn cut_region(
         return false;
     }
     let (min, max) = extent(&description.points);
-    let clip = clears
-        .iter()
-        .filter(|(at, _)| *at > index)
-        .flat_map(|(_, rings)| rings.iter())
-        .filter(|ring| overlaps(ring, min, max))
-        .map(|ring| open(ring))
-        .collect::<Vec<Ring>>();
+    let clip = grid.clip(min, max, index);
     if clip.is_empty() {
         return false;
     }
@@ -197,7 +314,11 @@ fn add(fresh: &mut Layer, description: &Description, points: &[Point], holes: &[
 }
 
 /// The rings a clear object erases.
-fn clear_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
+fn clear_rings(
+    layer: &Layer,
+    object: &GraphicObject,
+    outlines: &mut HashMap<u32, Vec<Ring>>,
+) -> Vec<Ring> {
     match object.kind {
         ObjectKind::Region => {
             let points = layer.object_points(object);
@@ -218,19 +339,20 @@ fn clear_rings(layer: &Layer, object: &GraphicObject) -> Vec<Ring> {
                 .unwrap_or_default()
         }
         ObjectKind::Flash => {
-            let Some(aperture) = layer.apertures.get(&object.aperture) else {
-                return Vec::new();
-            };
             let Some(centre) = layer.object_points(object).first().copied() else {
                 return Vec::new();
             };
-            aperture
-                .shape
-                .outline()
-                .unwrap_or_default()
-                .into_iter()
+            let local = outlines.entry(object.aperture).or_insert_with(|| {
+                layer
+                    .apertures
+                    .get(&object.aperture)
+                    .and_then(|aperture| aperture.shape.outline())
+                    .unwrap_or_default()
+            });
+            local
+                .iter()
                 .map(|ring| {
-                    ring.into_iter()
+                    ring.iter()
                         .map(|point| {
                             Point::new(
                                 etcharion_model::Nm::new(
@@ -289,7 +411,51 @@ fn extent(points: &[Point]) -> ([i64; 2], [i64; 2]) {
     (min, max)
 }
 
-fn overlaps(ring: &[Point], min: [i64; 2], max: [i64; 2]) -> bool {
-    let (low, high) = extent(ring);
-    low[0] <= max[0] && high[0] >= min[0] && low[1] <= max[1] && high[1] >= min[1]
+#[cfg(test)]
+mod grid_tests {
+    use super::*;
+
+    fn point(x: i64, y: i64) -> Point {
+        Point::new(etcharion_model::Nm::new(x), etcharion_model::Nm::new(y))
+    }
+
+    /// A millimetre square ring at `(x, y)`, as clear rings are measured.
+    fn square(x: i64, y: i64, size: i64) -> Ring {
+        vec![
+            point(x, y),
+            point(x + size, y),
+            point(x + size, y + size),
+            point(x, y + size),
+        ]
+    }
+
+    #[test]
+    fn a_ring_spanning_cells_is_offered_once() {
+        // Ten millimetres across at a two-millimetre cell: the ring is listed in
+        // many cells and must still cut once.
+        let clears = vec![(
+            5,
+            vec![square(0, 0, 10_000_000), square(20_000_000, 0, 1_000_000)],
+        )];
+        let grid = ClearGrid::new(&clears);
+        let rings = grid.clip([0, 0], [30_000_000, 2_000_000], 0);
+        assert_eq!(rings.len(), 2, "one ring per clear, not one per cell");
+    }
+
+    #[test]
+    fn a_clear_before_the_object_is_ignored() {
+        let clears = vec![(5, vec![square(0, 0, 1_000_000)])];
+        let grid = ClearGrid::new(&clears);
+        assert_eq!(grid.clip([0, 0], [1_000_000, 1_000_000], 4).len(), 1);
+        assert!(grid.clip([0, 0], [1_000_000, 1_000_000], 5).is_empty());
+    }
+
+    #[test]
+    fn a_point_inside_a_clear_is_covered() {
+        let clears = vec![(5, vec![square(0, 0, 4_000_000)])];
+        let grid = ClearGrid::new(&clears);
+        assert!(grid.covers(&point(2_000_000, 2_000_000), 1));
+        assert!(!grid.covers(&point(9_000_000, 9_000_000), 1));
+        assert!(!grid.covers(&point(2_000_000, 2_000_000), 9));
+    }
 }
