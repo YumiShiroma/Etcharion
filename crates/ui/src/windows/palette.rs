@@ -10,13 +10,12 @@ impl Shell {
         }
 
         let query = self.menus.palette_query.trim().to_lowercase();
-        let entries = self
-            .palette_entries()
+        let entries = crate::palette::catalogue()
             .into_iter()
-            .filter(|(label, hint, _)| {
-                query.is_empty()
-                    || label.to_lowercase().contains(&query)
-                    || hint.to_lowercase().contains(&query)
+            .filter_map(|row| {
+                let (label, hint) = self.palette_label(row);
+                crate::palette::matches(&row, &label, &hint, &query)
+                    .then_some((label, hint, row.action))
             })
             .collect::<Vec<_>>();
 
