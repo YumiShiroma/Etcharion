@@ -229,7 +229,7 @@ impl Shell {
                 .map(|item| item.name.clone());
             let label = format!(
                 "{} {}",
-                self.localizer.tr("action-place-part"),
+                self.localizer.tr("action-place"),
                 item.as_deref().unwrap_or("")
             );
             if ui

@@ -994,7 +994,6 @@ action-collect = Собрать апертуры
 panel-empty-library = Библиотека пуста
 action-apply = Применить
 action-place = Поставить…
-action-place-part = Поставить посадочное место
 library-place = Поставить
 library-place-click = клик по плате
 library-place-pads = { $count } площадок

@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 44] = [
+    pub(crate) const ALL: [Self; 45] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -84,6 +84,7 @@ impl RibbonAction {
         Self::Tool(Tool::NewAperture),
         Self::Tool(Tool::ApertureLibrary),
         Self::Tool(Tool::Collect),
+        Self::Tool(Tool::NewFootprint),
         Self::Tool(Tool::Apply),
         Self::Tool(Tool::SaveRecipe),
         Self::Tool(Tool::BuildPanel),
@@ -206,7 +207,9 @@ impl RibbonAction {
             // board is in front, and every mode has one — the source board in
             // CAM, DFM and Stencil, the panel's own in Panel.
             Self::Origins | Self::Measure | Self::Align => true,
-            Self::Oversize | Self::QuickPart | Self::Report => matches!(mode, Mode::Cam),
+            Self::Oversize | Self::QuickPart | Self::Report | Self::Tool(Tool::NewFootprint) => {
+                matches!(mode, Mode::Cam)
+            }
             // These edit what is in front: a board object in CAM, DFM and
             // Stencil, a placed tab or a placement in Panel. Copy duplicates
             // the picked objects, so it belongs to every one of those rows.
@@ -242,7 +245,6 @@ impl RibbonAction {
                 | Tool::RotateTabs
                 | Tool::DeleteTabs,
             ) => matches!(mode, Mode::Panelize),
-            Self::Tool(_) => false,
         }
     }
 }
@@ -318,7 +320,7 @@ const CAM_FACTORY: Factory = Factory {
         "rotate,mirror,delete,separator,origins,measure,trim_line,",
         "align,oversize,quick_part,separator,report,stackup,pour"
     ),
-    hidden: "fit,fit_window",
+    hidden: "fit,fit_window,new_footprint",
 };
 
 /// The owner's arrangement, which a fresh install starts from in DFM.

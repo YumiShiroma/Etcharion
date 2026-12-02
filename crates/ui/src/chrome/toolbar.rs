@@ -303,6 +303,7 @@ impl Shell {
                     || self.ui.trim_object.armed
                     || self.ui.trim_object.open
             }
+            Tool::Delete => self.pending == Some(Pending::Delete),
             Tool::Net => self.pending == Some(Pending::Net),
             Tool::Via => self.pending == Some(Pending::Via),
             Tool::Connect => self.pending == Some(Pending::Connect),

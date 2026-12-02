@@ -41,7 +41,7 @@ const CAM_ORDER: &[&str] = &[
     "stackup",
     "pour",
 ];
-const CAM_HIDDEN: &[&str] = &["fit", "fit_window"];
+const CAM_HIDDEN: &[&str] = &["fit", "fit_window", "new_footprint"];
 const DFM_ORDER: &[&str] = &[
     "dfm",
     "checklist",

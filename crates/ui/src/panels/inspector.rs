@@ -172,11 +172,7 @@ impl Shell {
                     }
                 });
             ui.add_space(4.0);
-            let label = if item.kind == etcharion_model::LibraryKind::Part {
-                self.localizer.tr("action-place-part")
-            } else {
-                self.localizer.tr("action-place")
-            };
+            let label = self.localizer.tr("action-place");
             if ui.button(label).clicked() {
                 let choice = self.editors.library_selection.clone();
                 self.arm_library_place(choice, "library-place-needs-item");

@@ -994,7 +994,6 @@ action-collect = Collect from board
 panel-empty-library = Library is empty
 action-apply = Apply
 action-place = Place…
-action-place-part = Place footprint
 library-place = Place
 library-place-click = click the board
 library-place-pads = { $count } pads
