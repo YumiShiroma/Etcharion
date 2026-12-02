@@ -73,8 +73,15 @@ impl Shell {
             if kind == OriginKind::Stencil {
                 if self.board.origins.stencil().is_some() {
                     ui.label(self.localizer.tr("datum-clear-hint"));
-                    if ui.button(self.localizer.tr("datum-clear")).clicked() {
-                        self.board.origins.set(OriginKind::Stencil, None);
+                    if ui.button(self.localizer.tr("datum-clear")).clicked()
+                        && !self.panel_datum_read_only()
+                    {
+                        crate::documents::write_datum(
+                            &mut self.board,
+                            self.ui.documents.active,
+                            OriginKind::Stencil,
+                            None,
+                        );
                         self.refresh_overlay();
                     }
                 } else {
@@ -94,18 +101,22 @@ impl Shell {
                     ui.add(egui::DragValue::new(&mut self.origins_ui.y_mm).speed(0.01));
                     ui.end_row();
                 });
-            if ui.button(self.localizer.tr("datum-apply")).clicked()
-                && let Some(pick) = self.origins_ui.pick
-            {
-                self.board.origins.set(
-                    kind,
-                    Some(Point::new(
-                        Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
-                        Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),
-                    )),
+            let apply = ui.button(self.localizer.tr("datum-apply")).clicked();
+            if apply && let Some(pick) = self.origins_ui.pick {
+                let point = Point::new(
+                    Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
+                    Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),
                 );
-                self.refresh_overlay();
-                self.origins_ui.show = false;
+                if !self.panel_datum_read_only() {
+                    crate::documents::write_datum(
+                        &mut self.board,
+                        self.ui.documents.active,
+                        kind,
+                        Some(point),
+                    );
+                    self.refresh_overlay();
+                    self.origins_ui.show = false;
+                }
             }
         });
         let keep = keep_window_rect(

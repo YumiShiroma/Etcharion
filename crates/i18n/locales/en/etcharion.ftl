@@ -172,6 +172,7 @@ datum-clear-hint = Cleared, the readout follows the Space origin again; Space it
 datum-pick = Use cursor
 datum-board-corner = Board corner
 datum-apply = Apply
+datum-panel-read-only = The panel takes its datum from the source; edit it there and build again.
 menu-view = View
 menu-tools = Tools
 menu-help = Help

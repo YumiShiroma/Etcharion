@@ -172,6 +172,7 @@ datum-clear-hint = После сброса отсчёт снова идёт от
 datum-pick = Взять курсор
 datum-board-corner = Угол платы
 datum-apply = Применить
+datum-panel-read-only = Панель берёт начало координат из источника; измените его там и соберите заново.
 menu-view = Вид
 menu-tools = Инструменты
 menu-help = Справка

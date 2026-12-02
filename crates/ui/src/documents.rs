@@ -368,6 +368,15 @@ impl Shell {
         true
     }
 
+    /// Refuses a datum edit on the panel, naming who owns the datum.
+    pub(crate) fn panel_datum_read_only(&mut self) -> bool {
+        if self.ui.documents.active != DocumentId::Panel {
+            return false;
+        }
+        self.saved = Some(self.localizer.tr("datum-panel-read-only"));
+        true
+    }
+
     pub(crate) fn set_stencil_target(&mut self, target: StencilTarget) {
         if target == StencilTarget::Panel && !self.has_panel() {
             return;
@@ -454,9 +463,63 @@ impl PanelReset {
     }
 }
 
+/// Writes a datum unless the panel is in front.
+///
+/// The panel is derived and rebuilt from the source, so a datum edit made on it
+/// moves the marker only until the next Build drops it. Both entry points — the
+/// pending point on the canvas and the Datum dialog's Apply and Clear — go
+/// through here; `false` means the datum was left alone.
+pub(crate) fn write_datum(
+    board: &mut Board,
+    active: DocumentId,
+    kind: OriginKind,
+    point: Option<Point>,
+) -> bool {
+    if active == DocumentId::Panel {
+        return false;
+    }
+    board.origins.set(kind, point);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_datum_edit_on_a_built_panel_is_refused() {
+        let mut board = Board::new();
+        let set = Point::new(Nm::new(1_000_000), Nm::new(2_000_000));
+        let other = Point::new(Nm::new(3_000_000), Nm::new(4_000_000));
+        board.origins.set(OriginKind::Stencil, Some(set));
+
+        // The canvas entry point: a pending datum point.
+        assert!(!write_datum(
+            &mut board,
+            DocumentId::Panel,
+            OriginKind::Stencil,
+            Some(other)
+        ));
+        assert_eq!(board.origins.stencil(), Some(set), "the marker moved");
+
+        // The dialog entry point: Clear.
+        assert!(!write_datum(
+            &mut board,
+            DocumentId::Panel,
+            OriginKind::Stencil,
+            None
+        ));
+        assert_eq!(board.origins.stencil(), Some(set), "the datum was cleared");
+
+        // The source still accepts the same edit.
+        assert!(write_datum(
+            &mut board,
+            DocumentId::Source,
+            OriginKind::Stencil,
+            Some(other)
+        ));
+        assert_eq!(board.origins.stencil(), Some(other));
+    }
 
     #[test]
     fn the_panel_reset_asks_before_anything_changes() {

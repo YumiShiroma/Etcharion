@@ -107,13 +107,19 @@ impl Shell {
         let Some(kind) = self.origins_ui.pending.take() else {
             return false;
         };
-        self.board.origins.set(
-            kind,
-            Some(Point::new(
-                Nm::new((world[0] * 1_000_000.0) as i64),
-                Nm::new((world[1] * 1_000_000.0) as i64),
-            )),
+        let point = Point::new(
+            Nm::new((world[0] * 1_000_000.0) as i64),
+            Nm::new((world[1] * 1_000_000.0) as i64),
         );
+        if !crate::documents::write_datum(
+            &mut self.board,
+            self.ui.documents.active,
+            kind,
+            Some(point),
+        ) {
+            self.saved = Some(self.localizer.tr("datum-panel-read-only"));
+            return true;
+        }
         self.refresh_overlay();
         true
     }
