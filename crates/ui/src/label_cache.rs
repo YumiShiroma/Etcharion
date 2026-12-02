@@ -43,12 +43,6 @@ const GROW: f32 = 0.25;
 /// The smallest growth of the box, in points, for a very small canvas.
 const GROW_MIN: f32 = 24.0;
 
-/// How many D-code anchors one view may carry.
-///
-/// A dense pad field fills this before the view is unreadable; the cap keeps the
-/// label buffer bounded.
-const MAX_ANCHORS: usize = 2_000;
-
 /// The D-code anchors inside a world box, one per pad, in a stable order.
 ///
 /// A mask opening, a paste pad and the copper pad under them sit on the same
@@ -72,7 +66,10 @@ pub(crate) fn collect_anchors(
         max,
         visible,
         Some(ObjectKind::Flash),
-        MAX_ANCHORS,
+        // No cap here: the spacing rule below is what bounds the buffer, and a
+        // cap inside the tree walk dropped whichever pads the index reached
+        // last, so a corner of the view lost its labels at some zooms.
+        usize::MAX,
     );
     hits.sort_by_key(|hit| {
         let layer = &board.layers[hit.layer];
@@ -83,7 +80,7 @@ pub(crate) fn collect_anchors(
         )
     });
     let near = (18.0 / scale, 10.0 / scale);
-    let mut placed: Vec<[f32; 2]> = Vec::new();
+    let mut spread = Spread::new(near);
     // One code belongs to one layer, but which layer that is depends on what is
     // visible: a code shared by the copper pad and a mask opening must label the
     // pad when the mask is hidden.
@@ -115,12 +112,9 @@ pub(crate) fn collect_anchors(
             centre.x.get() as f32 / 1_000_000.0,
             centre.y.get() as f32 / 1_000_000.0,
         ];
-        if placed.iter().any(|other| {
-            (other[0] - world[0]).abs() < near.0 && (other[1] - world[1]).abs() < near.1
-        }) {
+        if !spread.take(world) {
             continue;
         }
-        placed.push(world);
         owner.insert(object.aperture, hit.layer);
         let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
         anchors.push(LabelAnchor {
@@ -130,6 +124,48 @@ pub(crate) fn collect_anchors(
         });
     }
     anchors
+}
+
+/// One label per screen cell, checked in a grid rather than a list.
+///
+/// Two labels closer than `near` overlap, so the second one is dropped. A list
+/// of every placed position made that check quadratic, which is why a cap used
+/// to cut the view short; the grid keeps it linear and lets the whole viewport
+/// through, so no corner loses its labels at a zoom.
+struct Spread {
+    near: (f32, f32),
+    cells: std::collections::HashMap<(i64, i64), Vec<[f32; 2]>>,
+}
+
+impl Spread {
+    fn new(near: (f32, f32)) -> Self {
+        Self {
+            near,
+            cells: std::collections::HashMap::new(),
+        }
+    }
+
+    /// Takes `world` when no label within `near` already sits there.
+    fn take(&mut self, world: [f32; 2]) -> bool {
+        let cell = (
+            (world[0] / self.near.0).floor() as i64,
+            (world[1] / self.near.1).floor() as i64,
+        );
+        for across in -1..=1 {
+            for down in -1..=1 {
+                if let Some(points) = self.cells.get(&(cell.0 + across, cell.1 + down))
+                    && points.iter().any(|other| {
+                        (other[0] - world[0]).abs() < self.near.0
+                            && (other[1] - world[1]).abs() < self.near.1
+                    })
+                {
+                    return false;
+                }
+            }
+        }
+        self.cells.entry(cell).or_default().push(world);
+        true
+    }
 }
 
 /// A fingerprint of the drill dock's hidden tools, which the labels follow.
@@ -281,6 +317,34 @@ mod tests {
             code: 10,
             colour: [1.0, 1.0, 1.0, 1.0],
         }
+    }
+
+    #[test]
+    fn a_dense_field_loses_no_label_to_a_cap() {
+        // Three thousand pads a millimetre apart at this spacing do not
+        // overlap. The view used to stop after two thousand of them, which left
+        // a corner of the board bare at some zooms.
+        let near = (0.45, 0.25);
+        let mut spread = Spread::new(near);
+        let mut taken = 0;
+        for row in 0..50 {
+            for column in 0..60 {
+                if spread.take([column as f32, row as f32]) {
+                    taken += 1;
+                }
+            }
+        }
+        assert_eq!(taken, 3_000);
+    }
+
+    #[test]
+    fn a_label_too_close_to_its_neighbour_is_dropped() {
+        let mut spread = Spread::new((0.45, 0.25));
+        assert!(spread.take([0.0, 0.0]));
+        assert!(!spread.take([0.0, 0.0]), "the same pad twice");
+        assert!(!spread.take([0.2, 0.0]), "inside the horizontal gap");
+        assert!(!spread.take([0.0, 0.1]), "inside the vertical gap");
+        assert!(spread.take([0.5, 0.0]), "past the gap");
     }
 
     #[test]
