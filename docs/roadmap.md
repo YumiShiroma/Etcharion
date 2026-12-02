@@ -1067,3 +1067,11 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1007 | **done** — the aperture library caches its rows on the board's revision |
 | 0.0.1008 | **done** — the paste editor refuses a stale target and does not record a refused nudge |
 | 0.0.1009 | **done** — a Help clip stops asking for frames when it is hidden |
+| 0.0.1010 | **done** — release panics unwind and a worker panic is reported instead of ending the program; the gate checks the profile against the rules |
+| 0.0.1011 | **done** — a collected part deletion can be confirmed and removes every pick in one step |
+| 0.0.1012 | **done** — the ribbon, the menu and the keys arm the same command in both documents |
+| 0.0.1013 | **done** — copy applies to the whole collected set |
+| 0.0.1014 | **done** — the tab tools stop sharing the Delete key and select-tabs is reachable |
+| 0.0.1015 | **done** — the confirmation and the applied set are the same collection |
+| 0.0.1016 | **done** — a folded ribbon row opens its submenu instead of doing nothing |
+| 0.0.1017 | **done** — every stored tool has a catalogue entry, one label and an armed state |
