@@ -13,8 +13,9 @@ use super::export_paths::{
 mod cards;
 
 use cards::{
-    FORMATS, GROUPS, Tri, export_selection, fit_selection, folder_destination, format_card,
-    format_enabled, later_card, matches_query, per_layer, switched_path, tri_box, tri_state,
+    FORMATS, GROUPS, Tri, export_selection, file_count, fit_selection, folder_destination,
+    format_card, format_enabled, later_card, matches_query, per_layer, progress_units,
+    switched_path, tri_box, tri_state,
 };
 
 /// The exporter dialog and its choices.
@@ -237,15 +238,41 @@ impl Shell {
         }
     }
 
+    /// The board layers the stencil scope offers, or every layer otherwise.
+    fn offered_layers(&self) -> Vec<usize> {
+        let stencil = self.export_scope() == "stencil";
+        self.board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(_, layer)| {
+                !stencil || crate::layer_row::in_stencil_scope(layer.kind(), layer.ty.side())
+            })
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Whether this export writes the stencil frame beside the layers.
+    fn writes_frame(&self) -> bool {
+        self.export_scope() == "stencil"
+            && self.ui.export.format == 0
+            && self.layout.show_stencil_frame
+            && self.current_frame().is_some()
+    }
+
     /// Groups of layer checkboxes with an all/partial/none header.
     fn export_layer_table(&mut self, ui: &mut egui::Ui) {
         // A board can be opened while the dialog is still up; the old selection
         // would index past the new layer list.
         fit_selection(&mut self.ui.export.selected, self.board.layers.len());
-        let total = self.board.layers.len();
-        let selected = self.ui.export.selected.iter().filter(|on| **on).count();
+        let offered = self.offered_layers();
+        let total = offered.len();
+        let selected = offered
+            .iter()
+            .filter(|index| self.ui.export.selected[**index])
+            .count();
         let quiet = self.theme.text_tertiary();
-        self.export_layer_header(ui, selected, total);
+        self.export_layer_header(ui, selected, total, &offered);
         ui.add(
             egui::TextEdit::singleline(&mut self.ui.export.search)
                 .hint_text(self.localizer.tr("export-search-layer"))
@@ -253,6 +280,7 @@ impl Shell {
         );
         let query = self.ui.export.search.trim().to_lowercase();
         let theme = self.theme;
+        let stencil = self.export_scope() == "stencil";
         egui::ScrollArea::vertical()
             .id_salt("export-layers")
             .max_height(200.0)
@@ -264,7 +292,14 @@ impl Shell {
                         .layers
                         .iter()
                         .enumerate()
-                        .filter(|(_, layer)| layer.kind() == *kind)
+                        .filter(|(_, layer)| {
+                            layer.kind() == *kind
+                                && (!stencil
+                                    || crate::layer_row::in_stencil_scope(
+                                        layer.kind(),
+                                        layer.ty.side(),
+                                    ))
+                        })
                         .map(|(index, _)| index)
                         .collect::<Vec<_>>();
                     if all.is_empty() {
@@ -328,7 +363,13 @@ impl Shell {
     }
 
     /// The layer count and the all, none and paste buttons above the table.
-    fn export_layer_header(&mut self, ui: &mut egui::Ui, selected: usize, total: usize) {
+    fn export_layer_header(
+        &mut self,
+        ui: &mut egui::Ui,
+        selected: usize,
+        total: usize,
+        offered: &[usize],
+    ) {
         let quiet = self.theme.text_tertiary();
         let secondary = self.theme.text_secondary();
         ui.horizontal(|ui| {
@@ -347,7 +388,10 @@ impl Shell {
                     self.ui.export.selected.fill(false);
                 }
                 if ui.small_button(self.localizer.tr("export-all")).clicked() {
-                    self.ui.export.selected.fill(true);
+                    self.ui.export.selected.fill(false);
+                    for index in offered {
+                        self.ui.export.selected[*index] = true;
+                    }
                 }
                 if self
                     .board
@@ -521,6 +565,18 @@ impl Shell {
                     .size(10.0)
                     .color(theme.text_secondary()),
             );
+            if self.writes_frame() {
+                ui.label(
+                    egui::RichText::new("·")
+                        .size(10.0)
+                        .color(theme.text_tertiary()),
+                );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("export-frame-included"))
+                        .size(10.0)
+                        .color(theme.text_secondary()),
+                );
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(self.localizer.tr("cancel")).clicked() {
                     *close = true;
@@ -551,22 +607,26 @@ impl Shell {
 
     /// How many files the chosen format will write.
     fn export_file_count(&self) -> usize {
-        match self.ui.export.format {
-            0 => self.ui.export.selected.iter().filter(|on| **on).count(),
-            1 | 2 | 4 => 1,
-            3 => self
-                .board
-                .layers
-                .iter()
-                .filter(|layer| layer.kind() == LayerKind::Drill)
-                .count(),
-            _ => 0,
-        }
+        let selected = self.ui.export.selected.iter().filter(|on| **on).count();
+        let drills = self
+            .board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Drill)
+            .count();
+        file_count(
+            self.ui.export.format,
+            self.export_scope(),
+            selected,
+            drills,
+            self.writes_frame(),
+        )
     }
 
     /// Writes the board and reports what happened.
     fn export_now(&mut self) {
         let stencil = self.export_scope() == "stencil";
+        let format_index = self.ui.export.format;
         let format = match self.ui.export.format {
             0 if stencil => ExportFormat::StencilGerber,
             0 => ExportFormat::Gerber,
@@ -591,6 +651,17 @@ impl Shell {
         } else {
             layers
         };
+        if stencil
+            && layers.iter().any(|index| {
+                self.board
+                    .layers
+                    .get(*index)
+                    .is_some_and(|layer| layer.kind() == LayerKind::Drill)
+            })
+        {
+            self.saved = Some(self.localizer.tr("export-stencil-drill"));
+            return;
+        }
         if matches!(
             format,
             ExportFormat::Gerber | ExportFormat::StencilGerber | ExportFormat::Dxf
@@ -642,16 +713,14 @@ impl Shell {
         } else {
             None
         };
-        let units = if matches!(
-            format,
-            ExportFormat::Gerber
-                | ExportFormat::StencilGerber
-                | ExportFormat::Dxf
-                | ExportFormat::NcDrill
-        ) {
-            layers.len().max(1) + usize::from(frame.is_some())
-        } else {
-            1
+        let units = {
+            let drills = self
+                .board
+                .layers
+                .iter()
+                .filter(|layer| layer.kind() == LayerKind::Drill)
+                .count();
+            progress_units(format_index, layers.len(), drills, frame.is_some())
         };
         let progress = std::sync::Arc::new(crate::jobs::Progress::new(units));
         let label = path.display().to_string();

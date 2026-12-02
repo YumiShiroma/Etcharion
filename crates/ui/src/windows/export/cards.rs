@@ -141,15 +141,63 @@ pub(super) fn switched_path(current: &str, previous: usize, chosen: usize) -> Op
 /// A stencil order is the paste layers; everything else starts with the whole
 /// board, and a stencil without paste has nothing to narrow to.
 pub(super) fn export_selection(board: &Board, scope: &str) -> Vec<bool> {
+    if scope != "stencil" {
+        return vec![true; board.layers.len()];
+    }
     let paste = board
         .layers
         .iter()
         .map(|layer| layer.kind() == etcharion_model::LayerKind::Paste)
         .collect::<Vec<_>>();
-    if scope == "stencil" && paste.iter().any(|on| *on) {
-        paste
-    } else {
-        vec![true; board.layers.len()]
+    if paste.iter().any(|on| *on) {
+        return paste;
+    }
+    // No paste yet: start on the rest of the stencil set, never on a drill or
+    // mask layer the stencil scope does not offer.
+    board
+        .layers
+        .iter()
+        .map(|layer| crate::layer_row::in_stencil_scope(layer.kind(), layer.ty.side()))
+        .collect()
+}
+
+/// Files the writer creates for a format and a selection.
+///
+/// The stencil frame is tooling, not a board layer, so the count and the
+/// progress must add it explicitly; `scope` keeps a board Gerber from counting
+/// a frame it never writes.
+pub(super) fn file_count(
+    format: usize,
+    scope: &str,
+    selected: usize,
+    drill_layers: usize,
+    frame: bool,
+) -> usize {
+    match format {
+        0 => selected + usize::from(scope == "stencil" && frame),
+        1 | 2 | 4 => 1,
+        3 => drill_layers,
+        _ => 0,
+    }
+}
+
+/// Steps the progress card expects: one per file the writer advances.
+///
+/// NC Drill writes only the drill layers even though the dialog hands it every
+/// index, so its step count is the drill count rather than the selection. DXF
+/// writes one file but advances once per layer, so it follows the selection.
+pub(super) fn progress_units(
+    format: usize,
+    selected: usize,
+    drill_layers: usize,
+    frame: bool,
+) -> usize {
+    match format {
+        0 => selected + usize::from(frame),
+        1 | 2 => 1,
+        3 => drill_layers,
+        4 => selected.max(1),
+        _ => 1,
     }
 }
 

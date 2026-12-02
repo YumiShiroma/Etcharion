@@ -20,6 +20,51 @@ fn a_stencil_starts_on_its_paste_layers() {
 }
 
 #[test]
+fn the_file_count_and_progress_follow_the_writer_plan() {
+    // A stencil writes the selected paste layers plus the frame.
+    assert_eq!(file_count(0, "stencil", 2, 0, true), 3);
+    assert_eq!(progress_units(0, 2, 0, true), 3);
+    // Without the frame the plan is the selection alone.
+    assert_eq!(file_count(0, "stencil", 2, 0, false), 2);
+    assert_eq!(progress_units(0, 2, 0, false), 2);
+    // A board Gerber never writes a frame, even when a frame is selected.
+    assert_eq!(file_count(0, "board", 2, 0, true), 2);
+
+    // NC Drill hands the dialog every layer but writes only drill layers.
+    assert_eq!(file_count(3, "board", 8, 2, false), 2);
+    assert_eq!(progress_units(3, 8, 2, false), 2);
+
+    // Whole-board packages are one file and one step.
+    assert_eq!(file_count(1, "board", 8, 2, false), 1);
+    assert_eq!(progress_units(1, 8, 2, false), 1);
+
+    // DXF is one file but advances once per selected layer.
+    assert_eq!(file_count(4, "board", 3, 0, false), 1);
+    assert_eq!(progress_units(4, 3, 0, false), 3);
+}
+
+#[test]
+fn a_stencil_scope_offers_only_the_stencil_layers() {
+    use crate::layer_row::in_stencil_scope;
+    use etcharion_model::LayerSide;
+
+    assert!(in_stencil_scope(
+        etcharion_model::LayerKind::Paste,
+        Some(LayerSide::Top)
+    ));
+    assert!(in_stencil_scope(
+        etcharion_model::LayerKind::Copper,
+        Some(LayerSide::Bottom)
+    ));
+    assert!(in_stencil_scope(etcharion_model::LayerKind::Outline, None));
+    assert!(!in_stencil_scope(etcharion_model::LayerKind::Drill, None));
+    assert!(!in_stencil_scope(
+        etcharion_model::LayerKind::Copper,
+        Some(LayerSide::Inner)
+    ));
+}
+
+#[test]
 fn a_typed_export_path_survives_a_scope_change() {
     assert_eq!(next_export_path("", "", "/out/export"), "/out/export");
     assert_eq!(
