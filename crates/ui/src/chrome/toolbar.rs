@@ -143,36 +143,16 @@ impl Shell {
     /// Draws one entry and, on a click, runs it.
     fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
         if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
-            self.cam_menu(
-                ui,
-                action.icon(),
-                action.label_key(),
-                "",
-                |shell, ui| match action {
-                    RibbonAction::Origins => shell.origins_items(ui),
-                    _ => shell.mirror_items(ui),
-                },
-            );
+            self.cam_menu(ui, action.icon(), |shell, ui| match action {
+                RibbonAction::Origins => shell.origins_items(ui),
+                _ => shell.mirror_items(ui),
+            });
             return;
         }
         let enabled = self.ribbon_enabled(action);
         let active = self.ribbon_active(action);
         let theme = self.theme;
-        let label = self.localizer.tr(action.label_key());
-        let hint = match action {
-            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
-            _ => self.shortcut_hint_or_blank(action.shortcut()),
-        };
-        if !icon_button(
-            ui,
-            theme,
-            &self.icons,
-            action.icon(),
-            &label,
-            &hint,
-            active,
-            enabled,
-        ) {
+        if !icon_button(ui, theme, &self.icons, action.icon(), active, enabled) {
             return;
         }
         self.run_ribbon_action(action);
@@ -190,7 +170,7 @@ impl Shell {
         match action {
             RibbonAction::Tool(tool) => self.tool_active(tool),
             RibbonAction::Measure => self.tool_mode == ToolMode::Measure,
-            _ => false,
+            _ => armed_action(action, self.pending),
         }
     }
 
@@ -223,12 +203,9 @@ impl Shell {
         &mut self,
         ui: &mut egui::Ui,
         icon: Icon,
-        key: &str,
-        hint: &str,
         items: impl FnOnce(&mut Self, &mut egui::Ui),
     ) {
         let theme = self.theme;
-        let label = self.localizer.tr(key);
         let image = self
             .icons
             .image(ui.ctx(), icon)
@@ -238,13 +215,7 @@ impl Shell {
             .frame(false)
             .corner_radius(egui::CornerRadius::same(5))
             .min_size(egui::vec2(30.0, 28.0));
-        let response = widgets::side_menu(ui, button, |ui| items(self, ui));
-        let tip = if hint.is_empty() {
-            label
-        } else {
-            format!("{label}\n{hint}")
-        };
-        response.on_hover_text(tip);
+        widgets::side_menu(ui, button, |ui| items(self, ui));
     }
 
     /// The current mode's row width and the padding the band adds around it.
@@ -316,6 +287,27 @@ impl Shell {
             Tool::DeleteTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Delete),
             _ => false,
         }
+    }
+}
+
+/// Whether a ribbon entry whose state is not a `Tool` is waiting for picks.
+///
+/// The amber border is the "this command is on" state. Tools answer through
+/// [`Shell::tool_active`], and Measure through the camera tool; the commands
+/// that arm through [`Pending`] would otherwise look dead even while the status
+/// line asks for clicks. Kept free of `Shell` so a test can check the table
+/// without a GPU.
+fn armed_action(action: RibbonAction, pending: Option<Pending>) -> bool {
+    match action {
+        RibbonAction::Copy => pending == Some(Pending::Copy),
+        // In the built panel Rotate turns tabs at once and arms nothing, so
+        // there is no pending arm to light.
+        RibbonAction::Rotate => matches!(pending, Some(Pending::Rotate(_))),
+        RibbonAction::Mirror => matches!(pending, Some(Pending::MirrorX | Pending::MirrorY)),
+        RibbonAction::Align => pending == Some(Pending::Align),
+        RibbonAction::Oversize => pending == Some(Pending::Oversize),
+        RibbonAction::QuickPart => pending == Some(Pending::QuickPart),
+        _ => false,
     }
 }
 
@@ -432,53 +424,12 @@ impl Tool {
     }
 }
 
-/// One-line explanation of a tool, shown under its name on hover.
-///
-/// The editor and the stencil collection are two commands now, so each hint
-/// says what its own button does.
-fn tool_hint(tool: Tool) -> &'static str {
-    match tool {
-        Tool::Fit => "tool-hint-fit",
-        Tool::Dfm => "tool-hint-dfm",
-        Tool::Checklist => "tool-hint-checklist",
-        Tool::ExtractNets => "tool-hint-nets",
-        Tool::Net => "tool-hint-net",
-        Tool::Connect => "tool-hint-connect",
-        Tool::Trim => "tool-hint-trim",
-        Tool::Via => "tool-hint-via",
-        Tool::FocusCopper => "tool-hint-copper",
-        Tool::FocusSilk => "tool-hint-silk",
-        Tool::FocusMask => "tool-hint-mask",
-        Tool::DrawTrace => "tool-hint-draw-trace",
-        Tool::PlaceTab => "tool-hint-place-tab",
-        Tool::SelectTabs => "tool-hint-select-tabs",
-        Tool::RotateTabs => "tool-hint-rotate-tabs",
-        Tool::DeleteTabs => "tool-hint-delete-tabs",
-        Tool::Move => "tool-hint-move",
-        Tool::Delete => "tool-hint-delete",
-        Tool::Undo => "tool-hint-undo",
-        Tool::Redo => "tool-hint-redo",
-        Tool::GeneratePaste => "tool-hint-generate-paste",
-        Tool::NewAperture => "tool-hint-new-aperture",
-        Tool::StencilAperture => "tool-hint-stencil-aperture",
-        Tool::ApertureLibrary => "tool-hint-aperture-library",
-        Tool::Collect => "tool-hint-collect",
-        Tool::Apply => "tool-hint-apply",
-        Tool::SaveRecipe => "tool-hint-save-recipe",
-        Tool::Labels => "tool-hint-labels",
-        _ => "tool-hint-default",
-    }
-}
-
-/// A tinted SVG icon with a filled accent state and a name/hint tooltip.
-#[allow(clippy::too_many_arguments)]
+/// A tinted SVG icon with a filled accent state and no hover popup.
 fn icon_button(
     ui: &mut egui::Ui,
     theme: Theme,
     icons: &icons::IconPack,
     icon: Icon,
-    label: &str,
-    hint: &str,
     active: bool,
     enabled: bool,
 ) -> bool {
@@ -499,26 +450,20 @@ fn icon_button(
         .min_size(egui::vec2(30.0, 28.0));
     // The border of a running tool is painted, not given to the button: a
     // border in the frame widens it by two points and shifts its neighbours.
-    let response = ui
-        .add_enabled_ui(enabled, |ui| {
-            if active {
-                crate::widgets::bordered_button(
-                    ui,
-                    button,
-                    egui::Stroke::new(1.0, theme.accent_line()),
-                    5,
-                )
-            } else {
-                ui.add(button)
-            }
-        })
-        .inner;
-    let tip = if hint.is_empty() {
-        label.to_owned()
-    } else {
-        format!("{label}\n{hint}")
-    };
-    response.on_hover_text(tip).clicked()
+    ui.add_enabled_ui(enabled, |ui| {
+        if active {
+            crate::widgets::bordered_button(
+                ui,
+                button,
+                egui::Stroke::new(1.0, theme.accent_line()),
+                5,
+            )
+        } else {
+            ui.add(button)
+        }
+    })
+    .inner
+    .clicked()
 }
 
 #[cfg(test)]
@@ -572,6 +517,41 @@ mod tests {
                 "an empty mode draws no band"
             );
         }
+    }
+
+    #[test]
+    fn a_pending_command_lights_its_own_ribbon_action() {
+        let cases = [
+            (RibbonAction::Copy, Pending::Copy),
+            (RibbonAction::Rotate, Pending::Rotate(90.0)),
+            (RibbonAction::Mirror, Pending::MirrorX),
+            (RibbonAction::Mirror, Pending::MirrorY),
+            (RibbonAction::Align, Pending::Align),
+            (RibbonAction::Oversize, Pending::Oversize),
+            (RibbonAction::QuickPart, Pending::QuickPart),
+        ];
+        for (action, arm) in cases {
+            assert!(
+                armed_action(action, Some(arm)),
+                "{action:?} is dark while {arm:?} waits"
+            );
+            assert!(
+                !armed_action(action, None),
+                "{action:?} is lit with nothing armed"
+            );
+            assert!(
+                !armed_action(action, Some(Pending::Delete)),
+                "{action:?} is lit by another command's arm"
+            );
+        }
+        assert!(!armed_action(
+            RibbonAction::Copy,
+            Some(Pending::Rotate(90.0))
+        ));
+        assert!(!armed_action(
+            RibbonAction::Tool(Tool::Delete),
+            Some(Pending::Delete)
+        ));
     }
 
     #[test]
