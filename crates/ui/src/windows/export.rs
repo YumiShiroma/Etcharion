@@ -252,12 +252,19 @@ impl Shell {
             .collect()
     }
 
-    /// Whether this export writes the stencil frame beside the layers.
-    fn writes_frame(&self) -> bool {
-        self.export_scope() == "stencil"
-            && self.ui.export.format == 0
-            && self.layout.show_stencil_frame
-            && self.current_frame().is_some()
+    /// The frame this export writes, or none when it cannot be read.
+    ///
+    /// The footer, the progress card and the writer all ask this one function:
+    /// a frame whose Gerber is missing contributes no file and no step, so the
+    /// count the dialog promises is the count the folder receives.
+    fn export_frame(&mut self) -> Option<etcharion_model::Layer> {
+        if self.export_scope() != "stencil"
+            || self.ui.export.format != 0
+            || !self.layout.show_stencil_frame
+        {
+            return None;
+        }
+        self.stencil_frame_layer()
     }
 
     /// Groups of layer checkboxes with an all/partial/none header.
@@ -543,7 +550,8 @@ impl Shell {
 
     /// The summary line and the two actions.
     fn export_footer(&mut self, ui: &mut egui::Ui, close: &mut bool, run: &mut bool) {
-        let count = self.export_file_count();
+        let frame = self.export_frame().is_some();
+        let count = self.export_file_count(frame);
         let label = format!("{}: {count}", self.localizer.tr("export-files"));
         let format = self.localizer.tr(FORMATS
             .get(self.ui.export.format)
@@ -565,7 +573,7 @@ impl Shell {
                     .size(10.0)
                     .color(theme.text_secondary()),
             );
-            if self.writes_frame() {
+            if frame {
                 ui.label(
                     egui::RichText::new("·")
                         .size(10.0)
@@ -583,7 +591,7 @@ impl Shell {
                 }
                 let selected = self.ui.export.selected.iter().filter(|on| **on).count();
                 let can_run = !self.ui.export.path.trim().is_empty()
-                    && self.export_file_count() > 0
+                    && self.export_file_count(frame) > 0
                     && (!per_layer(self.ui.export.format) || selected > 0);
                 if crate::widgets::bordered_enabled(
                     ui,
@@ -605,8 +613,8 @@ impl Shell {
         });
     }
 
-    /// How many files the chosen format will write.
-    fn export_file_count(&self) -> usize {
+    /// How many files the chosen format will write, with `frame` already decided.
+    fn export_file_count(&self, frame: bool) -> usize {
         let selected = self.ui.export.selected.iter().filter(|on| **on).count();
         let drills = self
             .board
@@ -619,7 +627,7 @@ impl Shell {
             self.export_scope(),
             selected,
             drills,
-            self.writes_frame(),
+            frame,
         )
     }
 
@@ -708,11 +716,9 @@ impl Shell {
         let target = path.clone();
         // The frame is tooling, not board data: it is built here, on the
         // stencil datum, and handed to the writer beside the selected paste.
-        let frame = if format == ExportFormat::StencilGerber && self.layout.show_stencil_frame {
-            self.stencil_frame_layer()
-        } else {
-            None
-        };
+        // The footer asked the same function, so a frame it could not read is
+        // neither counted nor handed to the writer.
+        let frame = self.export_frame();
         let units = {
             let drills = self
                 .board

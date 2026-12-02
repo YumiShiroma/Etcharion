@@ -44,6 +44,49 @@ fn the_file_count_and_progress_follow_the_writer_plan() {
 }
 
 #[test]
+fn a_frame_with_a_missing_source_is_not_counted_and_writes_nothing() {
+    use crate::frame_book::{FrameEntry, FrameKind};
+    let dir = tempfile::tempdir().unwrap();
+    let missing = FrameEntry {
+        id: "gone".to_owned(),
+        name: "gone".to_owned(),
+        kind: FrameKind::Gerber {
+            path: dir.path().join("missing.gbr"),
+            width_mm: 20.0,
+            height_mm: 20.0,
+            segments: 4,
+            arcs: 0,
+        },
+    };
+    let artwork = missing.artwork();
+    assert!(artwork.is_err(), "a missing source read as a frame");
+    // `stencil_frame_layer` returns `None` for this entry, so the writer gets
+    // no frame and the footer must promise the selection alone.
+    let frame = artwork.is_ok();
+    assert_eq!(
+        file_count(0, "stencil", 2, 0, frame),
+        2,
+        "the footer promised a file the writer skips"
+    );
+    assert_eq!(progress_units(0, 2, 0, frame), 2);
+
+    let rectangle = FrameEntry {
+        id: "sheet".to_owned(),
+        name: "sheet".to_owned(),
+        kind: FrameKind::Rectangle {
+            width_mm: 20.0,
+            height_mm: 20.0,
+            corner_mm: 1.0,
+            line_mm: 0.3,
+        },
+    };
+    let frame = rectangle.artwork().is_ok();
+    assert!(frame, "a rectangle frame has no source to lose");
+    assert_eq!(file_count(0, "stencil", 2, 0, frame), 3);
+    assert_eq!(progress_units(0, 2, 0, frame), 3);
+}
+
+#[test]
 fn a_stencil_scope_offers_only_the_stencil_layers() {
     use crate::layer_row::in_stencil_scope;
     use etcharion_model::LayerSide;
