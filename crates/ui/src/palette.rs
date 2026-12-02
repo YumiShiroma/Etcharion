@@ -12,18 +12,16 @@ use crate::ribbon::RibbonAction;
 use crate::shortcuts::Shortcut;
 
 /// A command reachable from the palette.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) enum PaletteAction {
     /// A command the ribbon already names.
     Ribbon(RibbonAction),
     /// Arm one of the origins.
     Origin(OriginKind),
+    /// Arm an edit command over the objects picked afterwards.
+    Arm(Command),
     /// Rotate the collected objects anticlockwise.
     RotateCcw,
-    /// Mirror the collected objects across the vertical axis.
-    MirrorX,
-    /// Mirror the collected objects across the horizontal axis.
-    MirrorY,
     /// Switch the workspace mode.
     Mode(Mode),
     /// Open this help window.
@@ -37,7 +35,7 @@ pub(crate) enum PaletteAction {
 }
 
 /// One row: its stable name, the label key, the binding and what it runs.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) struct PaletteRow {
     /// The tool or action key, matched by the search beside the label.
     pub(crate) key: &'static str,
@@ -82,8 +80,8 @@ const ORIGIN_KINDS: [OriginKind; 5] = [
 ];
 
 /// The rows the ribbon does not carry: window commands, the expanded mirror
-/// axes and the anticlockwise turn.
-const EXTRA_ROWS: [PaletteRow; 7] = [
+/// axes, the anticlockwise turn and the two menu commands.
+const EXTRA_ROWS: [PaletteRow; 9] = [
     PaletteRow {
         key: "help",
         label_key: "action-help",
@@ -117,14 +115,14 @@ const EXTRA_ROWS: [PaletteRow; 7] = [
         label_key: "action-mirror-x",
         shortcut: Some(Shortcut::MirrorX),
         mode: None,
-        action: PaletteAction::MirrorX,
+        action: PaletteAction::Arm(Command::MirrorX),
     },
     PaletteRow {
         key: "mirror_y",
         label_key: "action-mirror-y",
         shortcut: Some(Shortcut::MirrorY),
         mode: None,
-        action: PaletteAction::MirrorY,
+        action: PaletteAction::Arm(Command::MirrorY),
     },
     PaletteRow {
         key: "rotate_ccw",
@@ -132,6 +130,20 @@ const EXTRA_ROWS: [PaletteRow; 7] = [
         shortcut: Some(Shortcut::RotateAnticlockwise),
         mode: None,
         action: PaletteAction::RotateCcw,
+    },
+    PaletteRow {
+        key: "delete_part",
+        label_key: "action-delete-part",
+        shortcut: None,
+        mode: None,
+        action: PaletteAction::Arm(Command::DeletePart),
+    },
+    PaletteRow {
+        key: "draw_flash",
+        label_key: "action-draw-flash",
+        shortcut: None,
+        mode: None,
+        action: PaletteAction::Arm(Command::DrawFlash),
     },
 ];
 
@@ -215,8 +227,7 @@ impl Shell {
             PaletteAction::Ribbon(action) => self.run_ribbon_action(action),
             PaletteAction::Origin(kind) => self.origins_ui.pending = Some(kind),
             PaletteAction::RotateCcw => self.arm_rotate(-90.0),
-            PaletteAction::MirrorX => self.arm_command(Command::MirrorX),
-            PaletteAction::MirrorY => self.arm_command(Command::MirrorY),
+            PaletteAction::Arm(command) => self.arm_command(command),
             PaletteAction::Mode(mode) => self.set_mode(mode),
             PaletteAction::Help => self.menus.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,

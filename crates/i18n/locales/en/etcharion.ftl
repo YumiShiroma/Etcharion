@@ -373,6 +373,7 @@ action-rotate-ccw = Rotate −90°
 action-mirror-x = Mirror X
 action-mirror-y = Mirror Y
 action-delete = Delete
+action-delete-part = Delete part
 action-net = Net
 action-via = Via
 net-title = Assign net

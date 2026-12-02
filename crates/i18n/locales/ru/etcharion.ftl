@@ -373,6 +373,7 @@ action-rotate-ccw = Поворот −90°
 action-mirror-x = Отразить по X
 action-mirror-y = Отразить по Y
 action-delete = Удалить
+action-delete-part = Удалить деталь
 action-net = Сеть
 action-via = Переход
 net-title = Назначить цепь

@@ -2,26 +2,11 @@
 
 use super::*;
 
-/// The edit commands the catalogue deliberately does not give a row of their
-/// own, and why. A command added to [`Command::ALL`] without a row must be
-/// recorded here, so the gap is a decision rather than an omission.
-const NOT_A_ROW: &[(Command, &str)] = &[
-    (
-        Command::DeletePart,
-        "the parts table deletes the part set it owns",
-    ),
-    (
-        Command::DrawFlash,
-        "the Edit menu arms it; the ribbon catalogue names no Draw flash row",
-    ),
-];
-
 /// The edit commands one palette row can arm.
 fn commands_of(action: PaletteAction) -> Vec<Command> {
     match action {
         PaletteAction::RotateCcw => vec![Command::Rotate(-90.0)],
-        PaletteAction::MirrorX => vec![Command::MirrorX],
-        PaletteAction::MirrorY => vec![Command::MirrorY],
+        PaletteAction::Arm(command) => vec![command],
         PaletteAction::Ribbon(action) => match action {
             RibbonAction::Copy => vec![Command::Copy],
             RibbonAction::Rotate => vec![Command::Rotate(90.0)],
@@ -179,28 +164,13 @@ fn the_search_reads_the_label_the_key_and_the_binding() {
 }
 
 #[test]
-fn every_edit_command_has_a_row_or_a_recorded_reason() {
+fn every_edit_command_has_a_row() {
     let rows = catalogue();
     for &command in Command::ALL {
-        let rowed = rows
-            .iter()
-            .any(|row| commands_of(row.action).contains(&command));
-        let excused = NOT_A_ROW
-            .iter()
-            .find(|(other, _)| *other == command)
-            .map(|(_, reason)| {
-                assert!(!reason.is_empty(), "{command:?} has an empty reason");
-            })
-            .is_some();
         assert!(
-            rowed || excused,
-            "{command:?} is in Command::ALL but has no palette row and no reason"
-        );
-    }
-    for (command, _) in NOT_A_ROW {
-        assert!(
-            Command::ALL.contains(command),
-            "{command:?} is listed as not a row but is not a command"
+            rows.iter()
+                .any(|row| commands_of(row.action).contains(&command)),
+            "{command:?} is in Command::ALL but has no palette row"
         );
     }
 }
@@ -209,8 +179,16 @@ fn every_edit_command_has_a_row_or_a_recorded_reason() {
 fn the_mirror_axes_and_the_anticlockwise_turn_run_their_commands() {
     let rows = catalogue();
     for (key, shortcut, action) in [
-        ("mirror_x", Shortcut::MirrorX, PaletteAction::MirrorX),
-        ("mirror_y", Shortcut::MirrorY, PaletteAction::MirrorY),
+        (
+            "mirror_x",
+            Shortcut::MirrorX,
+            PaletteAction::Arm(Command::MirrorX),
+        ),
+        (
+            "mirror_y",
+            Shortcut::MirrorY,
+            PaletteAction::Arm(Command::MirrorY),
+        ),
         (
             "rotate_ccw",
             Shortcut::RotateAnticlockwise,
@@ -244,6 +222,22 @@ fn the_stencil_datum_lists_only_in_stencil() {
         .find(|row| row.action == PaletteAction::Origin(OriginKind::Stencil))
         .expect("the stencil datum is in the static table");
     assert_eq!(stencil.mode, Some(Mode::Stencil));
+}
+
+#[test]
+fn the_menu_commands_are_rows_without_a_binding() {
+    let rows = catalogue();
+    for (key, label_key) in [
+        ("delete_part", "action-delete-part"),
+        ("draw_flash", "action-draw-flash"),
+    ] {
+        let row = rows
+            .iter()
+            .find(|row| row.key == key)
+            .unwrap_or_else(|| panic!("{key} has no row"));
+        assert_eq!(row.label_key, label_key);
+        assert_eq!(row.shortcut, None, "{key} printed a binding it lacks");
+    }
 }
 
 #[test]
