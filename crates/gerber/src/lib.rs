@@ -141,6 +141,26 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
             LayerKind::Other
         };
 
+    // Altium's level export writes the function into the stem token, not the
+    // extension: `gtl_lev.gbr`, `l2n_lev.gbr`, `gts_lev.gbr`. The extension
+    // table sees a plain `.gbr` there, so the token is read as well.
+    let token = lower
+        .rsplit_once('.')
+        .map_or(lower.as_str(), |(stem, _)| stem)
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .next()
+        .unwrap_or("");
+    let named_kind = if named_kind == LayerKind::Other {
+        token_layer(token).map_or(LayerKind::Other, |(kind, _)| kind)
+    } else {
+        named_kind
+    };
+    let named_side = if named_side == LayerSide::None {
+        token_layer(token).map_or(LayerSide::None, |(_, side)| side)
+    } else {
+        named_side
+    };
+
     // Altium (and KiCad's Gerber export) name the function in the extension
     // when the file name itself says nothing; the extension is only consulted
     // for what the name left unsaid.
@@ -164,6 +184,47 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
     };
 
     (kind, side)
+}
+
+/// The layer a name token stands for.
+///
+/// The first token of an Altium level export is the function (`gtl`, `l2n`,
+/// `gts`), and the same tokens are the classic Gerber extensions. Inner copper
+/// is `l<number><n|s>`, where the letter is Altium's negative or signal plane;
+/// both are copper inside the board.
+fn token_layer(token: &str) -> Option<(LayerKind, LayerSide)> {
+    let named = match token {
+        "gtl" | "cmp" => (LayerKind::Copper, LayerSide::Top),
+        "gbl" | "sol" => (LayerKind::Copper, LayerSide::Bottom),
+        "gts" | "stc" | "smt" => (LayerKind::SolderMask, LayerSide::Top),
+        "gbs" | "sts" | "ssb" | "smb" => (LayerKind::SolderMask, LayerSide::Bottom),
+        "gto" => (LayerKind::Silkscreen, LayerSide::Top),
+        "gbo" => (LayerKind::Silkscreen, LayerSide::Bottom),
+        "gtp" | "spt" => (LayerKind::Paste, LayerSide::Top),
+        "gbp" | "spb" => (LayerKind::Paste, LayerSide::Bottom),
+        "gko" => (LayerKind::Outline, LayerSide::None),
+        "gm" => (LayerKind::Mechanical, LayerSide::None),
+        _ => {
+            if let Some(rest) = token.strip_prefix('g') {
+                let plane = rest.chars().next()?;
+                if plane == 'm' && rest[1..].chars().all(|c| c.is_ascii_digit()) {
+                    return Some((LayerKind::Mechanical, LayerSide::None));
+                }
+                return None;
+            }
+            let rest = token.strip_prefix('l')?;
+            let plane = rest.chars().last()?;
+            let number = rest.strip_suffix(plane)?;
+            if !matches!(plane, 'n' | 's' | 'i')
+                || number.is_empty()
+                || !number.chars().all(|c| c.is_ascii_digit())
+            {
+                return None;
+            }
+            (LayerKind::Copper, LayerSide::Inner)
+        }
+    };
+    Some(named)
 }
 
 /// The layer an Altium-style extension stands for.
@@ -235,6 +296,39 @@ pub fn is_gerber(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn altium_level_names_are_classified_by_their_token() {
+        // Altium's level export: the function is the stem token and the
+        // extension is a plain `.gbr`, so the extension table sees nothing.
+        assert_eq!(classify("gtl_lev.gbr"), (LayerKind::Copper, LayerSide::Top));
+        assert_eq!(
+            classify("gbl_lev.gbr"),
+            (LayerKind::Copper, LayerSide::Bottom)
+        );
+        assert_eq!(
+            classify("gts_lev.gbr"),
+            (LayerKind::SolderMask, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("gto_lev.gbr"),
+            (LayerKind::Silkscreen, LayerSide::Top)
+        );
+        assert_eq!(classify("gtp_lev.gbr"), (LayerKind::Paste, LayerSide::Top));
+        assert_eq!(
+            classify("l2n_lev.gbr"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(
+            classify("l13s_lev.gbr"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(
+            classify("gm1_lev.gbr"),
+            (LayerKind::Mechanical, LayerSide::None)
+        );
+        assert_eq!(classify("board.gbr"), (LayerKind::Other, LayerSide::None));
+    }
 
     #[test]
     fn altium_extensions_are_classified() {
