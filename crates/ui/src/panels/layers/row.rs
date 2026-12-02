@@ -38,6 +38,7 @@ impl Shell {
             dot: flash,
             visible,
             name: &name,
+            picked: self.layer_selection.contains(&index),
             trailing: layer_row::RowTrailing {
                 colours: self.layout.layer_colours,
                 objects: self.layout.layer_objects,
@@ -115,18 +116,6 @@ impl Shell {
                 egui::CornerRadius::same(4),
                 egui::Stroke::new(1.0, self.theme.accent_line()),
                 egui::StrokeKind::Inside,
-            );
-        }
-        // A picked row keeps a bar at its left edge: the frame belongs to the
-        // active layer, which stays single even when several rows are picked.
-        if self.layer_selection.contains(&index) {
-            ui.painter().rect_filled(
-                egui::Rect::from_min_size(
-                    scaffold.rect.left_top(),
-                    egui::vec2(2.5, scaffold.rect.height()),
-                ),
-                1,
-                self.theme.accent_strong(),
             );
         }
         scaffold.rect

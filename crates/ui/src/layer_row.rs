@@ -292,6 +292,9 @@ pub(crate) struct RowSpec<'a> {
     pub(crate) visible: bool,
     /// The name the name cell's hover shows.
     pub(crate) name: &'a str,
+    /// Whether the row is in the picked set: drawn as a tinted band under the
+    /// row, so the visibility dot and the swatches stay untouched.
+    pub(crate) picked: bool,
     /// Which optional columns the panel has on.
     pub(crate) trailing: RowTrailing,
 }
@@ -321,6 +324,11 @@ pub(crate) fn row_scaffold(
 ) -> RowScaffold {
     let width = row_width(ui.available_width());
     let rect = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(width, 20.0));
+    // A picked row is a tinted band behind its content: a bar at the edge used
+    // to cover the visibility dot it sat on. The accent is already translucent.
+    if spec.picked {
+        ui.painter().rect_filled(rect, 4, spec.theme.accent_soft());
+    }
     let body = row_area(ui, spec.id, rect);
     let controls = row_controls(spec.trailing.colours, spec.trailing.objects);
     let gestures = ui

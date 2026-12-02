@@ -245,6 +245,7 @@ impl Shell {
             dot: self.theme.accent(),
             visible,
             name: &name,
+            picked: false,
             trailing: layer_row::RowTrailing {
                 colours: self.layout.layer_colours,
                 objects: self.layout.layer_objects,
@@ -375,6 +376,7 @@ impl Shell {
             dot,
             visible,
             name: &name,
+            picked: false,
             trailing: layer_row::RowTrailing {
                 colours: self.layout.layer_colours,
                 objects: self.layout.layer_objects,
