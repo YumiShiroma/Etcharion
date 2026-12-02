@@ -72,6 +72,8 @@ pub(super) struct Event {
     pub(super) save: bool,
     /// Open the template picker.
     pub(super) choose: bool,
+    /// Copy the examples the build carries into the store.
+    pub(super) examples: bool,
     /// Import the chosen template path.
     pub(super) import: bool,
     /// Fill this profile from the chosen template, level and foil.

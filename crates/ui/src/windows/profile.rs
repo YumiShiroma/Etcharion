@@ -195,11 +195,11 @@ impl Shell {
                 remembered,
             )
         };
-        self.ui.profiles.template_path = import_path.clone();
-        self.ui.profiles.template_paste = paste;
+        self.remember_template_inputs(&import_path, paste);
         if event.choose {
             self.start_dialog(FileDialog::Template);
         }
+        noted = self.examples_note(event.examples).or(noted);
         if event.import && !import_path.trim().is_empty() {
             noted = Some(self.import_chosen_template(
                 &mut import_path,
@@ -305,6 +305,31 @@ impl Shell {
             Err(error) => self
                 .localizer
                 .tr_args("dfm-template-import-refused", &[("reason", error)]),
+        }
+    }
+
+    /// Keeps the picker's path and the paste switch across frames.
+    fn remember_template_inputs(&mut self, import_path: &str, paste: bool) {
+        self.ui.profiles.template_path = import_path.to_owned();
+        self.ui.profiles.template_paste = paste;
+    }
+
+    /// The note an `Examples…` click produces, or nothing when it was not one.
+    fn examples_note(&mut self, asked: bool) -> Option<String> {
+        asked.then(|| self.install_example_templates())
+    }
+
+    /// Copies the examples the build carries into the template store.
+    fn install_example_templates(&mut self) -> String {
+        match self.ui.profiles.templates.install_examples() {
+            Ok(0) => self.localizer.tr("dfm-template-examples-present"),
+            Ok(count) => self.localizer.tr_args(
+                "dfm-template-examples-added",
+                &[("count", count.to_string())],
+            ),
+            Err(reason) => self
+                .localizer
+                .tr_args("dfm-template-examples-refused", &[("reason", reason)]),
         }
     }
 

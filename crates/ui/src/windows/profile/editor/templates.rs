@@ -88,6 +88,9 @@ pub(super) fn template_rows(
             )
             .truncate(),
         );
+        if super::picker_button(ui, localizer.tr("dfm-template-examples"), theme, true) {
+            event.examples = true;
+        }
     }
     if let Some(note) = form.note {
         ui.add(

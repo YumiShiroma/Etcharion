@@ -37,6 +37,34 @@ impl TemplateEntry {
     }
 }
 
+/// The example tables this build carries.
+///
+/// They are the fabricators' published capability tables from the repository's
+/// `docs/templates/`, compiled in so an installed copy can offer them: nothing
+/// lands in the store until the operator presses `Examples…`.
+const EXAMPLES: &[(&str, &str)] = &[
+    (
+        "rezonit-rigid.json",
+        include_str!("../../../docs/templates/rezonit-rigid.json"),
+    ),
+    (
+        "rezonit-flex.json",
+        include_str!("../../../docs/templates/rezonit-flex.json"),
+    ),
+    (
+        "jlcpcb-rigid.json",
+        include_str!("../../../docs/templates/jlcpcb-rigid.json"),
+    ),
+    (
+        "jlcpcb-flex.json",
+        include_str!("../../../docs/templates/jlcpcb-flex.json"),
+    ),
+    (
+        "jlcpcb-hdi.json",
+        include_str!("../../../docs/templates/jlcpcb-hdi.json"),
+    ),
+];
+
 /// The templates installed under the user's configuration directory.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TemplateLibrary {
@@ -113,6 +141,40 @@ impl TemplateLibrary {
     /// absent, malformed or has no useful provenance.
     pub(crate) fn import(&mut self, path: &Path) -> Result<String, String> {
         self.import_into(path, dir().as_deref())
+    }
+
+    /// Copies the examples the build carries into the store.
+    ///
+    /// An existing file is left alone: the operator may have edited it, and an
+    /// example is a starting point, not an update. Returns how many files were
+    /// written; zero means the store already had them.
+    ///
+    /// # Errors
+    ///
+    /// Returns the file-system message when the folder or a file cannot be
+    /// written.
+    pub(crate) fn install_examples(&mut self) -> Result<usize, String> {
+        let dir = dir().ok_or_else(|| "no configuration directory".to_owned())?;
+        self.install_examples_into(&dir)
+    }
+
+    /// The same, into an explicit directory, so the store is tested without
+    /// touching the user's configuration.
+    fn install_examples_into(&mut self, dir: &Path) -> Result<usize, String> {
+        std::fs::create_dir_all(dir)
+            .map_err(|error| format!("cannot create `{}`: {error}", dir.display()))?;
+        let mut written = 0;
+        for (name, text) in EXAMPLES {
+            let path = dir.join(name);
+            if path.exists() {
+                continue;
+            }
+            std::fs::write(&path, text)
+                .map_err(|error| format!("cannot write `{}`: {error}", path.display()))?;
+            written += 1;
+        }
+        *self = Self::load_from(Some(dir));
+        Ok(written)
     }
 
     /// Imports into an explicit directory, so the store is tested without
@@ -403,5 +465,42 @@ mod tests {
             Some("rezonit".to_owned())
         );
         assert_eq!(kept.trace_width_nm, 200_000);
+    }
+}
+
+#[cfg(test)]
+mod example_tests {
+    use super::*;
+
+    #[test]
+    fn every_carried_example_is_a_valid_template() {
+        assert!(!EXAMPLES.is_empty());
+        for (name, text) in EXAMPLES {
+            let template =
+                Template::from_json(text).unwrap_or_else(|error| panic!("{name}: {error}"));
+            assert!(!template.id.is_empty(), "{name} has no identifier");
+        }
+    }
+
+    #[test]
+    fn installing_examples_writes_them_once_and_keeps_edits() {
+        let dir = tempfile::tempdir().expect("a temporary directory");
+        let mut library = TemplateLibrary::default();
+        let written = library
+            .install_examples_into(dir.path())
+            .expect("the examples are written");
+        assert_eq!(written, EXAMPLES.len());
+        assert_eq!(library.templates.len(), EXAMPLES.len());
+
+        let edited = dir.path().join(EXAMPLES[0].0);
+        std::fs::write(&edited, "{}").expect("the example is edited");
+        let again = library
+            .install_examples_into(dir.path())
+            .expect("the second pass reads the store");
+        assert_eq!(again, 0, "nothing is overwritten");
+        assert_eq!(
+            std::fs::read_to_string(&edited).expect("the edit stays"),
+            "{}"
+        );
     }
 }
