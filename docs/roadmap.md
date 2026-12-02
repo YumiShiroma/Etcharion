@@ -1133,3 +1133,6 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1073 | **done** — the projects folder is created at launch |
 | 0.0.1074 | **done** — Altium level exports are classified by their name token, so copper, mask, silk, paste and inner layers are recognised |
 | 0.0.1075 | **done** — D-code labels are spaced by their own width, so a row of one code no longer prints a solid band |
+| 0.0.1076 | **done** — clear polarity is resolved through a spatial grid and cached outlines |
+| 0.0.1077 | **done** — the layer-name corpus and a rotated pad's round trip are pinned by tests |
+| 0.0.1078 | **done** — the import summary names layers it could not type |
