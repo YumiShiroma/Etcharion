@@ -61,7 +61,7 @@ pub(crate) fn check_drills(board: &Board, profile: &Profile, findings: &mut Vec<
     }
     // Asked once: the answer is a property of the board, and asking inside
     // the object loop recounted every layer for every hole.
-    let multilayer = copper_layers(board) >= 4;
+    let multilayer = copper_layers(board).count() >= 4;
     for hole in drill_holes(board) {
         let diameter = hole.diameter.get();
         let minimum = if multilayer {
@@ -177,7 +177,7 @@ pub(crate) fn check_via_diameter(board: &Board, profile: &Profile, findings: &mu
 /// when the profile carries the laser range; without it the rule stays quiet
 /// rather than guessing from a diameter.
 pub(crate) fn check_microvia_aspect(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
-    if profile.microvia_aspect_max <= 0.0 || copper_layers(board) <= 2 {
+    if profile.microvia_aspect_max <= 0.0 || copper_layers(board).count() <= 2 {
         return;
     }
     let (Some(low), Some(high)) = (profile.microvia_min_nm, profile.microvia_max_nm) else {
@@ -278,7 +278,7 @@ pub(crate) fn check_microvia_land(board: &Board, profile: &Profile, findings: &m
     if capture_limit <= 0 && target_limit <= 0 && diameter_min <= 0 && diameter_max <= 0 {
         return;
     }
-    if copper_layers(board) <= 2 {
+    if copper_layers(board).count() <= 2 {
         return;
     }
     // The aspect range is the model's only marker of a laser-drilled hole; when

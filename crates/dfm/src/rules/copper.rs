@@ -3,10 +3,7 @@
 use crate::*;
 
 pub(crate) fn check_trace_width(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
-    for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind() != LayerKind::Copper {
-            continue;
-        }
+    for (layer_index, layer) in copper_layers(board) {
         for object in &layer.objects {
             if !matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
                 continue;
@@ -51,10 +48,7 @@ pub(crate) fn check_spacing(
         return;
     }
 
-    for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind() != LayerKind::Copper {
-            continue;
-        }
+    for (layer_index, layer) in copper_layers(board) {
         // Mask exposure only matters when a voltage is set; without one the
         // profile's single spacing limit is used and no mask index is built.
         let exposed = if profile.voltage_v > 0.0 || !board.net_voltages.is_empty() {
@@ -591,10 +585,7 @@ pub(crate) fn check_region_spacing(
     if profile_limit_nm <= 0 && profile.voltage_v <= 0.0 && board.net_voltages.is_empty() {
         return;
     }
-    for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind() != LayerKind::Copper {
-            continue;
-        }
+    for (layer_index, layer) in copper_layers(board) {
         let segments = pour_segments(layer);
         if segments.is_empty() {
             continue;
@@ -877,10 +868,7 @@ pub(crate) fn check_copper_to_edge(board: &Board, profile: &Profile, findings: &
         return;
     };
 
-    for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind() != LayerKind::Copper {
-            continue;
-        }
+    for (layer_index, layer) in copper_layers(board) {
         for object in &layer.objects {
             let Some(bounds) = layer.object_bounds_geometry(object) else {
                 continue;

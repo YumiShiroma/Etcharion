@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use etcharion_model::{
-    BBox, Board, GraphicObject, LayerKind, LayerSide, NetSource, Nm, ObjectKind, Point,
+    BBox, Board, GraphicObject, Layer, LayerKind, LayerSide, NetSource, Nm, ObjectKind, Point,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -631,12 +631,16 @@ fn aggregate(findings: Vec<Finding>) -> Vec<Finding> {
     result
 }
 
-fn copper_layers(board: &Board) -> usize {
+/// Every copper layer, with its index in the board.
+///
+/// One place decides what counts as copper, so a rule that grows a new notion
+/// of it changes this function rather than every loop that walks the layers.
+fn copper_layers(board: &Board) -> impl Iterator<Item = (usize, &Layer)> + '_ {
     board
         .layers
         .iter()
-        .filter(|layer| layer.kind() == LayerKind::Copper)
-        .count()
+        .enumerate()
+        .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
 }
 
 /// Whether a solder-mask layer exists on this side, openings or not.
