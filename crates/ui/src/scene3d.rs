@@ -664,7 +664,7 @@ mod tests {
     fn the_dark_3d_bottom_snapshot_matches() {
         let board = board();
         let artwork = Artwork::from_scene(&Scene::build(&board), &board);
-        let localizer = Localizer::new("en").expect("localizer");
+        let localizer = crate::test_support::english();
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(420.0, 300.0))
             .with_theme(egui::Theme::Dark)
@@ -695,7 +695,7 @@ mod tests {
     fn the_dark_3d_preview_snapshot_matches() {
         let board = board();
         let artwork = Artwork::from_scene(&Scene::build(&board), &board);
-        let localizer = Localizer::new("en").expect("localizer");
+        let localizer = crate::test_support::english();
         let mut harness = egui_kittest::Harness::builder()
             .with_size(egui::vec2(420.0, 300.0))
             .with_theme(egui::Theme::Dark)

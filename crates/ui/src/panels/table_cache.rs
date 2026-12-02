@@ -493,7 +493,7 @@ mod tests {
         board.push(layer);
         let shared = SharedBoard::new(board);
         let rows = crate::widgets::layer_rows(&shared, &[true]);
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let mut samples = Vec::new();
         for _ in 0..10 {
             let mut cache = ApertureRows::default();
@@ -510,7 +510,7 @@ mod tests {
     fn the_aperture_rows_are_reused_until_the_board_or_the_language_changes() {
         let first = SharedBoard::new(aperture_board());
         let rows = crate::widgets::layer_rows(&first, &[true]);
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let mut cache = ApertureRows::default();
         let built = cache.rows(&first, &rows, "en", &en);
         assert_eq!(built.len(), 1, "one code is one row");

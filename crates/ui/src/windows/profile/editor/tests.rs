@@ -75,7 +75,7 @@ fn probe() -> Probe {
 }
 
 fn draw(ui: &mut egui::Ui, state: &mut Probe) {
-    let localizer = etcharion_i18n::Localizer::new("en").expect("the test locale loads");
+    let localizer = crate::test_support::english();
     let baseline = state.baseline.clone();
     let templates: Vec<Template> = state
         .entries

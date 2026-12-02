@@ -9,7 +9,7 @@ fn example() -> Template {
 }
 
 fn localizer() -> etcharion_i18n::Localizer {
-    etcharion_i18n::Localizer::new("en").expect("the test locale loads")
+    crate::test_support::english()
 }
 
 #[test]

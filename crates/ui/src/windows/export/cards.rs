@@ -430,7 +430,7 @@ mod tests {
     /// asks the accessibility tree for the control the dialog offers.
     #[test]
     fn a_format_card_is_a_named_radio_button() {
-        let localizer = Localizer::new("en").expect("the locale loads");
+        let localizer = crate::test_support::english();
         let mut harness = Harness::builder()
             .with_size(egui::vec2(640.0, 120.0))
             .build_ui(|ui| {

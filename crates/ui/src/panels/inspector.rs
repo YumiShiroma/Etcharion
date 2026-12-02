@@ -726,7 +726,7 @@ mod tests {
         board.edit_components(|board| board.components.push(component));
         PinProbe {
             board,
-            localizer: Localizer::new("en").expect("the test locale loads"),
+            localizer: crate::test_support::english(),
         }
     }
 

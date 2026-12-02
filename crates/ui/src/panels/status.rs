@@ -521,7 +521,7 @@ mod tests {
 
     #[test]
     fn the_english_hints_say_what_the_click_does() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let text = |tool, count| {
             let (key, args) =
                 stage_hint(Some(StageTool::Mode(tool)), count).expect("the tool is armed");
@@ -543,7 +543,7 @@ mod tests {
 
     #[test]
     fn the_stencil_aperture_names_itself_counts_pads_and_names_the_way_out() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         assert_eq!(
             stencil_aperture_line(&en, 2),
             "Stencil aperture: 2 pads · right-click to confirm · Esc to cancel"
@@ -574,7 +574,7 @@ mod tests {
 
     #[test]
     fn a_panel_hint_names_its_click_box_count_and_the_way_out() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         for tool in crate::panels::PanelTool::ALL {
             let (key, args) =
                 stage_hint(Some(StageTool::Panel(tool)), 2).expect("the panel tool is armed");

@@ -35,7 +35,7 @@ fn a_broken_layout_is_kept_before_the_defaults_are_written() {
         path.exists(),
         "the defaults were not written after the old file was safe"
     );
-    let localizer = crate::Localizer::new("en").unwrap();
+    let localizer = crate::test_support::english();
     let text = note.text(&localizer);
     assert!(text.contains("could not be read"), "{text}");
     assert!(

@@ -58,7 +58,7 @@ fn drilled(board: Board, count: usize) -> Board {
 }
 
 fn locale() -> Localizer {
-    Localizer::new("en").expect("the test locale loads")
+    crate::test_support::english()
 }
 
 const BOUNDS: [f32; 4] = [0.0, 0.0, 200.0, 150.0];

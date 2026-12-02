@@ -272,7 +272,7 @@ mod tests {
         let error = LibraryPlace::new(Some("part/x"), None, "library-place-needs-item")
             .expect_err("no layer cannot arm");
         assert_eq!(error, "flash-needs-layer");
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         assert_eq!(
             en.tr("library-place-needs-item"),
             "Choose a library row first"
@@ -282,7 +282,7 @@ mod tests {
 
     #[test]
     fn the_armed_line_names_the_row_its_size_the_click_and_the_way_out() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         assert_eq!(
             place_line(&en, "D14", "circle Ø 0.250 mm"),
             "Place D14 · circle Ø 0.250 mm · click the board · Esc cancels"

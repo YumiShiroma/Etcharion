@@ -665,7 +665,7 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     fn localizer() -> Localizer {
-        Localizer::new("en").unwrap()
+        crate::test_support::english()
     }
 
     /// One frame of a floating window, recording where it ended.
@@ -929,7 +929,7 @@ mod grouping_tests {
 
     #[test]
     fn the_header_shows_errors_warnings_and_waived_together() {
-        let localizer = Localizer::new("en").expect("the test locale loads");
+        let localizer = crate::test_support::english();
         assert_eq!(
             finding_summary(49, 429, 0, 216, &localizer),
             "49 Errors · 429 Warnings · 216 Waived",

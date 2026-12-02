@@ -774,7 +774,7 @@ mod tests {
         Harness::new_ui_state(
             |ui, state: &mut (f64, u32)| {
                 crate::Theme::Dark.apply(ui.ctx());
-                let localizer = Localizer::new("en").expect("the test locale loads");
+                let localizer = crate::test_support::english();
                 let (value, count) = state;
                 pair_row(ui, &localizer, Theme::Dark, "panel-tab", value, count);
             },
@@ -839,7 +839,7 @@ mod tests {
 
     /// One tab length row with the commit gate the real fields use.
     fn field_row(ui: &mut egui::Ui, state: &mut FieldProbe) {
-        let localizer = Localizer::new("en").expect("the test locale loads");
+        let localizer = crate::test_support::english();
         let before = state.spec.clone();
         let mut edit = crate::widgets::DragField::default();
         let response = length_row(
@@ -953,7 +953,7 @@ mod tests {
 
     #[test]
     fn the_panel_reset_question_and_report_name_what_is_discarded() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         assert_eq!(
             en.tr("panel-reset-confirm"),
             "Reset the panel? The specification, the built panel and both views are discarded."

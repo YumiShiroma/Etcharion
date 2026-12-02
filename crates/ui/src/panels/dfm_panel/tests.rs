@@ -9,7 +9,7 @@ use egui_kittest::kittest::Queryable;
 use etcharion_dfm::{Finding, Level, Report, Severity, Template, WaivedFinding};
 
 pub(super) fn localizer() -> Localizer {
-    Localizer::new("en").expect("the test locale loads")
+    crate::test_support::english()
 }
 
 fn template() -> Template {

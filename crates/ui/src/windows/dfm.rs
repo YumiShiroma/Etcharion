@@ -545,7 +545,7 @@ mod tests {
         let mut harness = egui_kittest::Harness::new_ui_state(
             |ui, cleared: &mut Option<FilterAction>| {
                 crate::Theme::Dark.apply(ui.ctx());
-                let localizer = Localizer::new("en").expect("the test locale loads");
+                let localizer = crate::test_support::english();
                 if let Some(action) =
                     rule_chip(ui, crate::Theme::Dark, "assembly.missing", &localizer)
                 {
@@ -577,7 +577,7 @@ mod tests {
         let mut harness = egui_kittest::Harness::new_ui_state(
             move |ui, chosen: &mut Option<FilterAction>| {
                 crate::Theme::Dark.apply(ui.ctx());
-                let localizer = Localizer::new("en").expect("the test locale loads");
+                let localizer = crate::test_support::english();
                 if let Some(action) = severity_buttons(ui, &localizer, &filter, [0, 236, 10]) {
                     *chosen = Some(action);
                 }

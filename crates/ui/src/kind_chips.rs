@@ -78,7 +78,7 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     fn localizer() -> Localizer {
-        Localizer::new("en").expect("the test locale loads")
+        crate::test_support::english()
     }
 
     fn frame(kinds: &[LayerKind], on: &[bool]) -> egui_kittest::Harness<'static, usize> {

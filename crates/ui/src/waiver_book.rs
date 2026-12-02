@@ -342,7 +342,7 @@ mod tests {
         assert!(note.moved, "the old file was not moved");
         assert!(note.kept.exists(), "the old waivers are gone");
         assert_eq!(std::fs::read_to_string(&note.kept).unwrap(), broken);
-        let localizer = crate::Localizer::new("en").unwrap();
+        let localizer = crate::test_support::english();
         let text = book.note_text(&localizer).expect("the load is reported");
         assert!(text.contains("waiver book"), "{text}");
     }

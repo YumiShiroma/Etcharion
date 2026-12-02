@@ -560,7 +560,7 @@ mod tests {
     use egui_kittest::kittest::Queryable;
 
     fn model(adapter: &str) -> AboutModel {
-        let localizer = Localizer::new("en").expect("the locale loads");
+        let localizer = crate::test_support::english();
         AboutModel::new(&localizer, adapter, (1920, 1080), "8ea1c3f", "2026-11-23")
     }
 

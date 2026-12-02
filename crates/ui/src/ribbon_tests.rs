@@ -529,7 +529,7 @@ fn the_move_entry_keeps_its_own_key_icon_and_hint() {
     assert_eq!(action.key(), "move");
     assert_eq!(action.icon(), Icon::Move);
     assert_eq!(action.label_key(), "action-move");
-    let localizer = Localizer::new("en").expect("the test locale loads");
+    let localizer = crate::test_support::english();
     assert!(localizer.has("tool-hint-move"), "Move keeps its own hint");
     assert!(action.applies(Mode::Cam));
     assert!(action.applies(Mode::Dfm));

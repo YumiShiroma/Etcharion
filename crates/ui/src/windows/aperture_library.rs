@@ -612,7 +612,7 @@ mod tests {
 
     #[test]
     fn the_card_shows_the_selected_size_and_count() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let row = row("aperture/Mtop/10", "Mtop D10", circle(250_000), 3);
         let lines = detail_content(&en, Some(&row)).expect("a selected row has a card");
         assert!(
@@ -659,7 +659,7 @@ mod tests {
 
     #[test]
     fn the_library_delete_question_names_the_row() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let question = aperture_delete_question(&en, "D14 0.25 mm");
         assert_eq!(question, "Delete \"D14 0.25 mm\" from the library?");
     }
@@ -723,7 +723,7 @@ mod tests {
 
     #[test]
     fn the_card_carries_the_first_use_when_the_board_has_one() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let mut row = row("aperture/Mtop/10", "Mtop D10", circle(250_000), 4);
         row.first = Some(FirstUse {
             kind: ObjectKind::Trace,

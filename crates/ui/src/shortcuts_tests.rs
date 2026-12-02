@@ -533,7 +533,7 @@ fn a_row_carries_the_effective_keys_of_its_action() {
 
 #[test]
 fn a_search_matches_the_action_name() {
-    let english = Localizer::new("en").expect("the English locale loads");
+    let english = crate::test_support::english();
     let groups = reference("save", &BTreeMap::new(), |help| english.tr(help));
     let helps: Vec<&str> = groups
         .iter()

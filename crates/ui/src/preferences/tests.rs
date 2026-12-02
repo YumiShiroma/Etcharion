@@ -117,7 +117,7 @@ const KEYS_BEFORE: &[&str] = &[
 ];
 
 fn en() -> Localizer {
-    Localizer::new("en").unwrap()
+    crate::test_support::english()
 }
 
 #[test]

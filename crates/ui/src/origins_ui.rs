@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn an_armed_origin_is_named_and_its_gesture_given() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         assert_eq!(
             origin_armed_text(&en, OriginKind::Grid),
             "Grid origin: click a point on the board · Esc cancels"

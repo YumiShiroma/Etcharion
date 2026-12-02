@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn the_delete_report_counts_the_objects_it_removed() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         assert_eq!(delete_report(&en, 7), "Deleted 7 objects");
         let ru = Localizer::new("ru").expect("the test locale loads");
         assert!(delete_report(&ru, 7).contains('7'));

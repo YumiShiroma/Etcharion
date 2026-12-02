@@ -275,7 +275,7 @@ mod tests {
     use super::*;
 
     fn en() -> Localizer {
-        Localizer::new("en").expect("the locale loads")
+        crate::test_support::english()
     }
     use etcharion_model::{
         Aperture, ApertureShape, DrillKind, DrillTool, HoleKind, Layer, LayerSide, Nm, Plating,

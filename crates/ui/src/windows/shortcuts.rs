@@ -322,7 +322,7 @@ mod tests {
 
     #[test]
     fn the_drawn_table_keeps_one_action_edge_and_shows_the_first_header() {
-        let localizer = Localizer::new("en").unwrap();
+        let localizer = crate::test_support::english();
         let mut harness = Harness::builder().with_size([470.0, 700.0]).build_ui_state(
             |ui, _: &mut ()| {
                 let theme = Theme::Dark;

@@ -513,7 +513,7 @@ mod tests {
             .expect("attached");
         assert_eq!(effect, RunEffect::Armed);
         assert_eq!(
-            ui.display_name(&Localizer::new("en").unwrap()),
+            ui.display_name(&crate::test_support::english()),
             "synthetic.ipc"
         );
     }

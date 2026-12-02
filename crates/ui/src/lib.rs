@@ -94,6 +94,8 @@ mod shortcuts;
 mod stack_order;
 pub mod startup;
 mod template_library;
+#[cfg(test)]
+mod test_support;
 mod text_outline;
 mod theme;
 mod tool_strip;

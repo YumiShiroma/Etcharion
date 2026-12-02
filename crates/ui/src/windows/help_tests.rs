@@ -13,7 +13,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 fn en() -> Localizer {
-    Localizer::new("en").unwrap()
+    crate::test_support::english()
 }
 
 #[test]

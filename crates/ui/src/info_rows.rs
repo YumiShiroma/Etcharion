@@ -131,7 +131,7 @@ mod tests {
     use super::*;
 
     fn localizer() -> Localizer {
-        Localizer::new("en").expect("the test locale loads")
+        crate::test_support::english()
     }
 
     fn kinds(rows: &[InfoRow]) -> Vec<InfoRowKind> {

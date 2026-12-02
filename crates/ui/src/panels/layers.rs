@@ -956,7 +956,7 @@ mod delete_tests {
 
     #[test]
     fn the_layer_delete_question_names_the_layer_and_its_objects() {
-        let en = Localizer::new("en").expect("the test locale loads");
+        let en = crate::test_support::english();
         let question = layer_delete_question(&en, "top", 11_763);
         assert!(question.contains("\"top\""), "{question}");
         assert!(question.contains("11763"), "{question}");
