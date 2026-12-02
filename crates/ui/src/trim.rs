@@ -127,18 +127,6 @@ impl Shell {
         self.ui.trim_object.region_ready = false;
     }
 
-    /// The armed Trim tool's mode, for the parameter strip.
-    ///
-    /// The object branch also covers the region cut, which stays armed after
-    /// the dialog closes so its second click can still land.
-    pub(crate) fn trim_mode(&self) -> Option<TrimMode> {
-        match self.pending {
-            Some(Pending::Trim(mode)) => Some(mode),
-            _ if self.ui.trim_object.armed || self.ui.trim_object.open => Some(TrimMode::Object),
-            _ => None,
-        }
-    }
-
     /// Switches the Trim tool's mode, dropping the clicks and picks in progress.
     ///
     /// The tool stays armed, so the next click belongs to the new gesture; a

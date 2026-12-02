@@ -90,15 +90,13 @@ impl StripTool {
 ///
 /// One drawing tool is armed at a time: whichever it is, its options replace
 /// the band, and no tool at all leaves the band unallocated. Measure and Trim
-/// are accepted as inputs but have nothing to set, so they return `None` and
-/// the canvas keeps its full height. This is the whole visibility rule, kept
-/// apart from the shell so it can be read and tested as a table.
+/// arm no drawing tool, so they are not inputs and the canvas keeps its full
+/// height. This is the whole visibility rule, kept apart from the shell so it
+/// can be read and tested as a table.
 pub(crate) fn strip_for(
-    _measure: bool,
     trace: bool,
     polygon: Option<PolygonMode>,
     round: Option<RoundKind>,
-    _trim: Option<TrimMode>,
     flash: bool,
 ) -> Option<StripTool> {
     if let Some(kind) = round {
@@ -480,11 +478,9 @@ impl Shell {
     /// The armed tool whose options the strip shows.
     pub(crate) fn armed_strip_tool(&self) -> Option<StripTool> {
         strip_for(
-            self.tool_mode == ToolMode::Measure,
             self.trace_armed(),
             self.polygon_armed().then_some(self.ui.polygon.mode),
             self.round_armed().then_some(self.ui.round.kind),
-            self.trim_mode(),
             self.ui.flash.armed(),
         )
     }

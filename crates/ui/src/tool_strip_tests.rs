@@ -5,27 +5,16 @@ use etcharion_model::{ApertureShape, Deg, Nm};
 
 #[test]
 fn the_strip_appears_only_for_the_armed_tool() {
-    assert_eq!(strip_for(false, false, None, None, None, false), None);
+    assert_eq!(strip_for(false, None, None, false), None);
+    assert_eq!(strip_for(true, None, None, false), Some(StripTool::Trace));
+    assert_eq!(strip_for(false, None, None, true), Some(StripTool::Flash));
     assert_eq!(
-        strip_for(true, false, None, None, None, false),
-        None,
-        "Measure has nothing to set"
-    );
-    assert_eq!(
-        strip_for(false, true, None, None, None, false),
-        Some(StripTool::Trace)
-    );
-    assert_eq!(
-        strip_for(false, false, None, None, None, true),
-        Some(StripTool::Flash)
-    );
-    assert_eq!(
-        strip_for(false, false, Some(PolygonMode::Contour), None, None, false),
+        strip_for(false, Some(PolygonMode::Contour), None, false),
         Some(StripTool::Polygon(PolygonMode::Contour))
     );
     for kind in [RoundKind::Circle, RoundKind::Ellipse, RoundKind::Arc] {
         assert_eq!(
-            strip_for(false, false, None, Some(kind), None, false),
+            strip_for(false, None, Some(kind), false),
             Some(StripTool::from_round(kind))
         );
     }
@@ -33,16 +22,15 @@ fn the_strip_appears_only_for_the_armed_tool() {
 
 #[test]
 fn measure_and_trim_leave_the_band_unallocated() {
+    // Neither tool arms a drawing tool, so the strip sees nothing to show.
     let layout = Layout::default();
-    for (measure, trim) in [(true, None), (false, Some(TrimMode::Object))] {
-        let strip = strip_for(measure, false, None, None, trim, false);
-        assert_eq!(strip, None, "a setting-less tool built a strip");
-        assert_eq!(
-            layout.strip_band(strip.is_some()),
-            0.0,
-            "a setting-less tool reserved the band"
-        );
-    }
+    let strip = strip_for(false, None, None, false);
+    assert_eq!(strip, None, "a setting-less tool built a strip");
+    assert_eq!(
+        layout.strip_band(strip.is_some()),
+        0.0,
+        "a setting-less tool reserved the band"
+    );
 }
 
 #[test]
