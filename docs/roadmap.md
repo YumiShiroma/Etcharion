@@ -1086,3 +1086,7 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1026 | **done** — DFM no longer arms a measure it cannot offer, and the stencil summary clears |
 | 0.0.1027 | **done** — dead layout fields and their controls are gone, and a trimmed layout still opens |
 | 0.0.1028 | **done** — a broken board member recovers the layers from the sources |
+| 0.0.1029 | **done** — the stencil aperture is a separate catalogued command |
+| 0.0.1030 | **done** — the palette lists every command and runs it the way the ribbon does |
+| 0.0.1031 | **done** — submenus expand into palette rows, and anticlockwise rotation has one |
+| 0.0.1032 | **done** — every edit command, part delete and draw flash included, has a palette row |
