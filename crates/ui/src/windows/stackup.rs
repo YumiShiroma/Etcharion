@@ -412,7 +412,9 @@ fn body(
     localizer: &Localizer,
 ) {
     let width = ui.available_width();
-    let preview_width = (width * 0.36).clamp(300.0, 380.0);
+    // The section is the part the operator reads: it takes the largest share
+    // the mockup gives it, and the table keeps its editable column.
+    let preview_width = (width * 0.46).clamp(340.0, 620.0);
     let table_width = (width - summary::CARD_WIDTH - preview_width - 24.0).max(280.0);
     ui.horizontal_top(|ui| {
         summary::card(ui, theme, view);
