@@ -1112,3 +1112,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1052 | **done** — records that contradicted the code are corrected |
 | 0.0.1053 | **done** — the 3D view is cut from the product and kept in the private repository for rework |
 | 0.0.1054 | **done** — About shows the development stage of the build |
+| 0.0.1055 | **done** — About shows the stage instead of 0.0.1 as the version |
