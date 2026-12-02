@@ -1075,3 +1075,14 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1015 | **done** — the confirmation and the applied set are the same collection |
 | 0.0.1016 | **done** — a folded ribbon row opens its submenu instead of doing nothing |
 | 0.0.1017 | **done** — every stored tool has a catalogue entry, one label and an armed state |
+| 0.0.1018 | **done** — the stackup is written into the project archive and read back |
+| 0.0.1019 | **done** — stencil expansion, thickness and the DFM profile are saved in the layout |
+| 0.0.1020 | **done** — a built panel inherits the source datum and stackup |
+| 0.0.1021 | **done** — a datum edit on a built panel is refused instead of dropped |
+| 0.0.1022 | **done** — the stencil export counts the frame, offers stencil layers and reports drill progress |
+| 0.0.1023 | **done** — leaving the panel cancels its armed tool |
+| 0.0.1024 | **done** — a damaged book keeps its readable entries and sets the bad file aside |
+| 0.0.1025 | **done** — a workspace applies only the panel geometry and is scrubbed |
+| 0.0.1026 | **done** — DFM no longer arms a measure it cannot offer, and the stencil summary clears |
+| 0.0.1027 | **done** — dead layout fields and their controls are gone, and a trimmed layout still opens |
+| 0.0.1028 | **done** — a broken board member recovers the layers from the sources |
