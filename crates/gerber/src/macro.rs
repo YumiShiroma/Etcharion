@@ -10,8 +10,8 @@ use etcharion_model::{Deg, MacroShape, Nm, Point};
 /// One primitive line of a macro, with unevaluated expressions.
 #[derive(Clone, Debug)]
 pub struct Primitive {
-    /// Primitive code: 1 circle, 4 outline, 5 polygon, 20 vector line, 21 centre
-    /// line.
+    /// Primitive code: 1 circle, 4 outline, 5 polygon, 6 moiré, 7 thermal,
+    /// 20 vector line, 21 centre line, 22 lower-left line.
     pub code: u32,
     /// Exposure expression; `0` means the primitive clears instead of adds.
     pub exposure: Expr,
@@ -24,10 +24,10 @@ pub struct Primitive {
 pub struct MacroDef {
     /// Primitives in definition order.
     pub primitives: Vec<Primitive>,
-    /// Primitives the evaluator does not model (moiré, thermal, lower-left
-    /// line and anything else outside 1/2/4/5/20/21).
+    /// Primitives the evaluator does not model (anything outside the supported
+    /// 1/2/4/5/6/7/20/21/22 set).
     ///
-    /// Counted so the importer can report a pad that lost its spokes instead
+    /// Counted so the importer can report a pad that lost a primitive instead
     /// of returning a quietly smaller shape.
     pub dropped: usize,
     /// The expression budget the file broke while this macro was read, if any.
@@ -115,9 +115,9 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
             continue;
         };
         // Only the primitives this module evaluates are kept; anything else is
-        // counted, so the importer can say a pad lost its thermal spokes or its
-        // moiré ring rather than returning the rest in silence.
-        if !matches!(code, 1 | 2 | 4 | 5 | 20 | 21) {
+        // counted, so the importer can say a pad lost a primitive it cannot
+        // draw rather than returning the rest in silence.
+        if !matches!(code, 1 | 2 | 4 | 5 | 6 | 7 | 20 | 21 | 22) {
             dropped += 1;
             continue;
         }
@@ -258,11 +258,184 @@ pub(crate) fn evaluate_checked(
                     rotation: Deg::new(value(4)),
                 });
             }
+            6 => shapes.extend(moire_shapes(primitive, params, scale)),
+            7 => shapes.extend(thermal_shapes(primitive, params, scale)),
+            22 => shapes.push(lower_left_shape(primitive, params, scale)),
             _ => {}
         }
     }
 
     Ok(shapes)
+}
+
+/// Evaluated parameters of one primitive, in file order after exposure.
+fn primitive_values<'a>(primitive: &'a Primitive, params: &'a [f64]) -> impl Fn(usize) -> f64 + 'a {
+    move |index| {
+        primitive
+            .params
+            .get(index)
+            .map_or(0.0, |expr| expr.eval(params))
+    }
+}
+
+/// Primitive 6: concentric rings and a crosshair, both around its centre.
+fn moire_shapes(primitive: &Primitive, params: &[f64], scale: i64) -> Vec<MacroShape> {
+    let value = primitive_values(primitive, params);
+    let length = |value: f64| Nm::new(to_nm(value, scale));
+    let centre = Point::new(length(value(0)), length(value(1)));
+    let rotation = value(8);
+    let outer = value(2);
+    let thickness = value(3);
+    let gap = value(4);
+    let max_rings = value(5).max(0.0).min(MAX_MOIRE_RINGS as f64) as usize;
+    let ring_step = 2.0 * (gap + thickness);
+    let mut shapes = Vec::new();
+    for ring in 0..max_rings {
+        // A ring is a stroked circle: its centre line is one thickness inside
+        // the previous ring's outside.
+        let diameter = outer - thickness - ring_step * ring as f64;
+        if diameter <= 0.0 {
+            break;
+        }
+        let outer_radius = (diameter + thickness) / 2.0;
+        let inner_radius = (diameter - thickness) / 2.0;
+        if inner_radius <= 0.0 {
+            shapes.push(MacroShape::Circle {
+                centre,
+                diameter: length(outer_radius * 2.0),
+            });
+        } else {
+            shapes.push(MacroShape::Polygon {
+                points: centred_ring(centre, outer_radius, inner_radius, scale),
+            });
+        }
+    }
+    let cross_thickness = value(6);
+    let cross_length = value(7);
+    if cross_thickness > 0.0 && cross_length > 0.0 {
+        for (width, height) in [
+            (cross_length, cross_thickness),
+            (cross_thickness, cross_length),
+        ] {
+            shapes.push(MacroShape::Rectangle {
+                centre,
+                width: length(width),
+                height: length(height),
+                rotation: Deg::new(rotation),
+            });
+        }
+    }
+    shapes
+}
+
+/// Primitive 7: four filled wedges, separated by the gap the file states.
+fn thermal_shapes(primitive: &Primitive, params: &[f64], scale: i64) -> Vec<MacroShape> {
+    let value = primitive_values(primitive, params);
+    let length = |value: f64| Nm::new(to_nm(value, scale));
+    let centre = Point::new(length(value(0)), length(value(1)));
+    let outer = value(2);
+    let inner = value(3);
+    let thickness = value(4);
+    if !(outer > inner && inner > 0.0 && thickness > 0.0 && thickness < inner) {
+        return Vec::new();
+    }
+    thermal_spokes(centre, outer, inner, thickness, value(5), scale)
+}
+
+/// Primitive 22: a rectangle that starts at its lower-left corner and turns
+/// about the macro origin.
+fn lower_left_shape(primitive: &Primitive, params: &[f64], scale: i64) -> MacroShape {
+    let value = primitive_values(primitive, params);
+    let length = |value: f64| Nm::new(to_nm(value, scale));
+    let width = value(0);
+    let height = value(1);
+    let (centre_x, centre_y) =
+        rotate_point(value(2) + width / 2.0, value(3) + height / 2.0, value(4));
+    MacroShape::Rectangle {
+        centre: Point::new(length(centre_x), length(centre_y)),
+        width: length(width),
+        height: length(height),
+        rotation: Deg::new(value(4)),
+    }
+}
+
+/// The most rings a moiré may draw, so a hostile ring count cannot explode.
+const MAX_MOIRE_RINGS: usize = 64;
+
+/// A point at `radius` and `angle` around the macro origin, in file units.
+fn point_on(radius: f64, angle: f64, scale: i64) -> Point {
+    Point::new(
+        Nm::new(to_nm(radius * angle.cos(), scale)),
+        Nm::new(to_nm(radius * angle.sin(), scale)),
+    )
+}
+
+/// Samples an arc around the macro origin with the shared sampler.
+fn arc_points(radius: f64, start: f64, end: f64, clockwise: bool, scale: i64) -> Vec<Point> {
+    etcharion_model::arc_geometry::sample(
+        Point::ORIGIN,
+        point_on(radius, start, scale),
+        point_on(radius, end, scale),
+        clockwise,
+    )
+}
+
+/// A ring as one polygon: the outer circle and the inner circle walked back.
+///
+/// A macro shape has no hole of its own, so the band is a single contour that
+/// turns around the outside, steps in at the same angle and turns back around
+/// the inside. The seam is zero-width, and the filled area is the ring.
+fn centred_ring(centre: Point, outer: f64, inner: f64, scale: i64) -> Vec<Point> {
+    let mut points = arc_points(outer, 0.0, std::f64::consts::TAU, false, scale);
+    // The full-circle sample repeats its first point at the end; the seam is
+    // made by the inner contour instead.
+    points.pop();
+    points.extend(arc_points(inner, 0.0, std::f64::consts::TAU, true, scale));
+    for point in &mut points {
+        *point = Point::new(point.x + centre.x, point.y + centre.y);
+    }
+    points
+}
+
+/// The four filled wedges of a thermal: an inner arc, the matching outer arc,
+/// and the gap between spokes left by the narrower inner arc.
+fn thermal_spokes(
+    centre: Point,
+    outer: f64,
+    inner: f64,
+    thickness: f64,
+    rotation: f64,
+    scale: i64,
+) -> Vec<MacroShape> {
+    let inner_radius = inner / 2.0;
+    let outer_radius = outer / 2.0;
+    let inner_angle = (thickness / inner).clamp(-1.0, 1.0).asin();
+    let outer_angle = (thickness / outer).clamp(-1.0, 1.0).asin();
+    let quarter = std::f64::consts::FRAC_PI_2;
+    let rotation = rotation.to_radians();
+    let mut shapes = Vec::new();
+    for quadrant in 0..4 {
+        let base = rotation + quarter * quadrant as f64;
+        let mut points = arc_points(
+            inner_radius,
+            base + inner_angle,
+            base + quarter - inner_angle,
+            false,
+            scale,
+        );
+        points.extend(arc_points(
+            outer_radius,
+            base + quarter - outer_angle,
+            base + outer_angle,
+            true,
+            scale,
+        ));
+        for point in &mut points {
+            *point = Point::new(point.x + centre.x, point.y + centre.y);
+        }
+        shapes.push(MacroShape::Polygon { points });
+    }
+    shapes
 }
 
 /// A polygon vertex count, refused above [`crate::MAX_POLYGON_VERTICES`].
@@ -669,9 +842,63 @@ mod tests {
 
     #[test]
     fn comments_and_unknown_primitives_are_skipped() {
-        let definition = parse_macro(b"M*0 comment*7,1,1*1,1,1,0,0*");
+        let definition = parse_macro(b"M*0 comment*3,1,1*1,1,1,0,0*");
         assert_eq!(definition.primitives.len(), 1);
         assert_eq!(definition.primitives[0].code, 1);
-        assert_eq!(definition.dropped, 1, "the thermal primitive is counted");
+        assert_eq!(definition.dropped, 1, "the unknown primitive is counted");
+    }
+
+    #[test]
+    fn a_moire_has_its_rings_and_a_crosshair() {
+        // outer 4, ring 0.2, gap 0.2, two rings, crosshair 0.1 by 2.
+        let definition = parse_macro(b"M*6,1,0,0,4,0.2,0.2,2,0.1,2,0*");
+        assert_eq!(definition.dropped, 0);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        let rings = shapes
+            .iter()
+            .filter(|shape| matches!(shape, MacroShape::Polygon { .. }))
+            .count();
+        let lines = shapes
+            .iter()
+            .filter(|shape| matches!(shape, MacroShape::Rectangle { .. }))
+            .count();
+        assert_eq!(rings, 2, "one band per ring");
+        assert_eq!(lines, 2, "the crosshair has two arms");
+    }
+
+    #[test]
+    fn a_thermal_has_its_four_spokes() {
+        // outer 2, inner 1, gap 0.2, no rotation.
+        let definition = parse_macro(b"M*7,1,0,0,2,1,0.2,0*");
+        assert_eq!(definition.dropped, 0);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        assert_eq!(shapes.len(), 4, "one wedge per quadrant");
+        for shape in &shapes {
+            let MacroShape::Polygon { points } = shape else {
+                panic!("a spoke is a polygon, got {shape:?}");
+            };
+            assert!(points.len() > 4, "the arcs are sampled");
+        }
+    }
+
+    #[test]
+    fn a_lower_left_line_starts_at_its_lower_left_corner() {
+        // width 1, height 0.5 from (2,3), no rotation.
+        let definition = parse_macro(b"M*22,1,1,0.5,2,3,0*");
+        assert_eq!(definition.dropped, 0);
+        let shapes = evaluate(&definition, &[], 1_000_000);
+        let MacroShape::Rectangle {
+            centre,
+            width,
+            height,
+            rotation,
+        } = &shapes[0]
+        else {
+            panic!("expected a rectangle, got {shapes:?}");
+        };
+        assert_eq!(*centre, Point::new(Nm::new(2_500_000), Nm::new(3_250_000)));
+        assert_eq!(width.get(), 1_000_000);
+        assert_eq!(height.get(), 500_000);
+        assert_eq!(rotation.get(), 0.0);
     }
 }

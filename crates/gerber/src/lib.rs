@@ -907,10 +907,9 @@ X9223372036854775807Y0D02*\nX1D01*\nM02*\n";
 
     #[test]
     fn a_macro_primitive_the_reader_cannot_model_is_counted() {
-        // Moiré (6), thermal (7) and lower-left line (22) are outside the
-        // evaluator. The pad keeps whatever else the macro draws, and the
-        // dropped primitive is reported rather than silently lost.
-        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%AMTH*7,1,0,0,1,0.5,0.1,0,4*1,1,0.2,0,0*%\
+        // A primitive outside the supported set is reported rather than
+        // silently lost; what the macro still draws is kept.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%AMTH*3,1,0,0,1,0.5,0.1,0,4*1,1,0.2,0,0*%\
 %ADD10TH*%\nD10*\nX0Y0D03*\nM02*\n";
         let parsed = parse("thermal.gbr", text).expect("parsed");
         assert_eq!(parsed.stats.macro_primitives_dropped, 1);
