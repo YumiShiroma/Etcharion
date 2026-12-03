@@ -10,6 +10,7 @@
 mod aperture_json;
 pub mod datum;
 pub mod edit;
+mod fiducial;
 pub mod film;
 mod growth;
 pub mod library;
@@ -32,6 +33,10 @@ pub use edit::{
     set_net_voltage, set_object_aperture, set_object_polarity, set_width, translate,
     translate_many, trim_line, trim_line_on, widen_many,
 };
+pub use fiducial::{
+    FIDUCIAL_LAYER_NAME, FiducialReport, collect_fiducials, collect_fiducials_from_panel,
+    ensure_fiducial_layer, fiducial_layer,
+};
 pub use film::{Datum, FilmError, FilmNote, FilmSpec, FilmSummary, compensate, film_growth};
 pub use library::{
     ApertureFileError, FootprintPad, ImportReport, LibraryError, add_aperture, add_footprint,
@@ -46,8 +51,9 @@ pub use panel::{
     PanelSpec, PanelSummary, PanelWarning, RailSides, TAB_EDGE_MARGIN_MM, TAB_FILLET_MM,
     TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM, TAB_MIN_LIGAMENT_MM, TAB_PITCH_MM, TAB_WIDTH_MM,
     Tab, TabContour, TabEdge, TabKey, TabRows, bridge_layout, channels, fiducial_points,
-    generated_tabs, measure_panel, panel_warnings, panelize, scribe_lines, snap_tab, tab_contains,
-    tab_contour, tab_contour_arcs, tab_corners, tab_hole_centres, tab_template, vcut_lines,
+    generated_tabs, measure_panel, panel_aperture_to_source, panel_to_source, panel_warnings,
+    panelize, scribe_lines, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,
+    tab_hole_centres, tab_template, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{

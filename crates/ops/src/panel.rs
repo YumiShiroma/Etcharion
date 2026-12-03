@@ -811,20 +811,7 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
 
     // The rotated shape's own min, so every instance lands where the grid says.
     let placed = source.bounds().map_or(Point::ORIGIN, |bounds| {
-        let corners = [
-            bounds.min(),
-            Point::new(bounds.max().x, bounds.min().y),
-            bounds.max(),
-            Point::new(bounds.min().x, bounds.max().y),
-        ];
-        let mut min_x = i64::MAX;
-        let mut min_y = i64::MAX;
-        for corner in corners {
-            let rotated = rotate_point(corner, pivot, geometry.quarter);
-            min_x = min_x.min(rotated.x.get());
-            min_y = min_y.min(rotated.y.get());
-        }
-        Point::new(Nm::new(min_x), Nm::new(min_y))
+        placed_min(&bounds, pivot, geometry.quarter)
     });
 
     let mut scratch = ObjectScratch::default();
@@ -865,6 +852,60 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     );
     panel.push(outline);
     panel
+}
+
+/// The smallest rotated corner of the source, so an instance's own minimum
+/// lands on its grid origin.
+fn placed_min(bounds: &BBox, pivot: Point, quarter: i32) -> Point {
+    let corners = [
+        bounds.min(),
+        Point::new(bounds.max().x, bounds.min().y),
+        bounds.max(),
+        Point::new(bounds.min().x, bounds.max().y),
+    ];
+    let mut min_x = i64::MAX;
+    let mut min_y = i64::MAX;
+    for corner in corners {
+        let rotated = rotate_point(corner, pivot, quarter);
+        min_x = min_x.min(rotated.x.get());
+        min_y = min_y.min(rotated.y.get());
+    }
+    Point::new(Nm::new(min_x), Nm::new(min_y))
+}
+
+/// Maps a panel point back to the source instance that contains it.
+///
+/// The panel is the source rotated about its bounds centre and moved so each
+/// instance's rotated minimum lands on its grid origin. Both halves are
+/// recoverable from the source board and the specification, so a point picked
+/// on a built panel can be written into the source without storing the panel's
+/// internal geometry. `None` means the point lies outside every instance,
+/// including bare rail.
+#[must_use]
+pub fn panel_to_source(source: &Board, spec: &PanelSpec, point: Point) -> Option<Point> {
+    let geometry = measure(source, spec).ok()?;
+    let bounds = source.bounds()?;
+    let pivot = bounds.centre();
+    let placed = placed_min(&bounds, pivot, geometry.quarter);
+    let cells = panel_cells(source, spec).ok()?;
+    let cell = cells.iter().find(|cell| cell.contains(point))?;
+    let origin = cell.min();
+    let local = Point::new(
+        Nm::new(point.x.get() - origin.x.get() + placed.x.get()),
+        Nm::new(point.y.get() - origin.y.get() + placed.y.get()),
+    );
+    Some(rotate_point(local, pivot, -geometry.quarter))
+}
+
+/// Turns a panel aperture back to the source orientation.
+///
+/// A panel build rotates every aperture once for the whole array; the inverse
+/// is the same quarter turn the other way. `None` means the specification's
+/// rotation is not a quarter turn.
+#[must_use]
+pub fn panel_aperture_to_source(spec: &PanelSpec, shape: &ApertureShape) -> Option<ApertureShape> {
+    let quarter = quarter_turns(spec.rotation_deg).ok()?;
+    Some(shape.rotated(-quarter))
 }
 
 /// Copies one layer's geometry into another, rotated and shifted as one piece.
