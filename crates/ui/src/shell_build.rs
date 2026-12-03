@@ -13,6 +13,16 @@ fn saved_status(options: &ViewOptions, localizer: &Localizer) -> Option<String> 
         .then(|| localizer.tr("status-no-board"))
 }
 
+/// The saved filter fitted to the stack the window is opening.
+///
+/// A flag for a layer this board no longer has is dropped; a new layer is
+/// pickable until the user says otherwise.
+fn fitted_filter(layout: &Layout, layers: usize) -> SelectionFilter {
+    let mut filter = layout.selection_filter.clone();
+    filter.fit_layers(layers);
+    filter
+}
+
 impl Shell {
     /// Builds the board pass for the opened file and reports what it produced.
     fn build_gpu(
@@ -112,6 +122,7 @@ impl Shell {
         layout.show_labels |= options.labels;
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         let (saved, buffers) = (saved_status(options, &localizer), Some(gpu.buffers()));
+        let filter = fitted_filter(&layout, layers.len());
         let render_state = Self::install_gpu(render_state, gpu);
         let mut shell = Self {
             localizer,
@@ -161,7 +172,7 @@ impl Shell {
             title: options.title.clone(),
             sources: options.sources.clone(),
             renaming: None,
-            filter: SelectionFilter::default(),
+            filter,
             net_cache: NetCache::default(),
             net_report: NetReportCache::default(),
             preferences: preferences::PreferencesUi::default(),

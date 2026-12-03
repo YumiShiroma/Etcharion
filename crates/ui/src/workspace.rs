@@ -27,6 +27,7 @@ pub(crate) struct Workspace {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub(crate) struct WorkspaceBook {
     /// Workspaces in the order they were saved.
+    #[serde(default)]
     pub(crate) workspaces: Vec<Workspace>,
     /// What happened to a file one of whose entries could not be read.
     #[serde(skip)]
@@ -143,6 +144,22 @@ pub(crate) fn apply_geometry(layout: &mut Layout, workspace: &Layout) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_document_is_an_empty_book() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("workspaces.json");
+        std::fs::write(&path, "{}").unwrap();
+
+        let book = WorkspaceBook::load_from(Some(&path));
+
+        assert!(book.workspaces.is_empty());
+        assert!(
+            book.load_note.is_none(),
+            "an empty book was quarantined instead of read"
+        );
+        assert!(path.exists(), "the empty book was moved aside");
+    }
 
     #[test]
     fn saving_the_same_name_replaces_in_place() {

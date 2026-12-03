@@ -701,6 +701,14 @@ impl Shell {
             &self.layout.language,
             &transitions,
         );
+        // A freshly rebuilt section opens on the cut the last session left.
+        // One cut is stored for every board and clamped to this one's own
+        // range, which is the simpler rule than a map keyed by board identity.
+        if self.stackup_view.built > 0
+            && let Some(y) = self.layout.section_y
+        {
+            self.stackup_view.set_section_y(y);
+        }
         let mut open = self.menus.show_stackup;
         let window = floating_window(
             self.layout.windows.get("stackup").copied(),
@@ -719,6 +727,7 @@ impl Shell {
             self.layout.windows.insert("stackup".to_owned(), rect);
         }
         self.menus.show_stackup = open;
+        self.layout.section_y = Some(self.stackup_view.section.y);
     }
 }
 

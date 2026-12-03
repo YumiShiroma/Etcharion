@@ -267,8 +267,8 @@ pub(crate) fn salvage<T: serde::de::DeserializeOwned>(
     let mut damaged = false;
     let mut entries = Vec::new();
     match serde_json::from_str::<serde_json::Value>(&text) {
-        Ok(value) => match value.get(key).and_then(serde_json::Value::as_array) {
-            Some(array) => {
+        Ok(serde_json::Value::Object(object)) => match object.get(key) {
+            Some(serde_json::Value::Array(array)) => {
                 for entry in array {
                     match serde_json::from_value::<T>(entry.clone()) {
                         Ok(entry) if valid(&entry) => entries.push(entry),
@@ -276,9 +276,12 @@ pub(crate) fn salvage<T: serde::de::DeserializeOwned>(
                     }
                 }
             }
-            None => damaged = true,
+            // A book whose list is absent is an empty book, not a damaged one:
+            // `{}` is what a store writes before its first entry.
+            None => {}
+            Some(_) => damaged = true,
         },
-        Err(_) => damaged = true,
+        _ => damaged = true,
     }
     let note = if damaged { keep_unusable(path) } else { None };
     (entries, note)

@@ -15,6 +15,7 @@ use eframe::egui;
 use eframe::egui_wgpu::{self, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Origins, Point, StackupLayer};
+use serde::{Deserialize, Serialize};
 mod brand;
 mod browser;
 mod camera;
@@ -163,29 +164,38 @@ pub(crate) struct Filters {
 ///
 /// Picking already skips hidden layers; this is the second gate, so a board can
 /// be worked on with only its copper in reach, or only its mask.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SelectionFilter {
     /// One flag per [`LayerKind`], in the order of [`SelectionFilter::KINDS`].
+    #[serde(default = "open_kinds")]
     pub kinds: [bool; 8],
     /// One flag per board layer, in board order.
+    #[serde(default)]
     pub layers: Vec<bool>,
     /// D-codes the user switched off.
     ///
     /// Gerber numbers apertures per file, so one code can differ between two
     /// layers; the dock lists codes once, as the reference does, and a switched
     /// code is switched wherever it appears.
+    #[serde(default)]
     pub apertures_off: std::collections::BTreeSet<u32>,
     /// Nets the user switched off, by the connectivity pass's identifier.
     ///
     /// A net is not a layer or an aperture: it crosses both, and a technician
     /// who wants to pick everything but the ground plane needs this gate.
+    #[serde(default)]
     pub nets_off: std::collections::BTreeSet<u32>,
+}
+
+/// The bucket flags a filter with nothing switched off has.
+fn open_kinds() -> [bool; 8] {
+    [true; 8]
 }
 
 impl Default for SelectionFilter {
     fn default() -> Self {
         Self {
-            kinds: [true; 8],
+            kinds: open_kinds(),
             layers: Vec::new(),
             apertures_off: std::collections::BTreeSet::new(),
             nets_off: std::collections::BTreeSet::new(),
@@ -194,6 +204,14 @@ impl Default for SelectionFilter {
 }
 
 impl SelectionFilter {
+    /// Fits the per-layer flags to the stack the window just opened.
+    ///
+    /// A layer the board no longer has loses its flag, and a new layer is
+    /// pickable until the user says otherwise; the two code sets are kept
+    /// because a D-code or a net is not tied to a layer index.
+    pub(crate) fn fit_layers(&mut self, layers: usize) {
+        self.layers.resize(layers, true);
+    }
     /// The buckets, in the order the panel lists them.
     pub(crate) const KINDS: [LayerKind; 8] = [
         LayerKind::Copper,

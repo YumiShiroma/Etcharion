@@ -298,6 +298,30 @@ fn the_real_heights_control_reaches_the_section_state() {
 }
 
 #[test]
+fn a_restored_line_is_clamped_to_the_board() {
+    let mut view = refreshed(outlined(board(2)));
+    assert!(
+        view.section.max_y > view.section.min_y,
+        "the fixture has some height to clamp against"
+    );
+
+    view.set_section_y(-1000.0);
+    assert_eq!(
+        view.section.y, view.section.min_y,
+        "a line below the board lands on its lowest edge"
+    );
+    view.set_section_y(10_000.0);
+    assert_eq!(
+        view.section.y, view.section.max_y,
+        "a line above the board lands on its highest edge"
+    );
+
+    let middle = (view.section.min_y + view.section.max_y) * 0.5;
+    view.set_section_y(middle);
+    assert_eq!(view.section.y, middle, "a line inside the board stays put");
+}
+
+#[test]
 fn the_default_line_is_the_busiest_row_of_hits() {
     let mut board = outlined(board(2));
     for x in [30, 60, 90] {

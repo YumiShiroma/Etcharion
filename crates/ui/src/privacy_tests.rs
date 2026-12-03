@@ -66,6 +66,34 @@ fn a_private_path_leaves_the_recent_list_and_the_saved_layout() {
 }
 
 #[test]
+fn a_private_path_in_a_stored_layout_is_removed_by_the_next_launch() {
+    let dir = scratch("durable-root");
+    let root = dir.path().to_path_buf();
+    std::fs::create_dir_all(&root).expect("the test owns this folder");
+    let path = root.join("layout.json");
+    let inside = root.join("job.etchio");
+    let privacy = Privacy::new(false, vec![root.clone()]);
+    let mut layout = Layout::default();
+    layout.recent.push(inside.display().to_string());
+    layout.project_folder = root.display().to_string();
+    // Write the file the way an earlier run did, before the path was private.
+    std::fs::write(&path, serde_json::to_string(&layout).unwrap()).unwrap();
+
+    let loaded = Layout::load_from(Some(&path), &privacy);
+
+    assert!(
+        loaded.recent.is_empty(),
+        "the private path survived the read"
+    );
+    assert!(loaded.project_folder.is_empty());
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert!(
+        !text.contains(&root.display().to_string()),
+        "the private path is still in layout.json: {text}"
+    );
+}
+
+#[test]
 fn no_recent_remembers_no_path_at_all() {
     let privacy = Privacy::new(true, Vec::new());
     assert!(!privacy.records());

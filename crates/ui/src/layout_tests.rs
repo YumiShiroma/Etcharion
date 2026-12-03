@@ -313,8 +313,60 @@ fn a_layout_without_the_view_switches_uses_the_fresh_defaults() {
     assert!(!old.show_part_references);
     assert!(old.show_top_parts);
     assert!(old.show_bottom_parts);
-    assert!(old.show_hud);
+    assert!(!old.show_hud);
     assert!(old.layer_visibility.is_empty());
+}
+
+#[test]
+fn the_section_line_survives_a_restart() {
+    let layout = Layout {
+        section_y: Some(42.5),
+        ..Layout::default()
+    };
+    let text = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.section_y, Some(42.5));
+
+    // A layout written before the line was stored opens on the default cut.
+    let mut json = serde_json::to_value(Layout::default()).unwrap();
+    json.as_object_mut().unwrap().remove("section_y");
+    let old: Layout = serde_json::from_value(json).unwrap();
+    assert_eq!(old.section_y, None);
+}
+
+#[test]
+fn a_selection_filter_survives_and_drops_layers_the_board_no_longer_has() {
+    let mut layout = Layout::default();
+    layout.selection_filter.kinds[2] = false;
+    layout.selection_filter.layers = vec![true, false, true, false];
+    layout.selection_filter.apertures_off.insert(12);
+    layout.selection_filter.nets_off.insert(3);
+
+    let text = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(
+        back.selection_filter, layout.selection_filter,
+        "the saved filter changed on the way to disk"
+    );
+    assert!(
+        !back
+            .selection_filter
+            .allows(etcharion_model::LayerKind::Silkscreen)
+    );
+    assert_eq!(back.selection_filter.layers, vec![true, false, true, false]);
+
+    // A filter naming more layers than the opened board has keeps the flags
+    // of the layers that exist and drops the rest.
+    let mut fitted = back.selection_filter;
+    fitted.fit_layers(2);
+    assert_eq!(fitted.layers, vec![true, false]);
+    assert_eq!(
+        fitted.apertures_off,
+        std::collections::BTreeSet::from([12]),
+        "a D-code is not a layer index and must survive the fit"
+    );
+    assert_eq!(fitted.nets_off, std::collections::BTreeSet::from([3]));
+    assert!(!fitted.allows(etcharion_model::LayerKind::Silkscreen));
 }
 
 #[test]
@@ -525,12 +577,14 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "snap_object",
     "snap_step_mm",
     "layer_visibility",
+    "selection_filter",
     "vsync",
     "panel_scene_limit",
     "export_format",
     "panel_camera",
     "selection_px",
     "windows",
+    "section_y",
     "import_folders",
     "recent",
     "recent_count",
@@ -601,8 +655,16 @@ fn a_trimmed_layout_file_still_opens() {
         }
         let mut trimmed = object.clone();
         trimmed.remove(*key);
-        serde_json::from_value::<Layout>(serde_json::Value::Object(trimmed))
+        let back = serde_json::from_value::<Layout>(serde_json::Value::Object(trimmed))
             .unwrap_or_else(|error| panic!("removing `{key}` broke the read: {error}"));
+        // Chrome a trimmed file does not name keeps the designed dimensions
+        // and the HUD stays off, not the zero and `true` a bare default gave.
+        match *key {
+            "topbar_h" => assert_eq!(back.topbar_h, 44.0, "the top bar lost its height"),
+            "toolbar_h" => assert_eq!(back.toolbar_h, 50.0, "the toolbar lost its height"),
+            "show_hud" => assert!(!back.show_hud, "the HUD came on by itself"),
+            _ => {}
+        }
     }
 }
 

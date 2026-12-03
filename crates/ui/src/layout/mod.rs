@@ -75,10 +75,10 @@ pub struct Layout {
     #[serde(default)]
     pub density: Density,
     /// Height of the top bar.
-    #[serde(default)]
+    #[serde(default = "default_topbar_h")]
     pub topbar_h: f32,
     /// Height of the toolbar.
-    #[serde(default)]
+    #[serde(default = "default_toolbar_h")]
     pub toolbar_h: f32,
     /// Left stack.
     #[serde(default)]
@@ -115,7 +115,7 @@ pub struct Layout {
     #[serde(default)]
     pub zoom_anchor: ZoomAnchor,
     /// Whether the camera debug HUD is on.
-    #[serde(default = "yes")]
+    #[serde(default = "default_show_hud")]
     pub show_hud: bool,
     /// Which layer wins an overlap.
     #[serde(default)]
@@ -150,6 +150,13 @@ pub struct Layout {
     /// Which layers are on, by name, as the user last left them.
     #[serde(default)]
     pub layer_visibility: std::collections::BTreeMap<String, bool>,
+    /// What a click or a rubber band could pick, as the user last left it.
+    ///
+    /// The category flags and the two code sets are kept whole; the per-layer
+    /// flags are fitted to the stack that opens, so a removed layer's flag is
+    /// dropped and a new layer stays pickable.
+    #[serde(default)]
+    pub(crate) selection_filter: crate::SelectionFilter,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
@@ -169,6 +176,13 @@ pub struct Layout {
     /// height in points. A window that is absent has never been moved.
     #[serde(default)]
     pub windows: std::collections::BTreeMap<String, [f32; 4]>,
+    /// Where the stackup section line was left, in the board's own Y
+    /// millimetres.
+    ///
+    /// One cut serves every board: it is clamped to the board that opens, so a
+    /// stored line outside a smaller board lands on its nearest edge.
+    #[serde(default)]
+    pub(crate) section_y: Option<f32>,
     /// Folders the import browser showed recently, newest first.
     #[serde(default)]
     pub import_folders: Vec<String>,
@@ -376,7 +390,12 @@ impl Layout {
         }
         // A private entry left by an earlier run is dropped before anything
         // reads the list and before a migration can write the file again.
-        layout = privacy.scrub_layout(&layout);
+        let scrubbed = privacy.scrub_layout(&layout);
+        // The cleaned copy is what the file must hold: a layout whose only
+        // change was the scrub would otherwise keep the private path on disk
+        // until some later edit happened to write the file.
+        let scrubbed_changed = scrubbed != layout;
+        layout = scrubbed;
         // A ribbon saved before the modes got their own arrangement held one
         // list for all four. Copy it into each mode once; the old fields are
         // not written back.
@@ -404,6 +423,7 @@ impl Layout {
             || topic != layout.preferences_topic
             || migrated
             || adopted
+            || scrubbed_changed
         {
             layout.left.width = left;
             layout.right.width = right;
@@ -531,6 +551,21 @@ impl Layout {
 
 pub(crate) fn default_theme() -> String {
     "dark".to_owned()
+}
+
+/// Height of the top bar a fresh install opens with, in points.
+pub(crate) fn default_topbar_h() -> f32 {
+    44.0
+}
+
+/// Height of the toolbar a fresh install opens with, in points.
+pub(crate) fn default_toolbar_h() -> f32 {
+    50.0
+}
+
+/// The camera HUD is a developer's instrument and starts off.
+pub(crate) fn default_show_hud() -> bool {
+    false
 }
 
 /// The stencil foil thickness a fresh install starts from, in millimetres.

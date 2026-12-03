@@ -180,6 +180,12 @@ const CAM: Page = p(
             &[],
         ),
         b(
+            "help-cam-transitions-title",
+            "help-cam-transitions-body",
+            &["help-cam-transitions-step-1", "help-cam-transitions-step-2"],
+            &[],
+        ),
+        b(
             "help-cam-filter-title",
             "help-cam-filter-body",
             &["help-cam-3", "help-cam-4"],
