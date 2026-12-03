@@ -429,10 +429,10 @@ the Esc step. A board-level finding has no layer and no objects to list.
 ## Profiles and templates
 
 No profile ships with the program. A fresh install has an empty store, and
-`dfm`, `accept` and `release` require `--profile <file>`: a profile comes from
-the app's profile store, or from a JSON file passed explicitly on the command
-line. An old identifier such as `--profile jlcpcb` is refused with both sources
-named; there is no lookup table to fall back on.
+`dfm`, `accept` and `release` require `--profile <id|name|file>`: the value is
+first looked up in the app's profile store, the same
+`dfm-profiles.json` the window writes, and only then read as a JSON file. A
+missing identifier is refused with the store path and both sources named.
 
 A **template** is data: a fabricator's published capability table, one row per
 parameter, with a value for each service level and, where the sheet splits it,

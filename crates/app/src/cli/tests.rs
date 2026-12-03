@@ -562,13 +562,6 @@ fn a_placed_tab_exports_its_edge_rows_as_drill_hits() {
     assert!(text.contains("C0.500"), "one 0.5 mm tool: {text}");
 }
 
-#[test]
-fn the_old_identifier_is_refused_with_both_profile_sources_named() {
-    let error = super::load_profile("jlcpcb").expect_err("no built-in lookup");
-    assert!(error.contains("profile store"), "{error}");
-    assert!(error.contains("--profile"), "{error}");
-}
-
 /// A two-inner-layer ODB++ job with one drill and, when `pad_mm` is set, a pad
 /// flashed on both inner layers at the hole's centre.
 ///
@@ -985,4 +978,5 @@ fn a_stencil_export_reads_from_the_stencil_datum_when_it_is_set() {
 }
 
 mod ipc356;
+mod profile;
 mod save;

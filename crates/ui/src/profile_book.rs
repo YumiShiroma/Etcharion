@@ -103,7 +103,7 @@ impl ProfileBook {
 }
 
 fn path() -> Option<std::path::PathBuf> {
-    crate::layout::config_path().map(|path| path.with_file_name("dfm-profiles.json"))
+    etcharion_dfm::store::path()
 }
 
 #[cfg(test)]

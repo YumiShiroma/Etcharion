@@ -258,7 +258,7 @@ fn usage() {
     println!("  -o <dir>                         write Gerber and Excellon members");
     println!();
     println!("dfm options:");
-    println!("  --profile <file>      JSON profile from the app store or a file (required)");
+    println!("  --profile <id|file>   a store id or name, or a JSON file (required)");
     println!("  --netlist <file>      IPC-D-356A file; one beside the folder is used otherwise");
     println!("  --json / --markdown   report format (default markdown)");
     println!("  -o <file>             write the report to a file");

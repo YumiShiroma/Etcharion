@@ -38,17 +38,29 @@ pub(crate) use schema::schema;
 #[cfg(test)]
 mod tests;
 
-/// Loads a profile from the one explicit source the CLI accepts: a JSON file.
+/// Loads a profile by store identifier or name, then by JSON file path.
 ///
-/// The message names both places a profile can come from, because a user who
-/// types `--profile jlcpcb` has met the old identifier table and needs to know
-/// where the replacement lives.
-pub(crate) fn load_profile(path: &str) -> Result<etcharion_dfm::Profile, String> {
-    etcharion_dfm::Profile::read(std::path::Path::new(path)).map_err(|error| {
-        format!(
-            "{error}; a profile comes from the app's profile store or from a JSON file passed with --profile"
-        )
-    })
+/// The store is the one the window writes; a file remains the explicit
+/// fallback. The message names both places a profile can come from, because a
+/// user who types `--profile jlcpcb` has met the old identifier table and needs
+/// to know where the replacement lives.
+pub(crate) fn load_profile(value: &str) -> Result<etcharion_dfm::Profile, String> {
+    load_profile_from(value, etcharion_dfm::store::path().as_deref())
+}
+
+fn load_profile_from(
+    value: &str,
+    store: Option<&std::path::Path>,
+) -> Result<etcharion_dfm::Profile, String> {
+    let store_note = match store {
+        Some(path) => match etcharion_dfm::store::find_in(path, value) {
+            Ok(profile) => return Ok(profile),
+            Err(error) => error,
+        },
+        None => "the app's profile store could not be located".to_owned(),
+    };
+    etcharion_dfm::Profile::read(std::path::Path::new(value))
+        .map_err(|error| format!("{error}; {store_note}; pass a JSON file with --profile"))
 }
 
 /// The `assembly` command: an assembly drawing of a board.

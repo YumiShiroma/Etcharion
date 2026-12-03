@@ -29,6 +29,7 @@ mod profile;
 mod report;
 mod rules;
 mod shape;
+pub mod store;
 mod template;
 
 #[cfg(test)]
