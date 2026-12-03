@@ -284,35 +284,26 @@ pub(crate) fn fit_ready(bounds: [f32; 4], target: egui::Rect) -> bool {
 }
 
 impl Shell {
-    /// Brings the middle of the board to the pointer.
+    /// Moves the cursor to the middle of the board.
     ///
-    /// Over the canvas the pointer is not moved: the camera pans by the world
-    /// difference between the point under it and the centre, so the crosshair
-    /// stands on the centre and the next click lands there. Off the canvas
-    /// there is no click position to honour, so the view centres on the point
-    /// and the cursor is asked to join it; the warp obeys the same gate as a
-    /// typed coordinate, and on Wayland without the helper it does not land.
+    /// The point is centred in the view and the pointer is asked to join it:
+    /// the command is about the cursor, so the board does not slide under a
+    /// still pointer. The request may use the pointer helper even with the
+    /// Input setting off - the key press is the operator asking for the move -
+    /// and on Wayland with no helper the view still centres and only the
+    /// pointer stays put.
     pub(crate) fn centre_cursor(&mut self, ctx: &egui::Context) {
         let Some(target) = self.geometry_centre() else {
             self.saved = Some(self.localizer.tr("centre-no-geometry").to_owned());
             return;
         };
-        let pointer = ctx.input(|input| input.pointer.hover_pos());
-        let on_canvas = pointer.is_some_and(|pointer| {
-            self.cursor
-                .canvas
-                .is_some_and(|rect| rect.contains(pointer))
-        });
-        if on_canvas && let Some(raw) = self.cursor.raw {
-            // The world point under the pointer becomes the centre.
-            self.camera.centre[0] += target[0] - raw[0];
-            self.camera.centre[1] += target[1] - raw[1];
-        } else {
-            self.camera.centre = target;
-            if let Some(rect) = self.cursor.canvas {
-                let at = rect.center();
-                self.cursor.warp.arm();
-                self.cursor.warp.request([at.x, at.y]);
+        self.camera.centre = target;
+        if let Some(rect) = self.cursor.canvas {
+            let at = rect.center();
+            self.cursor.warp.arm();
+            self.cursor.warp.begin_edit();
+            if self.cursor.warp.request_with_helper([at.x, at.y]) {
+                ctx.request_repaint();
             }
         }
         self.refresh_overlay();

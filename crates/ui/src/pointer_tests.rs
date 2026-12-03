@@ -153,6 +153,28 @@ fn one_edit_has_exactly_one_warp() {
 }
 
 #[test]
+fn a_cursor_command_may_ask_the_helper_itself() {
+    let mut gate = WarpGate::default();
+    gate.arm();
+    gate.begin_edit();
+    assert!(gate.request_with_helper([10.0, 20.0]));
+    let mut calls = 0;
+    let sent = gate.settle(
+        WarpFrame {
+            index: 10,
+            helper: false,
+            ..WarpFrame::default()
+        },
+        |_| {
+            calls += 1;
+            Ok("stub")
+        },
+    );
+    assert!(matches!(sent.action, WarpAction::Helper(_)));
+    assert_eq!(calls, 1, "the key press is the request");
+}
+
+#[test]
 fn the_setting_off_never_runs_the_helper() {
     let mut gate = WarpGate::default();
     gate.arm();

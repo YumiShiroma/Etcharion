@@ -317,6 +317,11 @@ pub(crate) struct WarpGate {
     awaiting: Option<Awaiting>,
     misses: u8,
     disabled: bool,
+    /// The pending request may use the helper even when the setting is off.
+    ///
+    /// A cursor command is the operator asking for the pointer to move; the
+    /// opt-in setting governs the automatic warp of a typed coordinate.
+    forced: bool,
 }
 
 impl WarpGate {
@@ -329,6 +334,7 @@ impl WarpGate {
     pub(crate) fn disarm(&mut self) {
         self.armed = false;
         self.pending = None;
+        self.forced = false;
     }
 
     /// Starts one operator edit; every edit may have exactly one warp.
@@ -353,7 +359,21 @@ impl WarpGate {
             edit: self.edit,
             target,
         });
+        self.forced = false;
         true
+    }
+
+    /// Queues one warp that may use the helper with the setting off.
+    ///
+    /// Only an explicit cursor command asks this way: `H` is a request for the
+    /// pointer itself, while a typed coordinate follows the Input setting that
+    /// keeps the owner's pointer where it is.
+    pub(crate) fn request_with_helper(&mut self, target: [f32; 2]) -> bool {
+        let queued = self.request(target);
+        if queued {
+            self.forced = true;
+        }
+        queued
     }
 
     /// The target waiting to be settled, for the log and the canvas check.
@@ -406,6 +426,7 @@ impl WarpGate {
         let Some(request) = self.pending.take() else {
             return result;
         };
+        let forced = std::mem::take(&mut self.forced);
         result.target = Some(request.target);
         self.decided = Some(request.edit);
         let view = WarpView {
@@ -426,7 +447,7 @@ impl WarpGate {
             result.action = WarpAction::Arrived;
             return result;
         }
-        if frame.wayland && frame.helper && !frame.warp_off && !self.disabled {
+        if frame.wayland && (frame.helper || forced) && !frame.warp_off && !self.disabled {
             let delta = [
                 (request.target[0] - frame.pointer[0]) * frame.scale,
                 (request.target[1] - frame.pointer[1]) * frame.scale,

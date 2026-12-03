@@ -1647,7 +1647,7 @@ object-polygon = Polygon
 
 help-select = Select tool
 help-pan = Pan tool
-help-center-cursor = Put the middle of the visible geometry under the pointer
+help-center-cursor = Move the cursor to the middle of the board, or of the panel, and centre the view on it
 centre-no-geometry = The board has no visible geometry to centre on
 tool-hint-fit = Fit the board to the window
 tool-hint-dfm = Run the selected DFM profile
