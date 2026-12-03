@@ -105,7 +105,6 @@ const STENCIL_ORDER: &[&str] = &[
     "trim_line",
     "separator",
     "generate_paste",
-    "fiducial_layer",
     "collect_fiducials",
     "stencil_aperture",
     "aperture_library",
@@ -122,6 +121,7 @@ const STENCIL_HIDDEN: &[&str] = &[
     "fit",
     "fit_window",
     "new_aperture",
+    "fiducial_layer",
 ];
 
 const FACTORIES: [(Mode, &[&str], &[&str]); 4] = [

@@ -370,9 +370,11 @@ const STENCIL_FACTORY: Factory = Factory {
     order: concat!(
         "undo,redo,separator,move,copy,rotate,mirror,delete,separator,",
         "origins,measure,align,trim_line,separator,generate_paste,",
-        "fiducial_layer,collect_fiducials,stencil_aperture,aperture_library,collect,apply,save_recipe,labels"
+        "collect_fiducials,stencil_aperture,aperture_library,collect,apply,save_recipe,labels"
     ),
-    hidden: "new,save,open,import,fit,fit_window,new_aperture",
+    // The layer tool is the collection: the hidden entry is for a worker who
+    // wants the empty row without picking, and remains in the catalogue.
+    hidden: "new,save,open,import,fit,fit_window,new_aperture,fiducial_layer",
 };
 
 /// The table a mode's factory ribbon is read from.

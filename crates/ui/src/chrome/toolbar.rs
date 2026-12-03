@@ -495,7 +495,7 @@ impl Tool {
             Tool::GeneratePaste => Icon::Generate,
             Tool::NewAperture | Tool::StencilAperture => Icon::Aperture,
             Tool::FiducialLayer => Icon::Fiducial,
-            Tool::CollectFiducials => Icon::Collect,
+            Tool::CollectFiducials => Icon::Fiducial,
             Tool::ApertureLibrary => Icon::Library,
             Tool::Collect => Icon::Collect,
             Tool::Apply => Icon::Apply,
