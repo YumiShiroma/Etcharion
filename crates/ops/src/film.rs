@@ -363,6 +363,49 @@ mod tests {
     }
 
     #[test]
+    fn a_grown_object_keeps_its_attributes_and_arc() {
+        // Film compensation rewrites every dark object. The rewrite used to
+        // rebuild the record from scratch, which dropped the `.N` net name and
+        // the hint that says the points are a circle rather than a polyline.
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(200_000),
+                },
+            },
+        );
+        let centre = Point::new(Nm::new(2_000_000), Nm::new(3_000_000));
+        let ring = etcharion_model::circle_ring(centre, Nm::new(1_000_000));
+        layer.add_object(ObjectKind::Arc, 10, Nm::new(200_000), &ring, &[]);
+        let spec = etcharion_model::ArcSpec {
+            centre,
+            clockwise: false,
+        };
+        layer.set_arc(0, Some(spec));
+        let attributes = std::collections::BTreeMap::from([(".N".to_owned(), "VCC".to_owned())]);
+        let code = layer.intern_attributes(&attributes);
+        layer.assign_attributes(0, code);
+
+        let mut board = Board::new();
+        board.push(layer);
+        compensate(&mut board, &FilmSpec::default()).expect("compensates");
+
+        let object = &board.layers[0].objects[0];
+        assert_eq!(object.arc, Some(spec), "the arc hint survives the rewrite");
+        assert_eq!(
+            board.layers[0]
+                .object_attributes(object)
+                .and_then(|set| set.get(".N"))
+                .map(String::as_str),
+            Some("VCC"),
+            "the net name survives the rewrite"
+        );
+    }
+
+    #[test]
     fn the_scale_is_per_axis_and_pivots_where_asked() {
         let mut board = board();
         board.layers[0].add_object(

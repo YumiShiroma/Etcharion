@@ -337,6 +337,15 @@ impl Layer {
             Extent::of(points)
         };
 
+        // A rewrite changes geometry, not identity: the net attributes and the
+        // arc hint belong to the object, and a compensation pass that moved or
+        // widened it must not strip them. The writer refuses a hint that no
+        // longer fits the new points, so keeping it is safe even after a move.
+        let preserved = self
+            .objects
+            .get(index)
+            .map_or((0, None), |object| (object.attributes, object.arc));
+
         let object = GraphicObject {
             kind: spec.kind,
             aperture: spec.aperture,
@@ -347,8 +356,8 @@ impl Layer {
             hole_count: holes.len(),
             clear: spec.clear,
             bounds_index: self.object_extents.len() as u32,
-            attributes: 0,
-            arc: None,
+            attributes: preserved.0,
+            arc: preserved.1,
         };
         self.object_extents.push(extent);
         self.objects[index] = object;

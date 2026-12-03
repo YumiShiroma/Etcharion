@@ -61,10 +61,10 @@ impl Snapshot {
             &self.points,
             &holes,
         );
-        // `replace_object` rebuilds the record and leaves the arc hint and the
-        // attributes at zero. A move must not reopen an arc as chords or drop
-        // the object's net; a hint that no longer fits the points is refused by
-        // the writer, so restoring it is safe either way.
+        // `replace_object` keeps the record's current attribute set and arc
+        // hint, but an undo must write the snapshot's values back: the current
+        // object is the other side of the change, with a moved arc or a net
+        // that did not exist before.
         layer.set_arc(index, self.object.arc);
         layer.assign_attributes(index, self.object.attributes);
     }
