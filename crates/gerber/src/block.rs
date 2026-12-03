@@ -159,3 +159,35 @@ impl<'a> Parser<'a> {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_block_flash_shares_the_object_budget() {
+        // One block object, cloned to a block larger than the budget. The
+        // flash has to refuse before it copies anything into the layer.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n\
+%ABD12*%\n%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
+X0Y0D02*\nX1000000Y0D01*\n%AB*%\nM02*\n";
+        let mut parser = Parser::new("block.gbr", text);
+        parser.run();
+        let template = parser
+            .blocks
+            .get(&12)
+            .and_then(|objects| objects.first())
+            .cloned()
+            .expect("the block was read");
+        parser
+            .blocks
+            .insert(12, vec![template; crate::MAX_OBJECTS as usize + 1]);
+        parser.replay_block(12, Point::ORIGIN);
+        assert!(parser.layer.objects.is_empty(), "the flash copied part");
+        assert!(matches!(
+            parser.limit,
+            Some(crate::GerberError::Limit { what: "objects", value, max, .. })
+                if value == crate::MAX_OBJECTS + 1 && max == crate::MAX_OBJECTS
+        ));
+    }
+}

@@ -868,18 +868,6 @@ X9223372036854775807Y0D02*\nX1D01*\nM02*\n";
     }
 
     #[test]
-    fn a_block_flash_shares_the_object_budget() {
-        let mut parser = crate::parser::Parser::new("block.gbr", b"");
-        assert!(parser.within_object_budget(crate::MAX_OBJECTS));
-        assert!(!parser.within_object_budget(crate::MAX_OBJECTS + 1));
-        assert!(matches!(
-            parser.limit,
-            Some(GerberError::Limit { what: "objects", value, max, .. })
-                if value == crate::MAX_OBJECTS + 1 && max == crate::MAX_OBJECTS
-        ));
-    }
-
-    #[test]
     fn a_macro_count_or_expression_above_the_limit_is_an_error() {
         // The first primitive asks for 1e44 vertices; the old `as usize`
         // saturated and `Vec::with_capacity` aborted on capacity overflow.

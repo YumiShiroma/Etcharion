@@ -476,6 +476,33 @@ mod tests {
     }
 
     #[test]
+    fn a_coordinate_that_needs_rounding_reads_back_at_three_decimals() {
+        let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        // The property below feeds multiples of 1 000 nm, which never exercise
+        // the three-decimal rounding. These nanometres do.
+        let at = Point::new(Nm::new(1_234_567), Nm::new(-2_345_678));
+        layer.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[at], &[]);
+
+        let text = excellon_text(&layer);
+        assert!(text.contains("X1.235Y-2.346"), "{text}");
+        let parsed = crate::parse("rounding.drl", text.as_bytes()).expect("the file parses");
+        let read_back = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(
+            read_back,
+            Point::new(Nm::new(1_235_000), Nm::new(-2_346_000))
+        );
+    }
+
+    #[test]
     fn tools_are_numbered_by_diameter() {
         let text = excellon_text(&drill_layer());
         assert!(text.starts_with("M48\nMETRIC,TZ\nG90\nT1C0.800\nT2C3.200\n%\nG05\n"));

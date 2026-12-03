@@ -534,7 +534,6 @@ proptest! {
     #[test]
     fn a_written_layer_round_trips_and_reaches_a_fixed_point(
         diameter in 50_000i64..2_000_000,
-        width in 20_000i64..500_000,
         objects in proptest::collection::vec(
             (0u8..3, -5_000_000i64..5_000_000, -5_000_000i64..5_000_000),
             0..20,
@@ -550,7 +549,11 @@ proptest! {
                 },
             },
         );
-        for (kind, x, y) in objects {
+        for (index, (kind, x, y)) in objects.into_iter().enumerate() {
+            // Place each object in its own cell so overlapping regions cannot
+            // merge through the polarity resolver; the test is about the
+            // writer's coordinates, not about boolean geometry.
+            let x = x + index as i64 * 12_000_000;
             let origin = Point::new(Nm::new(x), Nm::new(y));
             match kind {
                 0 => {
@@ -558,22 +561,33 @@ proptest! {
                 }
                 1 => {
                     let end = Point::new(Nm::new(x + 1_000_000), Nm::new(y));
+                    // The stroke and the pad share one D-code, so the aperture
+                    // check below compares the source code with the read-back
+                    // one rather than guessing a renumbering.
                     layer.add_object(
                         ObjectKind::Trace,
                         10,
-                        Nm::new(width),
+                        Nm::new(diameter),
                         &[origin, end],
                         &[],
                     );
                 }
                 _ => {
                     let corner = Point::new(Nm::new(x + 1_000_000), Nm::new(y + 1_000_000));
+                    // A clockwise opening inside the triangle above the
+                    // diagonal, so the writer and the polarity resolver see a
+                    // real hole rather than an edge-touching clear region.
+                    let hole = [
+                        Point::new(Nm::new(x + 100_000), Nm::new(y + 700_000)),
+                        Point::new(Nm::new(x + 200_000), Nm::new(y + 800_000)),
+                        Point::new(Nm::new(x + 200_000), Nm::new(y + 700_000)),
+                    ];
                     layer.add_object(
                         ObjectKind::Region,
                         0,
                         Nm::ZERO,
                         &[origin, corner, Point::new(Nm::new(x), Nm::new(y + 1_000_000))],
-                        &[],
+                        &[&hole],
                     );
                 }
             }
@@ -582,18 +596,27 @@ proptest! {
         let text = gerber_text(&layer, "Etcharion,property");
         let parsed = parse("property.gbr", text.as_bytes()).expect("writer output parses");
         prop_assert_eq!(parsed.layer.len(), layer.len());
-        let before = layer
-            .objects
-            .iter()
-            .map(|object| object.kind)
-            .collect::<Vec<_>>();
-        let after = parsed
-            .layer
-            .objects
-            .iter()
-            .map(|object| object.kind)
-            .collect::<Vec<_>>();
-        prop_assert_eq!(before, after);
+        for (before, after) in layer.objects.iter().zip(&parsed.layer.objects) {
+            // Coordinates, the D-code each object draws with, and a region's
+            // openings all have to survive; a writer that moved every point or
+            // renumbered an aperture used to pass this test.
+            prop_assert_eq!(before.kind, after.kind);
+            prop_assert_eq!(before.aperture, after.aperture);
+            prop_assert_eq!(
+                layer.object_points(before),
+                parsed.layer.object_points(after)
+            );
+            let before_holes = layer
+                .object_holes(before)
+                .map(<[Point]>::to_vec)
+                .collect::<Vec<_>>();
+            let after_holes = parsed
+                .layer
+                .object_holes(after)
+                .map(<[Point]>::to_vec)
+                .collect::<Vec<_>>();
+            prop_assert_eq!(before_holes, after_holes);
+        }
 
         let again = gerber_text(&parsed.layer, "Etcharion,property");
         prop_assert_eq!(again, text);
