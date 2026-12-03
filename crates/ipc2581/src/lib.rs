@@ -319,6 +319,20 @@ fn write_component_marker(text: &mut String, board: &Board, component: &Componen
     text.push_str("        </Component>\n");
 }
 
+/// The net an object carries in its `.N` attribute, when it has one.
+///
+/// Gerber stores this key and both format readers restore it, so a save must
+/// write it back instead of dropping the name on the floor.
+fn object_net<'a>(
+    layer: &'a etcharion_model::Layer,
+    object: &etcharion_model::GraphicObject,
+) -> Option<&'a str> {
+    layer
+        .object_attributes(object)
+        .and_then(|attributes| attributes.get(".N"))
+        .map(String::as_str)
+}
+
 /// Trace widths, each once, numbered in order of first appearance.
 fn line_widths(board: &Board) -> BTreeMap<i64, usize> {
     let mut widths: BTreeMap<i64, usize> = BTreeMap::new();
@@ -350,26 +364,31 @@ fn write_layer_features(
             escape(&layer.name)
         ));
         for object in &layer.objects {
+            // A pad whose primitive was skipped would dangle: the reader drops
+            // a pad whose `StandardPrimitiveRef` is not in the dictionary,
+            // which is a silent loss.
+            if object.kind == ObjectKind::Flash && !emitted.contains(&(index, object.aperture)) {
+                stats.pads_without_shape += 1;
+                continue;
+            }
+            let net = object_net(layer, object);
+            if let Some(net) = &net {
+                text.push_str("          <Set net=\"");
+                text.push_str(&escape(net));
+                text.push_str("\">\n");
+            }
             match object.kind {
                 ObjectKind::Flash => {
-                    // A pad whose primitive was skipped would dangle: the
-                    // reader drops a pad whose `StandardPrimitiveRef` is not in
-                    // the dictionary, which is a silent loss.
-                    if !emitted.contains(&(index, object.aperture)) {
-                        stats.pads_without_shape += 1;
-                        continue;
-                    }
                     let points = layer.object_points(object);
-                    let Some(centre) = points.first() else {
-                        continue;
-                    };
-                    text.push_str("          <Pad><StandardPrimitiveRef id=\"a");
-                    let _ = write!(text, "{index}_{}\"/><Location x=\"", object.aperture);
-                    push_mm(text, centre.x.get());
-                    text.push_str("\" y=\"");
-                    push_mm(text, centre.y.get());
-                    text.push_str("\"/></Pad>\n");
-                    stats.pads += 1;
+                    if let Some(centre) = points.first() {
+                        text.push_str("          <Pad><StandardPrimitiveRef id=\"a");
+                        let _ = write!(text, "{index}_{}\"/><Location x=\"", object.aperture);
+                        push_mm(text, centre.x.get());
+                        text.push_str("\" y=\"");
+                        push_mm(text, centre.y.get());
+                        text.push_str("\"/></Pad>\n");
+                        stats.pads += 1;
+                    }
                 }
                 ObjectKind::Trace | ObjectKind::Arc => {
                     write_trace_feature(text, layer, object, &widths);
@@ -378,6 +397,9 @@ fn write_layer_features(
                     write_polygon_feature(text, layer, object, &widths);
                 }
                 ObjectKind::Region => write_region_feature(text, layer, object),
+            }
+            if net.is_some() {
+                text.push_str("          </Set>\n");
             }
         }
         text.push_str("        </LayerFeature>\n");

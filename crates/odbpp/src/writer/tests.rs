@@ -17,6 +17,7 @@ fn unique_root() -> tempfile::TempDir {
 
 struct RoundTrip {
     text: String,
+    nets: Vec<(usize, String)>,
     layer: Layer,
 }
 
@@ -35,7 +36,7 @@ fn round_trip(shape: &ApertureShape) -> RoundTrip {
 }
 
 fn round_trip_layer(layer: Layer) -> RoundTrip {
-    let text = features_text(&layer);
+    let (text, nets) = features_text(&layer);
     let mut board = Board::new();
     board.push(layer);
     let root = unique_root();
@@ -43,6 +44,7 @@ fn round_trip_layer(layer: Layer) -> RoundTrip {
     let parsed = read(root.path()).unwrap();
     RoundTrip {
         text,
+        nets,
         layer: parsed.board.layers.into_iter().next().unwrap(),
     }
 }
@@ -349,7 +351,7 @@ fn an_unsupported_flash_is_reported_and_not_written() {
         },
     );
     layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[flash()], &[]);
-    let text = features_text(&layer);
+    let (text, _) = features_text(&layer);
     assert_eq!(header_count(&text), 0, "{text}");
     assert!(text.contains("1 object(s) skipped"), "{text}");
     assert_eq!(body_count(&text), 0, "{text}");
@@ -755,4 +757,64 @@ fn components_round_trip_through_the_writer() {
         parsed.board.components[0].pins[0].net.as_deref(),
         Some("GND")
     );
+}
+#[test]
+fn net_names_round_trip_through_eda_data() {
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[flash()], &[]);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(250_000),
+        &[
+            Point::new(Nm::new(0), Nm::ZERO),
+            Point::new(Nm::new(2_000_000), Nm::ZERO),
+        ],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(250_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(1_000_000)),
+            Point::new(Nm::new(2_000_000), Nm::new(1_000_000)),
+        ],
+        &[],
+    );
+    for (object, name) in [(0, "VCC"), (1, "GND")] {
+        let attributes = std::collections::BTreeMap::from([(".N".to_owned(), name.to_owned())]);
+        let index = layer.intern_attributes(&attributes);
+        layer.assign_attributes(object, index);
+    }
+
+    let trip = round_trip_layer(layer);
+    assert!(
+        trip.nets.contains(&(0, "VCC".to_owned())),
+        "{:?}",
+        trip.nets
+    );
+    assert!(
+        trip.nets.contains(&(1, "GND".to_owned())),
+        "{:?}",
+        trip.nets
+    );
+    let net = |index: usize| {
+        trip.layer
+            .object_attributes(&trip.layer.objects[index])
+            .and_then(|attributes| attributes.get(".N"))
+            .map(String::as_str)
+    };
+    assert_eq!(net(0), Some("VCC"));
+    assert_eq!(net(1), Some("GND"));
+    assert_eq!(net(2), None, "an unnamed object stays unnamed");
 }

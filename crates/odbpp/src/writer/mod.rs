@@ -24,17 +24,67 @@ pub fn write(board: &etcharion_model::Board, root: &Path) -> Result<(), OdbError
 
     write_matrix(root, board)?;
 
-    for layer in &board.layers {
+    let mut net_features: Vec<(usize, Vec<(usize, String)>)> = Vec::new();
+    for (index, layer) in board.layers.iter().enumerate() {
         let directory = steps.join("layers").join(layer.name.to_lowercase());
         std::fs::create_dir_all(&directory).map_err(|source| io(&directory, source))?;
-        write_layer(&directory, layer)?;
+        let (text, nets) = features_text(layer);
+        std::fs::write(directory.join("features"), text)
+            .map_err(|source| io(&directory, source))?;
+        if !nets.is_empty() {
+            net_features.push((index, nets));
+        }
     }
+    write_eda_nets(&steps, board, &net_features)?;
 
     if !board.components.is_empty() {
         write_components(&steps, board)?;
     }
 
     Ok(())
+}
+
+/// The `steps/<step>/eda/data` net table: a layer order, then each net and the
+/// features it owns.
+///
+/// A feature is named by its ordinal in the layer's features file, which is the
+/// order the writer emitted the `P`, `L`, `A` and `S` records in. The reader
+/// turns each `FID C` back into the object's `.N` attribute, so this is what
+/// keeps a net name across an ODB++ round trip.
+fn write_eda_nets(
+    steps: &Path,
+    board: &etcharion_model::Board,
+    net_features: &[(usize, Vec<(usize, String)>)],
+) -> Result<(), OdbError> {
+    if net_features.is_empty() {
+        return Ok(());
+    }
+    let mut by_net: BTreeMap<&str, Vec<(usize, usize)>> = BTreeMap::new();
+    for (layer, features) in net_features {
+        for (ordinal, name) in features {
+            by_net
+                .entry(name.as_str())
+                .or_default()
+                .push((*layer, *ordinal));
+        }
+    }
+    let directory = steps.join("eda");
+    std::fs::create_dir_all(&directory).map_err(|source| io(&directory, source))?;
+    let mut text = String::from("LYR ");
+    for (index, layer) in board.layers.iter().enumerate() {
+        if index > 0 {
+            text.push(' ');
+        }
+        text.push_str(&layer.name);
+    }
+    text.push('\n');
+    for (name, features) in by_net {
+        let _ = writeln!(text, "NET {name}");
+        for (layer, ordinal) in features {
+            let _ = writeln!(text, "FID C {layer} {ordinal}");
+        }
+    }
+    std::fs::write(directory.join("data"), text).map_err(|source| io(&directory, source))
 }
 
 /// The `matrix/matrix` file: one LAYER block per board layer.
@@ -56,13 +106,8 @@ fn write_matrix(root: &Path, board: &etcharion_model::Board) -> Result<(), OdbEr
     std::fs::write(root.join("matrix").join("matrix"), matrix).map_err(|source| io(root, source))
 }
 
-/// One layer's `features` file.
-fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), OdbError> {
-    let text = features_text(layer);
-    std::fs::write(directory.join("features"), text).map_err(|source| io(directory, source))
-}
-
-/// The `features` file of one layer, count included.
+/// The `features` file of one layer, count included, plus the net of each
+/// feature it wrote by that feature's ordinal.
 ///
 /// Every flash with geometry is written: a shape the format names as a symbol
 /// becomes one pad, and every other shape becomes one closed contour per ring.
@@ -70,7 +115,7 @@ fn write_layer(directory: &Path, layer: &etcharion_model::Layer) -> Result<(), O
 /// and regions as surfaces with their holes. The header counts the features the
 /// body actually holds. Only an object with no writable geometry is left out,
 /// and the file says how many when it happens.
-fn features_text(layer: &etcharion_model::Layer) -> String {
+fn features_text(layer: &etcharion_model::Layer) -> (String, Vec<(usize, String)>) {
     let mut codes = BTreeMap::new();
     let mut symbols = String::new();
     for (index, (code, aperture)) in layer.apertures.iter().enumerate() {
@@ -83,7 +128,9 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
     let mut body = String::new();
     let mut features = 0usize;
     let mut skipped = 0usize;
+    let mut nets = Vec::new();
     for object in &layer.objects {
+        let first = features;
         let written = match object.kind {
             ObjectKind::Flash => write_flash_feature(&mut body, layer, object, &codes),
             ObjectKind::Trace => write_trace_feature(&mut body, layer, object, &mut line_symbols),
@@ -93,6 +140,11 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
         };
         if written == 0 {
             skipped += 1;
+        } else if let Some(name) = layer
+            .object_attributes(object)
+            .and_then(|attributes| attributes.get(".N"))
+        {
+            nets.extend((first..first + written).map(|ordinal| (ordinal, name.clone())));
         }
         features += written;
     }
@@ -103,7 +155,7 @@ fn features_text(layer: &etcharion_model::Layer) -> String {
         let _ = writeln!(text, "# {skipped} object(s) skipped: no writable geometry");
     }
     text.push_str(&body);
-    text
+    (text, nets)
 }
 
 /// The net names and the component files, when the board has components.

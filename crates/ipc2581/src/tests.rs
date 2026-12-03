@@ -495,6 +495,59 @@ fn a_stroked_polygon_reopens_as_a_stroke_not_a_pour() {
 }
 
 #[test]
+fn net_names_round_trip_through_the_writer() {
+    use std::collections::BTreeMap;
+
+    let mut layer = Layer::new("top_copper", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(250_000),
+        &[
+            Point::new(Nm::new(0), Nm::ZERO),
+            Point::new(Nm::new(2_000_000), Nm::ZERO),
+        ],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(250_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(1_000_000)),
+            Point::new(Nm::new(2_000_000), Nm::new(1_000_000)),
+        ],
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(250_000),
+        &[
+            Point::new(Nm::new(0), Nm::new(2_000_000)),
+            Point::new(Nm::new(2_000_000), Nm::new(2_000_000)),
+        ],
+        &[],
+    );
+    for (object, name) in [(0, "VCC"), (1, "GND")] {
+        let attributes = BTreeMap::from([(".N".to_owned(), name.to_owned())]);
+        let index = layer.intern_attributes(&attributes);
+        layer.assign_attributes(object, index);
+    }
+    let mut board = Board::new();
+    board.push(layer);
+
+    let text = to_string(&board);
+    assert!(text.contains("<Set net=\"VCC\">"), "{text}");
+    assert!(text.contains("<Set net=\"GND\">"), "{text}");
+    let parsed = parse(&text).expect("the written nets parse");
+    let layer = &parsed.board.layers[0];
+    assert_eq!(net_of(layer, 0), Some("VCC"));
+    assert_eq!(net_of(layer, 1), Some("GND"));
+    assert_eq!(net_of(layer, 2), None, "an unnamed object stays unnamed");
+}
+
+#[test]
 fn a_pour_with_a_hole_keeps_the_cutout_through_the_writer() {
     let outer = [
         Point::new(Nm::new(0), Nm::new(0)),
