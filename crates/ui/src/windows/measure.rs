@@ -64,9 +64,19 @@ impl Shell {
     pub(crate) fn toggle_measure(&mut self) {
         if self.tool_mode == ToolMode::Measure {
             self.leave_measure();
-        } else {
-            self.tool_mode = ToolMode::Measure;
+            return;
         }
+        // One owner of the clicks: the armed command and the drawing tools step
+        // aside, the same way they do when one of them takes over.
+        self.pending = None;
+        self.leave_trace();
+        self.leave_polygon();
+        self.leave_round();
+        self.leave_flash_place();
+        self.leave_library_place();
+        self.leave_trim();
+        self.cancel_panel_tool();
+        self.tool_mode = ToolMode::Measure;
     }
 
     /// The measure block of the third panel: distance, ΔX and ΔY.

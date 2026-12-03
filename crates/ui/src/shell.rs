@@ -125,6 +125,9 @@ impl Shell {
         self.leave_flash_place();
         self.leave_library_place();
         self.leave_trim();
+        // Measure owns the next two clicks; two owners would make the status
+        // line and the ribbon disagree about what is armed.
+        self.leave_measure();
         if let Pending::Trim(mode) = command {
             // Arming stores the mode the tool will run and drops any line end
             // the previous gesture had collected.
@@ -175,6 +178,7 @@ impl Shell {
         self.leave_polygon();
         self.leave_round();
         self.leave_library_place();
+        self.leave_measure();
         self.clear_selection();
         self.cursor.move_mode = true;
         self.tool_mode = ToolMode::Select;
