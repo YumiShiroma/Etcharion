@@ -200,17 +200,13 @@ fn read_layers(
                 .join("features"),
             &entry.name,
         )?;
-        let text = match std::fs::read_to_string(&features) {
-            Ok(text) => text,
-            Err(_) => {
-                // A drill or documentation layer with no features is not an
-                // error; a copper layer without geometry would be.
-                if !features.exists() {
-                    continue;
-                }
-                return Err(OdbError::NoFeatures(entry.name));
-            }
-        };
+        let text = std::fs::read_to_string(&features).ok();
+        // A missing file is an empty layer, not a hole in the stack: dropping
+        // it would silently renumber every layer after it. A file that exists
+        // but cannot be read is still an error.
+        if text.is_none() && features.exists() {
+            return Err(OdbError::NoFeatures(entry.name));
+        }
 
         let mut layer = Layer::new(&entry.name, entry.kind, entry.side);
         // A power or ground plane is a copper layer drawn as a plane; the name
@@ -219,19 +215,21 @@ fn read_layers(
             layer.ty = etcharion_model::LayerType::NegativePlane;
         }
         layer.polarity = entry.polarity;
-        let read = features::read_features(&text, &mut layer, stroke_font);
-        stats.pads += read.stats.pads;
-        stats.lines += read.stats.lines;
-        stats.surfaces += read.stats.surfaces;
-        stats.skipped_features += read.stats.skipped;
-        stats.unknown_symbols += read.stats.unknown;
-        if let Some(index) = eda.layer_index(&entry.name) {
-            for (ordinal, object) in &read.features {
-                let Some(name) = eda.names.get(&(index, *ordinal as usize)) else {
-                    continue;
-                };
-                assign_net(&mut layer, *object, name);
-                named.insert(name.clone());
+        if let Some(text) = &text {
+            let read = features::read_features(text, &mut layer, stroke_font);
+            stats.pads += read.stats.pads;
+            stats.lines += read.stats.lines;
+            stats.surfaces += read.stats.surfaces;
+            stats.skipped_features += read.stats.skipped;
+            stats.unknown_symbols += read.stats.unknown;
+            if let Some(index) = eda.layer_index(&entry.name) {
+                for (ordinal, object) in &read.features {
+                    let Some(name) = eda.names.get(&(index, *ordinal as usize)) else {
+                        continue;
+                    };
+                    assign_net(&mut layer, *object, name);
+                    named.insert(name.clone());
+                }
             }
         }
 

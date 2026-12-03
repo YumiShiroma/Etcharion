@@ -445,10 +445,11 @@ fn write_contours(text: &mut String, centre: Point, rings: &[Ring], clear: bool)
     written
 }
 
-/// Writes a region as one surface: the body first, each hole as its own island.
+/// Writes a region as one surface: one outer island, then each hole as an
+/// inner boundary.
 ///
-/// `Surface::consume` takes the first contour as the body and every later one
-/// as a hole, which is exactly how the model stores a region. A clear region
+/// `Surface::consume` reads `OB`/`OS`/`OE` as outer islands and `IB`/`IS`/`IE`
+/// as holes, which is exactly how the model stores a region. A clear region
 /// says `N`, the polarity the reader turns back into `clear`.
 fn write_region_feature(
     text: &mut String,
@@ -467,32 +468,37 @@ fn write_region_feature(
     1
 }
 
-/// One `S` block: polarity, contour count, then every contour and `SE`.
+/// One `S` block: polarity, island count, then every contour and `SE`.
 fn push_surface(text: &mut String, clear: bool, body: &[Point], holes: &[&[Point]]) {
     text.push_str(if clear { "S N " } else { "S P " });
-    let _ = writeln!(text, "{}", 1 + holes.len());
-    push_contour(text, body);
+    text.push_str("1\n");
+    push_contour(text, body, false);
     for hole in holes {
-        push_contour(text, hole);
+        push_contour(text, hole, true);
     }
     text.push_str("SE\n");
 }
 
-/// One closed contour; its first point carries the island marker the reader
-/// accepts and ignores.
-fn push_contour(text: &mut String, ring: &[Point]) {
+/// One closed contour; an outer's first point carries the island marker the
+/// reader accepts and ignores, an inner starts with `IB`.
+fn push_contour(text: &mut String, ring: &[Point], inner: bool) {
+    let (start, segment, end) = if inner {
+        ("IB ", "IS ", "IE\n")
+    } else {
+        ("OB ", "OS ", "OE\n")
+    };
     for (index, point) in ring.iter().enumerate() {
-        text.push_str(if index == 0 { "OB " } else { "OS " });
+        text.push_str(if index == 0 { start } else { segment });
         push_mm_text(text, point.x.get());
         text.push(' ');
         push_mm_text(text, point.y.get());
-        if index == 0 {
+        if index == 0 && !inner {
             text.push_str(" I\n");
         } else {
             text.push('\n');
         }
     }
-    text.push_str("OE\n");
+    text.push_str(end);
 }
 
 fn odb_type(kind: etcharion_model::LayerKind) -> &'static str {

@@ -114,10 +114,12 @@ multi-ring outline, such as a D-pack's pads, a donut's band, a thermal's spokes
 or a macro's primitives, becomes one surface per ring; the reader turns each
 into one region, which is the same copper.
 
-A `Region` object is written as one surface: the body contour first and each
-hole as another contour, all in one `S` block. A clear region says `S N`, the
-polarity the reader turns back into a clear region, and the `F` count counts
-the surface once however many contours it holds.
+A `Region` object is written as one surface: the body as an outer `OB`/`OS`/`OE`
+island and each hole as an inner `IB`/`IS`/`IE` boundary in the same `S` block.
+A surface with several disjoint outer islands becomes several regions; only an
+inner boundary is a hole. A clear region says `S N`, the polarity the reader
+turns back into a clear region, and the `F` count counts the surface once
+however many contours it holds.
 
 ### Lines, arcs and polygons
 

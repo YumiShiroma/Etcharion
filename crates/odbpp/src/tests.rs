@@ -210,19 +210,57 @@ fn the_matrix_names_and_types_layers() {
 }
 
 #[test]
-fn a_surface_becomes_a_region_and_its_islands_become_holes() {
+fn a_matrix_layer_without_features_keeps_its_ordinal() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+    std::fs::write(
+        root.join("matrix/matrix"),
+        "STEP {\n    NAME=PCB\n}\n\n\
+LAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n\n\
+LAYER {\n    CONTEXT=BOARD\n    TYPE=SOLDER_MASK\n    NAME=F.MASK\n    POLARITY=POSITIVE\n}\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("steps/pcb/layers/f.cu")).unwrap();
+    std::fs::write(
+        root.join("steps/pcb/layers/f.cu/features"),
+        "UNITS=MM\n$0 r1000.0\nP 1.0 1.0 0 P 0 0\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(root.join("steps/pcb/netlists/cadnet")).unwrap();
+    std::fs::write(
+        root.join("steps/pcb/netlists/cadnet/netlist"),
+        "UNITS=MM\n$0 $NONE$\n",
+    )
+    .unwrap();
+
+    let parsed = read_job(root).unwrap();
+    assert_eq!(parsed.board.layers.len(), 2, "the empty layer stays");
+    let mask = parsed
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.name == "F.MASK")
+        .expect("the mask layer was not dropped");
+    assert_eq!(mask.kind(), LayerKind::SolderMask);
+    assert!(mask.objects.is_empty());
+    assert!(parsed.board.layers.iter().any(|layer| layer.name == "F.CU"));
+}
+
+#[test]
+fn an_inner_boundary_becomes_a_hole() {
     let text = "UNITS=MM\n\
-S P 0\n\
+S P 1\n\
 OB 0.0 0.0 I\n\
 OS 1.0 0.0\n\
 OS 1.0 1.0\n\
 OS 0.0 1.0\n\
 OE\n\
-OB 0.2 0.2 I\n\
-OS 0.4 0.2\n\
-OS 0.4 0.4\n\
-OS 0.2 0.4\n\
-OE\n\
+IB 0.2 0.2 I\n\
+IS 0.4 0.2\n\
+IS 0.4 0.4\n\
+IS 0.2 0.4\n\
+IE\n\
 SE\n";
     let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
     let stats = features::parse_features_with_font(text, &mut layer, None);
@@ -232,7 +270,44 @@ SE\n";
     let object = &layer.objects[0];
     assert_eq!(object.kind, etcharion_model::ObjectKind::Region);
     assert_eq!(layer.object_points(object).len(), 4);
-    assert_eq!(layer.object_holes(object).count(), 1, "the second island");
+    assert_eq!(layer.object_holes(object).count(), 1, "the inner boundary");
+}
+
+#[test]
+fn two_outer_islands_stay_two_regions() {
+    let text = "UNITS=MM\n\
+S P 2\n\
+OB 0.0 0.0 I\n\
+OS 1.0 0.0\n\
+OS 1.0 1.0\n\
+OS 0.0 1.0\n\
+OE\n\
+OB 2.0 0.0 I\n\
+OS 3.0 0.0\n\
+OS 3.0 1.0\n\
+OS 2.0 1.0\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+
+    assert_eq!(stats.surfaces, 1);
+    assert_eq!(layer.objects.len(), 2, "neither island is lost");
+    assert!(
+        layer
+            .objects
+            .iter()
+            .all(|object| object.kind == etcharion_model::ObjectKind::Region)
+    );
+    assert!(
+        layer
+            .objects
+            .iter()
+            .all(|object| layer.object_holes(object).count() == 0),
+        "a disjoint island is not a hole"
+    );
+    assert_eq!(layer.object_points(&layer.objects[0]).len(), 4);
+    assert_eq!(layer.object_points(&layer.objects[1]).len(), 4);
 }
 
 #[test]

@@ -1,9 +1,11 @@
 //! Feature parsing for one ODB++ layer.
 //!
 //! `P` is a pad, `L` a line, and a surface is `S <polarity> <islands>` followed
-//! by `OB`/`OS`/`OE` per island and `SE` to close it. ODB++ has no single
-//! primitive for a copper pour, so a surface becomes a region and its islands
-//! after the first become holes.
+//! by `OB`/`OS`/`OE` per outer island, `IB`/`IS`/`IE` for its inner boundaries,
+//! and `SE` to close it. ODB++ has no single primitive for a copper pour, so
+//! each outer island becomes one region and its inner boundaries become that
+//! region's holes. Disjoint outer islands stay separate islands; only an inner
+//! boundary is a hole.
 
 use std::collections::BTreeMap;
 
@@ -110,7 +112,7 @@ pub(crate) fn read_features(
         };
         // `OB`, `OS`, `OE` and `SE` belong to the surface the `S` opened; they
         // are shapes inside one feature, not features of their own.
-        let is_surface_step = matches!(kind, "S" | "OB" | "OS" | "OE" | "SE");
+        let is_surface_step = matches!(kind, "S" | "OB" | "OS" | "OE" | "IB" | "IS" | "IE" | "SE");
         if is_surface_step
             && surface.consume(
                 kind,
@@ -155,10 +157,18 @@ pub(crate) fn read_features(
     FeatureRead { stats, features }
 }
 
-/// The open surface: its polarity and the rings read so far.
+/// One outer island of a surface and the inner boundaries that cut it.
+struct Island {
+    outer: Vec<Point>,
+    holes: Vec<Vec<Point>>,
+}
+
+/// The open surface: its polarity and the islands read so far.
 #[derive(Default)]
 struct Surface {
-    open: Option<(bool, Vec<Vec<Point>>)>,
+    open: Option<(bool, Vec<Island>)>,
+    /// Outer island or inner boundary of the last island.
+    inner: bool,
     /// The feature ordinal of the `S` record that opened the surface.
     ordinal: Option<u32>,
 }
@@ -180,30 +190,64 @@ impl Surface {
             "S" => {
                 let polarity = fields.next().unwrap_or("P");
                 self.open = Some((polarity == "N", Vec::new()));
+                self.inner = false;
                 self.ordinal = Some(ordinal);
                 true
             }
             "OB" => {
-                if let Some((_, rings)) = self.open.as_mut() {
-                    rings.push(vec![point(fields.next(), fields.next(), scale)]);
+                if let Some((_, islands)) = self.open.as_mut() {
+                    islands.push(Island {
+                        outer: vec![point(fields.next(), fields.next(), scale)],
+                        holes: Vec::new(),
+                    });
+                    self.inner = false;
                 }
                 true
             }
             "OS" => {
-                if let Some((_, rings)) = self.open.as_mut()
-                    && let Some(ring) = rings.last_mut()
+                if !self.inner
+                    && let Some((_, islands)) = self.open.as_mut()
+                    && let Some(island) = islands.last_mut()
                 {
-                    ring.push(point(fields.next(), fields.next(), scale));
+                    island
+                        .outer
+                        .push(point(fields.next(), fields.next(), scale));
                 }
                 true
             }
             "OE" => true,
+            "IB" => {
+                if let Some((_, islands)) = self.open.as_mut()
+                    && let Some(island) = islands.last_mut()
+                {
+                    island
+                        .holes
+                        .push(vec![point(fields.next(), fields.next(), scale)]);
+                    self.inner = true;
+                }
+                true
+            }
+            "IS" => {
+                if self.inner
+                    && let Some((_, islands)) = self.open.as_mut()
+                    && let Some(island) = islands.last_mut()
+                    && let Some(hole) = island.holes.last_mut()
+                {
+                    hole.push(point(fields.next(), fields.next(), scale));
+                }
+                true
+            }
+            "IE" => {
+                self.inner = false;
+                true
+            }
             "SE" => {
-                if let Some((clear, rings)) = self.open.take()
-                    && let Some(object) = close(clear, rings, layer, stats)
+                if let Some((clear, islands)) = self.open.take()
                     && let Some(ordinal) = self.ordinal.take()
                 {
-                    features.push((ordinal, object));
+                    for object in close(clear, islands, layer, stats) {
+                        features.push((ordinal, object));
+                    }
                 }
                 true
             }
@@ -212,26 +256,41 @@ impl Surface {
     }
 }
 
-/// Turns the rings of one surface into a region plus its holes.
+/// Turns each outer island into one region with its own inner boundaries.
 fn close(
     clear: bool,
-    rings: Vec<Vec<Point>>,
+    islands: Vec<Island>,
     layer: &mut Layer,
     stats: &mut FeatureStats,
-) -> Option<usize> {
-    let rings = rings
-        .into_iter()
-        .filter(|ring| ring.len() >= 3)
-        .collect::<Vec<_>>();
-    let Some((body, holes)) = rings.split_first() else {
+) -> Vec<usize> {
+    let mut objects = Vec::new();
+    for island in islands {
+        if island.outer.len() < 3 {
+            continue;
+        }
+        let holes = island
+            .holes
+            .iter()
+            .filter(|hole| hole.len() >= 3)
+            .map(Vec::as_slice)
+            .collect::<Vec<_>>();
+        let index = layer.objects.len();
+        layer.add_object_with_polarity(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &island.outer,
+            &holes,
+            clear,
+        );
+        objects.push(index);
+    }
+    if objects.is_empty() {
         stats.skipped += 1;
-        return None;
-    };
-    let index = layer.objects.len();
-    let holes = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-    layer.add_object_with_polarity(ObjectKind::Region, 0, Nm::ZERO, body, &holes, clear);
-    stats.surfaces += 1;
-    Some(index)
+    } else {
+        stats.surfaces += 1;
+    }
+    objects
 }
 
 fn pad<'a>(
