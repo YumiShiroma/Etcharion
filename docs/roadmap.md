@@ -1170,3 +1170,7 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1110 | **done** — a mechanical `.gm1` name keeps its kind through `Layer::new` |
 | 0.0.1111 | **done** — the project fallback applies the X2 file function |
 | 0.0.1112 | **done** — the netlist index is built once per object, 44× faster extraction |
+| 0.0.1113 | **done** — object net names survive IPC-2581 and ODB++ |
+| 0.0.1114 | **done** — one arc sampler, and offsets read each axis format |
+| 0.0.1115 | **done** — IPC-2581 component placement follows the schema |
+| 0.0.1116 | **done** — moiré, thermal and lower-left-line macros are drawn |
