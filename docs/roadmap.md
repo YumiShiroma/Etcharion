@@ -1146,3 +1146,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1086 | **done** — the stackup window follows the approved mockup and shows the transitions |
 | 0.0.1087 | **done** — the stackup summary card stacks its rows vertically |
 | 0.0.1088 | **done** — the stackup section column is wider, as in the mockup |
+| 0.0.1089 | **done** — the stackup thickness labels are laid out in a column and no longer overlap |
