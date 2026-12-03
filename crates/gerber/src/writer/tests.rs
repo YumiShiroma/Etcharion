@@ -713,7 +713,7 @@ fn a_hint_that_no_longer_fits_its_points_falls_back_to_chords() {
 }
 
 #[test]
-fn a_negative_layer_writes_clear_polarity() {
+fn a_negative_layer_keeps_its_geometry_and_its_polarity() {
     let mut layer = layer_with(|layer| {
         layer.apertures.insert(
             10,
@@ -726,8 +726,75 @@ fn a_negative_layer_writes_clear_polarity() {
         );
     });
     layer.polarity = Polarity::Negative;
+    layer.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(2_000_000), Nm::new(3_000_000))],
+        &[],
+    );
 
     let text = gerber_text(&layer, "Etcharion,test");
-    assert!(text.contains("%LPC*%"));
+    // The film is negative, but its artwork is drawn dark; `FilePolarity`
+    // carries the inversion, not every command.
+    assert!(text.contains("%LPD*%"));
+    assert!(!text.contains("%LPC*%"));
     assert!(text.contains("%TF.FilePolarity,Negative*%"));
+
+    let parsed = parse("negative.gbr", text.as_bytes()).expect("a negative layer parses");
+    assert_eq!(parsed.layer.polarity, Polarity::Negative);
+    assert_eq!(parsed.layer.objects.len(), 1, "the plane is not emptied");
+    assert!(!parsed.layer.objects[0].clear);
+    assert_eq!(
+        parsed.layer.object_points(&parsed.layer.objects[0])[0],
+        Point::new(Nm::new(2_000_000), Nm::new(3_000_000))
+    );
+}
+
+#[test]
+fn a_clear_object_keeps_its_polarity_and_the_copper_it_cuts() {
+    // A pour and the clearance that opens a hole in it: the clear region must
+    // go out under `%LPC*%`, or reopening the file turns the hole into copper
+    // and the pour into two overlapping dark regions.
+    let square = |low: i64, high: i64| {
+        [
+            Point::new(Nm::new(low), Nm::new(low)),
+            Point::new(Nm::new(high), Nm::new(low)),
+            Point::new(Nm::new(high), Nm::new(high)),
+            Point::new(Nm::new(low), Nm::new(high)),
+        ]
+    };
+    let layer = layer_with(|layer| {
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &square(0, 2_000_000), &[]);
+        layer.add_object_with_polarity(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &square(500_000, 1_500_000),
+            &[],
+            true,
+        );
+    });
+
+    let text = gerber_text(&layer, "Etcharion,test");
+    assert!(text.contains("%LPC*%"), "{text}");
+
+    let parsed = parse("clear.gbr", text.as_bytes()).expect("a clear region parses");
+    assert_eq!(parsed.stats.clear_cut, 1, "the pour is cut again");
+    let region = parsed
+        .layer
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Region)
+        .expect("the pour survives");
+    let holes = parsed.layer.object_holes(region).collect::<Vec<_>>();
+    assert_eq!(holes.len(), 1, "the opening is a hole, not a second pour");
+    assert_eq!(
+        parsed
+            .layer
+            .object_bounds_geometry(region)
+            .map(|bounds| bounds.width()),
+        Some(Nm::new(2_000_000)),
+        "the visible copper is still the pour"
+    );
 }

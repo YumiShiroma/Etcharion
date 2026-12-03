@@ -35,12 +35,16 @@ const DECIMAL_DIGITS: u32 = 6;
 #[must_use]
 pub fn gerber_text(layer: &Layer, software: &str) -> String {
     let mut registry = Registry::from_layer(layer);
-    let positive = layer.polarity == Polarity::Positive;
 
     let mut attributes = layer.attributes.clone();
     attributes.insert(
         ".FilePolarity".to_owned(),
-        if positive { "Positive" } else { "Negative" }.to_owned(),
+        if layer.polarity == Polarity::Positive {
+            "Positive"
+        } else {
+            "Negative"
+        }
+        .to_owned(),
     );
     // The generator is an attribute like any other: adding it to the map
     // rather than past the map included it only for layers that had no
@@ -57,7 +61,11 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
         body,
         "%FSLAX{INTEGER_DIGITS}{DECIMAL_DIGITS}Y{INTEGER_DIGITS}{DECIMAL_DIGITS}*%\n%MOMM*%\n"
     );
-    body.push_str(if positive { "%LPD*%\n" } else { "%LPC*%\n" });
+    // The layer's own polarity is a property of the film, not of the objects:
+    // `%TF.FilePolarity,Negative*%` already tells the reader to invert, so the
+    // artwork is always written dark. An object that is itself clear changes
+    // the polarity for its own commands and changes it back afterwards.
+    body.push_str("%LPD*%\n");
     body.push_str("G01*\n");
 
     let has_region = layer
@@ -71,7 +79,12 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
     };
 
     let mut operations = String::new();
+    let mut clear = false;
     for (index, object) in layer.objects.iter().enumerate() {
+        if object.clear != clear {
+            operations.push_str(if object.clear { "%LPC*%\n" } else { "%LPD*%\n" });
+            clear = object.clear;
+        }
         match object.kind {
             ObjectKind::Flash => {
                 let code = registry.source_code(object.aperture, object, layer);
@@ -106,7 +119,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
             ObjectKind::Region => {
                 if let Some(code) = region_code {
                     let _ = writeln!(operations, "D{code}*");
-                    operations.push_str(&write_region(object, index, positive, layer));
+                    operations.push_str(&write_region(object, index, object.clear, layer));
                 }
             }
         }

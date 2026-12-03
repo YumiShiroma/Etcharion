@@ -262,7 +262,7 @@ fn arc_fits(points: &[Point], arc: &etcharion_model::ArcEdge) -> Option<usize> {
 pub(super) fn write_region(
     object: &GraphicObject,
     index: usize,
-    positive: bool,
+    clear: bool,
     layer: &Layer,
 ) -> String {
     let points = layer.object_points(object);
@@ -273,8 +273,8 @@ pub(super) fn write_region(
     text.push_str(&contour_with(points, layer.region_arcs(index)));
     let holes = layer.object_holes(object).collect::<Vec<_>>();
     if !holes.is_empty() {
-        let hole_polarity = if positive { "LPC" } else { "LPD" };
-        let restore = if positive { "LPD" } else { "LPC" };
+        let hole_polarity = if clear { "LPD" } else { "LPC" };
+        let restore = if clear { "LPC" } else { "LPD" };
         let _ = writeln!(text, "%{hole_polarity}*%");
         for hole in holes {
             text.push_str(&contour(hole));
