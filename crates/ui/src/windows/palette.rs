@@ -134,7 +134,7 @@ impl Shell {
         }
     }
 
-    /// The rows matching `query`, with the cancel row last while armed.
+    /// The rows matching `query`, with the cancel row first while armed.
     fn palette_entries(&self, query: &str) -> Vec<(String, String, crate::palette::PaletteAction)> {
         let mut entries = crate::palette::catalogue_for(self.mode)
             .into_iter()
@@ -144,14 +144,17 @@ impl Shell {
                     .then_some((label, hint, row.action))
             })
             .collect::<Vec<_>>();
-        // One row drops whatever owns the next click; it sits after the
-        // matches so Enter still runs the first command the query found.
+        // One row drops whatever owns the next click. It sits at the top so an
+        // armed command's escape does not need a scroll through the catalogue.
         if self.armed().is_some() {
-            entries.push((
-                self.localizer.tr("palette-cancel-armed"),
-                String::new(),
-                crate::palette::PaletteAction::Cancel,
-            ));
+            entries.insert(
+                0,
+                (
+                    self.localizer.tr("palette-cancel-armed"),
+                    String::new(),
+                    crate::palette::PaletteAction::Cancel,
+                ),
+            );
         }
         entries
     }
