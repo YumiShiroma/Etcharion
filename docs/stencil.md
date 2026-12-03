@@ -77,12 +77,42 @@ accent border. `New rectangle…` unfolds a card inside the window with labelled
 The footer's `Don't use a frame` clears the choice and says in the status line
 that the entry stays in the library; `Remove` still deletes it.
 
+## Fiducials
+
+The stencil is registered by pad-shaped marks on a layer of its own. `Fiducial
+layer` creates that layer (`Fiducials`) on the source board when it is missing,
+selects it and reports that it exists; the layer is ordinary board data, so the
+project saves it and every later panel build copies it like any other layer.
+
+`Collect fiducials` arms flash picking: click pads or drag a box, then confirm
+with the right button. Each picked pad is copied with its own aperture shape and
+point, and identical pads share one target D-code, so two pads of one aperture
+produce one target aperture and two objects. `Esc` drops the tool and the set. A
+pick that is not a flash, or a pad whose aperture is missing, is skipped and
+counted in the report.
+
+When a built panel is in front the first collection asks once a session,
+`Collect fiducials from:`. `Board` picks on the source board's own view; `Panel`
+picks on the panel and maps each point back through the instance that contains
+it. The instance transform is the one the panelizer already uses — the source is
+rotated about its bounds centre and moved so each rotated minimum lands on its
+grid origin — so the inverse needs only the source board and the `PanelSpec`
+(`panel_to_source` in `crates/ops/src/panel.rs`). A point outside every instance
+is refused rather than written as a panel-space coordinate into the source
+layer.
+
 ## The export
 
 When the frame's dot is on, the stencil export writes a `Frame.gbr` beside the
 paste layers. The frame is placed on the same datum the paste is written from,
 so the file's coordinates are the frame's own numbers around the datum, and the
 status line names that datum.
+
+The fiducial layer is written as `Fiducials.gbr` from the same datum, beside the
+selected layers and `Frame.gbr`, even when only the paste rows are ticked. The
+footer and the progress card count it only when the layer exists, its row is
+visible and it has objects; without it nothing extra is written. A layer that is
+ticked as well is not written twice.
 
 ## Openings
 
@@ -105,3 +135,6 @@ writer test pins `Frame.gbr` being written from the paste datum.
 into the same 40-point square, and `frames_view.rs` pins the chosen dot, the
 idempotent `Use`, `Don't use` keeping the entry, `Remove` clearing the choice,
 the 737 × 737 × 1 × 1 form and the broken row that cannot be chosen.
+`crates/ops/src/fiducial.rs` pins the collected aperture sharing, the flash-only
+refusal, the panel mapping and the refused point outside every instance, and the
+application's writer test pins `Fiducials.gbr` from the stencil datum.

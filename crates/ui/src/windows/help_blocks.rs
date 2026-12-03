@@ -404,6 +404,16 @@ const STENCIL: Page = p(
             ],
             &[(HelpClip::StencilAperture, 2)],
         ),
+        b(
+            "help-stencil-fiducial-title",
+            "help-stencil-fiducial-body",
+            &[
+                "help-stencil-fiducial-step-1",
+                "help-stencil-fiducial-step-2",
+                "help-stencil-fiducial-step-3",
+            ],
+            &[],
+        ),
     ],
     &[("help-stencil-recipes-term", "help-stencil-recipes-term-def")],
     Some("help-stencil-check"),
