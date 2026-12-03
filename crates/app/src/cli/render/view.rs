@@ -106,6 +106,7 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
         |board: &etcharion_model::Board,
          layers: &[usize],
          frame: Option<etcharion_model::Layer>,
+         fiducials: Option<etcharion_model::Layer>,
          format: etcharion_ui::ExportFormat,
          path: &std::path::Path,
          progress: &etcharion_ui::Progress|
@@ -132,6 +133,7 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                         Some(progress),
                         Some(board.origins.stencil_or_space()),
                         frame.as_ref(),
+                        fiducials.as_ref(),
                     )
                 }
                 etcharion_ui::ExportFormat::Odb => {

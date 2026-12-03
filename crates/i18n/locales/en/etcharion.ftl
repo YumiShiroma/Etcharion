@@ -256,6 +256,7 @@ export-whole-board = This format writes the whole board
 export-stencil-gerber = A stencil is written as Gerber paste layers.
 export-stencil-drill = A drill layer cannot be part of a stencil export.
 export-frame-included = Frame.gbr included
+export-fiducials-included = Fiducials.gbr included
 export-datum = coordinates from the { $origin }
 export-path = Destination
 export-run = Export

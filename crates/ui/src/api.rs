@@ -29,14 +29,16 @@ pub enum ExportFormat {
 /// Writes a board to a path.
 ///
 /// The writers live in the application, which owns the parser crates; the
-/// interface only chooses the format and the layers. The third argument is the
-/// stencil frame, already placed on the stencil datum: it is tooling, not board
-/// data, so it arrives beside the board instead of being appended to it, and
-/// only the stencil writer consumes it.
+/// interface only chooses the format and the layers. The third and fourth
+/// arguments are the stencil frame and the fiducial layer, already placed on the
+/// stencil datum: the frame is tooling and the fiducials are board data, but
+/// both are written beside the paste rather than appended to the board the
+/// window opened, and only the stencil writer consumes them.
 pub type ExportHook = Arc<
     dyn Fn(
             &Board,
             &[usize],
+            Option<etcharion_model::Layer>,
             Option<etcharion_model::Layer>,
             ExportFormat,
             &std::path::Path,

@@ -256,6 +256,7 @@ export-whole-board = Этот формат пишет всю плату
 export-stencil-gerber = Трафарет выгружается слоями пасты в Gerber.
 export-stencil-drill = Слой сверловки не может входить в экспорт трафарета.
 export-frame-included = Frame.gbr включён
+export-fiducials-included = Fiducials.gbr включён
 export-datum = координаты от: { $origin }
 export-path = Назначение
 export-run = Экспорт

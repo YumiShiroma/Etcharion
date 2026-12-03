@@ -164,17 +164,23 @@ pub(super) fn export_selection(board: &Board, scope: &str) -> Vec<bool> {
 /// Files the writer creates for a format and a selection.
 ///
 /// The stencil frame is tooling, not a board layer, so the count and the
-/// progress must add it explicitly; `scope` keeps a board Gerber from counting
-/// a frame it never writes.
+/// progress must add it explicitly; the fiducial layer is board data but is
+/// written beside the selected paste even when it is not ticked, so it is added
+/// the same way. `scope` keeps a board Gerber from counting either.
 pub(super) fn file_count(
     format: usize,
     scope: &str,
     selected: usize,
     drill_layers: usize,
     frame: bool,
+    fiducials: bool,
 ) -> usize {
     match format {
-        0 => selected + usize::from(scope == "stencil" && frame),
+        0 => {
+            selected
+                + usize::from(scope == "stencil" && frame)
+                + usize::from(scope == "stencil" && fiducials)
+        }
         1 | 2 | 4 => 1,
         3 => drill_layers,
         _ => 0,
@@ -207,9 +213,10 @@ pub(super) fn progress_units(
     selected: usize,
     drill_layers: usize,
     frame: bool,
+    fiducials: bool,
 ) -> usize {
     match format {
-        0 => selected + usize::from(frame),
+        0 => selected + usize::from(frame) + usize::from(fiducials),
         1 | 2 => 1,
         3 => drill_layers,
         4 => selected.max(1),

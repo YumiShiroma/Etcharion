@@ -93,14 +93,18 @@ pub(crate) fn write_selected_at(
     progress: Option<&etcharion_ui::Progress>,
     datum: Option<etcharion_model::Point>,
 ) -> Result<usize, String> {
-    write_selected_extra(board, output, software, selected, progress, datum, None)
+    write_selected_extra(
+        board, output, software, selected, progress, datum, None, None,
+    )
 }
 
-/// The stencil writer: the selected layers and the frame, from one datum.
+/// The stencil writer: the selected layers, the frame and the fiducials, from
+/// one datum.
 ///
-/// The frame is tooling, not a board layer, so it arrives separately rather than
-/// being appended to the board the window opened. It is written like any other
-/// layer, named `Frame.gbr`, from the same datum as the paste.
+/// The frame is tooling and the fiducials are board data, but both are written
+/// as their own files beside the selected layers. Each is written like any other
+/// layer, named after itself, from the same datum as the paste.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn write_selected_with_frame(
     board: &etcharion_model::Board,
     output: &std::path::Path,
@@ -109,10 +113,14 @@ pub(crate) fn write_selected_with_frame(
     progress: Option<&etcharion_ui::Progress>,
     datum: Option<etcharion_model::Point>,
     frame: Option<&etcharion_model::Layer>,
+    fiducials: Option<&etcharion_model::Layer>,
 ) -> Result<usize, String> {
-    write_selected_extra(board, output, software, selected, progress, datum, frame)
+    write_selected_extra(
+        board, output, software, selected, progress, datum, frame, fiducials,
+    )
 }
 
+#[allow(clippy::too_many_arguments)]
 fn write_selected_extra(
     board: &etcharion_model::Board,
     output: &std::path::Path,
@@ -121,6 +129,7 @@ fn write_selected_extra(
     progress: Option<&etcharion_ui::Progress>,
     datum: Option<etcharion_model::Point>,
     frame: Option<&etcharion_model::Layer>,
+    fiducials: Option<&etcharion_model::Layer>,
 ) -> Result<usize, String> {
     let mut layers = selected
         .iter()
@@ -128,6 +137,9 @@ fn write_selected_extra(
         .collect::<Vec<_>>();
     if let Some(frame) = frame {
         layers.push(frame);
+    }
+    if let Some(fiducials) = fiducials {
+        layers.push(fiducials);
     }
     let extensions = layers
         .iter()
@@ -339,6 +351,7 @@ mod tests {
             None,
             Some(datum),
             Some(&frame),
+            None,
         )
         .expect("the paste and the frame are written");
         assert_eq!(written, 2);
@@ -350,6 +363,57 @@ mod tests {
                 Point::new(Nm::new(-5_000_000), Nm::new(0)),
                 Point::new(Nm::new(5_000_000), Nm::new(0)),
             ]
+        );
+    }
+
+    #[test]
+    fn a_stencil_fiducial_layer_is_written_from_the_paste_datum() {
+        let mut board = Board::new();
+        board.push(Layer::new("F_Paste", LayerKind::Paste, LayerSide::Top));
+        let datum = Point::new(Nm::new(30_000_000), Nm::new(40_000_000));
+        let mut fiducials = Layer::with_type(
+            "Fiducials",
+            etcharion_model::LayerType::Fiducial,
+            LayerSide::None,
+        );
+        fiducials.apertures.insert(
+            1,
+            etcharion_model::Aperture {
+                code: 1,
+                shape: etcharion_model::ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        fiducials.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(
+                Nm::new(datum.x.get() + 2_000_000),
+                Nm::new(datum.y.get() + 3_000_000),
+            )],
+            &[],
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let written = super::write_selected_with_frame(
+            &board,
+            dir.path(),
+            "etcharion",
+            &[0],
+            None,
+            Some(datum),
+            None,
+            Some(&fiducials),
+        )
+        .expect("the paste and the fiducials are written");
+        assert_eq!(written, 2);
+        let bytes =
+            std::fs::read(dir.path().join("Fiducials.gbr")).expect("the fiducial file exists");
+        let parsed = etcharion_gerber::parse("Fiducials.gbr", &bytes).expect("a valid Gerber");
+        assert_eq!(
+            parsed.layer.object_points(&parsed.layer.objects[0]),
+            &[Point::new(Nm::new(2_000_000), Nm::new(3_000_000))]
         );
     }
 

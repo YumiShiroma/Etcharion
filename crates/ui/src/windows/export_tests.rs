@@ -21,26 +21,30 @@ fn a_stencil_starts_on_its_paste_layers() {
 
 #[test]
 fn the_file_count_and_progress_follow_the_writer_plan() {
-    // A stencil writes the selected paste layers plus the frame.
-    assert_eq!(file_count(0, "stencil", 2, 0, true), 3);
-    assert_eq!(progress_units(0, 2, 0, true), 3);
-    // Without the frame the plan is the selection alone.
-    assert_eq!(file_count(0, "stencil", 2, 0, false), 2);
-    assert_eq!(progress_units(0, 2, 0, false), 2);
-    // A board Gerber never writes a frame, even when a frame is selected.
-    assert_eq!(file_count(0, "board", 2, 0, true), 2);
+    // A stencil writes the selected paste layers plus the frame and fiducials.
+    assert_eq!(file_count(0, "stencil", 2, 0, true, false), 3);
+    assert_eq!(progress_units(0, 2, 0, true, false), 3);
+    assert_eq!(file_count(0, "stencil", 2, 0, false, true), 3);
+    assert_eq!(progress_units(0, 2, 0, false, true), 3);
+    assert_eq!(file_count(0, "stencil", 2, 0, true, true), 4);
+    assert_eq!(progress_units(0, 2, 0, true, true), 4);
+    // Without the extras the plan is the selection alone.
+    assert_eq!(file_count(0, "stencil", 2, 0, false, false), 2);
+    assert_eq!(progress_units(0, 2, 0, false, false), 2);
+    // A board Gerber never writes a frame or fiducials, even when selected.
+    assert_eq!(file_count(0, "board", 2, 0, true, true), 2);
 
     // NC Drill hands the dialog every layer but writes only drill layers.
-    assert_eq!(file_count(3, "board", 8, 2, false), 2);
-    assert_eq!(progress_units(3, 8, 2, false), 2);
+    assert_eq!(file_count(3, "board", 8, 2, false, false), 2);
+    assert_eq!(progress_units(3, 8, 2, false, false), 2);
 
     // Whole-board packages are one file and one step.
-    assert_eq!(file_count(1, "board", 8, 2, false), 1);
-    assert_eq!(progress_units(1, 8, 2, false), 1);
+    assert_eq!(file_count(1, "board", 8, 2, false, false), 1);
+    assert_eq!(progress_units(1, 8, 2, false, false), 1);
 
     // DXF is one file but advances once per selected layer.
-    assert_eq!(file_count(4, "board", 3, 0, false), 1);
-    assert_eq!(progress_units(4, 3, 0, false), 3);
+    assert_eq!(file_count(4, "board", 3, 0, false, false), 1);
+    assert_eq!(progress_units(4, 3, 0, false, false), 3);
 }
 
 #[test]
@@ -80,11 +84,11 @@ fn a_frame_with_a_missing_source_is_not_counted_and_writes_nothing() {
     // no frame and the footer must promise the selection alone.
     let frame = artwork.is_ok();
     assert_eq!(
-        file_count(0, "stencil", 2, 0, frame),
+        file_count(0, "stencil", 2, 0, frame, false),
         2,
         "the footer promised a file the writer skips"
     );
-    assert_eq!(progress_units(0, 2, 0, frame), 2);
+    assert_eq!(progress_units(0, 2, 0, frame, false), 2);
 
     let rectangle = FrameEntry {
         id: "sheet".to_owned(),
@@ -98,8 +102,8 @@ fn a_frame_with_a_missing_source_is_not_counted_and_writes_nothing() {
     };
     let frame = rectangle.artwork().is_ok();
     assert!(frame, "a rectangle frame has no source to lose");
-    assert_eq!(file_count(0, "stencil", 2, 0, frame), 3);
-    assert_eq!(progress_units(0, 2, 0, frame), 3);
+    assert_eq!(file_count(0, "stencil", 2, 0, frame, false), 3);
+    assert_eq!(progress_units(0, 2, 0, frame, false), 3);
 }
 
 #[test]

@@ -306,6 +306,31 @@ impl Shell {
         self.stencil_frame_layer()
     }
 
+    /// The fiducial layer this stencil export writes beside the selected paste.
+    ///
+    /// The layer is board data, but a stencil order needs it even when the
+    /// operator ticked only the paste rows. It is added once: a ticked layer is
+    /// already in the selection and is not written twice. A hidden or empty
+    /// layer contributes nothing, so the footer's count is still the folder's.
+    fn export_fiducials(&self) -> Option<etcharion_model::Layer> {
+        if self.export_scope() != "stencil" || self.ui.export.format != 0 {
+            return None;
+        }
+        let index = self
+            .board
+            .layers
+            .iter()
+            .position(|layer| layer.ty == etcharion_model::LayerType::Fiducial)?;
+        if self.ui.export.selected.get(index).copied().unwrap_or(false) {
+            return None;
+        }
+        if !self.layers.get(index).is_some_and(|row| row.visible) {
+            return None;
+        }
+        let layer = self.board.layers.get(index)?;
+        (!layer.is_empty()).then(|| layer.clone())
+    }
+
     /// Groups of layer checkboxes with an all/partial/none header.
     fn export_layer_table(&mut self, ui: &mut egui::Ui) {
         // A board can be opened while the dialog is still up; the old selection
@@ -586,7 +611,8 @@ impl Shell {
     /// The summary line and the two actions.
     fn export_footer(&mut self, ui: &mut egui::Ui, close: &mut bool, run: &mut bool) {
         let frame = self.export_frame().is_some();
-        let count = self.export_file_count(frame);
+        let fiducials = self.export_fiducials().is_some();
+        let count = self.export_file_count(frame, fiducials);
         let label = format!("{}: {count}", self.localizer.tr("export-files"));
         let format = self.localizer.tr(FORMATS
             .get(self.ui.export.format)
@@ -620,13 +646,25 @@ impl Shell {
                         .color(theme.text_secondary()),
                 );
             }
+            if fiducials {
+                ui.label(
+                    egui::RichText::new("·")
+                        .size(10.0)
+                        .color(theme.text_tertiary()),
+                );
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("export-fiducials-included"))
+                        .size(10.0)
+                        .color(theme.text_secondary()),
+                );
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(self.localizer.tr("cancel")).clicked() {
                     *close = true;
                 }
                 let selected = self.ui.export.selected.iter().filter(|on| **on).count();
                 let can_run = !self.ui.export.path.trim().is_empty()
-                    && self.export_file_count(frame) > 0
+                    && self.export_file_count(frame, fiducials) > 0
                     && (!per_layer(self.ui.export.format) || selected > 0);
                 if crate::widgets::bordered_enabled(
                     ui,
@@ -648,8 +686,27 @@ impl Shell {
         });
     }
 
-    /// How many files the chosen format will write, with `frame` already decided.
-    fn export_file_count(&self, frame: bool) -> usize {
+    /// Steps the progress card expects for the layers and extras this run
+    /// writes.
+    fn export_units(
+        &self,
+        format_index: usize,
+        layers: usize,
+        frame: bool,
+        fiducials: bool,
+    ) -> usize {
+        let drills = self
+            .board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Drill)
+            .count();
+        progress_units(format_index, layers, drills, frame, fiducials)
+    }
+
+    /// How many files the chosen format will write, with `frame` and the
+    /// stencil's extra fiducial layer already decided.
+    fn export_file_count(&self, frame: bool, fiducials: bool) -> usize {
         let selected = self.ui.export.selected.iter().filter(|on| **on).count();
         let drills = self
             .board
@@ -663,6 +720,7 @@ impl Shell {
             selected,
             drills,
             frame,
+            fiducials,
         )
     }
 
@@ -752,27 +810,26 @@ impl Shell {
         // The frame is tooling, not board data: it is built here, on the
         // stencil datum, and handed to the writer beside the selected paste.
         // The footer asked the same function, so a frame it could not read is
-        // neither counted nor handed to the writer.
+        // neither counted nor handed to the writer. The fiducial layer is board
+        // data, but a stencil order needs it without ticking its row.
         let frame = self.export_frame();
-        let units = {
-            let drills = self
-                .board
-                .layers
-                .iter()
-                .filter(|layer| layer.kind() == LayerKind::Drill)
-                .count();
-            progress_units(format_index, layers.len(), drills, frame.is_some())
-        };
+        let fiducials = self.export_fiducials();
+        let units = self.export_units(
+            format_index,
+            layers.len(),
+            frame.is_some(),
+            fiducials.is_some(),
+        );
         let progress = std::sync::Arc::new(crate::jobs::Progress::new(units));
         let label = path.display().to_string();
         let board = self.board.snapshot();
         let written = wrote_note(
             &self.localizer,
             format_index,
-            self.export_file_count(frame.is_some()),
+            self.export_file_count(frame.is_some(), fiducials.is_some()),
         );
         if self.write_with_progress(board, progress, label, move |board, progress| {
-            export(&board, &layers, frame, format, &path, &progress)?;
+            export(&board, &layers, frame, fiducials, format, &path, &progress)?;
             let note = match &datum_note {
                 Some(extra) => {
                     format!("{note}: {written} · {} · {extra}", target.display())
