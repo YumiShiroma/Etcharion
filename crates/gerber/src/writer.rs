@@ -6,8 +6,8 @@
 //! written by either implementation must reopen in the other, and the cheapest
 //! way to keep that true is to emit the same bytes.
 //!
-//! Sampled arcs are written as polylines because the canonical model stores
-//! tessellated points rather than a centre and a direction.
+//! An arc whose `ArcSpec` still matches its samples is written as `G02`/`G03`;
+//! a hint an edit left behind falls back to the polyline of its points.
 
 mod aperture;
 mod attributes;

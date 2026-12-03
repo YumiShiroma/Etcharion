@@ -4,8 +4,8 @@
 //! per-step `layers/<name>/features` tree and a `netlists` tree. This reader
 //! takes the board layers from the matrix, the pads and lines from their
 //! features files, and placed components with their pins and nets from the
-//! `comp_+_top` and `comp_+_bot` component files. Surfaces and arcs are counted
-//! and left for the next slice.
+//! `comp_+_top` and `comp_+_bot` component files. Surfaces become filled
+//! regions, arcs become stroked arcs, and their openings and centres survive.
 //!
 //! The matrix is authoritative for layer order and type; file names are whatever
 //! the exporter felt like. That is why a layer is looked up by the matrix name,
@@ -51,7 +51,7 @@ pub struct OdbStats {
     pub lines: usize,
     /// Surfaces turned into regions.
     pub surfaces: usize,
-    /// Arcs and other features that are not modelled yet.
+    /// Features the reader does not model.
     pub skipped_features: usize,
     /// Symbols that could not be turned into an aperture.
     pub unknown_symbols: usize,

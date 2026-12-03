@@ -109,7 +109,7 @@ remote desktop session do not. The headless commands (`info`, `export`, `diff`,
 | Layout and preferences | `%APPDATA%\etcharion\layout.json` |
 | Icon pack | `%APPDATA%\etcharion\icons.zip` |
 | DFM profiles and waivers | `%APPDATA%\etcharion\dfm-profiles.json`, `dfm-waivers.json` |
-| Stencil recipes, workspaces | `%APPDATA%\etcharion\stencil-recipes.json`, `workspaces.json` |
+| Stencil recipes, frames, workspaces | `%APPDATA%\etcharion\stencil-recipes.json`, `stencil-frames.json`, `workspaces.json` |
 | New project default | `%USERPROFILE%\Documents\Etcharion\Projects\<name>\<name>.etchio` |
 | Program (installed) | `%LOCALAPPDATA%\Programs\Etcharion\` |
 | Program (portable) | wherever the zip was unpacked |
