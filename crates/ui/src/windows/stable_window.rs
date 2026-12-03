@@ -195,7 +195,9 @@ fn same_rect(a: egui::Rect, b: egui::Rect) -> bool {
 /// minimum, the maximum and the screen, and differ from the default by more
 /// than a few points. A size that has to be clamped, or that is the default
 /// within [`SIZE_SNAP`], is replaced by the default and centred, because the
-/// saved top-left belonged to a frame of another size. With nothing remembered
+/// saved top-left belonged to a frame of another size. A rectangle of the right
+/// size parked on a monitor that is no longer attached is pulled back inside
+/// the current screen instead of opening out of reach. With nothing remembered
 /// the default is centred. Nothing about the window's contents is an input.
 pub(crate) fn stable_rect(
     remembered: Option<[f32; 4]>,
@@ -220,10 +222,19 @@ pub(crate) fn stable_rect(
         clamped
     };
     if size == egui::vec2(saved_w, saved_h) {
-        egui::Rect::from_min_size(egui::pos2(x, y), size)
+        egui::Rect::from_min_size(clamp_origin(egui::pos2(x, y), size, screen), size)
     } else {
         egui::Rect::from_center_size(screen.center(), size)
     }
+}
+
+/// Pulls a window of `size` back inside `screen`, keeping its top-left where it
+/// was when it already fits. A screen smaller than the window wins.
+fn clamp_origin(origin: egui::Pos2, size: egui::Vec2, screen: egui::Rect) -> egui::Pos2 {
+    egui::pos2(
+        origin.x.min(screen.max.x - size.x).max(screen.min.x),
+        origin.y.min(screen.max.y - size.y).max(screen.min.y),
+    )
 }
 
 /// One side of a remembered size, kept between the minimum, the maximum and
@@ -544,6 +555,56 @@ mod tests {
             ),
             saved(ignored)
         );
+    }
+
+    /// The dialogs this rule was extended to, and the key each stores under.
+    fn remembered_dialogs() -> [(&'static str, WindowSize); 5] {
+        [
+            ("export", crate::windows::export::EXPORT_WINDOW),
+            ("print", crate::windows::print::PRINT_WINDOW),
+            ("film", crate::windows::film::FILM_WINDOW),
+            ("workspaces", crate::windows::workspaces::WORKSPACES_WINDOW),
+            ("frames", crate::windows::frames::FRAME_LIBRARY_WINDOW),
+        ]
+    }
+
+    #[test]
+    fn every_new_dialog_rect_round_trips_through_the_layout() {
+        for (key, size) in remembered_dialogs() {
+            let opened = size.open_rect(None, screen());
+            let saved = size.saved(opened);
+            let mut layout = crate::Layout::default();
+            layout.windows.insert(key.to_owned(), saved);
+            let json = serde_json::to_string(&layout).expect("the layout writes");
+            let back: crate::Layout = serde_json::from_str(&json).expect("the layout reads");
+            assert_eq!(back.windows.get(key).copied(), Some(saved), "{key}");
+            assert_eq!(
+                size.open_rect(back.windows.get(key).copied(), screen()),
+                opened,
+                "{key} did not reopen where it closed"
+            );
+        }
+    }
+
+    #[test]
+    fn a_rect_from_a_larger_monitor_is_pulled_back_onto_the_screen() {
+        let screen = screen();
+        for (key, size) in remembered_dialogs() {
+            let remembered = [
+                5_000.0,
+                4_000.0,
+                size.default[0] + 40.0,
+                size.default[1] + 40.0,
+            ];
+            let rect = size.open_rect(Some(remembered), screen);
+            assert!(
+                rect.min.x >= screen.min.x
+                    && rect.min.y >= screen.min.y
+                    && rect.max.x <= screen.max.x
+                    && rect.max.y <= screen.max.y,
+                "{key} opened out of reach: {rect:?}"
+            );
+        }
     }
 
     #[test]

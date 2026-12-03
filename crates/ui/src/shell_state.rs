@@ -231,6 +231,8 @@ pub(crate) struct MenuState {
     pub(crate) show_dfm: bool,
     pub(crate) show_stackup: bool,
     pub(crate) show_film: bool,
+    /// Forces the film window's computed rect while egui's differs.
+    pub(crate) film_rect_force: windows::stable_window::RectForce,
     pub(crate) show_about: bool,
     pub(crate) show_help: bool,
     pub(crate) show_shortcuts: bool,
@@ -240,6 +242,8 @@ pub(crate) struct MenuState {
     /// Forces the shortcut window's computed rect while egui's differs.
     pub(crate) shortcuts_rect_force: windows::stable_window::RectForce,
     pub(crate) show_workspaces: bool,
+    /// Forces the workspaces window's computed rect while egui's differs.
+    pub(crate) workspaces_rect_force: windows::stable_window::RectForce,
     /// The command palette, its query and the highlighted entry.
     pub(crate) palette_open: bool,
     pub(crate) palette_focus: bool,

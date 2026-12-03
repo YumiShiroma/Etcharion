@@ -13,12 +13,21 @@
 
 use super::frames_art;
 use super::frames_view::{self, FrameRow, RECTANGLE_DEFAULTS};
+use super::stable_window::{RectForce, WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::frame_book::FrameEntry;
 use crate::*;
+
+/// The stable size of the Stencil frames window: the entry list, the rectangle
+/// form and the footer open at 660 by 480, may be dragged down to 560 by 380 and
+/// never past 980 by 700.
+pub(crate) const FRAME_LIBRARY_WINDOW: WindowSize =
+    WindowSize::new([660.0, 480.0], [560.0, 380.0], [980.0, 700.0]);
 
 /// The frame's entry in the tab and the library, kept out of the shell's field
 /// list because it is one surface.
 pub(crate) struct FrameUi {
+    /// Forces the computed rect while egui's remembered one differs.
+    pub(crate) rect_force: RectForce,
     /// Whether the library window is open.
     pub(crate) open: bool,
     /// Whether the import picker is open.
@@ -46,6 +55,7 @@ pub(crate) struct FrameUi {
 impl Default for FrameUi {
     fn default() -> Self {
         Self {
+            rect_force: RectForce::default(),
             open: false,
             import_open: false,
             note: None,
@@ -454,26 +464,44 @@ impl Shell {
         let mut import = false;
         let mut close = false;
         let mut put_aside = false;
-        window_above_chrome(self.localizer.tr("frame-library"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .order(egui::Order::Foreground)
-            .fixed_size(egui::vec2(660.0, 430.0))
-            .collapsible(false)
-            .resizable(false)
-            .show(ctx, |ui| {
-                self.frame_library_body(
-                    ui,
-                    chosen.as_deref(),
-                    &mut FrameWindow {
-                        action: &mut action,
-                        add_rectangle: &mut add_rectangle,
-                        import: &mut import,
-                        close: &mut close,
-                        put_aside: &mut put_aside,
-                    },
-                )
-            });
+        let screen = ctx.content_rect();
+        let target =
+            FRAME_LIBRARY_WINDOW.open_rect(self.layout.windows.get("frames").copied(), screen);
+        let forcing = self.ui.frames.rect_force.step(open, target);
+        let shown = sized_window(
+            self.localizer.tr("frame-library"),
+            "frames",
+            FRAME_LIBRARY_WINDOW,
+            target,
+            forcing,
+        )
+        .collapsible(false)
+        .open(&mut open)
+        .show(ctx, |ui| {
+            bound_content(ui, target);
+            self.frame_library_body(
+                ui,
+                chosen.as_deref(),
+                &mut FrameWindow {
+                    action: &mut action,
+                    add_rectangle: &mut add_rectangle,
+                    import: &mut import,
+                    close: &mut close,
+                    put_aside: &mut put_aside,
+                },
+            )
+        });
+        let keep = keep_window_rect(
+            &mut self.ui.frames.rect_force,
+            FRAME_LIBRARY_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("frames") != Some(&keep) {
+            self.layout.windows.insert("frames".to_owned(), keep);
+        }
         self.ui.frames.open &= open && !close;
         if let Some(action) = action {
             self.apply_frame_action(action);

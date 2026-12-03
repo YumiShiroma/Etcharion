@@ -5,6 +5,7 @@
 //! broken. ODB++ and IPC-2581 carry the whole board, so their layer list is a
 //! note rather than a column of dead checkboxes.
 
+use super::stable_window::{RectForce, WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::*;
 
 use super::export_paths::{
@@ -18,8 +19,16 @@ use cards::{
     switched_path, tri_box, tri_state,
 };
 
+/// The stable size of the export dialog: the format cards, the layer table and
+/// the destination open at 800 by 680, may be dragged down to 680 by 480 and
+/// never past 1200 by 900.
+pub(crate) const EXPORT_WINDOW: WindowSize =
+    WindowSize::new([800.0, 680.0], [680.0, 480.0], [1200.0, 900.0]);
+
 /// The exporter dialog and its choices.
 pub(crate) struct ExportUi {
+    /// Forces the computed rect while egui's remembered one differs.
+    pub(crate) rect_force: RectForce,
     /// Whether the dialog is open.
     pub(crate) open: bool,
     /// 0 Gerber, 1 ODB++, 2 IPC-2581, 3 NC Drill, 4 DXF.
@@ -47,6 +56,7 @@ impl Default for ExportUi {
         let mut expanded = [false; 8];
         expanded[0] = true;
         Self {
+            rect_force: RectForce::default(),
             open: false,
             format: 0,
             selected: Vec::new(),
@@ -162,30 +172,53 @@ impl Shell {
         let mut close = false;
         let mut run = false;
         let quiet = self.theme.text_tertiary();
-        window_above_chrome(self.localizer.tr("export-title"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(780.0)
-            .min_width(680.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("export-format"))
-                        .size(10.0)
-                        .color(quiet),
-                );
-                self.export_format_cards(ui);
-                ui.separator();
-                if per_layer(self.ui.export.format) {
-                    self.export_layer_table(ui);
-                } else {
-                    self.export_whole_board(ui);
-                }
-                ui.separator();
-                self.export_destination(ui);
-                ui.separator();
-                self.export_footer(ui, &mut close, &mut run);
-            });
+        let screen = ctx.content_rect();
+        let target = EXPORT_WINDOW.open_rect(self.layout.windows.get("export").copied(), screen);
+        let forcing = self.ui.export.rect_force.step(open, target);
+        let shown = sized_window(
+            self.localizer.tr("export-title"),
+            "export",
+            EXPORT_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open)
+        .show(ctx, |ui| {
+            let height = bound_content(ui, target);
+            egui::ScrollArea::vertical()
+                .id_salt("export-body")
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("export-format"))
+                            .size(10.0)
+                            .color(quiet),
+                    );
+                    self.export_format_cards(ui);
+                    ui.separator();
+                    if per_layer(self.ui.export.format) {
+                        self.export_layer_table(ui);
+                    } else {
+                        self.export_whole_board(ui);
+                    }
+                    ui.separator();
+                    self.export_destination(ui);
+                    ui.separator();
+                    self.export_footer(ui, &mut close, &mut run);
+                });
+        });
+        let keep = keep_window_rect(
+            &mut self.ui.export.rect_force,
+            EXPORT_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("export") != Some(&keep) {
+            self.layout.windows.insert("export".to_owned(), keep);
+        }
         if run {
             self.export_now();
         }

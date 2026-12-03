@@ -5,11 +5,19 @@
 //! own page. The right column is what the PDF will hold, drawn to scale inside
 //! the margin box.
 
+use super::stable_window::{RectForce, WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::*;
 use etcharion_model::BBox;
 
+/// The stable size of the print dialog: the sheet column and its preview open
+/// at 860 by 640, may be dragged down to 720 by 560 and never past 1200 by 900.
+pub(crate) const PRINT_WINDOW: WindowSize =
+    WindowSize::new([860.0, 640.0], [720.0, 560.0], [1200.0, 900.0]);
+
 /// The print dialog and its choices.
 pub(crate) struct PrintUi {
+    /// Forces the computed rect while egui's remembered one differs.
+    pub(crate) rect_force: RectForce,
     /// Whether the dialog is open.
     pub(crate) open: bool,
     /// Per-layer selection, in board order.
@@ -37,6 +45,7 @@ pub(crate) struct PrintUi {
 impl Default for PrintUi {
     fn default() -> Self {
         Self {
+            rect_force: RectForce::default(),
             open: false,
             selected: Vec::new(),
             colour: true,
@@ -87,70 +96,87 @@ impl Shell {
         let mut open = self.ui.print.open;
         let mut run = false;
         let mut printer_wanted = false;
-        window_above_chrome(self.localizer.tr("print-title"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(860.0)
-            .default_height(580.0)
-            .resizable(true)
-            .show(ctx, |ui| {
-                ui.horizontal_top(|ui| {
-                    ui.vertical(|ui| {
-                        ui.set_width(330.0);
-                        self.print_layers(ui);
-                        ui.add_space(6.0);
-                        ui.checkbox(&mut self.ui.print.colour, self.localizer.tr("print-colour"));
-                        self.print_position(ui);
-                        ui.separator();
-                        self.print_sheet(ui);
-                        ui.add_space(6.0);
-                        ui.checkbox(
-                            &mut self.ui.print.separate,
-                            self.localizer.tr("print-separate"),
-                        );
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            let available = printer_available();
-                            let printer = ui
-                                .add_enabled(
-                                    available,
-                                    egui::Button::new(self.localizer.tr("print-printer")),
-                                )
-                                .on_disabled_hover_text(self.localizer.tr(if available {
-                                    "print-printer-hint"
-                                } else {
-                                    "print-printer-later"
-                                }));
-                            if printer.clicked() {
-                                printer_wanted = true;
-                            }
-                            ui.add(
-                                egui::TextEdit::singleline(&mut self.ui.print.path)
-                                    .desired_width(150.0),
-                            );
-                        });
-                        ui.add_space(8.0);
-                        if crate::widgets::bordered_button(
-                            ui,
-                            egui::Button::new(
-                                egui::RichText::new(self.localizer.tr("print-run")).size(12.0),
-                            )
-                            .min_size(egui::vec2(110.0, 28.0))
-                            .fill(self.theme.accent_soft()),
-                            egui::Stroke::new(1.0, self.theme.accent_line()),
-                            4,
-                        )
-                        .clicked()
-                        {
-                            run = true;
-                        }
-                    });
+        let screen = ctx.content_rect();
+        let target = PRINT_WINDOW.open_rect(self.layout.windows.get("print").copied(), screen);
+        let forcing = self.ui.print.rect_force.step(open, target);
+        let shown = sized_window(
+            self.localizer.tr("print-title"),
+            "print",
+            PRINT_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open)
+        .show(ctx, |ui| {
+            bound_content(ui, target);
+            ui.horizontal_top(|ui| {
+                ui.vertical(|ui| {
+                    ui.set_width(330.0);
+                    self.print_layers(ui);
+                    ui.add_space(6.0);
+                    ui.checkbox(&mut self.ui.print.colour, self.localizer.tr("print-colour"));
+                    self.print_position(ui);
                     ui.separator();
-                    ui.vertical(|ui| {
-                        self.print_preview(ui);
+                    self.print_sheet(ui);
+                    ui.add_space(6.0);
+                    ui.checkbox(
+                        &mut self.ui.print.separate,
+                        self.localizer.tr("print-separate"),
+                    );
+                    ui.add_space(6.0);
+                    ui.horizontal(|ui| {
+                        let available = printer_available();
+                        let printer = ui
+                            .add_enabled(
+                                available,
+                                egui::Button::new(self.localizer.tr("print-printer")),
+                            )
+                            .on_disabled_hover_text(self.localizer.tr(if available {
+                                "print-printer-hint"
+                            } else {
+                                "print-printer-later"
+                            }));
+                        if printer.clicked() {
+                            printer_wanted = true;
+                        }
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.ui.print.path)
+                                .desired_width(150.0),
+                        );
                     });
+                    ui.add_space(8.0);
+                    if crate::widgets::bordered_button(
+                        ui,
+                        egui::Button::new(
+                            egui::RichText::new(self.localizer.tr("print-run")).size(12.0),
+                        )
+                        .min_size(egui::vec2(110.0, 28.0))
+                        .fill(self.theme.accent_soft()),
+                        egui::Stroke::new(1.0, self.theme.accent_line()),
+                        4,
+                    )
+                    .clicked()
+                    {
+                        run = true;
+                    }
+                });
+                ui.separator();
+                ui.vertical(|ui| {
+                    self.print_preview(ui);
                 });
             });
+        });
+        let keep = keep_window_rect(
+            &mut self.ui.print.rect_force,
+            PRINT_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("print") != Some(&keep) {
+            self.layout.windows.insert("print".to_owned(), keep);
+        }
         if run {
             self.print_now(false);
         }

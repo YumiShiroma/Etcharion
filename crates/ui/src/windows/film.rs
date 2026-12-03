@@ -8,31 +8,64 @@
 //!
 //! The step is called Etch for that reason, and the chip opens this window.
 
+use super::stable_window::{WindowSize, bound_content, keep_window_rect, sized_window};
 use crate::*;
+
+/// The stable size of the film window: the fields, the apply button and the
+/// report open at 380 by 420, may be dragged down to 340 by 300 and never past
+/// 560 by 680.
+pub(crate) const FILM_WINDOW: WindowSize =
+    WindowSize::new([380.0, 420.0], [340.0, 300.0], [560.0, 680.0]);
 
 impl Shell {
     pub(crate) fn film_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_film;
-        window_above_chrome(self.localizer.tr("panel-film"))
-            .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
-            .default_width(360.0)
-            .show(ctx, |ui| {
-                self.film_fields(ui);
-                ui.add_space(8.0);
-                if ui
-                    .add(
-                        egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-apply-film")).size(11.5),
+        let screen = ctx.content_rect();
+        let target = FILM_WINDOW.open_rect(self.layout.windows.get("film").copied(), screen);
+        let forcing = self.menus.film_rect_force.step(open, target);
+        let shown = sized_window(
+            self.localizer.tr("panel-film"),
+            "film",
+            FILM_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open)
+        .show(ctx, |ui| {
+            let height = bound_content(ui, target);
+            egui::ScrollArea::vertical()
+                .id_salt("film-body")
+                .max_height(height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    self.film_fields(ui);
+                    ui.add_space(8.0);
+                    if ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(self.localizer.tr("action-apply-film"))
+                                    .size(11.5),
+                            )
+                            .min_size(egui::vec2(0.0, 26.0)),
                         )
-                        .min_size(egui::vec2(0.0, 26.0)),
-                    )
-                    .clicked()
-                {
-                    self.film_compensate();
-                }
-                self.film_report(ui);
-            });
+                        .clicked()
+                    {
+                        self.film_compensate();
+                    }
+                    self.film_report(ui);
+                });
+        });
+        let keep = keep_window_rect(
+            &mut self.menus.film_rect_force,
+            FILM_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("film") != Some(&keep) {
+            self.layout.windows.insert("film".to_owned(), keep);
+        }
         self.menus.show_film = open;
     }
 
