@@ -119,6 +119,7 @@ impl<'a> Parser<'a> {
             return;
         }
         let definition = aperture_macro::parse_macro(body);
+        self.stats.macro_primitives_dropped += definition.dropped;
         self.macros.insert(name, definition);
     }
 

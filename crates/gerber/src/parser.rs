@@ -47,6 +47,12 @@ pub struct ParseStats {
     pub macro_outlines: usize,
     /// `ADD` commands naming a macro that was never defined.
     pub unknown_macros: usize,
+    /// Macro primitives the evaluator does not model, such as moiré (6),
+    /// thermal (7) and lower-left line (22).
+    ///
+    /// A pad using such a macro keeps the primitives that were understood; this
+    /// count is what says its spokes or rings are missing.
+    pub macro_primitives_dropped: usize,
     /// Object attribute commands with no name or no value separator.
     ///
     /// The reader is lenient like the rest of the parser: such a command is

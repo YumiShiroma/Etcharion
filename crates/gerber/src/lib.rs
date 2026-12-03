@@ -850,6 +850,22 @@ X9223372036854775807Y0D02*\nX1D01*\nM02*\n";
     }
 
     #[test]
+    fn a_macro_primitive_the_reader_cannot_model_is_counted() {
+        // Moiré (6), thermal (7) and lower-left line (22) are outside the
+        // evaluator. The pad keeps whatever else the macro draws, and the
+        // dropped primitive is reported rather than silently lost.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%AMTH*7,1,0,0,1,0.5,0.1,0,4*1,1,0.2,0,0*%\
+%ADD10TH*%\nD10*\nX0Y0D03*\nM02*\n";
+        let parsed = parse("thermal.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.macro_primitives_dropped, 1);
+        let aperture = parsed.layer.apertures.get(&10).expect("aperture");
+        assert!(
+            !matches!(aperture.shape, etcharion_model::ApertureShape::Unsupported),
+            "the circle the macro still draws is kept"
+        );
+    }
+
+    #[test]
     fn adversarial_files_return_a_result_and_never_panic() {
         // The four fixtures the security queue names, with the reader that owns
         // them. An empty file is the one Gerber refuses outright; the rest are

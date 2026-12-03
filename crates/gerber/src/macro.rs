@@ -24,6 +24,12 @@ pub struct Primitive {
 pub struct MacroDef {
     /// Primitives in definition order.
     pub primitives: Vec<Primitive>,
+    /// Primitives the evaluator does not model (moiré, thermal, lower-left
+    /// line and anything else outside 1/2/4/5/20/21).
+    ///
+    /// Counted so the importer can report a pad that lost its spokes instead
+    /// of returning a quietly smaller shape.
+    pub dropped: usize,
     /// The expression budget the file broke while this macro was read, if any.
     limit: Option<Limit>,
 }
@@ -94,6 +100,7 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
             .filter(|byte| !matches!(byte, b'\r' | b'\n')),
     );
     let mut primitives = Vec::new();
+    let mut dropped = 0usize;
     let mut limit = None;
     for line in joined.split(|&byte| byte == b'*').skip(1) {
         let line = trim(line);
@@ -108,8 +115,10 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
             continue;
         };
         // Only the primitives this module evaluates are kept; anything else is
-        // definition noise from an exporter we do not need to understand.
+        // counted, so the importer can say a pad lost its thermal spokes or its
+        // moiré ring rather than returning the rest in silence.
         if !matches!(code, 1 | 2 | 4 | 5 | 20 | 21) {
+            dropped += 1;
             continue;
         }
         let Some((exposure, params)) = rest.split_first() else {
@@ -135,7 +144,11 @@ pub fn parse_macro(body: &[u8]) -> MacroDef {
             params,
         });
     }
-    MacroDef { primitives, limit }
+    MacroDef {
+        primitives,
+        dropped,
+        limit,
+    }
 }
 
 /// Evaluates a macro into shapes relative to the flash origin.
@@ -613,9 +626,52 @@ mod tests {
     }
 
     #[test]
+    fn a_nine_parameter_round_rect_is_not_rotated_by_its_last_corner() {
+        use etcharion_model::ApertureShape;
+        // The fixture is a radius and four corners; the ninth number is the
+        // fourth corner's y. Reading it as an angle turned every KiCad rounded
+        // pad by about a degree.
+        let definition = parse_macro(ROUND_RECT);
+        let params = [0.3, 1.0, 1.0, -1.0, 1.0, -1.0, -1.0, 1.0, -1.0];
+        let shapes = evaluate(&definition, &params, 1_000_000);
+        let folded = crate::macro_outline::normalize("RoundRect", &params, 1_000_000, &shapes)
+            .expect("the macro reduces to a rounded rectangle");
+        let ApertureShape::RoundedRectangle {
+            width,
+            height,
+            rotation,
+            ..
+        } = folded
+        else {
+            panic!("expected a rounded rectangle, got {folded:?}");
+        };
+        assert_eq!(rotation.get(), 0.0, "a corner is not an angle");
+        assert_eq!(width.get(), 2_600_000);
+        assert_eq!(height.get(), 2_600_000);
+        let ring = ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius: Nm::new(300_000),
+            rotation,
+        }
+        .outline()
+        .expect("the rounded rectangle has an outline");
+        for point in &ring[0] {
+            assert!(point.x.get().abs() <= 1_300_000);
+            assert!(point.y.get().abs() <= 1_300_000);
+        }
+        let widest = ring[0].iter().map(|point| point.x.get()).max().unwrap();
+        assert!(
+            (widest - 1_300_000).abs() <= 1_000,
+            "the corner is at 1.3 mm, not turned away: {widest}"
+        );
+    }
+
+    #[test]
     fn comments_and_unknown_primitives_are_skipped() {
         let definition = parse_macro(b"M*0 comment*7,1,1*1,1,1,0,0*");
         assert_eq!(definition.primitives.len(), 1);
         assert_eq!(definition.primitives[0].code, 1);
+        assert_eq!(definition.dropped, 1, "the thermal primitive is counted");
     }
 }

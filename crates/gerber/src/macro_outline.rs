@@ -27,7 +27,11 @@ pub(crate) fn normalize(
         let corner_x = params[1].abs() * scale as f64;
         let corner_y = params[2].abs() * scale as f64;
         if radius > 0.0 && corner_x > 0.0 && corner_y > 0.0 {
-            let rotation = params.last().copied().unwrap_or(0.0);
+            // The nine-parameter `RoundRect` is a radius and four corner
+            // centres: its last parameter is the fourth corner's y, not an
+            // angle. A rotation follows those as a tenth parameter; a nine
+            // parameter macro is axis-aligned.
+            let rotation = params.get(9).copied().unwrap_or(0.0);
             return Some(ApertureShape::RoundedRectangle {
                 width: Nm::new(((corner_x + radius) * 2.0).round() as i64),
                 height: Nm::new(((corner_y + radius) * 2.0).round() as i64),
