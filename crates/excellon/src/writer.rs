@@ -7,6 +7,7 @@
 //! not silently merged. The layout matches the reference writer.
 
 use std::collections::BTreeMap;
+use std::fmt::Write as _;
 
 use etcharion_model::Nm;
 
@@ -24,7 +25,6 @@ fn length(nm: i64) -> String {
 /// coordinate into a `String` and copying it gave every one of them an
 /// allocation of its own.
 fn push_pair(text: &mut String, point: etcharion_model::Point) {
-    use std::fmt::Write as _;
     let _ = write!(
         text,
         "X{:.*}Y{:.*}",
@@ -120,8 +120,12 @@ pub fn excellon_text(layer: &Layer) -> String {
         };
         let bucket = match object.kind {
             ObjectKind::Flash => &mut flashes,
-            ObjectKind::Trace => &mut routes,
-            _ => continue,
+            // A routed arc, a stroked polygon or a milled region is a tool
+            // path like a trace; leaving them in the `_` arm deleted them from
+            // a saved drill layer without a word.
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon | ObjectKind::Region => {
+                &mut routes
+            }
         };
         bucket.entry(tool).or_default().push(index);
     }
@@ -138,27 +142,77 @@ pub fn excellon_text(layer: &Layer) -> String {
         }
 
         for index in routes.get(&tool).into_iter().flatten() {
-            let points = layer.object_points(&layer.objects[*index]);
-            let Some(first) = points.first() else {
+            let object = &layer.objects[*index];
+            let points = layer.object_points(object);
+            if points.len() < 2 {
                 continue;
-            };
-            text.push_str("G00");
-            push_pair(&mut text, *first);
-            text.push_str("\nM15\n");
-            // Every segment, not the first one: a routed slot is a polyline,
-            // and stopping at the second point lost the rest of the groove
-            // without saying so.
-            for point in &points[1..] {
-                text.push_str("G01");
-                push_pair(&mut text, *point);
-                text.push('\n');
             }
-            text.push_str("M16\n");
+            match object.kind {
+                ObjectKind::Arc => match object.arc {
+                    Some(spec) => write_arc_route(&mut text, points, spec),
+                    None => write_route(&mut text, points, false),
+                },
+                ObjectKind::Polygon => write_route(&mut text, points, true),
+                ObjectKind::Region => {
+                    write_route(&mut text, points, true);
+                    // A cut-out is a second closed tool path, not a hole in the
+                    // stroke: the rout follows it and lifts between contours.
+                    for hole in layer.object_holes(object) {
+                        if hole.len() >= 3 {
+                            write_route(&mut text, hole, true);
+                        }
+                    }
+                }
+                _ => write_route(&mut text, points, false),
+            }
         }
     }
 
     text.push_str("M30\n");
     text
+}
+
+/// One routed path: rapid to the start, lower the tool, draw, lift it.
+fn write_route(text: &mut String, points: &[etcharion_model::Point], closed: bool) {
+    let Some(first) = points.first() else {
+        return;
+    };
+    text.push_str("G00");
+    push_pair(text, *first);
+    text.push_str("\nM15\n");
+    for point in &points[1..] {
+        text.push_str("G01");
+        push_pair(text, *point);
+        text.push('\n');
+    }
+    if closed && points.len() > 2 && points.last() != Some(first) {
+        text.push_str("G01");
+        push_pair(text, *first);
+        text.push('\n');
+    }
+    text.push_str("M16\n");
+}
+
+/// One routed arc: the reader samples `G02`/`G03` from the centre offset.
+fn write_arc_route(
+    text: &mut String,
+    points: &[etcharion_model::Point],
+    spec: etcharion_model::ArcSpec,
+) {
+    let (Some(first), Some(last)) = (points.first(), points.last()) else {
+        return;
+    };
+    text.push_str("G00");
+    push_pair(text, *first);
+    text.push_str("\nM15\n");
+    text.push_str(if spec.clockwise { "G02" } else { "G03" });
+    push_pair(text, *last);
+    let _ = write!(
+        text,
+        "I{}J{}\nM16\n",
+        length(spec.centre.x.get() - first.x.get()),
+        length(spec.centre.y.get() - first.y.get())
+    );
 }
 
 /// The `TA.AperFunction` hint for one tool, empty when nothing is known.
@@ -256,6 +310,79 @@ mod tests {
         let text = excellon_text(&layer);
         assert_eq!(text.matches("G01").count(), 3, "{text}");
         assert!(text.contains("X5.000Y5.000"), "{text}");
+    }
+
+    #[test]
+    fn a_routed_arc_survives_a_round_trip() {
+        let mut layer = drill_layer();
+        // A quarter circle about the origin from (1, 0) to (0, 1).
+        let start = Point::new(Nm::new(1_000_000), Nm::new(0));
+        let end = Point::new(Nm::new(0), Nm::new(1_000_000));
+        let through = Point::new(Nm::new(707_107), Nm::new(707_107));
+        let (samples, spec) = etcharion_model::arc_geometry::through(start, end, through)
+            .expect("a real quarter circle");
+        layer.add_object(ObjectKind::Arc, 2, Nm::new(3_200_000), &samples, &[]);
+        let index = layer.objects.len() - 1;
+        layer.set_arc(index, Some(spec));
+
+        let text = excellon_text(&layer);
+        assert!(
+            text.contains("G03"),
+            "the arc is routed, not dropped:\n{text}"
+        );
+        let parsed = crate::parse("arc.drl", text.as_bytes()).expect("the written arc parses");
+        assert!(parsed.stats.slots > 4, "the arc is sampled into slots");
+        let points = parsed
+            .layer
+            .objects
+            .iter()
+            .flat_map(|object| parsed.layer.object_points(object))
+            .copied()
+            .collect::<Vec<_>>();
+        assert!(
+            points.iter().any(|point| {
+                (point.x.get() - 1_000_000).abs() <= 1_000 && point.y.get().abs() <= 1_000
+            }),
+            "the arc start is missing"
+        );
+        assert!(
+            points.iter().any(|point| {
+                point.x.get().abs() <= 1_000 && (point.y.get() - 1_000_000).abs() <= 1_000
+            }),
+            "the arc end is missing"
+        );
+    }
+
+    #[test]
+    fn a_milled_region_survives_a_round_trip() {
+        let mut layer = drill_layer();
+        let square = [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(5_000_000), Nm::new(0)),
+            Point::new(Nm::new(5_000_000), Nm::new(5_000_000)),
+            Point::new(Nm::new(0), Nm::new(5_000_000)),
+        ];
+        layer.add_object(ObjectKind::Region, 2, Nm::new(3_200_000), &square, &[]);
+
+        let text = excellon_text(&layer);
+        let parsed = crate::parse("region.drl", text.as_bytes()).expect("the routed region parses");
+        assert!(parsed.stats.slots >= 4, "the outline is four routed sides");
+        let points = parsed
+            .layer
+            .objects
+            .iter()
+            .flat_map(|object| parsed.layer.object_points(object))
+            .copied()
+            .collect::<Vec<_>>();
+        for corner in square {
+            assert!(
+                points.iter().any(|point| {
+                    (point.x.get() - corner.x.get()).abs() <= 1_000
+                        && (point.y.get() - corner.y.get()).abs() <= 1_000
+                }),
+                "{corner:?} is missing from the routed outline"
+            );
+        }
     }
 
     #[test]
