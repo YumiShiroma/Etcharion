@@ -151,7 +151,7 @@ impl Shell {
                 self.cursor.goto_x / scale + datum[0],
                 self.cursor.goto_y / scale + datum[1],
             ];
-            self.goto(world, ui.ctx());
+            self.goto(world);
         }
         // The camera followed every frame; the pointer moves once, after the
         // edit ended. Enter is the direct cursor command and moves it even with

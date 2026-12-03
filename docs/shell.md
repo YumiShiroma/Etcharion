@@ -410,17 +410,20 @@ origin returns the readout to Space without erasing Space.
 ## Coordinate entry and the pointer
 
 The X/Y figures in the status card are an entry as well as a readout. A typed
-figure or a drag centres the camera on the coordinate while the edit is held, and
-the crosshair lands on it. The pointer itself moves once, when the edit commits —
-Enter, the release of the drag, or focus loss — and never while a button is down.
-A figure the readout wrote from the pointer is not a command: the card writes it
-before drawing the field and does not treat that write as an edit, so moving the
-pointer over the board cannot ask for a warp.
+figure or a drag is remembered, not applied: the camera and the pointer move
+once, when the edit commits — Enter, the release of the drag, or focus loss —
+so a digit typed on the way does not pan the board, and nothing moves while a
+button is down. The camera then centres on the coordinate and the pointer joins
+it at the middle of the canvas. A figure the readout wrote from the pointer is
+not a command: the card writes it before drawing the field and does not treat
+that write as an edit, so moving the pointer over the board cannot ask for a
+warp.
 
 A Wayland compositor forbids a client moving the pointer. Preferences → Input →
-«Move the pointer to a typed coordinate» is off by default: with it off the
-camera and the crosshair still go to the coordinate and only the pointer stays
-put. When it is on, the program runs `wlrctl` (or `ydotool`) for the move, waits
+«Move the pointer when a coordinate edit ends by itself» is off by default, and
+governs a release or a focus loss: with it off the camera and the crosshair
+still go to the coordinate and only the pointer stays put. Enter is a direct
+command to the cursor and moves it even with the setting off, as `H` does. When it is on, the program runs `wlrctl` (or `ydotool`) for the move, waits
 two frames for the position to settle and checks where the pointer landed; after
 two moves in a row that did not land, the helper is switched off for the session
 and the status line says so once. Every warp decision — target, pointer

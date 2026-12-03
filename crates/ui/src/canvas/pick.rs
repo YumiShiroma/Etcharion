@@ -41,11 +41,13 @@ pub(crate) struct Cursor {
     pub(crate) goto_x: f32,
     /// The second half of the same entry.
     pub(crate) goto_y: f32,
-    /// Where the last committed figure landed on screen, in points.
+    /// The figure the coordinate card has typed but not committed, in
+    /// world millimetres.
     ///
-    /// The warp aims here when the drag is released: the card recomputes it on
-    /// every operator change, so the release needs no second arithmetic.
-    pub(crate) goto_screen: Option<[f32; 2]>,
+    /// The view and the pointer move once, on Enter or on the release that
+    /// ends the edit; following every digit panned the board under the field
+    /// while it was being typed.
+    pub(crate) goto_world: Option<[f32; 2]>,
     /// Stack row being dragged in the layer table.
     pub(crate) drag_row: Option<StackRow>,
     /// Stack row the dragged row would land on.

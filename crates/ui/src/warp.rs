@@ -240,28 +240,14 @@ impl Shell {
         ));
     }
 
-    /// Puts the cursor on a world point and follows it with the camera.
+    /// Remembers the figure the coordinate card holds.
     ///
-    /// Nothing is sent from here: the card asks for a warp on commit, and
-    /// `settle_warp` reads that request at the end of the frame. Following the
-    /// pointer's own position therefore cannot ask for anything, which is what
-    /// broke the loop that moved the cursor while a finger was down.
-    pub(crate) fn goto(&mut self, world: [f32; 2], ctx: &egui::Context) {
-        // A coordinate asked for is a coordinate looked at: the camera centres on
-        // it, so the point lands in the middle of the view and the pointer has an
-        // obvious place to arrive at. Keeping the view still would leave the
-        // target somewhere at the edge, or off screen.
-        self.camera.centre = world;
-        self.refresh_overlay();
-        // The screen point is the canvas centre, not the window's: the canvas
-        // is what the camera draws into, and a window centre under the right
-        // panel would send the pointer beside the coordinate it asked for.
-        let rect = self.cursor.canvas.unwrap_or_else(|| ctx.content_rect());
-        let view = crate::view::View::new(*self.camera, rect, self.editors.ppp);
-        let point = view.screen(world);
-        self.cursor.world = Some(world);
-        self.cursor.snap = None;
-        self.cursor.goto_screen = Some([point.x, point.y]);
+    /// Nothing moves here, neither the camera nor the pointer: a digit typed in
+    /// the field used to pan the board on every change, and the card is an
+    /// instruction, not a drag. [`Self::commit_goto`] applies the figure once,
+    /// when the edit ends.
+    pub(crate) fn goto(&mut self, world: [f32; 2]) {
+        self.cursor.goto_world = Some(world);
     }
 
     /// Commits the coordinate edit: one warp for the whole edit, after release.
@@ -273,12 +259,24 @@ impl Shell {
     /// gate refuses a warp while a button is down and records that the edit has
     /// asked, so a second call for the same edit cannot queue a second move.
     pub(crate) fn commit_goto(&mut self, ctx: &egui::Context, entered: bool) {
+        let Some(world) = self.cursor.goto_world.take() else {
+            return;
+        };
+        // A coordinate asked for is a coordinate looked at: the camera centres
+        // on it once, and the pointer has an obvious place to arrive at.
+        self.camera.centre = world;
+        self.refresh_overlay();
+        // The screen point is the canvas centre, not the window's: the canvas
+        // is what the camera draws into, and a window centre under the right
+        // panel would send the pointer beside the coordinate it asked for.
+        let rect = self.cursor.canvas.unwrap_or_else(|| ctx.content_rect());
+        let point = crate::view::View::new(*self.camera, rect, self.editors.ppp).screen(world);
+        self.cursor.world = Some(world);
+        self.cursor.snap = None;
         if crate::pointer_trace::no_pointer_warp() {
             return;
         }
-        let Some(target) = self.cursor.goto_screen else {
-            return;
-        };
+        let target = [point.x, point.y];
         self.cursor.warp.arm();
         let queued = if entered {
             self.cursor.warp.request_with_helper(target)

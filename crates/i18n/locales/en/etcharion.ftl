@@ -1536,7 +1536,7 @@ mode-stencil-short = Stencil
 panel-dfm-checks = DFM checks
 
 panel-data-layers = Data layers
-panel-goto-hint = Type a coordinate or drag a figure and press Enter (or let go): the camera goes there and the crosshair lands on it. The pointer moves too only where the system allows and the helper is enabled; a Wayland compositor forbids a client moving it.
+panel-goto-hint = Type a coordinate or drag a figure: the view stands still while the value is entered. Enter (or letting go) moves the camera to the point and puts the crosshair on it; Enter moves the pointer too. Letting go moves the pointer only when the helper is enabled: a Wayland compositor forbids a client moving it.
 panel-coords = Coords
 panel-selection-filter = Selection filter
 panel-search = Search
