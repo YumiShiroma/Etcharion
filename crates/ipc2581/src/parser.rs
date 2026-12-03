@@ -360,11 +360,7 @@ impl State {
         let Some(point) = point_named(empty, "x", "y", self.scale) else {
             return;
         };
-        let code = 10 + layer.apertures.len() as u32;
-        layer.apertures.entry(code).or_insert_with(|| Aperture {
-            code,
-            shape: ApertureShape::Circle { diameter },
-        });
+        let code = aperture_for(&mut layer.apertures, &ApertureShape::Circle { diameter });
         layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
     }
 
@@ -579,11 +575,7 @@ impl State {
                 .loose
                 .entry(reference.clone())
                 .or_insert_with(|| Layer::new(reference.clone(), kind, side));
-            let code = 10 + layer.apertures.len() as u32;
-            layer.apertures.entry(code).or_insert_with(|| Aperture {
-                code,
-                shape: shape.clone(),
-            });
+            let code = aperture_for(&mut layer.apertures, &shape);
             let index = layer.objects.len();
             layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
             self.stats.pads += 1;
@@ -598,11 +590,7 @@ impl State {
         if debug && self.stats.pads < 3 {
             eprintln!("ipc pad: {} at {:?}", id, point);
         }
-        let code = 10 + layer.apertures.len() as u32;
-        layer.apertures.entry(code).or_insert_with(|| Aperture {
-            code,
-            shape: shape.clone(),
-        });
+        let code = aperture_for(&mut layer.apertures, &shape);
         let index = layer.objects.len();
         layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
         self.stats.pads += 1;
@@ -823,6 +811,20 @@ fn assign_net(layer: &mut Layer, object: usize, name: &str) {
     let attributes = BTreeMap::from([(".N".to_owned(), name.to_owned())]);
     let index = layer.intern_attributes(&attributes);
     layer.assign_attributes(object, index);
+}
+
+/// The code of an aperture with this shape, adding one only when it is new.
+///
+/// A pad stack names one primitive per pad; without this lookup a board with
+/// ten thousand pads of the same size allocated ten thousand identical entries.
+fn aperture_for(apertures: &mut BTreeMap<u32, Aperture>, shape: &ApertureShape) -> u32 {
+    if let Some((&code, _)) = apertures
+        .iter()
+        .find(|(_, aperture)| &aperture.shape == shape)
+    {
+        return code;
+    }
+    etcharion_model::alloc_aperture(apertures, shape.clone())
 }
 
 /// Moves the pads read outside a layer feature into the layer itself.

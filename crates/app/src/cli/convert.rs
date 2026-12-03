@@ -70,7 +70,7 @@ pub(crate) fn export(args: &[String]) -> i32 {
         "ipc2581" | "ipc" => {
             let target = output.join("board.xml");
             return match etcharion_ipc2581::write(&loaded.board, &target) {
-                Ok(()) => {
+                Ok(_) => {
                     println!("wrote {}", target.display());
                     0
                 }

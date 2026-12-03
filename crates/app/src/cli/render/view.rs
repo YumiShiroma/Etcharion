@@ -149,7 +149,7 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                         return Err("cancelled".to_owned());
                     }
                     etcharion_ipc2581::write(board, path)
-                        .map(|()| {
+                        .map(|_| {
                             progress.advance();
                             1
                         })

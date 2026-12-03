@@ -412,6 +412,182 @@ fn a_written_board_reads_back() {
 }
 
 #[test]
+fn a_polygon_pad_survives_the_writer() {
+    use etcharion_model::{Aperture, ApertureShape, Deg};
+
+    let mut layer = Layer::new("top_copper", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Polygon {
+                diameter: Nm::new(2_000_000),
+                vertices: 6,
+                rotation: Deg::new(15.0),
+            },
+        },
+    );
+    layer.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let (text, written) = to_string_with_stats(&board);
+    assert_eq!(written.pads, 1);
+    assert!(written.skipped_shapes.is_empty(), "{written:?}");
+
+    let parsed = parse(&text).expect("the written polygon pad parses");
+    assert_eq!(parsed.stats.pads, 1, "the pad is not dropped");
+    let layer = &parsed.board.layers[0];
+    let pad = layer
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Flash)
+        .expect("the pad survives");
+    assert_eq!(
+        layer.object_points(pad),
+        &[Point::new(Nm::new(1_000_000), Nm::new(2_000_000))]
+    );
+    match &layer.apertures[&pad.aperture].shape {
+        ApertureShape::Outline { points } => assert_eq!(points.len(), 6),
+        other => panic!("expected a six-sided outline, got {other:?}"),
+    }
+}
+
+#[test]
+fn a_stroked_polygon_reopens_as_a_stroke_not_a_pour() {
+    use etcharion_model::Aperture;
+
+    let ring = [
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(2_000_000), Nm::new(0)),
+        Point::new(Nm::new(2_000_000), Nm::new(1_000_000)),
+        Point::new(Nm::new(0), Nm::new(1_000_000)),
+    ];
+    let mut layer = Layer::new("top_silk", LayerKind::Silkscreen, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(150_000),
+            },
+        },
+    );
+    layer.add_object(ObjectKind::Polygon, 10, Nm::new(150_000), &ring, &[]);
+    let mut board = Board::new();
+    board.push(layer);
+
+    let parsed = parse(&to_string(&board)).expect("the written stroke parses");
+    assert_eq!(parsed.stats.regions, 0, "a stroke is not a pour");
+    assert_eq!(parsed.stats.traces, 1);
+    let layer = &parsed.board.layers[0];
+    let object = &layer.objects[0];
+    assert_ne!(object.kind, ObjectKind::Region);
+    assert_eq!(object.width, Nm::new(150_000));
+    let points = layer.object_points(object);
+    assert_eq!(points.first(), points.last(), "the ring is closed");
+}
+
+#[test]
+fn a_pour_with_a_hole_keeps_the_cutout_through_the_writer() {
+    let outer = [
+        Point::new(Nm::new(0), Nm::new(0)),
+        Point::new(Nm::new(4_000_000), Nm::new(0)),
+        Point::new(Nm::new(4_000_000), Nm::new(4_000_000)),
+        Point::new(Nm::new(0), Nm::new(4_000_000)),
+    ];
+    let hole = [
+        Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+        Point::new(Nm::new(2_000_000), Nm::new(1_000_000)),
+        Point::new(Nm::new(2_000_000), Nm::new(2_000_000)),
+    ];
+    let mut layer = Layer::new("top_copper", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &outer, &[&hole]);
+    let mut board = Board::new();
+    board.push(layer);
+
+    let parsed = parse(&to_string(&board)).expect("the written pour parses");
+    assert_eq!(parsed.stats.regions, 1);
+    let layer = &parsed.board.layers[0];
+    let region = layer
+        .objects
+        .iter()
+        .find(|object| object.kind == ObjectKind::Region)
+        .expect("the pour survives");
+    let holes = layer.object_holes(region).collect::<Vec<_>>();
+    assert_eq!(holes.len(), 1, "the cut-out is written and read back");
+    assert_eq!(holes[0], hole);
+}
+
+#[test]
+fn repeated_pads_share_one_aperture() {
+    let mut pads = String::new();
+    for x in 0..4 {
+        pads.push_str(&format!(
+            "<Pad><StandardPrimitiveRef id=\"c1\"/><Location x=\"{x}\" y=\"0\"/></Pad>"
+        ));
+    }
+    let text = format!(
+        "<?xml version=\"1.0\"?><IPC-2581><Content><CadHeader units=\"MILLIMETER\"/>\
+<CadData><Layer name=\"top\" layerFunction=\"CONDUCTOR\" side=\"TOP\"/>\
+<Step name=\"board\"><DictionaryStandard units=\"MILLIMETER\">\
+<EntryStandard id=\"c1\"><Circle diameter=\"1.0\"/></EntryStandard>\
+</DictionaryStandard><LayerFeature layerRef=\"top\">{pads}</LayerFeature>\
+</Step></CadData></Content></IPC-2581>"
+    );
+    let parsed = parse(&text).expect("parsed");
+    assert_eq!(parsed.stats.pads, 4);
+    assert_eq!(
+        parsed.board.layers[0].apertures.len(),
+        1,
+        "one shape is one aperture, not one per pad"
+    );
+}
+
+#[test]
+fn a_multi_ring_pad_is_reported_instead_of_written_without_a_primitive() {
+    use etcharion_model::{Aperture, ApertureShape, Deg};
+
+    let mut layer = Layer::new("top_copper", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Donut {
+                width: Nm::new(2_000_000),
+                height: Nm::new(2_000_000),
+                thickness: Nm::new(300_000),
+                rotation: Deg::ZERO,
+            },
+        },
+    );
+    layer.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::ZERO, Nm::ZERO)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+
+    let (text, written) = to_string_with_stats(&board);
+    assert_eq!(written.skipped_shapes.get("donut"), Some(&1));
+    assert_eq!(written.pads_without_shape, 1);
+    assert_eq!(written.pads, 0);
+    assert!(
+        !text.contains("<Pad>"),
+        "a dangling reference is not written"
+    );
+}
+
+#[test]
 fn an_unknown_document_reads_as_an_empty_board() {
     let parsed = parse("<Other><Thing/></Other>").unwrap();
     assert!(parsed.board.layers.is_empty());
