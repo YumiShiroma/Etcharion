@@ -328,7 +328,14 @@ impl Shell {
             return None;
         }
         let layer = self.board.layers.get(index)?;
-        (!layer.is_empty()).then(|| layer.clone())
+        if layer.is_empty() {
+            return None;
+        }
+        // The order names the file after the layer, so a renamed row still
+        // produces the `Fiducials.gbr` the stencil job is documented with.
+        let mut layer = layer.clone();
+        layer.name = etcharion_ops::FIDUCIAL_LAYER_NAME.to_owned();
+        Some(layer)
     }
 
     /// Groups of layer checkboxes with an all/partial/none header.
