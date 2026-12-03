@@ -76,20 +76,15 @@ const DFM_HIDDEN: &[&str] = &[
 const PANEL_ORDER: &[&str] = &[
     "undo",
     "redo",
-    "move",
-    "copy",
     "rotate",
-    "mirror",
     "delete",
     "separator",
     "origins",
     "measure",
-    "align",
     "separator",
     "build_panel",
     "place_tab",
     "select_tabs",
-    "trim_line",
     "rotate_tabs",
     "delete_tabs",
 ];
@@ -278,15 +273,19 @@ fn a_command_missing_from_every_order_is_adopted_once() {
 }
 
 #[test]
-fn the_trim_tool_is_applicable_in_all_four_modes() {
+fn the_trim_tool_is_applicable_where_there_is_a_source_board() {
     let trim = RibbonAction::Tool(Tool::Trim);
-    for mode in Mode::ALL {
+    for mode in [Mode::Cam, Mode::Dfm, Mode::Stencil] {
         assert!(trim.applies(mode), "Trim is skipped in {mode:?}");
         assert!(
             actions(&default_order(mode)).contains(&trim),
             "Trim is missing from the {mode:?} default"
         );
     }
+    assert!(
+        !trim.applies(Mode::Panelize),
+        "a rebuilt panel has no source board to trim"
+    );
 }
 
 #[test]
@@ -315,12 +314,11 @@ fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
     let layout = Layout::default();
     let panel = actions(&actions_for(&layout, Mode::Panelize));
     assert_eq!(
-        &panel[panel.len() - 6..],
+        &panel[panel.len() - 5..],
         &[
             RibbonAction::Tool(Tool::BuildPanel),
             RibbonAction::Tool(Tool::PlaceTab),
             RibbonAction::Tool(Tool::SelectTabs),
-            RibbonAction::Tool(Tool::Trim),
             RibbonAction::Tool(Tool::RotateTabs),
             RibbonAction::Tool(Tool::DeleteTabs),
         ]
@@ -336,23 +334,32 @@ fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
     assert_eq!(panel, actions(&default_order(Mode::Panelize)));
 }
 
-/// The edits that act on a panel placement or a placed tab.
-const PANEL_EDITS: [RibbonAction; 5] = [
+/// The source-board edits that the rebuilt panel cannot keep.
+const PANEL_SOURCE_EDITS: [RibbonAction; 5] = [
     RibbonAction::Tool(Tool::Move),
     RibbonAction::Copy,
-    RibbonAction::Rotate,
     RibbonAction::Mirror,
-    RibbonAction::Tool(Tool::Delete),
+    RibbonAction::Align,
+    RibbonAction::Tool(Tool::Trim),
 ];
 
 #[test]
-fn the_panel_mode_runs_the_edits_that_touch_a_placement() {
-    for action in PANEL_EDITS {
+fn the_panel_default_leaves_out_the_source_edits() {
+    for action in PANEL_SOURCE_EDITS {
         assert!(
-            action.applies(Mode::Panelize),
-            "{} is skipped in Panel",
+            !action.applies(Mode::Panelize),
+            "{} is still offered in Panel",
             action.key()
         );
+        assert!(
+            !actions(&default_order(Mode::Panelize)).contains(&action),
+            "{} is still in the Panel default",
+            action.key()
+        );
+    }
+    // Rotate and Delete stay: they arm the panel's own tab tools.
+    for action in [RibbonAction::Rotate, RibbonAction::Tool(Tool::Delete)] {
+        assert!(action.applies(Mode::Panelize));
         assert!(
             actions(&default_order(Mode::Panelize)).contains(&action),
             "{} is missing from the Panel default",
@@ -432,7 +439,7 @@ fn every_mode_runs_the_edits_that_touch_its_own_board() {
             "{} is missing from the Stencil default",
             action.key()
         );
-        for mode in [Mode::Cam, Mode::Dfm, Mode::Panelize] {
+        for mode in [Mode::Cam, Mode::Dfm] {
             // DFM is the one mode the measure hint leaves out.
             let skipped = action == RibbonAction::Measure && mode == Mode::Dfm;
             assert_eq!(
@@ -450,46 +457,42 @@ fn every_mode_runs_the_edits_that_touch_its_own_board() {
 }
 
 #[test]
-fn an_older_panel_list_gains_the_placement_edits_and_draws_move() {
-    let mut layout = saved_without(&PANEL_EDITS);
-    // An older load already recorded the catalogue, so the first-load scan
-    // is not what repairs the list; only the per-mode fill can.
+fn an_older_panel_list_does_not_draw_the_source_edits() {
+    // A Panel arrangement saved while those rows still applied to a placement
+    // keeps its order, but the applicability table drops the rows it can no
+    // longer run and adoption does not append them again.
+    let mut layout = Layout::default();
+    layout.ribbons.insert(
+        Mode::Panelize,
+        RibbonArrangement {
+            order: vec![
+                "move".to_owned(),
+                "copy".to_owned(),
+                "mirror".to_owned(),
+                "align".to_owned(),
+                "trim_line".to_owned(),
+                "rotate".to_owned(),
+                "delete".to_owned(),
+            ],
+            hidden: Vec::new(),
+        },
+    );
     layout.ribbon_seen = catalogue()
         .iter()
         .map(|action| action.key().to_owned())
         .collect();
-    assert!(
-        !actions(&actions_for(&layout, Mode::Panelize)).contains(&RibbonAction::Tool(Tool::Move)),
-        "the saved list predates Move's Panel entry"
-    );
 
-    assert!(adopt(&mut layout), "the missing edits are adopted");
+    adopt(&mut layout);
     let panel = actions(&actions_for(&layout, Mode::Panelize));
-    for action in PANEL_EDITS {
+    for action in PANEL_SOURCE_EDITS {
         assert!(
-            panel.contains(&action),
-            "Panel does not draw {}",
+            !panel.contains(&action),
+            "Panel still draws {}",
             action.key()
         );
     }
-
-    // A stored Panel list that carries Move draws it through the same table.
-    let mut direct = Layout::default();
-    direct.ribbons.insert(
-        Mode::Panelize,
-        RibbonArrangement {
-            order: vec!["move".to_owned()],
-            hidden: Vec::new(),
-        },
-    );
-    assert!(
-        actions(&actions_for(&direct, Mode::Panelize)).contains(&RibbonAction::Tool(Tool::Move))
-    );
-
-    // A command switched off by hand is not filled back in.
-    remove(&mut layout, Mode::Panelize, RibbonAction::Copy);
-    assert!(!adopt(&mut layout), "a hidden entry is left alone");
-    assert!(!actions(&actions_for(&layout, Mode::Panelize)).contains(&RibbonAction::Copy));
+    assert!(panel.contains(&RibbonAction::Rotate));
+    assert!(panel.contains(&RibbonAction::Tool(Tool::Delete)));
 }
 
 #[test]

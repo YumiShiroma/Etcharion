@@ -39,10 +39,7 @@ fn the_not_applicable_note_only_reaches_a_command_the_mode_skips() {
     let localizer = en();
     let note = localizer.tr("prefs-ribbon-not-applicable");
     for action in [
-        RibbonAction::Tool(Tool::Move),
-        RibbonAction::Copy,
         RibbonAction::Rotate,
-        RibbonAction::Mirror,
         RibbonAction::Tool(Tool::Delete),
         RibbonAction::Tool(Tool::BuildPanel),
         RibbonAction::Tool(Tool::PlaceTab),
@@ -57,6 +54,9 @@ fn the_not_applicable_note_only_reaches_a_command_the_mode_skips() {
         assert_ne!(hint, note);
     }
     for action in [
+        RibbonAction::Tool(Tool::Move),
+        RibbonAction::Copy,
+        RibbonAction::Mirror,
         RibbonAction::Tool(Tool::Checklist),
         RibbonAction::Tool(Tool::ExtractNets),
         RibbonAction::Tool(Tool::Via),

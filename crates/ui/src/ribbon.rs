@@ -201,27 +201,32 @@ impl RibbonAction {
         match self {
             Self::New | Self::Save | Self::Open | Self::Import => true,
             Self::Tool(Tool::Undo | Tool::Redo | Tool::Fit | Tool::FitWindow) => true,
-            // Trim runs in every mode that shows a board — CAM, DFM, Panel and
-            // Stencil — and offers both its object and its line gesture there.
-            Self::Tool(Tool::Trim) => true,
-            // The datum, the measure tool and the layer align act on whatever
-            // board is in front, and every mode has one — the source board in
-            // CAM, DFM and Stencil, the panel's own in Panel.
+            // Trim runs in CAM, DFM and Stencil and offers both its object and
+            // its line gesture there. Panel is derived and rebuilt, so a trim
+            // of the built panel would vanish; the tab tools own that mode.
+            Self::Tool(Tool::Trim) => !matches!(mode, Mode::Panelize),
+            // The datum and the measure tool act on whatever board is in front,
+            // and every mode has one. The layer align edits the source board,
+            // which the rebuilt panel does not have.
             //
             // Measure is the exception: DFM is a report, and a measurement
             // drawn into its checklist column is not one of its rows. The
             // predicate is a hint for the ribbon factory; the menus and the
             // palette are not restricted by it.
             Self::Measure => !matches!(mode, Mode::Dfm),
-            Self::Origins | Self::Align => true,
+            Self::Origins => true,
+            Self::Align => !matches!(mode, Mode::Panelize),
             Self::Oversize | Self::QuickPart | Self::Report | Self::Tool(Tool::NewFootprint) => {
                 matches!(mode, Mode::Cam)
             }
             // These edit what is in front: a board object in CAM, DFM and
-            // Stencil, a placed tab or a placement in Panel. Copy duplicates
-            // the picked objects, so it belongs to every one of those rows.
-            Self::Copy | Self::Rotate | Self::Mirror => true,
-            Self::Tool(Tool::Move | Tool::Delete) => true,
+            // Stencil, a placed tab in Panel. Copy and mirror write the source
+            // board, which the rebuilt panel does not have, so Panel keeps only
+            // the rotate and delete rows that arm its own tab tools.
+            Self::Copy | Self::Mirror => !matches!(mode, Mode::Panelize),
+            Self::Rotate => true,
+            Self::Tool(Tool::Move) => !matches!(mode, Mode::Panelize),
+            Self::Tool(Tool::Delete) => true,
             Self::Tool(Tool::Pour) => matches!(mode, Mode::Cam | Mode::Dfm),
             Self::Tool(Tool::Stackup) => matches!(mode, Mode::Cam),
             Self::Tool(Tool::Dfm) => matches!(mode, Mode::Dfm | Mode::Panelize),
@@ -346,9 +351,8 @@ const DFM_FACTORY: Factory = Factory {
 /// The owner's arrangement, which a fresh install starts from in Panel.
 const PANEL_FACTORY: Factory = Factory {
     order: concat!(
-        "undo,redo,move,copy,rotate,mirror,delete,separator,origins,",
-        "measure,align,separator,build_panel,place_tab,select_tabs,trim_line,",
-        "rotate_tabs,delete_tabs"
+        "undo,redo,rotate,delete,separator,origins,measure,separator,",
+        "build_panel,place_tab,select_tabs,rotate_tabs,delete_tabs"
     ),
     // Select tabs stays visible: the ribbon is the one catalogue every mode
     // exposes, the rest of the tab tools already sit here, and this tool has
