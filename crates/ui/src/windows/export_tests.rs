@@ -105,22 +105,14 @@ fn a_frame_with_a_missing_source_is_not_counted_and_writes_nothing() {
 #[test]
 fn a_stencil_scope_offers_only_the_stencil_layers() {
     use crate::layer_row::in_stencil_scope;
-    use etcharion_model::LayerSide;
+    use etcharion_model::LayerType;
 
-    assert!(in_stencil_scope(
-        etcharion_model::LayerKind::Paste,
-        Some(LayerSide::Top)
-    ));
-    assert!(in_stencil_scope(
-        etcharion_model::LayerKind::Copper,
-        Some(LayerSide::Bottom)
-    ));
-    assert!(in_stencil_scope(etcharion_model::LayerKind::Outline, None));
-    assert!(!in_stencil_scope(etcharion_model::LayerKind::Drill, None));
-    assert!(!in_stencil_scope(
-        etcharion_model::LayerKind::Copper,
-        Some(LayerSide::Inner)
-    ));
+    assert!(in_stencil_scope(LayerType::PasteMaskTop));
+    assert!(in_stencil_scope(LayerType::Bottom));
+    assert!(in_stencil_scope(LayerType::Border));
+    assert!(in_stencil_scope(LayerType::Fiducial));
+    assert!(!in_stencil_scope(LayerType::NcPrimary));
+    assert!(!in_stencil_scope(LayerType::Internal));
 }
 
 #[test]

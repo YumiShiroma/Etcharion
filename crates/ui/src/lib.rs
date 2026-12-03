@@ -28,6 +28,7 @@ mod documents;
 mod draw;
 mod draw_trace;
 mod edit_status;
+mod fiducials;
 mod files;
 mod finding_rows;
 mod fonts;
@@ -294,6 +295,7 @@ pub(crate) enum Pending {
     Trim(TrimMode),
     /// Collect copper pads and open the stencil aperture on them.
     StencilAperture,
+    CollectFiducials,
 }
 
 /// Which aperture shape the editor builds.
@@ -429,6 +431,8 @@ enum Tool {
     NewAperture,
     /// Collect copper pads into a stencil opening.
     StencilAperture,
+    FiducialLayer,
+    CollectFiducials,
     /// Open the aperture library.
     ApertureLibrary,
     /// Open the footprint editor.
@@ -483,6 +487,8 @@ impl Tool {
             Self::Collect => "action-collect",
             Self::NewAperture => "action-new-aperture",
             Self::StencilAperture => "action-new-stencil-aperture",
+            Self::FiducialLayer => "action-fiducial-layer",
+            Self::CollectFiducials => "action-collect-fiducials",
             Self::ApertureLibrary => "action-aperture-library",
             Self::NewFootprint => "action-new-footprint",
             Self::Apply => "action-place",

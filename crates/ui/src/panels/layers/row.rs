@@ -172,7 +172,10 @@ impl Shell {
         // truncates inside it instead of pushing the name and the swatches.
         let mut cell = crate::panels::table_rows::cell(ui, width, 20.0);
         egui::ComboBox::from_id_salt(("layer-type", index))
-            .selected_text(egui::RichText::new(ty.to_string()).size(9.5))
+            .selected_text(
+                egui::RichText::new(crate::object_info::layer_type_name(&self.localizer, ty))
+                    .size(9.5),
+            )
             .width(width)
             .wrap_mode(egui::TextWrapMode::Truncate)
             .show_ui(&mut cell, |ui| {
@@ -181,7 +184,10 @@ impl Shell {
                     .show(ui, |ui| {
                         for candidate in etcharion_model::LayerType::ALL {
                             if ui
-                                .selectable_label(candidate == ty, candidate.to_string())
+                                .selectable_label(
+                                    candidate == ty,
+                                    crate::object_info::layer_type_name(&self.localizer, candidate),
+                                )
                                 .clicked()
                             {
                                 picked = Some(candidate);
@@ -190,7 +196,7 @@ impl Shell {
                     });
             })
             .response
-            .on_hover_text(ty.to_string());
+            .on_hover_text(crate::object_info::layer_type_name(&self.localizer, ty));
         if let Some(candidate) = picked
             && !self.panel_read_only()
             && etcharion_ops::set_layer_type(&mut self.board, &mut self.history, index, candidate)

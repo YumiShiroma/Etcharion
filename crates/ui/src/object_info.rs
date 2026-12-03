@@ -8,6 +8,14 @@ use super::*;
 use etcharion_model::{DrillKind, HoleKind, Plating};
 
 impl Shell {
+    /// The Info panel's layer-type row.
+    fn layer_type_row(&self, layer: &etcharion_model::Layer) -> (String, String) {
+        (
+            self.localizer.tr("panel-layer-type"),
+            layer_type_name(&self.localizer, layer.ty),
+        )
+    }
+
     /// Draws the multi-selection summary, the hero and the field grid.
     ///
     /// The caller has already checked that the hit resolves; this re-reads it
@@ -105,7 +113,7 @@ impl Shell {
         let voltage_net = net.clone();
         rows.push((self.localizer.tr("panel-net"), net));
         rows.push((self.localizer.tr("panel-layer"), layer_name));
-        rows.push((self.localizer.tr("panel-layer-type"), layer.ty.to_string()));
+        rows.push(self.layer_type_row(layer));
         rows.push((self.localizer.tr("panel-dcode"), dcode));
         let shape = layer.apertures.get(&object.aperture).map_or_else(
             || "—".to_owned(),
@@ -479,6 +487,22 @@ pub(crate) fn layer_kind_name(
     kind: etcharion_model::LayerKind,
 ) -> String {
     localizer.tr(kind_key(kind))
+}
+
+/// The words a type picker shows for one layer type.
+///
+/// The reference vocabulary is the stored truth and is printed as stored; the
+/// project's own fiducial type has a locale name in both languages so the
+/// Stencil layer does not read as English on a Russian screen.
+pub(crate) fn layer_type_name(
+    localizer: &etcharion_i18n::Localizer,
+    ty: etcharion_model::LayerType,
+) -> String {
+    if ty == etcharion_model::LayerType::Fiducial {
+        localizer.tr("layer-type-fiducial")
+    } else {
+        ty.to_string()
+    }
 }
 
 /// Which words a caller uses for the four compound aperture families.

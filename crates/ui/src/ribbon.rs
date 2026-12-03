@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 46] = [
+    pub(crate) const ALL: [Self; 48] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -83,6 +83,8 @@ impl RibbonAction {
         Self::Tool(Tool::GeneratePaste),
         Self::Tool(Tool::NewAperture),
         Self::Tool(Tool::StencilAperture),
+        Self::Tool(Tool::FiducialLayer),
+        Self::Tool(Tool::CollectFiducials),
         Self::Tool(Tool::ApertureLibrary),
         Self::Tool(Tool::Collect),
         Self::Tool(Tool::NewFootprint),
@@ -245,6 +247,8 @@ impl RibbonAction {
                 Tool::GeneratePaste
                 | Tool::NewAperture
                 | Tool::StencilAperture
+                | Tool::FiducialLayer
+                | Tool::CollectFiducials
                 | Tool::ApertureLibrary
                 | Tool::Collect
                 | Tool::Apply
@@ -366,7 +370,7 @@ const STENCIL_FACTORY: Factory = Factory {
     order: concat!(
         "undo,redo,separator,move,copy,rotate,mirror,delete,separator,",
         "origins,measure,align,trim_line,separator,generate_paste,",
-        "stencil_aperture,aperture_library,collect,apply,save_recipe,labels"
+        "fiducial_layer,collect_fiducials,stencil_aperture,aperture_library,collect,apply,save_recipe,labels"
     ),
     hidden: "new,save,open,import,fit,fit_window,new_aperture",
 };
@@ -905,6 +909,8 @@ const fn tool_key(tool: Tool) -> &'static str {
         Tool::Collect => "collect",
         Tool::NewAperture => "new_aperture",
         Tool::StencilAperture => "stencil_aperture",
+        Tool::FiducialLayer => "fiducial_layer",
+        Tool::CollectFiducials => "collect_fiducials",
         Tool::ApertureLibrary => "aperture_library",
         Tool::NewFootprint => "new_footprint",
         Tool::Apply => "apply",
@@ -967,6 +973,8 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::DeleteTabs
         | Tool::NewAperture
         | Tool::StencilAperture
+        | Tool::FiducialLayer
+        | Tool::CollectFiducials
         | Tool::ApertureLibrary
         | Tool::Collect
         | Tool::Apply => "output",

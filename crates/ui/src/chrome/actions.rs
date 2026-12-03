@@ -93,6 +93,8 @@ impl Shell {
             // Stencil's opening is built over pads the operator picks afterwards:
             // the command comes first, the pads second, the right button last.
             Tool::StencilAperture => self.arm_command(Command::StencilAperture),
+            Tool::FiducialLayer => self.arm_fiducial_layer(),
+            Tool::CollectFiducials => self.begin_collect_fiducials(),
             Tool::ApertureLibrary => self.editors.aperture_state.manager_open = true,
             Tool::NewFootprint => self.editors.show_footprint_editor = true,
             Tool::Apply => {

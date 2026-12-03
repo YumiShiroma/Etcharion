@@ -46,6 +46,8 @@ pub(crate) enum Command {
     Trim(TrimMode),
     /// Collect copper pads and open the stencil aperture on them.
     StencilAperture,
+    /// Collect pad flashes onto the stencil's fiducial layer.
+    CollectFiducials,
 }
 
 impl Command {
@@ -69,6 +71,7 @@ impl Command {
         Self::Trim(TrimMode::Object),
         Self::Trim(TrimMode::Line),
         Self::StencilAperture,
+        Self::CollectFiducials,
     ];
 
     /// The waiting state the picking loop and the status line share.
@@ -89,6 +92,7 @@ impl Command {
             Self::Via => Pending::Via,
             Self::Trim(mode) => Pending::Trim(mode),
             Self::StencilAperture => Pending::StencilAperture,
+            Self::CollectFiducials => Pending::CollectFiducials,
         }
     }
 }
@@ -111,6 +115,7 @@ impl From<Pending> for Command {
             Pending::Via => Self::Via,
             Pending::Trim(mode) => Self::Trim(mode),
             Pending::StencilAperture => Self::StencilAperture,
+            Pending::CollectFiducials => Self::CollectFiducials,
         }
     }
 }
@@ -296,6 +301,7 @@ pub(crate) fn refusal(command: Pending, count: usize) -> Option<&'static str> {
         // The window needs at least one pad; the command stays armed so the
         // missing click can still land.
         Pending::StencilAperture if count == 0 => Some("stencil-aperture-empty"),
+        Pending::CollectFiducials if count == 0 => Some("fiducial-needs-flash"),
         Pending::Via if count != 1 => Some("via-needs-selection"),
         Pending::Connect if count != 2 => Some("connect-two"),
         Pending::Trim(TrimMode::Object) if count != 1 => Some("cut-needs-trace"),
@@ -321,6 +327,9 @@ pub(crate) fn accepts(command: Pending, kind: ObjectKind, layer: LayerClass) -> 
                 && matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
         }
         Pending::QuickPart | Pending::Via => kind == ObjectKind::Flash,
+        // The fiducial collection copies the pad's own aperture, so only a
+        // flash can join; a trace or a pour would name no opening to copy.
+        Pending::CollectFiducials => kind == ObjectKind::Flash,
         Pending::Trim(TrimMode::Object) => matches!(
             kind,
             ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
@@ -346,6 +355,7 @@ pub(crate) fn accepts(command: Pending, kind: ObjectKind, layer: LayerClass) -> 
 pub(crate) const fn refusal_key(command: Pending) -> &'static str {
     match command {
         Pending::StencilAperture => "stencil-aperture-needs-pad",
+        Pending::CollectFiducials => "fiducial-needs-flash",
         Pending::QuickPart => "quick-needs-flash",
         Pending::Via => "via-needs-selection",
         Pending::Trim(TrimMode::Object) => "cut-needs-trace",
@@ -529,6 +539,30 @@ mod tests {
     }
 
     #[test]
+    fn the_fiducial_collection_takes_flashes_and_refuses_the_rest() {
+        let copper = outer(LayerSide::Top);
+        assert!(accepts(
+            Pending::CollectFiducials,
+            ObjectKind::Flash,
+            copper
+        ));
+        assert!(!accepts(
+            Pending::CollectFiducials,
+            ObjectKind::Trace,
+            copper
+        ));
+        assert_eq!(
+            refusal(Pending::CollectFiducials, 0),
+            Some("fiducial-needs-flash")
+        );
+        assert_eq!(refusal(Pending::CollectFiducials, 1), None);
+        assert_eq!(
+            refusal_key(Pending::CollectFiducials),
+            "fiducial-needs-flash"
+        );
+    }
+
+    #[test]
     fn an_empty_stencil_aperture_is_refused_and_a_collected_pad_is_not() {
         assert_eq!(
             refusal(Pending::StencilAperture, 0),
@@ -588,6 +622,7 @@ mod tests {
             Pending::Trim(TrimMode::Object),
             Pending::Trim(TrimMode::Line),
             Pending::StencilAperture,
+            Pending::CollectFiducials,
         ] {
             match pending {
                 Pending::Trim(mode) => assert!(TrimMode::ALL.contains(&mode)),
@@ -604,7 +639,8 @@ mod tests {
                 | Pending::Connect
                 | Pending::Net
                 | Pending::Via
-                | Pending::StencilAperture => {}
+                | Pending::StencilAperture
+                | Pending::CollectFiducials => {}
             }
         }
         assert_ne!(

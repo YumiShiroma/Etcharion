@@ -493,6 +493,8 @@ impl Tool {
         match self {
             Tool::GeneratePaste => Icon::Generate,
             Tool::NewAperture | Tool::StencilAperture => Icon::Aperture,
+            Tool::FiducialLayer => Icon::Aperture,
+            Tool::CollectFiducials => Icon::Collect,
             Tool::ApertureLibrary => Icon::Library,
             Tool::Collect => Icon::Collect,
             Tool::Apply => Icon::Apply,
@@ -558,6 +560,8 @@ fn tool_hint(tool: Tool) -> &'static str {
         Tool::GeneratePaste => "tool-hint-generate-paste",
         Tool::NewAperture => "tool-hint-new-aperture",
         Tool::StencilAperture => "tool-hint-stencil-aperture",
+        Tool::FiducialLayer => "tool-hint-fiducial-layer",
+        Tool::CollectFiducials => "tool-hint-collect-fiducials",
         Tool::ApertureLibrary => "tool-hint-aperture-library",
         Tool::Collect => "tool-hint-collect",
         Tool::Apply => "tool-hint-apply",

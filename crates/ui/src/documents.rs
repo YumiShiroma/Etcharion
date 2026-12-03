@@ -81,6 +81,8 @@ pub(crate) struct Documents {
     pub(crate) source_view: Option<ViewSnapshot>,
     /// Panel geometry, kept only while it is small enough to be worth it.
     pub(crate) panel_view: Option<ViewSnapshot>,
+    /// The stencil fiducial source question and the session's answer.
+    pub(crate) fiducials: crate::fiducials::FiducialUi,
 }
 
 /// Scene, picking tree and layer rows of a document that is not in front.

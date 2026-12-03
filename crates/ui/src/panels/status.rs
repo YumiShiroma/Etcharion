@@ -130,6 +130,38 @@ impl Shell {
         }
     }
 
+    /// The Board/Panel question the fiducial collection asks once a session.
+    ///
+    /// A built panel is a derived document; its fiducial layer lives on the
+    /// source. The row names both views so the answer is a click, not a guess,
+    /// and the same answer is reused until the session ends.
+    fn fiducial_source_row(&mut self, ui: &mut egui::Ui) {
+        if !self.ui.documents.fiducials.asking {
+            return;
+        }
+        let question = self.localizer.tr("fiducial-source-question");
+        let board = self.localizer.tr("fiducial-source-board");
+        let panel = self.localizer.tr("fiducial-source-panel");
+        let mut answer = None;
+        ui.separator();
+        ui.horizontal(|ui| {
+            ui.label(
+                egui::RichText::new(question)
+                    .size(10.0)
+                    .color(self.theme.warn()),
+            );
+            if ui.small_button(board).clicked() {
+                answer = Some(crate::fiducials::FiducialSource::Board);
+            }
+            if ui.small_button(panel).clicked() {
+                answer = Some(crate::fiducials::FiducialSource::Panel);
+            }
+        });
+        if let Some(source) = answer {
+            self.answer_fiducial_source(source);
+        }
+    }
+
     /// The thin status line: selection, the armed command and the DFM state.
     ///
     /// The coordinates and the view controls live in the Coords panel above;
@@ -139,6 +171,7 @@ impl Shell {
             self.status_selection(ui);
             self.hover_hint(ui);
         });
+        self.fiducial_source_row(ui);
         self.stage_status(ui);
         if let Some(pending) = self.pending {
             ui.separator();
@@ -261,6 +294,7 @@ impl Shell {
             Pending::Via => "action-via",
             Pending::Trim(_) => "action-trim",
             Pending::StencilAperture => "action-stencil-aperture",
+            Pending::CollectFiducials => "action-collect-fiducials",
         };
         // The armed command names itself, then says what it still waits
         // for and how the set is finished.

@@ -577,9 +577,12 @@ impl Shell {
             // ends, so a later arm starts from a clean click.
             self.pending = None;
             self.leave_trim();
-        } else if self.pending == Some(Pending::StencilAperture) {
-            // The opening was never built, so the collected pads have no use
-            // left: the tool and the set leave together.
+        } else if matches!(
+            self.pending,
+            Some(Pending::StencilAperture | Pending::CollectFiducials)
+        ) {
+            // The tool was never run, so the collected set has no use left:
+            // the tool and its picks leave together.
             self.pending = None;
             self.clear_selection();
         } else if self.pending.is_some() {

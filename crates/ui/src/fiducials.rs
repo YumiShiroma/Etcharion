@@ -1,0 +1,158 @@
+//! The stencil's fiducial layer and the collection that fills it.
+//!
+//! The layer belongs to the source board, so it is saved with the project and
+//! every later panel build copies it. A collection made while the built panel is
+//! in front therefore writes the source, not the derived document: the picks are
+//! mapped back through the panel instance before the source is brought forward.
+
+use crate::documents::DocumentId;
+use crate::*;
+
+/// Which view the collection picks flashes from.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FiducialSource {
+    /// The source board's own view.
+    Board,
+    /// The built panel, mapped back to the source instance.
+    Panel,
+}
+
+/// The source question and its answer, kept for the session.
+#[derive(Default)]
+pub(crate) struct FiducialUi {
+    /// Whether the Board/Panel question is waiting for its answer.
+    pub(crate) asking: bool,
+    /// The answer, once asked. `None` means the session has not asked yet.
+    pub(crate) source: Option<FiducialSource>,
+}
+
+impl Shell {
+    /// Creates the fiducial layer when needed and makes it the drawing layer.
+    ///
+    /// A layer is source data: while the panel is in front the source is
+    /// brought forward first, so the row and every later build agree on where
+    /// the layer lives.
+    pub(crate) fn arm_fiducial_layer(&mut self) {
+        if crate::documents::panel_in_front(self.ui.documents.active) {
+            self.switch_document(DocumentId::Source);
+        }
+        if self.panel_read_only() {
+            return;
+        }
+        let index = etcharion_ops::ensure_fiducial_layer(&mut self.board, &mut self.history);
+        self.select_fiducial_layer(index);
+        let name = self
+            .board
+            .layers
+            .get(index)
+            .map_or_else(String::new, |layer| layer.name.clone());
+        self.saved = Some(
+            self.localizer
+                .tr_args("fiducial-layer-exists", &[("name", name)]),
+        );
+        self.rebuild();
+    }
+
+    /// Starts the collection, asking where to pick when a panel is in front.
+    pub(crate) fn begin_collect_fiducials(&mut self) {
+        if crate::documents::panel_in_front(self.ui.documents.active)
+            && self.ui.documents.fiducials.source.is_none()
+        {
+            self.ui.documents.fiducials.asking = true;
+            return;
+        }
+        let source = self
+            .ui
+            .documents
+            .fiducials
+            .source
+            .unwrap_or(FiducialSource::Board);
+        self.start_fiducial_collection(source);
+    }
+
+    /// Answers the Board/Panel question and arms the collection.
+    pub(crate) fn answer_fiducial_source(&mut self, source: FiducialSource) {
+        self.ui.documents.fiducials.asking = false;
+        self.ui.documents.fiducials.source = Some(source);
+        self.start_fiducial_collection(source);
+    }
+
+    /// Brings the picked view forward and arms the collection.
+    fn start_fiducial_collection(&mut self, source: FiducialSource) {
+        if source == FiducialSource::Board
+            && crate::documents::panel_in_front(self.ui.documents.active)
+        {
+            self.switch_document(DocumentId::Source);
+        }
+        self.arm_command(Command::CollectFiducials);
+    }
+
+    /// Copies the collected flashes onto the source board's fiducial layer.
+    pub(crate) fn collect_fiducial_picks(&mut self) {
+        let picks = self.picks().targets();
+        if crate::documents::panel_in_front(self.ui.documents.active) {
+            self.collect_fiducials_from_panel(&picks);
+        } else {
+            let report =
+                etcharion_ops::collect_fiducials(&mut self.board, &mut self.history, &picks);
+            self.report_fiducials(report);
+        }
+    }
+
+    /// Maps panel picks back to the source, then shows the source when it gained
+    /// objects.
+    fn collect_fiducials_from_panel(&mut self, picks: &[(usize, usize)]) {
+        let spec = self
+            .ui
+            .documents
+            .built_spec
+            .clone()
+            .unwrap_or_else(|| self.editors.panel_spec.clone());
+        let Some(mut source) = self.ui.documents.source.take() else {
+            return;
+        };
+        let report = etcharion_ops::collect_fiducials_from_panel(
+            &mut source,
+            &self.board,
+            &spec,
+            &mut self.history,
+            picks,
+        );
+        self.ui.documents.source = Some(source);
+        if report.added == 0 {
+            self.report_fiducials(report);
+            return;
+        }
+        // The layer was written on the source; the panel parked by the switch
+        // predates it and is rebuilt by the next Build.
+        self.switch_document(DocumentId::Source);
+        self.report_fiducials(report);
+    }
+
+    /// Makes the layer the drawing row and reports the collection.
+    fn report_fiducials(&mut self, report: etcharion_ops::FiducialReport) {
+        if let Some(index) = etcharion_ops::fiducial_layer(&self.board) {
+            self.select_fiducial_layer(index);
+        }
+        self.saved = Some(self.localizer.tr_args(
+            "fiducial-collected",
+            &[
+                ("added", report.added.to_string()),
+                ("skipped", report.skipped.to_string()),
+            ],
+        ));
+        self.clear_selection();
+        self.rebuild();
+    }
+
+    /// Selects and shows one layer row.
+    fn select_fiducial_layer(&mut self, index: usize) {
+        self.active_layer = Some(index);
+        self.layer_selection.clear();
+        self.layer_selection.insert(index);
+        if let Some(row) = self.layers.get_mut(index) {
+            row.visible = true;
+        }
+        self.remember_layer_visibility();
+    }
+}

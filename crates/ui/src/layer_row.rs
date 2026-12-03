@@ -198,14 +198,18 @@ impl LayerRow {
 
 /// Whether a layer belongs to the stencil scope.
 ///
-/// Copper and paste on the two outer sides, plus the board outline: the set the
-/// Stencil layer table and the stencil export share, so a drill layer can never
-/// be ticked into a stencil order.
-pub(crate) fn in_stencil_scope(kind: LayerKind, side: Option<etcharion_model::LayerSide>) -> bool {
-    match kind {
+/// Copper and paste on the two outer sides, plus the board outline, plus the
+/// fiducial layer the stencil is registered with. The set the Stencil layer
+/// table and the stencil export share, so a drill layer can never be ticked into
+/// a stencil order.
+pub(crate) fn in_stencil_scope(ty: etcharion_model::LayerType) -> bool {
+    if ty == etcharion_model::LayerType::Fiducial {
+        return true;
+    }
+    match ty.kind() {
         LayerKind::Outline => true,
         LayerKind::Copper | LayerKind::Paste => matches!(
-            side,
+            ty.side(),
             Some(etcharion_model::LayerSide::Top | etcharion_model::LayerSide::Bottom)
         ),
         _ => false,
@@ -227,7 +231,7 @@ impl LayerRow {
     /// outline is not paste, but the stencil is aligned to the board it is cut
     /// for, so its cut edge stays visible.
     pub(crate) fn on_stencil(&self) -> bool {
-        in_stencil_scope(self.kind(), self.ty.side())
+        in_stencil_scope(self.ty)
     }
 
     /// Whether this is the board outline, the cut edge of the job.

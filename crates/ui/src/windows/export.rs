@@ -286,9 +286,7 @@ impl Shell {
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, layer)| {
-                !stencil || crate::layer_row::in_stencil_scope(layer.kind(), layer.ty.side())
-            })
+            .filter(|(_, layer)| !stencil || crate::layer_row::in_stencil_scope(layer.ty))
             .map(|(index, _)| index)
             .collect()
     }
@@ -342,11 +340,7 @@ impl Shell {
                         .enumerate()
                         .filter(|(_, layer)| {
                             layer.kind() == *kind
-                                && (!stencil
-                                    || crate::layer_row::in_stencil_scope(
-                                        layer.kind(),
-                                        layer.ty.side(),
-                                    ))
+                                && (!stencil || crate::layer_row::in_stencil_scope(layer.ty))
                         })
                         .map(|(index, _)| index)
                         .collect::<Vec<_>>();

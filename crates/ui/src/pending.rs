@@ -81,6 +81,7 @@ impl Shell {
                 self.open_stencil_aperture(pads);
                 self.clear_selection();
             }
+            Pending::CollectFiducials => self.collect_fiducial_picks(),
         }
     }
 }

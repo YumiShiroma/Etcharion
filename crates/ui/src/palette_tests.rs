@@ -24,6 +24,7 @@ fn commands_of(action: PaletteAction) -> Vec<Command> {
                 ]
             }
             RibbonAction::Tool(Tool::StencilAperture) => vec![Command::StencilAperture],
+            RibbonAction::Tool(Tool::CollectFiducials) => vec![Command::CollectFiducials],
             _ => Vec::new(),
         },
         _ => Vec::new(),

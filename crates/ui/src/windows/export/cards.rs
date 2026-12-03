@@ -157,7 +157,7 @@ pub(super) fn export_selection(board: &Board, scope: &str) -> Vec<bool> {
     board
         .layers
         .iter()
-        .map(|layer| crate::layer_row::in_stencil_scope(layer.kind(), layer.ty.side()))
+        .map(|layer| crate::layer_row::in_stencil_scope(layer.ty))
         .collect()
 }
 

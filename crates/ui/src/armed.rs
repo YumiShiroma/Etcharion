@@ -118,7 +118,8 @@ pub(crate) fn cursor(armed: Option<Armed>, dragging_move: bool) -> Option<egui::
             | Pending::Connect
             | Pending::Net
             | Pending::Via
-            | Pending::StencilAperture,
+            | Pending::StencilAperture
+            | Pending::CollectFiducials,
         ) => egui::CursorIcon::Crosshair,
         Armed::Trace | Armed::Polygon | Armed::Round | Armed::Text => egui::CursorIcon::Crosshair,
     };

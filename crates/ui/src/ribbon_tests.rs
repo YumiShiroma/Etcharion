@@ -105,6 +105,8 @@ const STENCIL_ORDER: &[&str] = &[
     "trim_line",
     "separator",
     "generate_paste",
+    "fiducial_layer",
+    "collect_fiducials",
     "stencil_aperture",
     "aperture_library",
     "collect",
