@@ -161,14 +161,15 @@ impl Shell {
 
                 self.move_tool(&response, rect, pixels_per_point);
 
-                if self.armed() == Some(Armed::Move) && over_canvas {
-                    // Grabbing while dragging, Move over the selection, and the
-                    // plain pointer elsewhere: there a drag selects instead.
-                    if self.cursor.move_from.is_some() {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
-                    } else if self.cursor.raw.is_some_and(|raw| self.over_selection(raw)) {
-                        ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
-                    }
+                // The armed tool names the pointer: one table for a pick, a cut,
+                // a measure, a placement, a move and a panel's tab tool. The
+                // move tool keeps grabbing through a drag that leaves the
+                // canvas, because the gesture still owns the pointer.
+                let dragging_move = self.cursor.move_from.is_some();
+                if (over_canvas || dragging_move)
+                    && let Some(icon) = crate::armed::cursor(self.armed(), dragging_move)
+                {
+                    ui.ctx().set_cursor_icon(icon);
                 }
 
                 self.paint_board(ui, rect);

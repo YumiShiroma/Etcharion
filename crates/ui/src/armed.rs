@@ -7,6 +7,8 @@
 //! the fields in; with [`Shell::disarm_all`](crate::Shell) in force only one
 //! flag is ever set.
 
+use eframe::egui;
+
 use crate::{Armed, OriginKind, Pending, panels::PanelTool};
 
 /// Which click owners are currently armed.
@@ -89,6 +91,40 @@ impl Owners {
     }
 }
 
+/// The pointer a canvas owner shows while it owns the next click.
+///
+/// One table for every surface: a pick, a cut, a measure or an origin names a
+/// crosshair, a placement copies, the move tool moves and grabs, and a built
+/// panel's tab tool points. `None` is a plain pick, which keeps the arrow.
+pub(crate) fn cursor(armed: Option<Armed>, dragging_move: bool) -> Option<egui::CursorIcon> {
+    let icon = match armed? {
+        Armed::Panel(_) => egui::CursorIcon::PointingHand,
+        Armed::Move if dragging_move => egui::CursorIcon::Grabbing,
+        Armed::Move => egui::CursorIcon::Move,
+        Armed::Flash | Armed::LibraryPlace => egui::CursorIcon::Copy,
+        Armed::Measure | Armed::TrimObject | Armed::Origin(_) => egui::CursorIcon::Crosshair,
+        Armed::Pending(Pending::Delete | Pending::DeletePart | Pending::Trim(_)) => {
+            egui::CursorIcon::Crosshair
+        }
+        Armed::Pending(
+            Pending::Copy
+            | Pending::Rotate(_)
+            | Pending::MirrorX
+            | Pending::MirrorY
+            | Pending::DrawFlash
+            | Pending::Oversize
+            | Pending::Align
+            | Pending::QuickPart
+            | Pending::Connect
+            | Pending::Net
+            | Pending::Via
+            | Pending::StencilAperture,
+        ) => egui::CursorIcon::Crosshair,
+        Armed::Trace | Armed::Polygon | Armed::Round | Armed::Text => egui::CursorIcon::Crosshair,
+    };
+    Some(icon)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,5 +172,61 @@ mod tests {
     #[test]
     fn nothing_armed_is_a_plain_pick() {
         assert_eq!(Owners::default().armed(), None);
+    }
+
+    #[test]
+    fn every_armed_state_names_a_cursor() {
+        for owner in OWNERS {
+            let icon = cursor(Some(owner), false).expect("an armed owner keeps the plain arrow");
+            assert_ne!(
+                icon,
+                egui::CursorIcon::Default,
+                "{owner:?} fell back to the plain arrow"
+            );
+        }
+        assert_eq!(cursor(None, false), None, "a plain pick keeps the arrow");
+    }
+
+    #[test]
+    fn the_cursor_table_names_each_family() {
+        for tool in PanelTool::ALL {
+            assert_eq!(
+                cursor(Some(Armed::Panel(tool)), false),
+                Some(egui::CursorIcon::PointingHand),
+                "{tool:?}"
+            );
+        }
+        for owner in [
+            Armed::Measure,
+            Armed::TrimObject,
+            Armed::Origin(OriginKind::Grid),
+            Armed::Pending(Pending::Delete),
+            Armed::Pending(Pending::Trim(crate::TrimMode::Line)),
+            Armed::Trace,
+            Armed::Polygon,
+            Armed::Round,
+            Armed::Text,
+        ] {
+            assert_eq!(
+                cursor(Some(owner), false),
+                Some(egui::CursorIcon::Crosshair),
+                "{owner:?}"
+            );
+        }
+        for owner in [Armed::Flash, Armed::LibraryPlace] {
+            assert_eq!(
+                cursor(Some(owner), false),
+                Some(egui::CursorIcon::Copy),
+                "{owner:?}"
+            );
+        }
+        assert_eq!(
+            cursor(Some(Armed::Move), false),
+            Some(egui::CursorIcon::Move)
+        );
+        assert_eq!(
+            cursor(Some(Armed::Move), true),
+            Some(egui::CursorIcon::Grabbing)
+        );
     }
 }
