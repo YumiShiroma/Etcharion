@@ -363,3 +363,19 @@ fn a_2x2_panel_yields_two_hits_in_one_section_strip() {
     let x: Vec<f32> = view.section.hits().iter().map(|hit| hit.centre).collect();
     assert_ne!(x[0], x[1], "both instances appear at their own x");
 }
+
+#[test]
+fn a_dense_stack_does_not_let_its_labels_overlap() {
+    // Twenty-seven rows in 420 points: the bands are a few points tall, so the
+    // labels march down in a column and never touch.
+    let centres: Vec<f32> = (0..27).map(|index| 10.0 + index as f32 * 4.4).collect();
+    let positions = super::super::section::label_positions(&centres, 0.0, 420.0);
+    assert_eq!(positions.len(), centres.len());
+    for pair in positions.windows(2) {
+        assert!(
+            pair[1] - pair[0] >= 11.0 - 0.01,
+            "labels {pair:?} are closer than their line height"
+        );
+    }
+    assert!(positions[0] >= 6.0 && positions[26] <= 414.0);
+}

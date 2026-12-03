@@ -225,9 +225,35 @@ fn paint_bands(painter: &egui::Painter, strip: egui::Rect, view: &StackupView, h
             egui::Stroke::new(BAND_EDGE, view.bands[index].edge),
         );
     }
-    for (band_rect, band) in rects.iter().zip(&view.bands) {
-        paint_labels(painter, *band_rect, band);
+    // A 0.035 mm band is a few points tall, so labels at the band centres
+    // overlap each other and the header. They are laid out as a column with a
+    // minimum spacing and joined to their band by a short leader instead.
+    let centres: Vec<f32> = rects.iter().map(|rect| rect.center().y).collect::<Vec<_>>();
+    let positions = label_positions(&centres, strip.top(), strip.bottom());
+    for ((band_rect, band), y) in rects.iter().zip(&view.bands).zip(positions) {
+        paint_labels(painter, strip, *band_rect, band, y);
     }
+}
+
+/// Where each label goes: its band centre when there is room, pushed down (and
+/// then up) so that no two labels are closer than [`LABEL_SPACING`].
+pub(super) fn label_positions(centres: &[f32], top: f32, bottom: f32) -> Vec<f32> {
+    const LABEL_SPACING: f32 = 11.0;
+    let mut positions = Vec::with_capacity(centres.len());
+    let mut previous = f32::NEG_INFINITY;
+    for centre in centres {
+        let y = centre.max(previous + LABEL_SPACING).max(top + 6.0);
+        positions.push(y);
+        previous = y;
+    }
+    // A dense stack can push the last label past the strip; the backward pass
+    // pulls the column up without breaking the spacing.
+    let mut ceiling = bottom - 6.0;
+    for y in positions.iter_mut().rev() {
+        *y = y.min(ceiling);
+        ceiling = *y - LABEL_SPACING;
+    }
+    positions
 }
 
 /// The strip's frame, drawn over the bands so a thin row still ends cleanly.
@@ -241,23 +267,35 @@ fn paint_frame(painter: &egui::Painter, strip: egui::Rect) {
 }
 
 /// One band's thickness and material on the right edge.
-fn paint_labels(painter: &egui::Painter, band_rect: egui::Rect, band: &Band) {
-    let middle = band_rect.center().y;
-    let right = egui::pos2(band_rect.right() + LABEL_GAP, middle);
+fn paint_labels(
+    painter: &egui::Painter,
+    strip: egui::Rect,
+    band_rect: egui::Rect,
+    band: &Band,
+    y: f32,
+) {
+    let right = egui::pos2(strip.right() + LABEL_GAP, y);
+    // Only the thickness is printed on a dense stack; the material is repeated
+    // on every second row and stays in the table, where it is readable.
     painter.text(
-        right - egui::vec2(0.0, 4.5),
+        right,
         egui::Align2::LEFT_CENTER,
         band.thickness.as_str(),
-        egui::FontId::monospace(9.5),
+        egui::FontId::monospace(9.0),
         TEXT,
     );
-    painter.text(
-        right + egui::vec2(0.0, 5.5),
-        egui::Align2::LEFT_CENTER,
-        band.material.as_str(),
-        egui::FontId::proportional(8.0),
-        FAINT,
-    );
+    // A short leader keeps the label tied to its band when the column had to
+    // move away from the band centre.
+    let middle = band_rect.center().y;
+    if (middle - y).abs() > 1.5 {
+        painter.line_segment(
+            [
+                egui::pos2(strip.right(), middle),
+                egui::pos2(strip.right() + LABEL_GAP - 2.0, y),
+            ],
+            egui::Stroke::new(0.5, FAINT),
+        );
+    }
 }
 
 /// The merged gaps on the line: one fill and one wall on each side.
