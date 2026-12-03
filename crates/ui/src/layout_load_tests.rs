@@ -193,3 +193,15 @@ fn a_save_keeps_the_generation_before_it_beside_the_file() {
         "the new settings were not written"
     );
 }
+
+#[test]
+fn a_legacy_grid_origin_is_read_once_and_never_written() {
+    let layout: Layout = serde_json::from_value(serde_json::json!({ "origin_mm": [12.0, 34.0] }))
+        .expect("an old layout still opens");
+    assert_eq!(layout.origin_mm, [12.0, 34.0]);
+    let written = serde_json::to_value(&layout).expect("the layout is written");
+    assert!(
+        written.get("origin_mm").is_none(),
+        "the field is not saved again"
+    );
+}

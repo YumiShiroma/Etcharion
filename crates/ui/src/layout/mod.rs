@@ -98,8 +98,11 @@ pub struct Layout {
     /// File revision.
     #[serde(default)]
     pub version: u32,
-    /// Grid and coordinate origin in millimetres.
-    #[serde(default)]
+    /// Grid origin saved by a layout older than the board's own origins, in
+    /// millimetres. Read once, never written: the origin lives in the board and
+    /// is saved with the project, so rewriting this field kept resurrecting a
+    /// datum the operator had already reset.
+    #[serde(default, skip_serializing)]
     pub origin_mm: [f32; 2],
     /// Pointer profile: mouse or touchpad.
     #[serde(default)]

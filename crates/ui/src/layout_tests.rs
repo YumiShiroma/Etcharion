@@ -561,7 +561,6 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "mode",
     "panel_spec",
     "version",
-    "origin_mm",
     "input",
     "pointer_helper",
     "zoom_anchor",
