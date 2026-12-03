@@ -290,29 +290,24 @@ fn the_trim_tool_is_applicable_in_all_four_modes() {
 }
 
 #[test]
-fn dfm_lists_trim_and_both_of_its_modes_arm_there() {
+fn the_trim_row_lights_for_whichever_gesture_owns_the_click() {
+    use crate::chrome::toolbar::armed_action;
     let trim = RibbonAction::Tool(Tool::Trim);
-    assert!(trim.applies(Mode::Dfm));
-    assert!(actions(&default_order(Mode::Dfm)).contains(&trim));
     for mode in TrimMode::ALL {
-        assert_eq!(
-            crate::Command::Trim(mode).pending(),
-            crate::Pending::Trim(mode),
-            "{mode:?} arms the one Trim command"
-        );
         assert!(
-            trim.applies(Mode::Dfm),
-            "Trim is skipped in DFM in {mode:?}"
+            armed_action(trim, Some(Armed::Pending(Pending::Trim(mode)))),
+            "Trim is dark while its {mode:?} gesture is armed"
         );
     }
-    assert_eq!(
-        TrimMode::default_for(Mode::Dfm),
-        TrimMode::Object,
-        "DFM opens on one finding's trace"
+    assert!(
+        armed_action(trim, Some(Armed::TrimObject)),
+        "the object cut's form owns the click after its command ends"
     );
-    for mode in [Mode::Cam, Mode::Panelize, Mode::Stencil] {
-        assert_eq!(TrimMode::default_for(mode), TrimMode::Line);
-    }
+    assert!(!armed_action(trim, None), "Trim is lit with nothing armed");
+    assert!(
+        !armed_action(trim, Some(Armed::Move)),
+        "another owner must not light Trim"
+    );
 }
 
 #[test]

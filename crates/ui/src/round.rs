@@ -117,6 +117,9 @@ impl Default for RoundUi {
 impl Shell {
     /// Arms one of the round tools on the selection's layer, or the active one.
     pub(crate) fn arm_round(&mut self, kind: RoundKind) {
+        if self.panel_read_only() {
+            return;
+        }
         let tool = crate::tool_strip::StripTool::from_round(kind);
         let Some(armed) = crate::draw::arm(
             &self.board,
@@ -130,12 +133,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr("round-needs-layer"));
             return;
         };
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_flash_place();
-        self.leave_library_place();
-        self.pending = None;
-        self.cancel_move();
+        self.disarm_all();
         self.ui.round = RoundUi {
             kind,
             layer: Some(armed.layer),
@@ -143,7 +141,6 @@ impl Shell {
             width_mm: armed.width_mm,
             aperture: armed.aperture,
         };
-        self.tool_mode = ToolMode::Select;
         self.saved = Some(self.round_status());
         self.refresh_overlay();
     }

@@ -180,7 +180,7 @@ impl Shell {
         if let Some(first) = self.measure.first().copied() {
             let second = match self.measure.get(1) {
                 Some(second) => Some(*second),
-                None if self.tool_mode == ToolMode::Measure => self.cursor.world,
+                None if self.armed() == Some(Armed::Measure) => self.cursor.world,
                 None => None,
             };
             if let Some(second) = second {

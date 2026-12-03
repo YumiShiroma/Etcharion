@@ -70,6 +70,9 @@ pub(crate) fn available(mode: Mode) -> bool {
 impl Shell {
     /// Arms the tool on the selection's layer, or the active one.
     pub(crate) fn arm_flash_place(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let layer = self
             .selection
             .map(|hit| hit.layer)
@@ -79,6 +82,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("flash-needs-layer"));
             return;
         };
+        // One tool at a time: a draw gesture, a command or another placement
+        // must not keep the clicks the flash strip now describes.
+        self.disarm_all();
         let mut flash = FlashPlace {
             layer: Some(layer),
             code: None,
@@ -88,17 +94,10 @@ impl Shell {
         flash.adopt(&self.board.layers[layer], remembered);
         let adopted = flash.code;
         self.ui.flash = flash;
-        // One tool at a time: a draw gesture must not keep the clicks the
-        // flash strip now describes.
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_library_place();
         // The D-code list is the fourth panel's Apertures tab: show it, and the
         // right stack if the user had collapsed it.
         self.menus.table_tab = 1;
         self.layout.right.collapsed = false;
-        self.tool_mode = ToolMode::Select;
         self.saved = Some(if remembered.is_some() && adopted.is_none() {
             self.localizer.tr("strip-flash-fallback")
         } else {

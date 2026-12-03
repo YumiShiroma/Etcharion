@@ -199,24 +199,18 @@ impl Shell {
     /// Changes mode and brings the document that mode belongs to in front.
     pub(crate) fn set_mode(&mut self, mode: Mode) {
         if self.mode != mode {
+            // A mode change leaves every owner of the next click first: a
+            // flash, text, trace, polygon, round or library arm made in CAM
+            // writes to layers the new mode hides.
+            self.disarm_all();
             // The Trim tool starts in the gesture its mode is for: one object
-            // in DFM, a line in the three manufacturing modes. A mode switch
+            // in DFM, a line in the three manufacturing modes. The mode switch
             // drops the clicked ends and the arm rather than carrying one
             // mode's gesture into another.
             self.ui.trim.mode = TrimMode::default_for(mode);
             self.ui.trim.clear();
             self.leave_trim_object();
             self.ui.trim_object.open = false;
-            if matches!(self.pending, Some(Pending::Trim(_))) {
-                self.pending = None;
-            }
-            if mode == Mode::Dfm {
-                // DFM is a report: a measurement armed in CAM would keep
-                // consuming clicks and draw into the checklist column, which
-                // has rows for findings and none for a distance. The tool and
-                // its dashed line leave together.
-                self.leave_measure();
-            }
             if mode == Mode::Stencil {
                 // Stencil draws no parts and lists none: a highlight or a list
                 // left open from CAM would name something the mode cannot show.
@@ -242,29 +236,7 @@ impl Shell {
     /// Called when the panel takes the front: a dialog left open from CAM would
     /// otherwise keep its Apply pointed at the derived board.
     pub(crate) fn leave_editing(&mut self) {
-        self.pending = None;
-        self.cancel_move();
-        if self.ui.flash.armed() {
-            self.leave_flash_place();
-        }
-        if self.ui.library_place.armed() {
-            self.leave_library_place();
-        }
-        if self.ui.text.layer.is_some() {
-            self.leave_text_tool();
-        }
-        if self.polygon_armed() {
-            self.leave_polygon();
-        }
-        if self.round_armed() {
-            self.leave_round();
-        }
-        if self.trace_armed() {
-            self.leave_trace();
-        }
-        self.ui.text = windows::TextUi::default();
-        self.ui.trim_object.open = false;
-        self.leave_trim_object();
+        self.disarm_all();
         self.ui.oversize.open = false;
         self.ui.align.open = false;
         self.ui.quick.open = false;
@@ -293,6 +265,9 @@ impl Shell {
         ) {
             self.cancel_panel_tool();
         }
+        // A switch leaves every owner in both directions: a trace or a library
+        // placement armed on one board must not write to the other.
+        self.disarm_all();
         if target == DocumentId::Panel {
             self.leave_editing();
         }

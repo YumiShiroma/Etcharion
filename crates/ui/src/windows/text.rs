@@ -45,6 +45,9 @@ impl Default for TextUi {
 impl Shell {
     /// Arms the tool on the selection's layer, or the active one.
     pub(crate) fn arm_text_tool(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let layer = self
             .selection
             .map(|hit| hit.layer)
@@ -54,20 +57,19 @@ impl Shell {
             self.saved = Some(self.localizer.tr("text-needs-layer"));
             return;
         };
-        self.leave_library_place();
+        self.disarm_all();
         self.ui.text = TextUi {
             layer: Some(layer),
             ..TextUi::default()
         };
-        self.tool_mode = ToolMode::Select;
         self.saved = Some(self.text_status().unwrap_or_default());
     }
 
     /// Leaves the tool without touching the board.
+    ///
+    /// The dialog is part of the arm: it closes with the tool, even when the
+    /// layer was already dropped by another path.
     pub(crate) fn leave_text_tool(&mut self) {
-        if self.ui.text.layer.is_none() {
-            return;
-        }
         self.ui.text = TextUi::default();
     }
 

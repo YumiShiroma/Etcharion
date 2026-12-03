@@ -57,16 +57,15 @@ fn progress_is_clamped_and_monotonic() {
 }
 
 #[test]
-fn the_same_progress_gives_the_same_frame() {
-    for clip in HelpClip::ALL {
-        for progress in [0.0, 0.13, 0.5, 0.77, 1.0] {
-            assert_eq!(
-                clip.state(progress),
-                clip.state(progress),
-                "{clip:?} at {progress}"
-            );
-        }
-    }
+fn the_stencil_clip_arms_before_it_opens_the_window() {
+    // Bit 0 is the armed tool, bit 1 the window it builds. A clip that opened
+    // the window first would show a command acting before it owned the click.
+    let armed = HelpClip::StencilAperture.state(0.2).flags;
+    assert_eq!(armed & 1, 1, "the tool is armed before the first pad");
+    assert_eq!(armed & 2, 0, "the window is not open while pads are picked");
+    let end = HelpClip::StencilAperture.state(1.0).flags;
+    assert_eq!(end & 1, 1, "the arm stays named through the gesture");
+    assert_eq!(end & 2, 2, "the window opens after the last pad");
 }
 
 #[test]

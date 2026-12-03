@@ -31,14 +31,7 @@ impl Shell {
         }
 
         let query = self.menus.palette_query.trim().to_lowercase();
-        let entries = crate::palette::catalogue_for(self.mode)
-            .into_iter()
-            .filter_map(|row| {
-                let (label, hint) = self.palette_label(row);
-                crate::palette::matches(&row, &label, &hint, &query)
-                    .then_some((label, hint, row.action))
-            })
-            .collect::<Vec<_>>();
+        let entries = self.palette_entries(&query);
 
         if ctx.input(|input| input.key_pressed(egui::Key::ArrowDown)) {
             self.menus.palette_selection =
@@ -139,5 +132,27 @@ impl Shell {
             self.menus.palette_selection = 0;
             ctx.memory_mut(|memory| memory.surrender_focus(egui::Id::NULL));
         }
+    }
+
+    /// The rows matching `query`, with the cancel row last while armed.
+    fn palette_entries(&self, query: &str) -> Vec<(String, String, crate::palette::PaletteAction)> {
+        let mut entries = crate::palette::catalogue_for(self.mode)
+            .into_iter()
+            .filter_map(|row| {
+                let (label, hint) = self.palette_label(row);
+                crate::palette::matches(&row, &label, &hint, query)
+                    .then_some((label, hint, row.action))
+            })
+            .collect::<Vec<_>>();
+        // One row drops whatever owns the next click; it sits after the
+        // matches so Enter still runs the first command the query found.
+        if self.armed().is_some() {
+            entries.push((
+                self.localizer.tr("palette-cancel-armed"),
+                String::new(),
+                crate::palette::PaletteAction::Cancel,
+            ));
+        }
+        entries
     }
 }

@@ -150,7 +150,7 @@ impl Shell {
                     // A measurement with its first point placed follows the
                     // pointer: the dashed preview ends where the next click
                     // would land, so it is rebuilt with the snapped point.
-                    if self.tool_mode == ToolMode::Measure && self.measure.len() == 1 {
+                    if self.armed() == Some(Armed::Measure) && self.measure.len() == 1 {
                         self.refresh_overlay();
                     }
                     if let Some(factor) = zoom {
@@ -161,7 +161,7 @@ impl Shell {
 
                 self.move_tool(&response, rect, pixels_per_point);
 
-                if self.cursor.move_mode && over_canvas {
+                if self.armed() == Some(Armed::Move) && over_canvas {
                     // Grabbing while dragging, Move over the selection, and the
                     // plain pointer elsewhere: there a drag selects instead.
                     if self.cursor.move_from.is_some() {

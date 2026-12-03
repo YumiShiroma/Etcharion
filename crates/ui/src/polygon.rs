@@ -90,6 +90,9 @@ pub(crate) fn closes_ring(first: [f32; 2], point: [f32; 2], tolerance: f32) -> b
 impl Shell {
     /// Arms the tool on the selection's layer, or the active one.
     pub(crate) fn arm_polygon(&mut self, mode: PolygonMode) {
+        if self.panel_read_only() {
+            return;
+        }
         let key = crate::tool_strip::StripTool::Polygon(mode).key();
         let Some(armed) = crate::draw::arm(
             &self.board,
@@ -103,14 +106,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("polygon-needs-layer"));
             return;
         };
-        // A polygon must not inherit the trace's or a round tool's clicks, and
-        // a command waiting for objects must not take its right button.
-        self.leave_trace();
-        self.leave_round();
-        self.leave_flash_place();
-        self.leave_library_place();
-        self.pending = None;
-        self.cancel_move();
+        // A polygon must not inherit another draw tool's clicks, and a command
+        // waiting for objects must not take its right button.
+        self.disarm_all();
         self.ui.polygon = PolygonUi {
             layer: Some(armed.layer),
             mode,
@@ -118,7 +116,6 @@ impl Shell {
             width_mm: armed.width_mm,
             aperture: armed.aperture,
         };
-        self.tool_mode = ToolMode::Select;
         self.saved = Some(self.polygon_status());
         self.refresh_overlay();
     }

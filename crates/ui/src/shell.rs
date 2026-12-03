@@ -106,6 +106,56 @@ impl Shell {
         }
     }
 
+    /// Leaves every owner of the next click, without changing the document.
+    ///
+    /// This is the one disarm path. An armer calls it before it sets its own
+    /// state, so a command, a draw tool, a placement, an origin, a tab tool and
+    /// the move/measure gesture can never be armed together. Every leave runs
+    /// even when its tool is empty or its dialog is open: an open text dialog
+    /// or cut form is part of the arm it belongs to.
+    pub(crate) fn disarm_all(&mut self) {
+        self.pending = None;
+        self.tool_mode = ToolMode::Select;
+        self.leave_measure();
+        self.leave_trace();
+        self.leave_polygon();
+        self.leave_round();
+        self.leave_flash_place();
+        self.leave_text_tool();
+        self.leave_library_place();
+        self.leave_trim();
+        self.leave_trim_object();
+        self.ui.trim_object.open = false;
+        self.origins_ui.pending = None;
+        self.cancel_panel_tool();
+        self.cancel_move();
+    }
+
+    /// The one state that owns the next canvas click.
+    pub(crate) fn armed(&self) -> Option<Armed> {
+        armed::Owners {
+            panel: self.ui.tab.armed_tool(),
+            pending: self.pending,
+            trim_object: self.ui.trim_object.armed || self.ui.trim_object.open,
+            move_tool: self.cursor.move_mode || self.cursor.move_from.is_some(),
+            measure: self.tool_mode == ToolMode::Measure,
+            trace: self.ui.trace.layer.is_some(),
+            polygon: self.ui.polygon.layer.is_some(),
+            round: self.ui.round.layer.is_some(),
+            flash: self.ui.flash.layer.is_some(),
+            text: self.ui.text.layer.is_some() || self.ui.text.open,
+            library: self.ui.library_place.armed(),
+            origin: self.origins_ui.pending,
+        }
+        .armed()
+    }
+
+    /// Arms one origin pick as the only owner of the next click.
+    pub(crate) fn arm_origin(&mut self, kind: OriginKind) {
+        self.disarm_all();
+        self.origins_ui.pending = Some(kind);
+    }
+
     /// Arms a command for the objects the user is about to pick.
     ///
     /// The tool comes first: arming switches to the select tool and clears any
@@ -115,31 +165,15 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        // A command replaces a draw gesture: two owners of the next click would
-        // make the right button ambiguous. Placement, text, the object cut and
-        // an origin pick own clicks the same way, so a command leaves them too:
-        // a stale arm would swallow the marks the command is waiting for.
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_flash_place();
-        self.leave_library_place();
-        self.leave_trim();
-        // Measure owns the next two clicks; two owners would make the status
-        // line and the ribbon disagree about what is armed.
-        self.leave_measure();
+        // A command replaces every other gesture: two owners of the next click
+        // would make the right button ambiguous. A stale arm would swallow the
+        // marks the command is waiting for.
+        self.disarm_all();
         if let Pending::Trim(mode) = command {
             // Arming stores the mode the tool will run and drops any line end
             // the previous gesture had collected.
             self.ui.trim.switch(mode);
         }
-        if self.text_armed() {
-            self.leave_text_tool();
-        }
-        self.leave_trim_object();
-        self.origins_ui.pending = None;
-        self.cancel_move();
-        self.tool_mode = ToolMode::Select;
         // A part set belongs to the part tool, and every arm starts empty.
         self.editors.part_picks.clear();
         // The command comes before its objects: whatever was selected before
@@ -156,10 +190,6 @@ impl Shell {
             self.ui.align.reference_object = None;
             self.ui.align.source_object = None;
         }
-        // A tab tool and a board command cannot both own the next click.
-        if self.ui.tab.armed_tool().is_some() {
-            self.ui.tab.cancel(&mut self.editors.panel_spec);
-        }
         self.pending = Some(command);
     }
 
@@ -173,15 +203,9 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        self.pending = None;
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_library_place();
-        self.leave_measure();
+        self.disarm_all();
         self.clear_selection();
         self.cursor.move_mode = true;
-        self.tool_mode = ToolMode::Select;
     }
 
     /// How many objects the collection holds, primary included.
@@ -265,8 +289,9 @@ impl Shell {
             ),
         };
 
-        if result.is_ok() {
-            self.rebuild();
+        match result {
+            Ok(_) => self.rebuild(),
+            Err(error) => self.saved = Some(self.edit_error_text(&error)),
         }
     }
 

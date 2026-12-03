@@ -32,6 +32,8 @@ pub(crate) enum PaletteAction {
     Right,
     /// Open the workspace manager.
     Workspaces,
+    /// Drop whatever owns the next click.
+    Cancel,
 }
 
 /// One row: its stable name, the label key, the binding and what it runs.
@@ -212,20 +214,41 @@ pub(crate) fn matches(row: &PaletteRow, label: &str, hint: &str, query: &str) ->
         || hint.to_lowercase().contains(&query)
 }
 
+/// Whether a palette row names the current owner of the next click.
+///
+/// The table is free of `Shell`, so the row labels and the ribbon's amber
+/// state read the same [`Shell::armed`] answer through one mapping.
+pub(crate) fn row_armed(action: PaletteAction, armed: Option<Armed>) -> bool {
+    match action {
+        PaletteAction::Ribbon(action) => crate::chrome::toolbar::armed_action(action, armed),
+        PaletteAction::Arm(command) => armed == Some(Armed::Pending(command.pending())),
+        PaletteAction::RotateCcw => armed == Some(Armed::Pending(Pending::Rotate(-90.0))),
+        PaletteAction::Origin(kind) => armed == Some(Armed::Origin(kind)),
+        PaletteAction::Mode(_)
+        | PaletteAction::Help
+        | PaletteAction::Left
+        | PaletteAction::Right
+        | PaletteAction::Workspaces
+        | PaletteAction::Cancel => false,
+    }
+}
+
 impl Shell {
     /// Translates one row into the pair the window draws.
     pub(crate) fn palette_label(&self, row: PaletteRow) -> (String, String) {
-        (
-            self.localizer.tr(row.label_key),
-            self.shortcut_hint_or_blank(row.shortcut),
-        )
+        let armed = self.armed();
+        let mut label = self.localizer.tr(row.label_key);
+        if row_armed(row.action, armed) {
+            label = format!("{label} · {}", self.localizer.tr("palette-armed"));
+        }
+        (label, self.shortcut_hint_or_blank(row.shortcut))
     }
 
     /// Runs one palette command through the ribbon's own path.
     pub(crate) fn run_palette_action(&mut self, action: PaletteAction) {
         match action {
             PaletteAction::Ribbon(action) => self.run_ribbon_action(action),
-            PaletteAction::Origin(kind) => self.origins_ui.pending = Some(kind),
+            PaletteAction::Origin(kind) => self.arm_origin(kind),
             PaletteAction::RotateCcw => self.arm_rotate(-90.0),
             PaletteAction::Arm(command) => self.arm_command(command),
             PaletteAction::Mode(mode) => self.set_mode(mode),
@@ -233,6 +256,7 @@ impl Shell {
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
             PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,
             PaletteAction::Workspaces => self.menus.show_workspaces = true,
+            PaletteAction::Cancel => self.disarm_all(),
         }
     }
 }

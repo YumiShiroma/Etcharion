@@ -42,6 +42,9 @@ impl Default for TraceUi {
 impl Shell {
     /// Arms the tool on the active or selected copper layer.
     pub(crate) fn arm_trace(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         let tool = crate::tool_strip::StripTool::Trace;
         let Some(armed) = crate::draw::arm(
             &self.board,
@@ -57,18 +60,12 @@ impl Shell {
         };
         // One draw tool at a time: the previous gesture must not keep the
         // clicks the strip and the status line now describe.
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_flash_place();
-        self.leave_library_place();
-        self.pending = None;
+        self.disarm_all();
         self.ui.trace.width_mm = armed.width_mm;
         self.ui.trace.aperture = armed.aperture;
         self.ui.trace.layer = Some(armed.layer);
         self.ui.trace.points.clear();
         self.active_layer = Some(armed.layer);
-        self.tool_mode = ToolMode::Select;
-        self.cancel_move();
         self.saved = Some(self.trace_status());
         self.refresh_overlay();
     }

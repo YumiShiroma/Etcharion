@@ -176,18 +176,7 @@ impl Shell {
         }
         // One tool at a time: a draw gesture or a command must not keep the
         // clicks the placement now describes.
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_flash_place();
-        if self.text_armed() {
-            self.leave_text_tool();
-        }
-        self.leave_trim_object();
-        self.origins_ui.pending = None;
-        self.pending = None;
-        self.cancel_move();
-        self.tool_mode = ToolMode::Select;
+        self.disarm_all();
         self.clear_selection();
         self.ui.library_place = place;
         self.saved = Some(self.library_place_status().unwrap_or_default());

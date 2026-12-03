@@ -171,19 +171,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr("tab-needs-panel"));
             return;
         }
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_flash_place();
-        self.leave_library_place();
-        if self.text_armed() {
-            self.leave_text_tool();
-        }
-        self.leave_trim_object();
-        self.origins_ui.pending = None;
-        self.pending = None;
-        self.cancel_move();
-        self.tool_mode = ToolMode::Select;
+        self.disarm_all();
         self.clear_selection();
         self.ui.tab.arm_tool(tool);
         self.refresh_overlay();

@@ -143,6 +143,24 @@ impl Shell {
     /// Draws one entry and, on a click, runs it.
     fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
         if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
+            if let Some(key) = self.ribbon_refusal(action) {
+                // A submenu that cannot act is a dead list; grey its icon and
+                // name the reason instead of opening it.
+                let theme = self.theme;
+                let label = self.localizer.tr(action.label_key());
+                let hint = self.localizer.tr(key);
+                let _ = icon_button(
+                    ui,
+                    theme,
+                    &self.icons,
+                    action.icon(),
+                    &label,
+                    &hint,
+                    false,
+                    false,
+                );
+                return;
+            }
             self.cam_menu(
                 ui,
                 action.icon(),
@@ -159,9 +177,13 @@ impl Shell {
         let active = self.ribbon_active(action);
         let theme = self.theme;
         let label = self.localizer.tr(action.label_key());
-        let hint = match action {
-            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
-            _ => self.shortcut_hint_or_blank(action.shortcut()),
+        let hint = match self.ribbon_refusal(action) {
+            // A greyed row says why it cannot act instead of looking dead.
+            Some(key) => self.localizer.tr(key),
+            None => match action {
+                RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
+                _ => self.shortcut_hint_or_blank(action.shortcut()),
+            },
         };
         if !icon_button(
             ui,
@@ -179,6 +201,9 @@ impl Shell {
     }
 
     fn ribbon_enabled(&self, action: RibbonAction) -> bool {
+        if self.ribbon_refusal(action).is_some() {
+            return false;
+        }
         match action {
             RibbonAction::Tool(tool) => self.tool_enabled(tool),
             RibbonAction::Measure => windows::measure_available(self.mode),
@@ -186,11 +211,16 @@ impl Shell {
         }
     }
 
+    /// The reason a ribbon row cannot act on the document in front.
+    fn ribbon_refusal(&self, action: RibbonAction) -> Option<&'static str> {
+        let panel = crate::documents::panel_in_front(self.ui.documents.active);
+        panel_refusal(action, panel)
+    }
+
     fn ribbon_active(&self, action: RibbonAction) -> bool {
         match action {
             RibbonAction::Tool(tool) => self.tool_active(tool),
-            RibbonAction::Measure => self.tool_mode == ToolMode::Measure,
-            _ => armed_action(action, self.pending),
+            _ => armed_action(action, self.armed()),
         }
     }
 
@@ -286,50 +316,102 @@ impl Shell {
         }
     }
 
+    /// Whether a tool row is drawn as armed.
+    ///
+    /// Labels and the two jobs are not click owners; every other tool reads the
+    /// one [`Shell::armed`] answer, so Delete and Rotate light on the built
+    /// panel where they arm the tab tools.
     pub(crate) fn tool_active(&self, tool: Tool) -> bool {
         match tool {
             Tool::Labels => self.layout.show_labels,
             Tool::Dfm => self.frame.job == Some(JobKind::Dfm),
             Tool::ExtractNets => self.frame.job == Some(JobKind::Nets),
-            Tool::Move => self.cursor.move_mode,
-            Tool::Trim => {
-                matches!(self.pending, Some(Pending::Trim(_)))
-                    || self.ui.trim_object.armed
-                    || self.ui.trim_object.open
-            }
-            Tool::Delete => self.pending == Some(Pending::Delete),
-            Tool::Net => self.pending == Some(Pending::Net),
-            Tool::Via => self.pending == Some(Pending::Via),
-            Tool::Connect => self.pending == Some(Pending::Connect),
-            Tool::StencilAperture => self.pending == Some(Pending::StencilAperture),
-            Tool::DrawTrace => self.trace_armed(),
-            Tool::Apply => self.ui.library_place.armed(),
-            Tool::PlaceTab => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Place),
-            Tool::SelectTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Select),
-            Tool::RotateTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Rotate),
-            Tool::DeleteTabs => self.ui.tab.armed_tool() == Some(crate::panels::PanelTool::Delete),
-            _ => false,
+            _ => tool_armed(tool, self.armed()),
         }
     }
 }
 
-/// Whether a ribbon entry whose state is not a `Tool` is waiting for picks.
+/// The reason a ribbon row is refused on the panel, if it is.
+///
+/// Copy, Mirror, Move, Align, Trim and Add placement edit the source board;
+/// the built panel is derived and rebuilt, so a row that would write it is
+/// disabled with the same sentence the other panel refusals print. Rotate and
+/// Delete are not refused: they arm the panel's own tab tools.
+pub(crate) fn panel_refusal(action: RibbonAction, panel: bool) -> Option<&'static str> {
+    if !panel {
+        return None;
+    }
+    let source_edit = match action {
+        RibbonAction::Copy
+        | RibbonAction::Mirror
+        | RibbonAction::Align
+        | RibbonAction::Oversize
+        | RibbonAction::QuickPart => true,
+        RibbonAction::Tool(tool) => {
+            tool.edits_board() && !matches!(tool, Tool::Undo | Tool::Redo | Tool::Delete)
+        }
+        _ => false,
+    };
+    source_edit.then_some("panel-source-edit")
+}
+
+/// Whether a tool is the one owner of the next click.
+///
+/// Free of `Shell`, so the arming table can be checked without a GPU. The
+/// panel tools, Draw trace, Apply and every `Pending` command answer here; the
+/// status line, the ribbon and the palette read the same [`Shell::armed`]
+/// answer before calling this.
+pub(crate) fn tool_armed(tool: Tool, armed: Option<Armed>) -> bool {
+    match tool {
+        Tool::Move => armed == Some(Armed::Move),
+        Tool::Trim => matches!(
+            armed,
+            Some(Armed::Pending(Pending::Trim(_)) | Armed::TrimObject)
+        ),
+        Tool::Delete => matches!(
+            armed,
+            Some(Armed::Pending(Pending::Delete) | Armed::Panel(crate::panels::PanelTool::Delete))
+        ),
+        Tool::Net => armed == Some(Armed::Pending(Pending::Net)),
+        Tool::Via => armed == Some(Armed::Pending(Pending::Via)),
+        Tool::Connect => armed == Some(Armed::Pending(Pending::Connect)),
+        Tool::StencilAperture => armed == Some(Armed::Pending(Pending::StencilAperture)),
+        Tool::DrawTrace => armed == Some(Armed::Trace),
+        Tool::Apply => armed == Some(Armed::LibraryPlace),
+        Tool::PlaceTab => armed == Some(Armed::Panel(crate::panels::PanelTool::Place)),
+        Tool::SelectTabs => armed == Some(Armed::Panel(crate::panels::PanelTool::Select)),
+        Tool::RotateTabs => armed == Some(Armed::Panel(crate::panels::PanelTool::Rotate)),
+        Tool::DeleteTabs => armed == Some(Armed::Panel(crate::panels::PanelTool::Delete)),
+        _ => false,
+    }
+}
+
+/// Whether a ribbon entry is waiting for picks.
 ///
 /// The amber border is the "this command is on" state. Tools answer through
-/// [`Shell::tool_active`], and Measure through the camera tool; the commands
-/// that arm through [`Pending`] would otherwise look dead even while the status
-/// line asks for clicks. Kept free of `Shell` so a test can check the table
-/// without a GPU.
-fn armed_action(action: RibbonAction, pending: Option<Pending>) -> bool {
+/// [`tool_armed`]; the commands that arm through [`Pending`] and Measure would
+/// otherwise look dead even while the status line asks for clicks. Kept free of
+/// `Shell` so a test can check the table without a GPU.
+pub(crate) fn armed_action(action: RibbonAction, armed: Option<Armed>) -> bool {
     match action {
-        RibbonAction::Copy => pending == Some(Pending::Copy),
-        // In the built panel Rotate turns tabs at once and arms nothing, so
-        // there is no pending arm to light.
-        RibbonAction::Rotate => matches!(pending, Some(Pending::Rotate(_))),
-        RibbonAction::Mirror => matches!(pending, Some(Pending::MirrorX | Pending::MirrorY)),
-        RibbonAction::Align => pending == Some(Pending::Align),
-        RibbonAction::Oversize => pending == Some(Pending::Oversize),
-        RibbonAction::QuickPart => pending == Some(Pending::QuickPart),
+        RibbonAction::Tool(tool) => tool_armed(tool, armed),
+        RibbonAction::Measure => armed == Some(Armed::Measure),
+        RibbonAction::Copy => armed == Some(Armed::Pending(Pending::Copy)),
+        // On the built panel Rotate arms the tab tool, so the board row and
+        // Rotate tabs name the same owner.
+        RibbonAction::Rotate => matches!(
+            armed,
+            Some(
+                Armed::Pending(Pending::Rotate(_)) | Armed::Panel(crate::panels::PanelTool::Rotate)
+            )
+        ),
+        RibbonAction::Mirror => matches!(
+            armed,
+            Some(Armed::Pending(Pending::MirrorX | Pending::MirrorY))
+        ),
+        RibbonAction::Align => armed == Some(Armed::Pending(Pending::Align)),
+        RibbonAction::Oversize => armed == Some(Armed::Pending(Pending::Oversize)),
+        RibbonAction::QuickPart => armed == Some(Armed::Pending(Pending::QuickPart)),
         _ => false,
     }
 }
@@ -601,8 +683,9 @@ mod tests {
             (RibbonAction::QuickPart, Pending::QuickPart),
         ];
         for (action, arm) in cases {
+            let armed = Some(Armed::Pending(arm));
             assert!(
-                armed_action(action, Some(arm)),
+                armed_action(action, armed),
                 "{action:?} is dark while {arm:?} waits"
             );
             assert!(
@@ -610,18 +693,57 @@ mod tests {
                 "{action:?} is lit with nothing armed"
             );
             assert!(
-                !armed_action(action, Some(Pending::Delete)),
+                !armed_action(action, Some(Armed::Pending(Pending::Delete))),
                 "{action:?} is lit by another command's arm"
             );
         }
         assert!(!armed_action(
             RibbonAction::Copy,
-            Some(Pending::Rotate(90.0))
+            Some(Armed::Pending(Pending::Rotate(90.0)))
         ));
-        assert!(!armed_action(
+        // Delete and its board row name the same pending command.
+        assert!(armed_action(
             RibbonAction::Tool(Tool::Delete),
-            Some(Pending::Delete)
+            Some(Armed::Pending(Pending::Delete))
         ));
+    }
+
+    #[test]
+    fn panel_rotate_and_delete_light_the_rows_that_arm_the_tab_tools() {
+        let rotate = Some(Armed::Panel(crate::panels::PanelTool::Rotate));
+        let delete = Some(Armed::Panel(crate::panels::PanelTool::Delete));
+        assert!(armed_action(RibbonAction::Rotate, rotate));
+        assert!(armed_action(RibbonAction::Tool(Tool::RotateTabs), rotate));
+        assert!(armed_action(RibbonAction::Tool(Tool::Delete), delete));
+        assert!(armed_action(RibbonAction::Tool(Tool::DeleteTabs), delete));
+        assert!(!armed_action(
+            RibbonAction::Tool(Tool::Move),
+            Some(Armed::Panel(crate::panels::PanelTool::Rotate))
+        ));
+    }
+
+    #[test]
+    fn the_panel_refuses_the_source_edits_with_a_reason() {
+        for action in [
+            RibbonAction::Copy,
+            RibbonAction::Mirror,
+            RibbonAction::Align,
+            RibbonAction::Oversize,
+            RibbonAction::QuickPart,
+            RibbonAction::Tool(Tool::Move),
+            RibbonAction::Tool(Tool::Trim),
+            RibbonAction::Tool(Tool::Apply),
+        ] {
+            assert_eq!(
+                panel_refusal(action, true),
+                Some("panel-source-edit"),
+                "{action:?} looked enabled on the panel"
+            );
+            assert_eq!(panel_refusal(action, false), None, "{action:?}");
+        }
+        // Rotate and Delete arm the panel's own tab tools, so they stay live.
+        assert_eq!(panel_refusal(RibbonAction::Rotate, true), None);
+        assert_eq!(panel_refusal(RibbonAction::Tool(Tool::Delete), true), None);
     }
 
     #[test]

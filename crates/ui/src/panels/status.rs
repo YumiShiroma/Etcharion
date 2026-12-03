@@ -117,6 +117,9 @@ impl Shell {
         }
         let count = if pending == Pending::DeletePart {
             self.editors.part_picks.len()
+        } else if crate::commands::uses_filtered(pending) {
+            // Count what the edit will act on, not the picks the filter hides.
+            self.selection_list().len()
         } else {
             self.selection_count()
         };
@@ -166,7 +169,7 @@ impl Shell {
                     self.cursor.move_delta[0],
                     self.cursor.move_delta[1]
                 )
-            } else if self.selection.is_some() || !self.multi_selection.is_empty() {
+            } else if !self.selection_list().is_empty() {
                 self.localizer.tr("status-move")
             } else {
                 self.localizer.tr("status-move-pick")
@@ -294,32 +297,36 @@ impl Shell {
     /// A pending command, Move and every scene tool carry their own line; the
     /// generic hint must not draw a second one beside them.
     fn stage_tool(&self) -> Option<StageTool> {
-        // A panel editor is a stage tool of its own: it names the click, the
-        // box and the count before the first pick.
-        if let Some(tool) = self.ui.tab.armed_tool() {
-            return Some(StageTool::Panel(tool));
+        match self.armed() {
+            // A panel editor is a stage tool of its own: it names the click,
+            // the box and the count before the first pick.
+            Some(Armed::Panel(tool)) => Some(StageTool::Panel(tool)),
+            Some(Armed::Measure) => Some(StageTool::Mode(ToolMode::Measure)),
+            // Every other owner composes a richer line of its own.
+            Some(
+                Armed::Pending(_)
+                | Armed::Move
+                | Armed::Trace
+                | Armed::Polygon
+                | Armed::Round
+                | Armed::Flash
+                | Armed::Text
+                | Armed::LibraryPlace
+                | Armed::TrimObject
+                | Armed::Origin(_),
+            ) => None,
+            // Nothing armed: Select or Pan names the plain stage.
+            None => Some(StageTool::Mode(self.tool_mode)),
         }
-        let spoken = self.pending.is_some()
-            || self.cursor.move_mode
-            || self.origins_ui.pending.is_some()
-            || self.ui.trim_object.armed
-            || self.trace_armed()
-            || self.polygon_armed()
-            || self.round_armed()
-            || self.ui.flash.armed()
-            || self.ui.text.layer.is_some();
-        (!spoken).then_some(StageTool::Mode(self.tool_mode))
     }
 
     /// Select, Pan, Measure and the panel editors name themselves before the
     /// first click.
     fn stage_status(&self, ui: &mut egui::Ui) {
-        let count = if self.ui.tab.armed_tool().is_some() {
-            self.ui.tab.pick_count()
-        } else if self.tool_mode == ToolMode::Measure {
-            self.measure.len()
-        } else {
-            self.selection_count()
+        let count = match self.armed() {
+            Some(Armed::Panel(_)) => self.ui.tab.pick_count(),
+            Some(Armed::Measure) => self.measure.len(),
+            _ => self.selection_list().len(),
         };
         self.tab_status(ui);
         let Some((key, args)) = stage_hint(self.stage_tool(), count) else {

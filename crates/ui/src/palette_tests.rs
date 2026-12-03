@@ -253,6 +253,42 @@ fn every_origin_child_is_a_row() {
 }
 
 #[test]
+fn the_armed_row_is_the_one_the_palette_marks() {
+    let armed = Some(Armed::Pending(Pending::Copy));
+    assert!(row_armed(PaletteAction::Ribbon(RibbonAction::Copy), armed));
+    assert!(row_armed(PaletteAction::Arm(Command::Copy), armed));
+    assert!(!row_armed(
+        PaletteAction::Ribbon(RibbonAction::Tool(Tool::Move)),
+        armed
+    ));
+    assert!(!row_armed(PaletteAction::Ribbon(RibbonAction::Copy), None));
+
+    let rotate = Some(Armed::Panel(crate::panels::PanelTool::Rotate));
+    assert!(row_armed(
+        PaletteAction::Ribbon(RibbonAction::Rotate),
+        rotate
+    ));
+    assert!(row_armed(
+        PaletteAction::Ribbon(RibbonAction::Tool(Tool::RotateTabs)),
+        rotate
+    ));
+
+    let origin = Some(Armed::Origin(OriginKind::Grid));
+    assert!(row_armed(PaletteAction::Origin(OriginKind::Grid), origin));
+    assert!(!row_armed(PaletteAction::Origin(OriginKind::Space), origin));
+}
+
+#[test]
+fn the_cancel_and_armed_rows_have_both_locales() {
+    for locale in ["en", "ru"] {
+        let localizer = Localizer::new(locale).expect("the test locale loads");
+        for key in ["palette-armed", "palette-cancel-armed"] {
+            assert!(localizer.has(key), "{locale} is missing {key}");
+        }
+    }
+}
+
+#[test]
 fn the_non_ribbon_rows_stay_reachable_by_name() {
     let rows = catalogue();
     for mode in Mode::ALL {

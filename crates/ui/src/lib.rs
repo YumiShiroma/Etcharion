@@ -45,6 +45,7 @@ mod object_marks;
 mod ribbon;
 
 mod api;
+mod armed;
 
 pub use api::*;
 pub use jobs::Progress;
@@ -339,6 +340,40 @@ enum ToolMode {
     Pan,
     /// Click two points to measure.
     Measure,
+}
+
+/// The one state that owns the next canvas click.
+///
+/// Every surface that can be armed answers [`Shell::armed`], so the status
+/// line, the ribbon, the palette and the cursor cannot name different owners.
+/// The variants are mutually exclusive by construction: [`Shell::disarm_all`]
+/// leaves every one before an armer sets its own.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) enum Armed {
+    /// A command that collects its objects before the right button runs it.
+    Pending(Pending),
+    /// The move tool, waiting for a pick or a drag.
+    Move,
+    /// The measure tool, waiting for its two points.
+    Measure,
+    /// A trace being drawn click by click.
+    Trace,
+    /// A polygon or contour being drawn click by click.
+    Polygon,
+    /// A circle, ellipse or arc being drawn click by click.
+    Round,
+    /// Add flash, waiting for a board click.
+    Flash,
+    /// Add text, waiting for a box or with its dialog open.
+    Text,
+    /// A library row waiting for a board click.
+    LibraryPlace,
+    /// The Trim tool's object cut, collecting its object or clicks.
+    TrimObject,
+    /// One of the origins, waiting for a board click.
+    Origin(OriginKind),
+    /// A panel tab tool, waiting for a tab click or a box.
+    Panel(panels::PanelTool),
 }
 
 /// A contextual toolbar action.

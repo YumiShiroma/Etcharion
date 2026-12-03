@@ -52,7 +52,7 @@ impl Shell {
     /// hang from a click the operator has already cancelled.
     pub(crate) fn leave_measure(&mut self) {
         self.tool_mode = ToolMode::Select;
-        if !self.measure.is_empty() {
+        if !self.measure.is_empty() || self.ui.measure_ui.popup {
             self.measure.clear();
             self.ui.measure_ui.popup = false;
             self.refresh_overlay();
@@ -66,16 +66,9 @@ impl Shell {
             self.leave_measure();
             return;
         }
-        // One owner of the clicks: the armed command and the drawing tools step
-        // aside, the same way they do when one of them takes over.
-        self.pending = None;
-        self.leave_trace();
-        self.leave_polygon();
-        self.leave_round();
-        self.leave_flash_place();
-        self.leave_library_place();
-        self.leave_trim();
-        self.cancel_panel_tool();
+        // One owner of the clicks: every other gesture steps aside, the same
+        // way it does when one of them takes over.
+        self.disarm_all();
         self.tool_mode = ToolMode::Measure;
     }
 

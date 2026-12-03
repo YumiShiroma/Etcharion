@@ -63,8 +63,7 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
-        self.pending = None;
-        self.cancel_move();
+        self.disarm_all();
         self.clear_selection();
         self.ui.oversize.open = true;
     }

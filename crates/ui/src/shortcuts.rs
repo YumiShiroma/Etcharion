@@ -651,10 +651,12 @@ impl Shell {
             self.toggle_measure();
         }
         if keys.has(Shortcut::SelectTool) {
-            self.leave_measure();
+            // Select and Pan own the click they switch to, so a waiting
+            // command or draw tool leaves rather than sitting behind them.
+            self.disarm_all();
         }
         if keys.has(Shortcut::PanTool) {
-            self.leave_measure();
+            self.disarm_all();
             self.tool_mode = ToolMode::Pan;
         }
         if keys.has(Shortcut::Undo) {

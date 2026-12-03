@@ -226,9 +226,21 @@ impl Shell {
 
     /// The three placement tools of the specification.
     fn add_menu(&mut self, ui: &mut egui::Ui) {
+        // The built panel is derived and rebuilt, so a placement writing it
+        // would vanish. The rows stay visible and say why, like every other
+        // panel refusal, instead of arming a tool whose click is refused.
+        let panel = crate::documents::panel_in_front(self.ui.documents.active);
+        let enabled = placement::available(self.mode) && !panel;
+        let hint = |self_: &Self, key: &str| {
+            if panel {
+                self_.localizer.tr("panel-source-edit")
+            } else {
+                self_.localizer.tr(key)
+            }
+        };
         if ui
             .add_enabled(
-                placement::available(self.mode),
+                enabled,
                 self.menu_button(
                     ui.ctx(),
                     Some(Icon::Flash),
@@ -236,14 +248,14 @@ impl Shell {
                     None,
                 ),
             )
-            .on_hover_text(self.localizer.tr("flash-hint"))
+            .on_hover_text(hint(self, "flash-hint"))
             .clicked()
         {
             self.arm_flash_place();
         }
         if ui
             .add_enabled(
-                placement::available(self.mode),
+                enabled,
                 self.menu_button(
                     ui.ctx(),
                     Some(Icon::Text),
@@ -251,7 +263,7 @@ impl Shell {
                     None,
                 ),
             )
-            .on_hover_text(self.localizer.tr("text-hint"))
+            .on_hover_text(hint(self, "text-hint"))
             .clicked()
         {
             self.arm_text_tool();
@@ -261,7 +273,7 @@ impl Shell {
         // that looks like a command is read as one.
         if ui
             .add_enabled(
-                placement::available(self.mode),
+                enabled,
                 self.menu_button(
                     ui.ctx(),
                     Some(Icon::Polygon),
@@ -269,14 +281,14 @@ impl Shell {
                     None,
                 ),
             )
-            .on_hover_text(self.localizer.tr("polygon-hint"))
+            .on_hover_text(hint(self, "polygon-hint"))
             .clicked()
         {
             self.arm_polygon(self.ui.polygon.mode);
         }
         // The round tools sit beside the polygon; their width is a setting of
         // the strip, where the armed tool's options live.
-        ui.add_enabled_ui(placement::available(self.mode), |ui| {
+        ui.add_enabled_ui(enabled, |ui| {
             for kind in [
                 crate::round::RoundKind::Circle,
                 crate::round::RoundKind::Ellipse,
@@ -289,7 +301,7 @@ impl Shell {
                         self.localizer.tr(kind.label_key()),
                         None,
                     ))
-                    .on_hover_text(self.localizer.tr(kind.hint_key()))
+                    .on_hover_text(hint(self, kind.hint_key()))
                     .clicked()
                 {
                     self.arm_round(kind);

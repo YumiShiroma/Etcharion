@@ -153,7 +153,7 @@ impl Shell {
         for (icon, kind) in rows {
             let name = self.localizer.tr(origin_key(kind));
             if self.menu_item(ui, Some(icon), name, None).clicked() {
-                self.origins_ui.pending = Some(kind);
+                self.arm_origin(kind);
                 ui.close();
             }
         }

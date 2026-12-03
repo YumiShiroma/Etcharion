@@ -24,14 +24,16 @@ pub(crate) struct AlignUi {
 impl Shell {
     /// Opens the dialog with the active layer as the reference.
     pub(crate) fn open_align(&mut self) {
+        if self.panel_read_only() {
+            return;
+        }
         if self.board.layers.len() < 2 {
             self.saved = Some(self.localizer.tr("align-needs-two"));
             return;
         }
-        // Choosing the command drops what was selected before it; the two
-        // objects are picked after the layers are chosen.
-        self.pending = None;
-        self.cancel_move();
+        // Choosing the command drops every other arm and what was selected
+        // before it; the two objects are picked after the layers are chosen.
+        self.disarm_all();
         self.clear_selection();
         let reference = self
             .active_layer
