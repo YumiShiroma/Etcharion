@@ -1148,3 +1148,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1088 | **done** — the stackup section column is wider, as in the mockup |
 | 0.0.1089 | **done** — the stackup thickness labels are laid out in a column and no longer overlap |
 | 0.0.1090 | **done** — the stackup section line is fine-tuned with the wheel and Shift |
+| 0.0.1091 | **done** — measure and an armed command no longer stay armed together |
