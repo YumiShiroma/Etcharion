@@ -1190,3 +1190,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1130 | **done** — the fiducial tools are documented in Help and the stencil guide |
 | 0.0.1131 | **done** — the fiducial collection arms on a panel, creates its layer on confirm and has its own icon |
 | 0.0.1132 | **done** — the Stencil layer list can be reordered by dragging |
+| 0.0.1133 | **done** — the hint band grows to its rows and takes the room from the panels above |
+| 0.0.1134 | **done** — choosing the fiducial tool takes the click, so a stale command cannot confirm it |
