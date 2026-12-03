@@ -1155,3 +1155,9 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1095 | **done** — IPC-2581 writes the pads, strokes and holes its reader parses |
 | 0.0.1096 | **done** — Excellon keeps routed arcs, polygons and milled regions |
 | 0.0.1097 | **done** — dropped macro primitives are counted and rounded pads keep their orientation |
+| 0.0.1098 | **done** — board exports subtract the Space origin in the dialog and the CLI |
+| 0.0.1099 | **done** — `release` writes the built panel when a spec is present |
+| 0.0.1100 | **done** — `--format` is dispatched and an unknown value is refused before writing |
+| 0.0.1101 | **done** — a CLI save keeps the panel and the film |
+| 0.0.1102 | **done** — `--profile` resolves the app profile store by name |
+| 0.0.1103 | **done** — the export datum rule names DXF as well |
