@@ -1183,3 +1183,8 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1123 | **done** — the export completion note follows the file plan |
 | 0.0.1124 | **done** — the writer, block-budget and Excellon rounding tests can fail |
 | 0.0.1125 | **done** — stale reader, writer and Windows-state prose corrected |
+| 0.0.1126 | **done** — the stencil has a fiducial layer type |
+| 0.0.1127 | **done** — the fiducial layer is created and filled from picked pads, including panel mapping |
+| 0.0.1128 | **done** — Stencil offers the fiducial layer and collection tools, with the source question |
+| 0.0.1129 | **done** — the stencil package writes `Fiducials.gbr` and counts it |
+| 0.0.1130 | **done** — the fiducial tools are documented in Help and the stencil guide |
