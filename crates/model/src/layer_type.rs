@@ -462,7 +462,7 @@ mod tests {
                 "video-User_Drawings.gbr",
                 LayerKind::Mechanical,
                 LayerSide::None,
-                LayerType::Graphic,
+                LayerType::AssemblyTop,
             ),
             (
                 "video.drl",
@@ -522,6 +522,18 @@ mod tests {
             assert_eq!(layer.ty, expected, "{name}");
             assert_eq!(layer.kind(), kind, "{name}");
         }
+    }
+
+    #[test]
+    fn an_unqualified_mechanical_name_keeps_its_kind() {
+        // The Gerber classifier calls `.gm1` Mechanical; the constructor must
+        // not turn that into Graphic, whose bucket is Other.
+        let layer = crate::board::Layer::new(
+            "board.gm1",
+            crate::board::LayerKind::Mechanical,
+            crate::board::LayerSide::None,
+        );
+        assert_eq!(layer.kind(), crate::board::LayerKind::Mechanical);
     }
 
     #[test]

@@ -194,7 +194,11 @@ impl LayerType {
                         Self::AssemblyTop
                     }
                 } else {
-                    Self::Graphic
+                    // A mechanical layer without a more specific word keeps the
+                    // mechanical bucket. `Graphic` is `Other`, so returning it
+                    // here made a `.gm1` file a Mechanical layer in the Gerber
+                    // classifier and an Other layer in the model.
+                    Self::default_for(LayerKind::Mechanical, side)
                 }
             }
             LayerKind::Other => Self::Graphic,
