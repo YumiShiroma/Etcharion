@@ -823,6 +823,12 @@ mod component_tests {
         board.components.push(component);
 
         let text = to_string(&board);
+        let dictionary = text.find("<DictionaryStandard").unwrap();
+        let dictionary_end = text.find("</DictionaryStandard>").unwrap();
+        assert!(
+            !text[dictionary..dictionary_end].contains("<Component"),
+            "components are not standard-primitive dictionary entries"
+        );
         let parsed = parse(&text).unwrap();
         assert_eq!(parsed.board.components.len(), 1);
         let component = &parsed.board.components[0];

@@ -215,6 +215,7 @@ pub fn to_string_with_stats(board: &Board) -> (String, IpcWriteStats) {
     write_layer_list(&mut text, board);
     text.push_str("      <Step name=\"board\">\n");
     let emitted = write_standard_dictionary(&mut text, board, &mut stats);
+    write_components(&mut text, board);
     write_layer_features(&mut text, board, &emitted, &mut stats);
     text.push_str("      </Step>\n    </CadData>\n  </Content>\n</IPC-2581>\n");
     (text, stats)
@@ -243,9 +244,6 @@ fn write_standard_dictionary(
 ) -> BTreeSet<(usize, u32)> {
     let mut emitted = BTreeSet::new();
     text.push_str("        <DictionaryStandard units=\"MILLIMETER\">\n");
-    for component in &board.components {
-        write_component_marker(text, board, component);
-    }
     for (index, layer) in board.layers.iter().enumerate() {
         for (code, aperture) in &layer.apertures {
             if let Some(body) = primitive_body(&aperture.shape) {
@@ -275,6 +273,17 @@ fn write_standard_dictionary(
     }
     text.push_str("        </DictionaryLineDesc>\n");
     emitted
+}
+
+/// The placed components, at the step level where the schema expects them.
+///
+/// A `Component` is a sibling of the dictionaries and the layer features, not a
+/// standard-primitive dictionary entry. Writing it inside `DictionaryStandard`
+/// made the local reader accept it and a conforming reader reject the document.
+fn write_components(text: &mut String, board: &Board) {
+    for component in &board.components {
+        write_component_marker(text, board, component);
+    }
 }
 
 /// One component's marker, its placement and its pins.
