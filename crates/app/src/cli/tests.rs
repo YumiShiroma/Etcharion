@@ -249,8 +249,15 @@ fn a_cancelled_export_writes_no_files() {
     progress.cancel();
     let out_dir = tempfile::tempdir().unwrap();
     let out = out_dir.path();
-    let error = crate::cli::export::write_selected_with(&board, out, "test", &[0], Some(&progress))
-        .expect_err("cancelled");
+    let error = crate::cli::export::write_selected_at(
+        &board,
+        out,
+        "test",
+        &[0],
+        Some(&progress),
+        Some(board.origins.space()),
+    )
+    .expect_err("cancelled");
     assert_eq!(error, "cancelled");
     assert_eq!(std::fs::read_dir(out).unwrap().count(), 0);
 }

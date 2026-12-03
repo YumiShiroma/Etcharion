@@ -59,7 +59,7 @@ pub(crate) fn write_layers(
     write_selected(board, output, software, &all)
 }
 
-/// Writes the selected layers as Gerber or Excellon.
+/// Writes the selected layers as Gerber or Excellon from the Space origin.
 ///
 /// The naming rules are the ones `write_layers` uses; the subset is resolved
 /// first, so a collision is only reported among the files actually written.
@@ -69,26 +69,22 @@ pub(crate) fn write_selected(
     software: &str,
     selected: &[usize],
 ) -> Result<usize, String> {
-    write_selected_with(board, output, software, selected, None)
+    write_selected_at(
+        board,
+        output,
+        software,
+        selected,
+        None,
+        Some(board.origins.space()),
+    )
 }
 
-/// The same writer with a progress handle the dialog can cancel.
-pub(crate) fn write_selected_with(
-    board: &etcharion_model::Board,
-    output: &std::path::Path,
-    software: &str,
-    selected: &[usize],
-    progress: Option<&etcharion_ui::Progress>,
-) -> Result<usize, String> {
-    write_selected_at(board, output, software, selected, progress, None)
-}
-
-/// Writes Gerber coordinates read from `datum`, when one is given.
+/// Writes Gerber and Excellon coordinates read from `datum`, when one is given.
 ///
 /// The datum is the operator's zero: every object is copied and moved by
 /// `-datum` before it is written, so the file's origin is the chosen point.
-/// `None` keeps the historical absolute output. Excellon has its own datum
-/// convention and is left alone; the stencil export is Gerber only.
+/// `None` keeps the historical absolute output. The stencil export passes its
+/// own datum; every board export passes the Space origin.
 pub(crate) fn write_selected_at(
     board: &etcharion_model::Board,
     output: &std::path::Path,
@@ -170,10 +166,15 @@ fn write_selected_extra(
         if progress.is_some_and(etcharion_ui::Progress::cancelled) {
             return Err("cancelled".to_owned());
         }
-        let text = if *extension == "drl" {
+        let text = if let Some(datum) = datum {
+            let moved = etcharion_ops::read_from(layer, datum);
+            if *extension == "drl" {
+                etcharion_excellon::excellon_text(&moved)
+            } else {
+                etcharion_gerber::gerber_text(&moved, software)
+            }
+        } else if *extension == "drl" {
             etcharion_excellon::excellon_text(layer)
-        } else if let Some(datum) = datum {
-            etcharion_gerber::gerber_text(&etcharion_ops::read_from(layer, datum), software)
         } else {
             etcharion_gerber::gerber_text(layer, software)
         };
@@ -188,11 +189,40 @@ fn write_selected_extra(
     Ok(written)
 }
 
+/// A copy of the whole board read from `datum`.
+///
+/// ODB++ and IPC-2581 have no datum parameter because they write the board,
+/// components included, as one document. The copy moves every layer through
+/// the same [`etcharion_ops::read_from`] the Gerber writer uses and shifts each
+/// component and pin by the same amount, so all four writers agree.
+#[must_use]
+pub(crate) fn board_at(
+    board: &etcharion_model::Board,
+    datum: etcharion_model::Point,
+) -> etcharion_model::Board {
+    let shift = |point: etcharion_model::Point| {
+        etcharion_model::Point::new(point.x - datum.x, point.y - datum.y)
+    };
+    let mut out = board.clone();
+    out.layers = board
+        .layers
+        .iter()
+        .map(|layer| etcharion_ops::read_from(layer, datum))
+        .collect();
+    for component in &mut out.components {
+        component.position = shift(component.position);
+        for pin in &mut component.pins {
+            pin.position = shift(pin.position);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::{output_name, unique};
 
-    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point};
 
     #[test]
     fn a_written_layer_reads_from_the_datum_it_was_given() {
@@ -236,6 +266,48 @@ mod tests {
             parsed.layer.object_points(&parsed.layer.objects[0])[0],
             Point::new(Nm::new(30_000_000), Nm::new(40_000_000)),
             "no datum keeps absolute coordinates"
+        );
+    }
+
+    #[test]
+    fn a_board_export_subtracts_the_space_origin() {
+        let mut layer = Layer::new("F_Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[
+                Point::new(Nm::new(30_000_000), Nm::new(40_000_000)),
+                Point::new(Nm::new(35_000_000), Nm::new(45_000_000)),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        board.origins.set(
+            OriginKind::Space,
+            Some(Point::new(Nm::new(10_000_000), Nm::new(20_000_000))),
+        );
+
+        let moved = tempfile::tempdir().unwrap();
+        super::write_layers(&board, moved.path(), "etcharion").expect("the layer is written");
+        let bytes = std::fs::read(moved.path().join("F_Cu.gbr")).expect("the file exists");
+        let parsed = etcharion_gerber::parse("F_Cu.gbr", &bytes).expect("a valid Gerber");
+        assert_eq!(
+            parsed.layer.object_points(&parsed.layer.objects[0])[0],
+            Point::new(Nm::new(20_000_000), Nm::new(20_000_000)),
+            "the Space origin became the origin"
+        );
+
+        board.origins.set(OriginKind::Space, Some(Point::ORIGIN));
+        let raw = tempfile::tempdir().unwrap();
+        super::write_layers(&board, raw.path(), "etcharion").expect("the layer is written");
+        let bytes = std::fs::read(raw.path().join("F_Cu.gbr")).expect("the file exists");
+        let parsed = etcharion_gerber::parse("F_Cu.gbr", &bytes).expect("a valid Gerber");
+        assert_eq!(
+            parsed.layer.object_points(&parsed.layer.objects[0])[0],
+            Point::new(Nm::new(30_000_000), Nm::new(40_000_000)),
+            "a zero origin leaves the raw coordinate"
         );
     }
 

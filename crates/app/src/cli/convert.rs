@@ -56,7 +56,8 @@ pub(crate) fn export(args: &[String]) -> i32 {
 
     match format.as_str() {
         "odb" | "odbpp" => {
-            return match etcharion_odbpp::write(&loaded.board, &output) {
+            let moved = crate::cli::export::board_at(&loaded.board, loaded.board.origins.space());
+            return match etcharion_odbpp::write(&moved, &output) {
                 Ok(()) => {
                     println!("wrote an ODB++ job to {}", output.display());
                     0
@@ -69,7 +70,8 @@ pub(crate) fn export(args: &[String]) -> i32 {
         }
         "ipc2581" | "ipc" => {
             let target = output.join("board.xml");
-            return match etcharion_ipc2581::write(&loaded.board, &target) {
+            let moved = crate::cli::export::board_at(&loaded.board, loaded.board.origins.space());
+            return match etcharion_ipc2581::write(&moved, &target) {
                 Ok(_) => {
                     println!("wrote {}", target.display());
                     0
