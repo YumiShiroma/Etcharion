@@ -194,7 +194,7 @@ fn write_selected_extra(
 /// ODB++ and IPC-2581 have no datum parameter because they write the board,
 /// components included, as one document. The copy moves every layer through
 /// the same [`etcharion_ops::read_from`] the Gerber writer uses and shifts each
-/// component and pin by the same amount, so all four writers agree.
+/// component and pin by the same amount, so every writer agrees.
 #[must_use]
 pub(crate) fn board_at(
     board: &etcharion_model::Board,
