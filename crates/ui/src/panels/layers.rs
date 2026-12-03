@@ -650,9 +650,10 @@ impl Shell {
         }
     }
 
-    /// The list Stencil shows, without reordering: the copper sides and the
-    /// paste masks that share their sides, so a paste row is edited — and made
-    /// the drawing layer — exactly like the copper row above it.
+    /// The list Stencil shows: the copper sides, the paste masks that share
+    /// their sides and the fiducial layer, so a paste row is edited — and made
+    /// the drawing layer — exactly like the copper row above it. Rows drag to
+    /// reorder like the CAM stack; the move is one layer move and one undo step.
     pub(crate) fn stencil_layers(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.separator();
@@ -665,6 +666,7 @@ impl Shell {
                 .get(*index)
                 .is_some_and(layer_row::LayerRow::is_outline)
         });
+        let mut rows: Vec<(StackRow, egui::Rect)> = Vec::new();
         egui::ScrollArea::vertical()
             .id_salt("stencil-layers")
             .max_height(ui.available_height())
@@ -677,16 +679,52 @@ impl Shell {
                         drew_frame = true;
                         ui.add_space(2.0);
                     }
-                    self.layer_row_editor(ui, index);
+                    let rect = self.layer_row_editor(ui, index);
+                    rows.push((StackRow::Layer(index), rect));
                     ui.add_space(2.0);
                 }
                 if !drew_frame {
                     self.stencil_frame_row(ui);
                 }
             });
-        // Dragging is for the CAM stack; Stencil does not reorder.
-        self.cursor.drag_row = None;
-        self.cursor.drop_row = None;
+        // A grip drag reorders the stack here too. The rows are the Stencil
+        // subset, so the drop lands on the row under the pointer and the layer
+        // moves to that board index.
+        if let Some(from) = self.cursor.drag_row {
+            let pointer = ui.ctx().pointer_latest_pos();
+            self.cursor.drop_row = crate::stack_order::drop_target(&rows, pointer);
+            if let Some(target) = self.cursor.drop_row
+                && let Some((_, rect)) = rows.iter().find(|(row, _)| *row == target)
+            {
+                ui.painter().rect_stroke(
+                    rect.expand(1.0),
+                    egui::CornerRadius::same(3),
+                    egui::Stroke::new(1.5, self.theme.accent()),
+                    egui::StrokeKind::Outside,
+                );
+            }
+            if ui.ctx().input(|input| input.pointer.any_released()) {
+                let dropped = self.cursor.drop_row;
+                self.cursor.drag_row = None;
+                self.cursor.drop_row = None;
+                if let (StackRow::Layer(from), Some(StackRow::Layer(to))) = (from, dropped)
+                    && from != to
+                    && !self.panel_read_only()
+                {
+                    match etcharion_ops::move_layer(&mut self.board, &mut self.history, from, to) {
+                        Ok(()) => {
+                            self.active_layer = Some(to);
+                            self.layer_selection.clear();
+                            self.layer_anchor = None;
+                            self.rebuild();
+                        }
+                        Err(error) => self.saved = Some(error.to_string()),
+                    }
+                }
+            }
+        } else {
+            self.cursor.drop_row = None;
+        }
     }
 
     /// What a double click on a layer does: isolate it, add it, or step back.
