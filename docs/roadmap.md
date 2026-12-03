@@ -1149,3 +1149,9 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1089 | **done** — the stackup thickness labels are laid out in a column and no longer overlap |
 | 0.0.1090 | **done** — the stackup section line is fine-tuned with the wheel and Shift |
 | 0.0.1091 | **done** — measure and an armed command no longer stay armed together |
+| 0.0.1092 | **done** — one armed state owns the next click and every surface names it |
+| 0.0.1093 | **done** — Gerber polarity survives save and read, negative planes included |
+| 0.0.1094 | **done** — an object rewrite keeps its attributes and arc |
+| 0.0.1095 | **done** — IPC-2581 writes the pads, strokes and holes its reader parses |
+| 0.0.1096 | **done** — Excellon keeps routed arcs, polygons and milled regions |
+| 0.0.1097 | **done** — dropped macro primitives are counted and rounded pads keep their orientation |
