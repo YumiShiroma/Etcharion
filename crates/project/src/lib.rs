@@ -485,11 +485,30 @@ pub fn parse_sources(sources: &[SourceFile]) -> Board {
             continue;
         }
         if let Ok(parsed) = etcharion_gerber::parse(&source.member, &source.bytes) {
-            board.push(parsed.layer);
+            let mut layer = parsed.layer;
+            apply_file_function(&mut layer);
+            board.push(layer);
         }
     }
     board.layers.sort_by_key(|layer| layer.ty.render_rank());
     board
+}
+
+/// Lets an X2 `.FileFunction` attribute decide what a fallback layer is.
+///
+/// A damaged archive is re-read from its sources. That path used only the file
+/// name, so an extensionless mask stayed Other even though the content says
+/// `%TF.FileFunction,Soldermask,Top*%`.
+fn apply_file_function(layer: &mut etcharion_model::Layer) {
+    let Some(value) = layer.attributes.get(".FileFunction").cloned() else {
+        return;
+    };
+    if let Some((ty, side)) = LayerType::from_file_function(&value) {
+        layer.ty = ty;
+        if side != LayerSide::None {
+            layer.side = side;
+        }
+    }
 }
 
 fn origins_value(board: &Board) -> Value {

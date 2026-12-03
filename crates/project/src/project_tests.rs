@@ -62,6 +62,29 @@ fn imported_layers_follow_the_default_render_order() {
 }
 
 #[test]
+fn a_fallback_source_takes_its_file_function() {
+    // The name says nothing: a damaged archive re-reads this source, and only
+    // the X2 attribute knows it is the top mask.
+    let gerber = "%TF.FileFunction,Soldermask,Top*%\n\
+%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.0*%\nD10*\n\
+X10000000Y10000000D03*\nM02*\n";
+    let sources = vec![SourceFile {
+        member: "gerbers/board".to_owned(),
+        name: "board".to_owned(),
+        kind: LayerKind::Other,
+        side: LayerSide::None,
+        bytes: gerber.as_bytes().to_vec(),
+    }];
+    let board = parse_sources(&sources);
+    assert_eq!(board.layers.len(), 1);
+    assert_eq!(board.layers[0].kind(), LayerKind::SolderMask);
+    assert_eq!(
+        board.layers[0].ty,
+        etcharion_model::LayerType::SoldermaskTop
+    );
+}
+
+#[test]
 fn a_written_archive_reads_back() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("roundtrip.etchio");
