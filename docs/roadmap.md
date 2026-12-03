@@ -1195,3 +1195,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1135 | **done** — Stencil and Panel stop paying for the connectivity pass unless a net feature is on |
 | 0.0.1136 | **done** — a refused fiducial set leaves no empty layer behind |
 | 0.0.1137 | **done** — the Fiducial layer tool arms the pick, so one button creates the layer and confirms it with the pads |
+| 0.0.1138 | **done** — `H` puts the middle of the outline under the pointer; the hand tool moved to `P` |
+| 0.0.1139 | **done** — the Stencil ribbon keeps one fiducial tool, which creates the layer and adds to it |
