@@ -9,7 +9,10 @@
 //! the check is that every record claiming the same net lands on the same
 //! extracted net, and that records claiming different nets do not.
 
+use std::collections::BTreeMap;
+
 use etcharion_model::{Board, LayerKind, LayerSide, Nm, Point};
+use rstar::{AABB, RTree, RTreeObject};
 
 /// One test-point record.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -80,11 +83,12 @@ pub fn parse(text: &str, nm_per_unit: i64) -> Vec<Record> {
 #[must_use]
 pub fn compare(board: &Board, netlist: &crate::Netlist, records: &[Record]) -> Comparison {
     let mut comparison = Comparison::default();
-    let mut by_net: std::collections::BTreeMap<&str, Vec<Option<u32>>> =
-        std::collections::BTreeMap::new();
+    let mut by_net: BTreeMap<&str, Vec<Option<u32>>> = BTreeMap::new();
+    let index = index(board);
+    let by_object = netlist.net_map();
 
     for record in records {
-        let net = locate(board, netlist, record.point);
+        let net = locate(&index, &by_object, record.point);
         if net.is_none() {
             comparison.unmatched += 1;
         }
@@ -106,8 +110,24 @@ pub fn compare(board: &Board, netlist: &crate::Netlist, records: &[Record]) -> C
     comparison
 }
 
-/// Finds the net under a point.
-fn locate(board: &Board, netlist: &crate::Netlist, point: Point) -> Option<u32> {
+/// One copper object's bounds in the test-point query.
+struct IndexedObject {
+    envelope: AABB<[f64; 2]>,
+    layer: usize,
+    object: usize,
+}
+
+impl RTreeObject for IndexedObject {
+    type Envelope = AABB<[f64; 2]>;
+
+    fn envelope(&self) -> Self::Envelope {
+        self.envelope
+    }
+}
+
+/// Indexes the copper objects once, instead of scanning every object per record.
+fn index(board: &Board) -> RTree<IndexedObject> {
+    let mut objects = Vec::new();
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
             continue;
@@ -116,15 +136,37 @@ fn locate(board: &Board, netlist: &crate::Netlist, point: Point) -> Option<u32> 
             let Some(bounds) = layer.object_bounds_geometry(object) else {
                 continue;
             };
-            if !bounds.contains(point) {
-                continue;
-            }
-            if let Some(net) = netlist.net_of(layer_index, object_index) {
-                return Some(net);
-            }
+            objects.push(IndexedObject {
+                envelope: AABB::from_corners(
+                    [bounds.min().x.to_mm(), bounds.min().y.to_mm()],
+                    [bounds.max().x.to_mm(), bounds.max().y.to_mm()],
+                ),
+                layer: layer_index,
+                object: object_index,
+            });
         }
     }
-    None
+    RTree::bulk_load(objects)
+}
+
+/// Finds the net under a point.
+///
+/// The object-to-net map is built once, so a record asks the tree for the few
+/// boxes over its point instead of walking every net and every member. The
+/// candidates are sorted by layer and object, which is the order the old linear
+/// scan used, so a point over overlapping objects still takes the same one.
+fn locate(
+    index: &RTree<IndexedObject>,
+    by_object: &BTreeMap<(usize, usize), u32>,
+    point: Point,
+) -> Option<u32> {
+    let at = [point.x.to_mm(), point.y.to_mm()];
+    let mut hits = index
+        .locate_in_envelope_intersecting(AABB::from_point(at))
+        .collect::<Vec<_>>();
+    hits.sort_by_key(|hit| (hit.layer, hit.object));
+    hits.into_iter()
+        .find_map(|hit| by_object.get(&(hit.layer, hit.object)).copied())
 }
 
 /// Writes test points as an IPC-D-356A netlist our own reader reads back.
@@ -322,6 +364,68 @@ mod tests {
         let comparison = compare(&board, &netlist, &parse(SAMPLE, 25_400));
         assert_eq!(comparison.groups, 1);
         assert_eq!(comparison.unmatched, 1);
+    }
+
+    #[test]
+    fn records_on_connected_pads_land_on_the_same_net() {
+        let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_500_000),
+                },
+            },
+        );
+        layer.add_object(
+            etcharion_model::ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::ZERO, Nm::ZERO)],
+            &[],
+        );
+        layer.add_object(
+            etcharion_model::ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(4_000_000), Nm::ZERO)],
+            &[],
+        );
+        layer.add_object(
+            etcharion_model::ObjectKind::Trace,
+            10,
+            Nm::new(300_000),
+            &[
+                Point::new(Nm::ZERO, Nm::ZERO),
+                Point::new(Nm::new(4_000_000), Nm::ZERO),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let netlist = extract(&board);
+        assert_eq!(netlist.nets.len(), 1);
+
+        let records = [
+            Record {
+                net: "GND".to_owned(),
+                refdes: "R1".to_owned(),
+                pin: "1".to_owned(),
+                point: Point::new(Nm::ZERO, Nm::ZERO),
+            },
+            Record {
+                net: "GND".to_owned(),
+                refdes: "R2".to_owned(),
+                pin: "1".to_owned(),
+                point: Point::new(Nm::new(4_000_000), Nm::ZERO),
+            },
+        ];
+        let comparison = compare(&board, &netlist, &records);
+        assert_eq!(comparison.groups, 1);
+        assert_eq!(comparison.consistent, 1);
+        assert_eq!(comparison.unmatched, 0);
+        assert!(comparison.is_consistent());
     }
 
     #[test]
