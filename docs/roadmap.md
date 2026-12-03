@@ -1161,3 +1161,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1101 | **done** — a CLI save keeps the panel and the film |
 | 0.0.1102 | **done** — `--profile` resolves the app profile store by name |
 | 0.0.1103 | **done** — the export datum rule names DXF as well |
+| 0.0.1104 | **done** — the selection filter, the stackup section line, the layout defaults and the books survive a restart |
+| 0.0.1105 | **done** — the shell, stackup and DFM docs and the Help describe the program as it is |
