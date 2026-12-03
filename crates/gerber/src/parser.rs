@@ -150,7 +150,7 @@ pub(crate) struct Parser<'a> {
     ///
     /// A run of primitives under one `%TO` set shares a single attribute set,
     /// so the map is interned once per run instead of per object.
-    attribute_code: Option<u32>,
+    pub(crate) attribute_code: Option<u32>,
     pub(crate) layer: Layer,
     pub(crate) stats: ParseStats,
     /// `G91` in force: coordinates are steps from the current point.

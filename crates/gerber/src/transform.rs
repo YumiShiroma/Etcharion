@@ -97,6 +97,18 @@ impl Transform {
         )
     }
 
+    /// A local vector under the transform, without the image offset.
+    ///
+    /// A block aperture's points are relative to the flash that places them;
+    /// the flash point already carries the offset, so applying it again would
+    /// move the block by twice the image offset.
+    pub(crate) fn vector(&self, point: Point) -> Point {
+        let mut transform = *self;
+        transform.offset_x = 0;
+        transform.offset_y = 0;
+        transform.point(point)
+    }
+
     /// The same macro primitive under the transform.
     fn macro_shape(&self, shape: &MacroShape) -> MacroShape {
         let scale = |value: Nm| Nm::new((value.get() as f64 * self.scale).round() as i64);

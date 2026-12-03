@@ -631,6 +631,62 @@ X0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
     }
 
     #[test]
+    fn a_clear_object_inside_a_block_stays_clear() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n\
+%ABD12*%\n%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
+%LPC*%\nX0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
+        let parsed = parse("clear-block.gbr", text).expect("parsed");
+        assert_eq!(
+            parsed.stats.clear_objects, 1,
+            "the clear object survived replay"
+        );
+        assert!(
+            parsed.layer.objects.is_empty(),
+            "a clear trace over no artwork is erased, not turned dark"
+        );
+    }
+
+    #[test]
+    fn a_block_object_keeps_its_net_attribute() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n\
+%ABD12*%\n%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
+%TO.N,ALPHA*%\nX0Y0D02*\nX1000000Y0D01*\n%AB*%\n\
+D12*\nX5000000Y5000000D03*\nM02*\n";
+        let parsed = parse("attribute-block.gbr", text).expect("parsed");
+        let object = parsed.layer.objects.first().expect("the block trace");
+        assert_eq!(
+            parsed
+                .layer
+                .object_attributes(object)
+                .and_then(|attributes| attributes.get(".N"))
+                .map(String::as_str),
+            Some("ALPHA")
+        );
+    }
+
+    #[test]
+    fn a_mirrored_block_is_mirrored() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%LMX*%\n\
+%ABD12*%\n%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
+X0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
+        let parsed = parse("mirror-block.gbr", text).expect("parsed");
+        let points = parsed.layer.object_points(&parsed.layer.objects[0]);
+        assert_eq!(
+            points,
+            [
+                etcharion_model::Point::new(
+                    etcharion_model::Nm::new(-5_000_000),
+                    etcharion_model::Nm::new(5_000_000)
+                ),
+                etcharion_model::Point::new(
+                    etcharion_model::Nm::new(-6_000_000),
+                    etcharion_model::Nm::new(5_000_000)
+                ),
+            ]
+        );
+    }
+
+    #[test]
     fn incremental_coordinates_step_from_the_last_point() {
         let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
 X1000000Y0D03*\nG91*\nX1000000Y0D03*\nM02*\n";

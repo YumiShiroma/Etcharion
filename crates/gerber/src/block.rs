@@ -21,6 +21,7 @@ pub(crate) struct BlockObject {
     width: Nm,
     points: Vec<Point>,
     holes: Vec<Vec<Point>>,
+    clear: bool,
     attributes: u32,
 }
 
@@ -88,15 +89,25 @@ impl<'a> Parser<'a> {
                 }
                 code
             });
+            // The block's attribute pool is discarded with its layer. Intern
+            // the set again in the outer layer, so `.N` survives and cannot
+            // point at an unrelated set there.
+            let attributes = built
+                .object_attributes(object)
+                .map_or(0, |attributes| self.layer.intern_attributes(attributes));
             objects.push(BlockObject {
                 kind: object.kind,
                 aperture: code,
                 width: object.width,
                 points: built.object_points(object).to_vec(),
                 holes: built.object_holes(object).map(<[Point]>::to_vec).collect(),
-                attributes: object.attributes,
+                clear: object.clear,
+                attributes,
             });
         }
+        // The pending attribute id belonged to the discarded pool; the next
+        // object in the outer image must intern its own.
+        self.attribute_code = None;
         self.stats.blocks += 1;
         self.blocks.insert(open.code, objects);
     }
@@ -116,30 +127,23 @@ impl<'a> Parser<'a> {
         let Some(objects) = self.blocks.get(&code) else {
             return;
         };
+        let place = |at: Point| {
+            let turned = self.transform.vector(at);
+            Point::new(
+                Nm::new(turned.x.get().saturating_add(point.x.get())),
+                Nm::new(turned.y.get().saturating_add(point.y.get())),
+            )
+        };
         for object in objects {
             let moved = object
                 .points
                 .iter()
-                .map(|at| {
-                    Point::new(
-                        Nm::new(at.x.get().saturating_add(point.x.get())),
-                        Nm::new(at.y.get().saturating_add(point.y.get())),
-                    )
-                })
+                .map(|at| place(*at))
                 .collect::<Vec<_>>();
             let holes = object
                 .holes
                 .iter()
-                .map(|ring| {
-                    ring.iter()
-                        .map(|at| {
-                            Point::new(
-                                Nm::new(at.x.get().saturating_add(point.x.get())),
-                                Nm::new(at.y.get().saturating_add(point.y.get())),
-                            )
-                        })
-                        .collect::<Vec<_>>()
-                })
+                .map(|ring| ring.iter().map(|at| place(*at)).collect::<Vec<_>>())
                 .collect::<Vec<_>>();
             self.layer.add_object_with_polarity(
                 object.kind,
@@ -147,7 +151,7 @@ impl<'a> Parser<'a> {
                 object.width,
                 &moved,
                 &holes.iter().map(Vec::as_slice).collect::<Vec<_>>(),
-                false,
+                object.clear,
             );
             if let Some(added) = self.layer.objects.last_mut() {
                 added.attributes = object.attributes;
