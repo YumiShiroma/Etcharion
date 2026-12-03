@@ -379,3 +379,13 @@ fn a_dense_stack_does_not_let_its_labels_overlap() {
     }
     assert!(positions[0] >= 6.0 && positions[26] <= 414.0);
 }
+
+#[test]
+fn the_wheel_moves_the_section_line_in_fine_steps() {
+    // The pointer jumps between pads; a notch moves the line 0.2 mm and Shift
+    // a tenth of it, in the direction the wheel turns.
+    let one_notch = 50.0;
+    assert!((super::super::section::scrolled(10.0, one_notch, false) - 10.2).abs() < 1e-4);
+    assert!((super::super::section::scrolled(10.0, one_notch, true) - 10.02).abs() < 1e-4);
+    assert!(super::super::section::scrolled(10.0, -one_notch, false) < 10.0);
+}

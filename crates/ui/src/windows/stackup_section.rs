@@ -114,7 +114,9 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
         egui::vec2(width, PANE_HEIGHT),
         egui::Sense::click_and_drag(),
     );
-    let response = response.on_hover_text(view.view_labels.position.as_str());
+    let scroll_hint = localizer.tr("stackup-scroll-hint");
+    let response =
+        response.on_hover_text(format!("{} · {}", view.view_labels.position, scroll_hint));
     let painter = ui.painter_at(rect);
     let strip = strip_rect(rect);
     if (response.dragged() || response.clicked())
@@ -123,6 +125,17 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
         let t = ((strip.bottom() - pointer.y) / strip.height().max(1.0)).clamp(0.0, 1.0);
         let y = view.section.min_y + t * (view.section.max_y - view.section.min_y);
         view.set_section_y(y);
+    }
+    // The pointer jumps from one pad to another; a wheel notch moves the line a
+    // fraction of a millimetre, and Shift a tenth of that, so a point between
+    // two close holes can actually be reached.
+    if response.hovered() {
+        let (scroll, shift) = ui
+            .ctx()
+            .input(|input| (input.smooth_scroll_delta.y, input.modifiers.shift));
+        if scroll.abs() > 0.01 {
+            view.set_section_y(scrolled(view.section.y, scroll, shift));
+        }
     }
     painter.rect_filled(rect, 4.0, PAPER);
     let heights = section_heights(&view.bands, strip.height(), view.options.real_heights, 0.0);
@@ -135,6 +148,16 @@ pub(super) fn draw(ui: &mut egui::Ui, view: &mut StackupView, localizer: &Locali
     paint_gaps(&painter, &gaps);
     paint_empty_note(&painter, strip, view);
     paint_ruler(&painter, rect, strip, view, &heights);
+}
+
+/// The section line after a wheel step.
+///
+/// A wheel notch is about fifty points; the ordinary step is two tenths of a
+/// millimetre, and Shift makes it twenty micrometres so a line can be placed
+/// between two holes that are nearly touching.
+pub(super) fn scrolled(y: f32, scroll: f32, shift: bool) -> f32 {
+    let step = if shift { 0.000_4 } else { 0.004 };
+    y + scroll * step
 }
 
 /// The strip the bands occupy, inside the label columns.

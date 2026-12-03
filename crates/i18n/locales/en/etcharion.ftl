@@ -1091,6 +1091,7 @@ stackup-mode-2d = 2D
 stackup-mode-25d = 2.5D
 stackup-25d-off = 2.5D stays off until the owner asks for it
 stackup-section-note = In 2D the section shows where the drill passes and which copper it borders; thicknesses are proportional, the drill columns are not.
+stackup-scroll-hint = scroll to fine-tune, Shift finer
 stackup-role-top = top signal
 stackup-role-inner = inner
 stackup-role-bottom = bottom

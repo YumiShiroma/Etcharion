@@ -1091,6 +1091,7 @@ stackup-mode-2d = 2D
 stackup-mode-25d = 2.5D
 stackup-25d-off = 2.5D выключен до запроса владельца
 stackup-section-note = В 2D сечение показывает, где проходит сверло и какой медью оно ограничено; толщины пропорциональны, колонки сверла — нет.
+stackup-scroll-hint = колесо — точная подстройка, Shift мельче
 stackup-role-top = верхний сигнал
 stackup-role-inner = внутренний
 stackup-role-bottom = нижний
