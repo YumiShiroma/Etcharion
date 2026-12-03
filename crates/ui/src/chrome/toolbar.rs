@@ -376,6 +376,7 @@ pub(crate) fn tool_armed(tool: Tool, armed: Option<Armed>) -> bool {
         Tool::Via => armed == Some(Armed::Pending(Pending::Via)),
         Tool::Connect => armed == Some(Armed::Pending(Pending::Connect)),
         Tool::StencilAperture => armed == Some(Armed::Pending(Pending::StencilAperture)),
+        Tool::CollectFiducials => armed == Some(Armed::Pending(Pending::CollectFiducials)),
         Tool::DrawTrace => armed == Some(Armed::Trace),
         Tool::Apply => armed == Some(Armed::LibraryPlace),
         Tool::PlaceTab => armed == Some(Armed::Panel(crate::panels::PanelTool::Place)),
@@ -685,6 +686,14 @@ mod tests {
             (RibbonAction::Align, Pending::Align),
             (RibbonAction::Oversize, Pending::Oversize),
             (RibbonAction::QuickPart, Pending::QuickPart),
+            (
+                RibbonAction::Tool(Tool::StencilAperture),
+                Pending::StencilAperture,
+            ),
+            (
+                RibbonAction::Tool(Tool::CollectFiducials),
+                Pending::CollectFiducials,
+            ),
         ];
         for (action, arm) in cases {
             let armed = Some(Armed::Pending(arm));

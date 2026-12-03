@@ -36,6 +36,9 @@ impl Shell {
         if crate::documents::panel_in_front(self.ui.documents.active) {
             self.switch_document(DocumentId::Source);
         }
+        // Choosing a tool takes the next click, even when the tool only makes
+        // the layer: a command left armed from before must not keep it.
+        self.disarm_all();
         if self.panel_read_only() {
             return;
         }
@@ -55,6 +58,11 @@ impl Shell {
 
     /// Starts the collection, asking where to pick when a panel is in front.
     pub(crate) fn begin_collect_fiducials(&mut self) {
+        // The tool owns the next click from the moment it is chosen. Without
+        // this, asking the source question left the previous command armed:
+        // the confirm that was meant for the fiducials ran that command — a
+        // Stencil aperture opened over the picked pads and no layer was made.
+        self.disarm_all();
         if crate::documents::panel_in_front(self.ui.documents.active)
             && self.ui.documents.fiducials.source.is_none()
         {
