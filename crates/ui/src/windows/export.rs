@@ -16,7 +16,7 @@ mod cards;
 use cards::{
     FORMATS, GROUPS, Tri, export_selection, file_count, fit_selection, folder_destination,
     format_card, format_enabled, later_card, matches_query, per_layer, progress_units,
-    switched_path, tri_box, tri_state,
+    switched_path, tri_box, tri_state, wrote_note,
 };
 
 /// The stable size of the export dialog: the format cards, the layer table and
@@ -772,13 +772,18 @@ impl Shell {
         let progress = std::sync::Arc::new(crate::jobs::Progress::new(units));
         let label = path.display().to_string();
         let board = self.board.snapshot();
+        let written = wrote_note(
+            &self.localizer,
+            format_index,
+            self.export_file_count(frame.is_some()),
+        );
         if self.write_with_progress(board, progress, label, move |board, progress| {
-            let count = export(&board, &layers, frame, format, &path, &progress)?;
+            export(&board, &layers, frame, format, &path, &progress)?;
             let note = match &datum_note {
                 Some(extra) => {
-                    format!("{note}: {count} · {} · {extra}", target.display())
+                    format!("{note}: {written} · {} · {extra}", target.display())
                 }
-                None => format!("{note}: {count} · {}", target.display()),
+                None => format!("{note}: {written} · {}", target.display()),
             };
             Ok(crate::files::WriteDone {
                 note,

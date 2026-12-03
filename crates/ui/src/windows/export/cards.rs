@@ -181,6 +181,22 @@ pub(super) fn file_count(
     }
 }
 
+/// What the completion note says was written for a format.
+///
+/// The writer's return value counts different things: Gerber and NC Drill
+/// return layer files, DXF returns the layers it drew in its one file, and
+/// ODB++ returns the board's layer count in its one folder. The note reads the
+/// format, not that number, so it cannot promise files the dialog did not ask
+/// for.
+pub(super) fn wrote_note(localizer: &Localizer, format: usize, count: usize) -> String {
+    match format {
+        1 => localizer.tr("export-wrote-folder"),
+        2 | 4 => localizer.tr("export-wrote-file"),
+        _ if count == 1 => localizer.tr("export-wrote-layer"),
+        _ => localizer.tr_args("export-wrote-layers", &[("count", count.to_string())]),
+    }
+}
+
 /// Steps the progress card expects: one per file the writer advances.
 ///
 /// NC Drill writes only the drill layers even though the dialog hands it every

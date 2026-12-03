@@ -211,3 +211,20 @@ fn a_stencil_offers_only_gerber() {
     assert!(format_enabled("stencil", 0));
     assert!(!format_enabled("stencil", 1));
 }
+
+#[test]
+fn the_completion_note_names_what_each_format_writes() {
+    let en = Localizer::new("en").expect("the English locale loads");
+    assert_eq!(wrote_note(&en, 0, 3), "3 layer files");
+    assert_eq!(wrote_note(&en, 0, 1), "one layer file");
+    // ODB++ writes one folder even though its writer returns the layer count.
+    assert_eq!(wrote_note(&en, 1, 12), "one folder");
+    assert_eq!(wrote_note(&en, 2, 8), "one file");
+    assert_eq!(wrote_note(&en, 3, 2), "2 layer files");
+    // DXF writes one file even though its writer returns the layers it drew.
+    assert_eq!(wrote_note(&en, 4, 5), "one file");
+
+    let ru = Localizer::new("ru").expect("the Russian locale loads");
+    assert_eq!(wrote_note(&ru, 1, 12), "одна папка");
+    assert_eq!(wrote_note(&ru, 4, 5), "один файл");
+}
