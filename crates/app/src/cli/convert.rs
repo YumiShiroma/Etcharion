@@ -727,7 +727,16 @@ pub(crate) fn project_write(args: &[String]) -> i32 {
             });
         }
     }
-    match etcharion_project::write_board(&output, &loaded.board_name, &sources, &loaded.board) {
+    match etcharion_project::write_board_with(
+        &output,
+        &loaded.board_name,
+        &sources,
+        &loaded.board,
+        etcharion_project::Extras {
+            panel: loaded.panel_spec.as_ref(),
+            film: loaded.film.as_ref(),
+        },
+    ) {
         Ok(()) => {
             println!(
                 "wrote {} ({} sources, {} objects)",

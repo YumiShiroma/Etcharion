@@ -109,11 +109,15 @@ fn library_import(args: &[String]) -> i32 {
     println!("imported {imported} items ({} total)", board.library.len());
     match output {
         Some(output) => {
-            match etcharion_project::write_board(
+            match etcharion_project::write_board_with(
                 &output,
                 &loaded.board_name,
                 &loaded.sources,
                 &board,
+                etcharion_project::Extras {
+                    panel: loaded.panel_spec.as_ref(),
+                    film: loaded.film.as_ref(),
+                },
             ) {
                 Ok(()) => {
                     println!("wrote {}", output.display());

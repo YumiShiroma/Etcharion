@@ -484,11 +484,15 @@ pub(crate) fn edit(args: &[String]) -> i32 {
     report_history(&mut loaded.board, &mut history, &hit, &before);
 
     if let Some(output) = &args.output {
-        match etcharion_project::write_board(
+        match etcharion_project::write_board_with(
             output,
             &loaded.board_name,
             &loaded.sources,
             &loaded.board,
+            etcharion_project::Extras {
+                panel: loaded.panel_spec.as_ref(),
+                film: loaded.film.as_ref(),
+            },
         ) {
             Ok(()) => println!("wrote {}", output.display()),
             Err(error) => {

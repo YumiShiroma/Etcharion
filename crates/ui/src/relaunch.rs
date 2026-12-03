@@ -500,8 +500,14 @@ mod tests {
         };
         let board = etcharion_project::parse_sources(std::slice::from_ref(&source));
         assert!(!board.layers.is_empty(), "the fixture parses");
-        etcharion_project::write_board(&path, "recovery", std::slice::from_ref(&source), &board)
-            .expect("the copy is a project");
+        etcharion_project::write_board_with(
+            &path,
+            "recovery",
+            std::slice::from_ref(&source),
+            &board,
+            etcharion_project::Extras::default(),
+        )
+        .expect("the copy is a project");
         let read = etcharion_project::read(&path).expect("the copy opens");
         assert!(
             !read.board.layers.is_empty(),
