@@ -1,11 +1,38 @@
 //! Conversion and geometry commands.
 
 use super::*;
-use crate::cli::export::write_layers;
+use crate::cli::export::{board_at, write_layers, write_selected_at};
 use etcharion_model::Nm;
 use std::path::PathBuf;
 
-pub(crate) fn export(args: &[String]) -> i32 {
+/// The formats `export --format` writes, one writer each.
+#[derive(Clone, Copy)]
+enum Format {
+    Gerber,
+    Odb,
+    Ipc,
+    NcDrill,
+    Dxf,
+}
+
+struct ExportSettings {
+    path: PathBuf,
+    output: PathBuf,
+    format: Format,
+}
+
+fn parse_format(value: &str) -> Option<Format> {
+    match value {
+        "gerber" => Some(Format::Gerber),
+        "odb" | "odbpp" => Some(Format::Odb),
+        "ipc2581" | "ipc" => Some(Format::Ipc),
+        "ncdrill" => Some(Format::NcDrill),
+        "dxf" => Some(Format::Dxf),
+        _ => None,
+    }
+}
+
+fn parse_export_args(args: &[String]) -> Result<ExportSettings, i32> {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     let mut format = String::from("gerber");
@@ -16,7 +43,7 @@ pub(crate) fn export(args: &[String]) -> i32 {
             "-o" | "--output" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("-o needs a value");
-                    return 2;
+                    return Err(2);
                 };
                 output = Some(PathBuf::from(value));
                 index += 2;
@@ -24,7 +51,7 @@ pub(crate) fn export(args: &[String]) -> i32 {
             "--format" => {
                 let Some(value) = args.get(index + 1) else {
                     eprintln!("--format needs a value");
-                    return 2;
+                    return Err(2);
                 };
                 format = value.clone();
                 index += 2;
@@ -38,62 +65,99 @@ pub(crate) fn export(args: &[String]) -> i32 {
 
     let (Some(path), Some(output)) = (path, output) else {
         eprintln!("export needs a source path and -o <dir>");
-        return 2;
+        return Err(2);
     };
+    let Some(format) = parse_format(&format) else {
+        eprintln!("export: unknown format `{format}`; use gerber, odb, ipc2581, ncdrill or dxf");
+        return Err(2);
+    };
+    Ok(ExportSettings {
+        path,
+        output,
+        format,
+    })
+}
 
-    let loaded = match load(&path) {
+pub(crate) fn export(args: &[String]) -> i32 {
+    let settings = match parse_export_args(args) {
+        Ok(settings) => settings,
+        Err(code) => return code,
+    };
+    let loaded = match load(&settings.path) {
         Ok(loaded) => loaded,
         Err(message) => {
             eprintln!("{message}");
             return 1;
         }
     };
-
-    if let Err(error) = std::fs::create_dir_all(&output) {
-        eprintln!("export: cannot create {}: {error}", output.display());
-        return 1;
-    }
-
-    match format.as_str() {
-        "odb" | "odbpp" => {
-            let moved = crate::cli::export::board_at(&loaded.board, loaded.board.origins.space());
-            return match etcharion_odbpp::write(&moved, &output) {
-                Ok(()) => {
-                    println!("wrote an ODB++ job to {}", output.display());
-                    0
-                }
-                Err(error) => {
-                    eprintln!("export: {error}");
-                    1
-                }
-            };
-        }
-        "ipc2581" | "ipc" => {
-            let target = output.join("board.xml");
-            let moved = crate::cli::export::board_at(&loaded.board, loaded.board.origins.space());
-            return match etcharion_ipc2581::write(&moved, &target) {
-                Ok(_) => {
-                    println!("wrote {}", target.display());
-                    0
-                }
-                Err(error) => {
-                    eprintln!("export: {error}");
-                    1
-                }
-            };
-        }
-        _ => {}
-    }
-
-    let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
-    match write_layers(&loaded.board, &output, &software) {
-        Ok(written) => {
-            println!("wrote {written} files to {}", output.display());
+    match write_export(&loaded, &settings) {
+        Ok(note) => {
+            println!("{note}");
             0
         }
         Err(error) => {
             eprintln!("export: {error}");
             1
+        }
+    }
+}
+
+fn write_export(loaded: &Loaded, settings: &ExportSettings) -> Result<String, String> {
+    let output = &settings.output;
+    if let Err(error) = std::fs::create_dir_all(output) {
+        return Err(format!("cannot create {}: {error}", output.display()));
+    }
+    let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+    let board = &loaded.board;
+    match settings.format {
+        Format::Gerber => write_layers(board, output, &software)
+            .map(|written| format!("wrote {written} files to {}", output.display())),
+        Format::Odb => {
+            let moved = board_at(board, board.origins.space());
+            etcharion_odbpp::write(&moved, output)
+                .map(|()| format!("wrote an ODB++ job to {}", output.display()))
+                .map_err(|error| error.to_string())
+        }
+        Format::Ipc => {
+            let target = output.join("board.xml");
+            let moved = board_at(board, board.origins.space());
+            etcharion_ipc2581::write(&moved, &target)
+                .map(|_| format!("wrote {}", target.display()))
+                .map_err(|error| error.to_string())
+        }
+        Format::NcDrill => {
+            let drills = board
+                .layers
+                .iter()
+                .enumerate()
+                .filter(|(_, layer)| layer.kind() == etcharion_model::LayerKind::Drill)
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>();
+            if drills.is_empty() {
+                return Err("no drill layers on this board".to_owned());
+            }
+            write_selected_at(
+                board,
+                output,
+                &software,
+                &drills,
+                None,
+                Some(board.origins.space()),
+            )
+            .map(|written| format!("wrote {written} drill files to {}", output.display()))
+        }
+        Format::Dxf => {
+            let all = (0..board.layers.len()).collect::<Vec<_>>();
+            let stem = etcharion_project::naming::sanitize(&loaded.board_name);
+            let stem = if stem.is_empty() {
+                "board".to_owned()
+            } else {
+                stem
+            };
+            let target = output.join(format!("{stem}.dxf"));
+            let moved = board_at(board, board.origins.space());
+            crate::dxf::write_dxf_with(&moved, &all, &target, None)
+                .map(|layers| format!("wrote one DXF ({layers} layers) to {}", target.display()))
         }
     }
 }

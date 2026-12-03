@@ -167,8 +167,8 @@ fn usage() {
     println!("  bench <path> [options] render offscreen and report throughput");
     println!("  pick <path> [options]  build the pick index and hit one point");
     println!("  edit <path> [options]            hit an object, edit it, save a project");
-    println!("  export <path> -o <dir>           write every layer as Gerber or Excellon");
-    println!("    --format gerber|odb|ipc2581     choose the output format");
+    println!("  export <path> -o <dir>           write artwork, a package, drill or DXF");
+    println!("    --format gerber|odb|ipc2581|ncdrill|dxf   choose the output format");
     println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");

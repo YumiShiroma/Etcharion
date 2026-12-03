@@ -241,6 +241,86 @@ fn stencil_output_writes_only_paste_layers() {
     assert!(names[0].ends_with(".gbr"), "{names:?}");
 }
 
+/// One copper Gerber and, when asked, one drill file in a folder.
+fn export_input(with_drill: bool) -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(
+        dir.path().join("board.gtl"),
+        "G04 test*\n%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\nX1000000Y2000000D03*\nM02*\n",
+    )
+    .unwrap();
+    if with_drill {
+        std::fs::write(
+            dir.path().join("board.drl"),
+            "M48\nMETRIC\nT1C0.800\n%\nT1\nX10.0Y5.0\nM30\n",
+        )
+        .unwrap();
+    }
+    dir
+}
+
+fn file_names(dir: &std::path::Path) -> Vec<String> {
+    let mut names = std::fs::read_dir(dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    names.sort();
+    names
+}
+
+#[test]
+fn export_format_dxf_writes_one_drawing() {
+    let input = export_input(true);
+    let out_dir = tempfile::tempdir().unwrap();
+    let out = out_dir.path().join("dxf");
+    let code = crate::cli::export(&[
+        input.path().display().to_string(),
+        "-o".to_owned(),
+        out.display().to_string(),
+        "--format".to_owned(),
+        "dxf".to_owned(),
+    ]);
+    assert_eq!(code, 0);
+    let names = file_names(&out);
+    assert_eq!(names.len(), 1, "{names:?}");
+    assert!(names[0].ends_with(".dxf"), "{names:?}");
+}
+
+#[test]
+fn export_format_ncdrill_writes_only_drill_files() {
+    let input = export_input(true);
+    let out_dir = tempfile::tempdir().unwrap();
+    let out = out_dir.path().join("drill");
+    let code = crate::cli::export(&[
+        input.path().display().to_string(),
+        "-o".to_owned(),
+        out.display().to_string(),
+        "--format".to_owned(),
+        "ncdrill".to_owned(),
+    ]);
+    assert_eq!(code, 0);
+    let names = file_names(&out);
+    assert!(!names.is_empty(), "the drill file is written");
+    assert!(names.iter().all(|name| name.ends_with(".drl")), "{names:?}");
+}
+
+#[test]
+fn export_format_unknown_fails_without_writing() {
+    let input = export_input(true);
+    let out_dir = tempfile::tempdir().unwrap();
+    let out = out_dir.path().join("nothing");
+    let code = crate::cli::export(&[
+        input.path().display().to_string(),
+        "-o".to_owned(),
+        out.display().to_string(),
+        "--format".to_owned(),
+        "nope".to_owned(),
+    ]);
+    assert_eq!(code, 2);
+    assert!(!out.exists(), "an unknown format wrote a directory");
+}
+
 #[test]
 fn a_cancelled_export_writes_no_files() {
     let mut board = Board::new();
