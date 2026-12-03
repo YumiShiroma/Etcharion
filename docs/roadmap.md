@@ -1163,3 +1163,10 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1103 | **done** — the export datum rule names DXF as well |
 | 0.0.1104 | **done** — the selection filter, the stackup section line, the layout defaults and the books survive a restart |
 | 0.0.1105 | **done** — the shell, stackup and DFM docs and the Help describe the program as it is |
+| 0.0.1106 | **done** — connectivity and hole spans have one tolerance and one calculation |
+| 0.0.1107 | **done** — IPC-D-356 test points find nets through the board index |
+| 0.0.1108 | **done** — ODB++ islands, holes and a missing features file keep their meaning |
+| 0.0.1109 | **done** — a Gerber block keeps its polarity, attributes and transform |
+| 0.0.1110 | **done** — a mechanical `.gm1` name keeps its kind through `Layer::new` |
+| 0.0.1111 | **done** — the project fallback applies the X2 file function |
+| 0.0.1112 | **done** — the netlist index is built once per object, 44× faster extraction |
