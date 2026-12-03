@@ -92,6 +92,8 @@ pub(crate) enum Shortcut {
     Widen,
     /// Narrow the selection.
     Narrow,
+    /// Put the middle of the visible geometry under the pointer.
+    CentreCursor,
 }
 
 /// One row of the shortcut reference.
@@ -163,6 +165,14 @@ pub(crate) const BINDINGS: &[Binding] = &[
         shortcut: Shortcut::FitWindow,
     },
     Binding {
+        // The hand tool moved to P, since the owner pans with the wheel: H is
+        // the one-key way to stand the cursor on the middle of the geometry.
+        keys: &["H"],
+        help: "help-center-cursor",
+        group: "shortcut-group-view",
+        shortcut: Shortcut::CentreCursor,
+    },
+    Binding {
         keys: &["Shift+Ctrl+G"],
         help: "action-rebuild-gpu",
         group: "shortcut-group-view",
@@ -206,7 +216,7 @@ pub(crate) const BINDINGS: &[Binding] = &[
         shortcut: Shortcut::SelectTool,
     },
     Binding {
-        keys: &["H"],
+        keys: &["P"],
         help: "help-pan",
         group: "shortcut-group-tools",
         shortcut: Shortcut::PanTool,
@@ -412,6 +422,7 @@ impl Shortcut {
             Self::NudgeDown => "nudge_down",
             Self::Widen => "widen",
             Self::Narrow => "narrow",
+            Self::CentreCursor => "centre_cursor",
         }
     }
 

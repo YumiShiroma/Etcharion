@@ -168,6 +168,16 @@ fn the_reference_table_matches_the_resolver() {
 }
 
 #[test]
+fn the_hand_took_p_and_h_centres_the_cursor() {
+    assert!(with(&[Key::P], Modifiers::default()).has(Shortcut::PanTool));
+    assert!(with(&[Key::H], Modifiers::default()).has(Shortcut::CentreCursor));
+    assert!(
+        !with(&[Key::H], Modifiers::default()).has(Shortcut::PanTool),
+        "H still lands on the old binding"
+    );
+}
+
+#[test]
 fn move_and_measure_no_longer_share_a_key() {
     assert!(with(&[Key::M], Modifiers::default()).has(Shortcut::Move));
     assert!(!with(&[Key::M], Modifiers::default()).has(Shortcut::Measure));

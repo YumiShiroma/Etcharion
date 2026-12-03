@@ -185,6 +185,9 @@ impl Shell {
         } else {
             self.apply_shortcuts(keys, modifiers);
         }
+        if keys.has(crate::shortcuts::Shortcut::CentreCursor) {
+            self.centre_cursor(ui.ctx());
+        }
         if std::mem::take(&mut self.rebuild_request) {
             self.rebuild_gpu(ui.ctx(), "shortcut");
         }

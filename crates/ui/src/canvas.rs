@@ -283,9 +283,78 @@ pub(crate) fn fit_ready(bounds: [f32; 4], target: egui::Rect) -> bool {
     board && target.width() >= MIN_STAGE.0 && target.height() >= MIN_STAGE.1
 }
 
+impl Shell {
+    /// Brings the middle of the board to the pointer.
+    ///
+    /// Over the canvas the pointer is not moved: the camera pans by the world
+    /// difference between the point under it and the centre, so the crosshair
+    /// stands on the centre and the next click lands there. Off the canvas
+    /// there is no click position to honour, so the view centres on the point
+    /// and the cursor is asked to join it; the warp obeys the same gate as a
+    /// typed coordinate, and on Wayland without the helper it does not land.
+    pub(crate) fn centre_cursor(&mut self, ctx: &egui::Context) {
+        let Some(target) = self.geometry_centre() else {
+            self.saved = Some(self.localizer.tr("centre-no-geometry").to_owned());
+            return;
+        };
+        let pointer = ctx.input(|input| input.pointer.hover_pos());
+        let on_canvas = pointer.is_some_and(|pointer| {
+            self.cursor
+                .canvas
+                .is_some_and(|rect| rect.contains(pointer))
+        });
+        if on_canvas && let Some(raw) = self.cursor.raw {
+            // The world point under the pointer becomes the centre.
+            self.camera.centre[0] += target[0] - raw[0];
+            self.camera.centre[1] += target[1] - raw[1];
+        } else {
+            self.camera.centre = target;
+            if let Some(rect) = self.cursor.canvas {
+                let at = rect.center();
+                self.cursor.warp.arm();
+                self.cursor.warp.request([at.x, at.y]);
+            }
+        }
+        self.refresh_overlay();
+        ctx.request_repaint();
+    }
+
+    /// The middle of the outline, or of the layers the stack shows.
+    ///
+    /// The outline is the board, or the panel when one is built: it is the
+    /// edge the diagonals of the job cross at. Without an outline the visible
+    /// layers answer instead, hidden ones left out so a reference drawing far
+    /// from the board cannot move the centre.
+    fn geometry_centre(&self) -> Option<[f32; 2]> {
+        geometry_centre(&self.board, &self.layers)
+    }
+}
+
+/// The middle of the outline, falling back to the visible layers.
+fn geometry_centre(board: &etcharion_model::Board, rows: &[LayerRow]) -> Option<[f32; 2]> {
+    let outline = board
+        .layers
+        .iter()
+        .filter(|layer| layer.kind() == etcharion_model::LayerKind::Outline)
+        .filter_map(etcharion_model::Layer::bounds)
+        .reduce(|acc, bounds| acc.union(&bounds));
+    let visible = || {
+        board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| rows.get(*index).is_none_or(|row| row.visible))
+            .filter_map(|(_, layer)| layer.bounds())
+            .reduce(|acc, bounds| acc.union(&bounds))
+    };
+    let bounds = outline.or_else(visible)?;
+    let centre = bounds.centre();
+    Some([centre.x.to_mm() as f32, centre.y.to_mm() as f32])
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{camera_after_fit, fit_ready};
+    use super::{camera_after_fit, fit_ready, geometry_centre};
     use eframe::egui;
     use etcharion_render::Camera;
 
@@ -383,5 +452,79 @@ mod tests {
         let (centre, scale) = camera_after_fit(bounds, canvas, canvas, 2.0);
         assert_eq!(centre, plain.centre);
         assert_eq!(scale, plain.scale);
+    }
+
+    #[test]
+    fn without_an_outline_the_centre_leaves_out_a_hidden_layer() {
+        use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+        let mut board = etcharion_model::Board::default();
+        let mut near = Layer::new("near", LayerKind::Copper, LayerSide::Top);
+        near.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(10_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        let mut far = Layer::new("far", LayerKind::Mechanical, LayerSide::None);
+        far.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(100_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        board.push(near);
+        board.push(far);
+        let rows = crate::widgets::layer_rows(&board, &[true, false]);
+        let centre = geometry_centre(&board, &rows).expect("the visible trace has a centre");
+        assert!((centre[0] - 5.0).abs() < 0.001, "the hidden layer moved it");
+        assert!((centre[1] - 0.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn the_outline_is_the_board_centre_even_with_a_wider_trace() {
+        use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+        let mut board = etcharion_model::Board::default();
+        let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+        let ring = [
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(0), Nm::new(100_000_000)),
+            Point::new(Nm::new(200_000_000), Nm::new(100_000_000)),
+            Point::new(Nm::new(200_000_000), Nm::new(0)),
+        ];
+        outline.add_object(ObjectKind::Trace, 0, Nm::ZERO, &ring, &[]);
+        let mut copper = Layer::new("Top", LayerKind::Copper, LayerSide::Top);
+        copper.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(300_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        board.push(outline);
+        board.push(copper);
+        let rows = crate::widgets::layer_rows(&board, &[true, true]);
+        let centre = geometry_centre(&board, &rows).expect("the outline has a centre");
+        assert!(
+            (centre[0] - 100.0).abs() < 0.001,
+            "a trace moved the centre"
+        );
+        assert!((centre[1] - 50.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn an_empty_board_has_no_centre() {
+        let board = etcharion_model::Board::default();
+        assert_eq!(geometry_centre(&board, &[]), None);
     }
 }
