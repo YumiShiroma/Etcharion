@@ -28,8 +28,9 @@ the drill pass, top copper, top mask, paste and silkscreen, then the outline.
 Geometry never drops with zoom; only the D-code labels appear when a flash is
 large enough to hold one.
 
-`View → Show` switches the annotations the reference lists: D-codes (`L`), pin
-numbers, net names, the pad stack and part centroids. Pin numbers and net names
+`View → Annotations` switches the annotations the reference lists: D-codes
+(`L`), pin numbers, net names, part references, part centroids and the pad
+stack. Pin numbers and net names
 come from the component table and are drawn as egui text over the board — a
 constant size in points, on a plate, one frame behind while panning — and only
 when a millimetre is at least 28 points wide. The pad stack paints, for every
@@ -40,13 +41,16 @@ hides them, with `Top parts`/`Bottom parts` filtering by side.
 components and mask/silkscreen are not drawn. The OBJ/STL export is still a
 geometry-only solid.
 
-CAM keeps the Import → DFM → Etch → Panel → Output ribbon. Every other mode gets
+CAM opens with New, Save, Open and Import; undo and redo; Move, Copy, Rotate,
+Mirror and Delete; Origins, Measure, Trim, Align, Oversize and Quick part; then
+Report, Stackup and Pour. Every other mode gets
 only its own actions: build a panel, run DFM and extract nets, collect and author
 apertures, author and place footprints, or generate paste and save a recipe.
 
-Tools come before actions: Select, Pan and Measure are armed in the toolbar, then
-the click on the canvas does what the tool says. The contextual actions follow
-the tool group, and CAM keeps its preparation ribbon after it.
+Tools come before actions: `Measure` is the tool the ribbon arms, while Select
+(`V`) and Pan (`H`) are keys, and the draw tools arm from their rows and the
+Tools menu. Once a tool is armed, the click on the canvas does what it says. The
+contextual actions follow the tool group.
 
 ### The ribbon
 
@@ -144,7 +148,7 @@ already carries the same text.
 `Reset all settings…` replaces the old one-click `Reset layout`. It asks first,
 names what returns to its default (theme, units, panel widths, ribbon
 arrangements, shortcuts, recent files and window positions), and offers `Reset`
-and `Cancel`; `View → Reset all settings…` opens the same question. A settings
+and `Cancel`; `View → Chrome → Reset all settings…` opens the same question. A settings
 file that cannot be parsed is renamed to `layout.json.broken-<unix-seconds>`
 before the defaults are written, and the footer and status line say where it
 went; a file from an older layout version is kept the same way. If it cannot be
@@ -258,7 +262,7 @@ bug, because it makes a set of several objects impossible.
 ## Layout
 
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,
-icons, compact), both side widths and their vertical split, and the bottom
+icons, compact), both side widths and whether each is collapsed, and the bottom
 margin. The console geometry follows V5 with a larger type scale: a 12 px outer margin,
 12 px gutters, a 44 px top bar, a 50 px toolbar, 430 px on the left and 400 px on
 the right. Panels size to their content and stop at the gaps; an overflowing list
@@ -291,7 +295,8 @@ the final window.
 | `Shift+F` | fit the whole window, under the chrome |
 | `[` / `]` | collapse the left or right stack |
 | `L` | toggle D-code labels |
-| `M` | measurement mode |
+| `M` | move tool |
+| `Shift+M` | measurement mode |
 | `Ctrl+P` / `Ctrl+K` | command palette |
 | `Ctrl+O` | open dialog |
 | `Ctrl+S` | save the project to its current path |
@@ -496,8 +501,10 @@ selections until its dot brings it back.
   command line; File → Export opens the same writers as a dialog with a format
   card for each, per-layer selection and a destination browser. The release
   package stays command-line only.
-- Stencil and symbol authoring have operations but no dialogs, and there is no
-  Library Manager window (backlog #12).
+- Stencil and symbol authoring have operations but no dialogs; the aperture
+  library has its own window (`Tools → Aperture library…`, whose `Manage
+  library…` row opens it whole), and the parts library is browsed in the Parts
+  window.
 
 Worker threads share an `Arc<Board>`; a rebuild snapshots it once. Edited layer
 geometry is stored in the project archive (ADR 0006).

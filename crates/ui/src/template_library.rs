@@ -1,7 +1,8 @@
 //! DFM templates the user installed, beside the profile store.
 //!
-//! A template is a fabricator's published capability table in a JSON file, not
-//! something the build ships. The library lists the files in
+//! A template is a fabricator's published capability table in a JSON file.
+//! Five examples are compiled into the build and copied into the store when the
+//! operator presses `Examples…`; the library lists the files in
 //! `dfm-templates/`, imports one by validating and copying it, and deletes one
 //! by name. Profiles are separate data: deleting a template never touches a
 //! profile that was created from it.

@@ -225,7 +225,7 @@ old profile is not silently re-read as a range. `silkscreen.over_pad` indexes ma
 openings by box, then uses outline distance or containment, so a stroke inside an
 opening is caught even when it never touches the outline.
 
-`drill.aspect_ratio` reports a drill against the smallest diameter the profile's
+`via.aspect_ratio` reports a drill against the smallest diameter the profile's
 aspect limit allows, so the finding points at a hole that can be changed rather
 than at a ratio.
 
@@ -358,7 +358,7 @@ a real error and stays `copper.short` with both names. The same name touching is
 silent, and a group whose copper carries no name is `copper.unattributed` info,
 never a short.
 
-`drill.microvia` exists because a 0.1 mm hole on an HDI board is a laser via, not
+`via.microvia_drill` exists because a 0.1 mm hole on an HDI board is a laser via, not
 a broken mechanical drill. The reference validates microvias against the surface
 finish; this build only knows the diameter, so it reports information instead of
 an error.
@@ -436,8 +436,9 @@ missing identifier is refused with the store path and both sources named.
 
 A **template** is data: a fabricator's published capability table, one row per
 parameter, with a value for each service level and, where the sheet splits it,
-for each copper foil thickness. No template ships with the program and none is
-compiled in: an empty install offers only an empty profile. A template is a JSON
+for each copper foil thickness. Five example tables are compiled into the
+build, and `Examples…` in the profile window writes them into the store on
+request; nothing lands there until it is pressed. A template is a JSON
 file the user imports; the files live beside the profile store in
 `~/.config/etcharion/dfm-templates/<name>.json`, and the profile window lists
 them by name with one Delete action each and an import row. A file that does not
@@ -449,7 +450,8 @@ did — `Imported rezonit-rigid (18 rows)` — or the reader's exact refusal wit
 the field or row that failed, in the window and on the status line, and the
 message stays until the next action. Deleting a template removes the file only:
 a profile is separate data and is never edited by it.
-The repository carries five examples, one per fabricator and board type:
+The repository carries the same five examples, one per fabricator and board
+type:
 [`rezonit-rigid.json`](templates/rezonit-rigid.json) and
 [`rezonit-flex.json`](templates/rezonit-flex.json), and
 [`jlcpcb-rigid.json`](templates/jlcpcb-rigid.json),
