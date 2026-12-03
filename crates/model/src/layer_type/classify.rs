@@ -256,6 +256,7 @@ impl fmt::Display for LayerType {
             Self::RefDesTop => "Ref Des Top",
             Self::RefDesBottom => "Ref Des Bottom",
             Self::Temporary => "Temporary",
+            Self::Fiducial => "Fiducial",
             Self::Insulator => "Insulator",
             Self::PasteMaskTop => "Paste Mask Top",
             Self::PasteMaskBottom => "Paste Mask Bottom",

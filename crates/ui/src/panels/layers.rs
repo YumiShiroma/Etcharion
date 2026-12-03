@@ -1,7 +1,7 @@
 //! The layer list panel.
 //!
 //! The table follows the sketch: a header with add, delete and rename, and one
-//! row per layer with its name, its type from the 44-word vocabulary, and the
+//! row per layer with its name, its type from the layer vocabulary, and the
 //! two colours it draws with — a flash colour and a draw colour, because a pad
 //! and the trace that reaches it are both copper.
 

@@ -4,7 +4,7 @@
 //! kernel reason with: copper, mask, silk, paste, drill, outline, mechanical,
 //! other. It is lossy. A board distinguishes `Top` from `Internal` from
 //! `Negative Plane`, and the reference program's layer column lists 44 of those
-//! words.
+//! words; the fiducial layer is this project's own addition on top.
 //!
 //! [`LayerType`] is that vocabulary. It is the stored truth; the bucket is
 //! derived from it. The names are the ones the reference dialog shows, and they
@@ -51,6 +51,9 @@ pub enum LayerType {
     RefDesBottom,
     /// A temporary working layer.
     Temporary,
+    /// Flash marks collected for the paste stencil: one per picked pad, on the
+    /// stencil's own registration layer.
+    Fiducial,
     /// An insulating layer.
     Insulator,
     /// Top paste mask.
@@ -115,7 +118,7 @@ pub enum LayerType {
 
 impl LayerType {
     /// Every type, in the order the reference dialog lists them.
-    pub const ALL: [Self; 44] = [
+    pub const ALL: [Self; 45] = [
         Self::Graphic,
         Self::Top,
         Self::Internal,
@@ -130,6 +133,7 @@ impl LayerType {
         Self::RefDesTop,
         Self::RefDesBottom,
         Self::Temporary,
+        Self::Fiducial,
         Self::Insulator,
         Self::PasteMaskTop,
         Self::PasteMaskBottom,
@@ -189,6 +193,7 @@ impl LayerType {
             | Self::PlaceBoundBottom => LayerKind::Mechanical,
             Self::Graphic
             | Self::Temporary
+            | Self::Fiducial
             | Self::Insulator
             | Self::Dielectric
             | Self::DielectricPrePreg
@@ -315,13 +320,15 @@ impl LayerType {
             | Self::ConductiveFilm
             | Self::ConductiveFoil
             | Self::BondPly
-            | Self::Temporary => 180,
+            | Self::Temporary
+            | Self::Fiducial => 180,
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::LayerColors;
 
     #[test]
     fn every_name_round_trips() {
@@ -340,7 +347,17 @@ mod tests {
             "Non-Conductive Coat"
         );
         assert_eq!(LayerType::PlaceBoundBottom.to_string(), "PlaceBoundBottom");
-        assert_eq!(LayerType::ALL.len(), 44);
+        assert_eq!(LayerType::ALL.len(), 45);
+    }
+
+    #[test]
+    fn the_fiducial_type_is_neutral_and_sideless() {
+        let fiducial = LayerType::Fiducial;
+        assert_eq!(fiducial.kind(), LayerKind::Other);
+        assert_eq!(fiducial.side(), None);
+        assert_eq!(fiducial.to_string(), "Fiducial");
+        assert_eq!("fiducial".parse::<LayerType>(), Ok(fiducial));
+        assert_eq!(LayerColors::default_for(fiducial), LayerColors::default());
     }
 
     #[test]

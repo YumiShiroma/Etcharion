@@ -1,7 +1,8 @@
 //! The side-car member that carries what the version 6 manifest cannot.
 //!
 //! The manifest is the Python implementation's interchange format: a layer is a
-//! name, a coarse kind and a side, and there is no field for one of the 44 types
+//! name, a coarse kind and a side, and there is no field for one of the layer
+//! types
 //! or for the two colours a layer draws with. Those travel in a member the
 //! manifest never references, so the oracle — which opens the manifest and looks
 //! members up through it — never reads this file.

@@ -41,7 +41,8 @@ pub const MANIFEST: &str = "project.json";
 /// Member holding the layer types the manifest cannot carry.
 ///
 /// Version 6 is the Python oracle's interchange format and has no field for the
-/// 44 layer types. This member is not referenced by the manifest, so the oracle
+/// 44 reference layer types and this project's fiducial addition. This member
+/// is not referenced by the manifest, so the oracle
 /// never opens it, while this build restores the user's choice.
 pub const LAYER_TYPES: &str = "etcharion/layer_types.json";
 
