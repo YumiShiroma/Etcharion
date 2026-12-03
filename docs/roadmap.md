@@ -1176,3 +1176,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1116 | **done** — moiré, thermal and lower-left-line macros are drawn |
 | 0.0.1117 | **done** — Export, Print, Film, Workspaces and Stencil frames remember their rectangles |
 | 0.0.1118 | **done** — the cursor names the armed tool |
+| 0.0.1119 | **done** — the legacy `origin_mm` is read once and never written again |
