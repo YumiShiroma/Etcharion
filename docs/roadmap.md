@@ -1188,3 +1188,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1128 | **done** — Stencil offers the fiducial layer and collection tools, with the source question |
 | 0.0.1129 | **done** — the stencil package writes `Fiducials.gbr` and counts it |
 | 0.0.1130 | **done** — the fiducial tools are documented in Help and the stencil guide |
+| 0.0.1131 | **done** — the fiducial collection arms on a panel, creates its layer on confirm and has its own icon |
+| 0.0.1132 | **done** — the Stencil layer list can be reordered by dragging |
