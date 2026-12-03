@@ -50,8 +50,8 @@ apertures, author and place footprints, or generate paste and save a recipe.
 Tools come before actions: `Measure` is the tool the ribbon arms, while Select
 (`V`) and Pan (`P`) are keys, and the draw tools arm from their rows and the
 Tools menu. `H` moves the cursor to the middle of the outline - the panel when one is
-built - and centres the view on it, so an armed origin can be dropped there
-with one click. Once a tool is armed, the click on the canvas does what it says. The
+built - so an armed origin can be dropped there with one click. The view is
+left alone while that point is on screen and recentres only when it is not. Once a tool is armed, the click on the canvas does what it says. The
 contextual actions follow the tool group.
 
 ### The ribbon
@@ -293,7 +293,7 @@ the final window.
 |---|---|
 | `V` | Select tool |
 | `P` | Pan tool |
-| `H` | move the cursor to the middle of the board and centre the view on it |
+| `H` | move the cursor to the middle of the board |
 | `F` | fit into the free area between the panels |
 | `Shift+F` | fit the whole window, under the chrome |
 | `[` / `]` | collapse the left or right stack |

@@ -1198,3 +1198,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1138 | **done** — `H` puts the middle of the outline under the pointer; the hand tool moved to `P` |
 | 0.0.1139 | **done** — the Stencil ribbon keeps one fiducial tool, which creates the layer and adds to it |
 | 0.0.1140 | **done** — `H` moves the cursor to the board centre instead of panning the board under it |
+| 0.0.1141 | **done** — `H` keeps a fitted view still and moves only the cursor to the centre |

@@ -286,25 +286,27 @@ pub(crate) fn fit_ready(bounds: [f32; 4], target: egui::Rect) -> bool {
 impl Shell {
     /// Moves the cursor to the middle of the board.
     ///
-    /// The point is centred in the view and the pointer is asked to join it:
-    /// the command is about the cursor, so the board does not slide under a
-    /// still pointer. The request may use the pointer helper even with the
-    /// Input setting off - the key press is the operator asking for the move -
-    /// and on Wayland with no helper the view still centres and only the
-    /// pointer stays put.
+    /// The point is already in view when the board is fitted: then only the
+    /// pointer moves, and the view the owner arranged stays as it is. A centre
+    /// off screen - a zoomed view, or a pan - recentres the camera first and
+    /// the pointer joins it in the middle. The request may use the pointer
+    /// helper even with the Input setting off: the key press is the operator
+    /// asking for the move itself, while a typed coordinate follows the
+    /// setting.
     pub(crate) fn centre_cursor(&mut self, ctx: &egui::Context) {
         let Some(target) = self.geometry_centre() else {
             self.saved = Some(self.localizer.tr("centre-no-geometry").to_owned());
             return;
         };
-        self.camera.centre = target;
-        if let Some(rect) = self.cursor.canvas {
-            let at = rect.center();
-            self.cursor.warp.arm();
-            self.cursor.warp.begin_edit();
-            if self.cursor.warp.request_with_helper([at.x, at.y]) {
-                ctx.request_repaint();
-            }
+        let Some(rect) = self.cursor.canvas else {
+            return;
+        };
+        let (camera, at) = centre_aim(*self.camera, rect, self.editors.ppp, target);
+        self.camera.set(camera);
+        self.cursor.warp.arm();
+        self.cursor.warp.begin_edit();
+        if self.cursor.warp.request_with_helper([at.x, at.y]) {
+            ctx.request_repaint();
         }
         self.refresh_overlay();
         ctx.request_repaint();
@@ -343,9 +345,32 @@ fn geometry_centre(board: &etcharion_model::Board, rows: &[LayerRow]) -> Option<
     Some([centre.x.to_mm() as f32, centre.y.to_mm() as f32])
 }
 
+/// Where the cursor goes for the centre command, and where the camera stands.
+///
+/// A centre already on the canvas leaves the camera alone, so a fitted board
+/// does not slide; only the aim point moves. A centre off the canvas recentres
+/// the view and puts the aim point in its middle.
+fn centre_aim(
+    camera: etcharion_render::Camera,
+    rect: egui::Rect,
+    ppp: f32,
+    target: [f32; 2],
+) -> (etcharion_render::Camera, egui::Pos2) {
+    let aim = View::new(camera, rect, ppp).screen(target);
+    if rect.contains(aim) {
+        return (camera, aim);
+    }
+    let recentred = etcharion_render::Camera {
+        centre: target,
+        ..camera
+    };
+    (recentred, rect.center())
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{camera_after_fit, fit_ready, geometry_centre};
+    use super::{camera_after_fit, centre_aim, fit_ready, geometry_centre};
+    use crate::view::View;
     use eframe::egui;
     use etcharion_render::Camera;
 
@@ -511,6 +536,32 @@ mod tests {
             "a trace moved the centre"
         );
         assert!((centre[1] - 50.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn a_visible_centre_moves_only_the_cursor() {
+        let rect = stage(800.0, 600.0);
+        let camera = Camera {
+            centre: [50.0, 50.0],
+            scale: 4.0,
+        };
+        let target = [60.0, 40.0];
+        let (after, aim) = centre_aim(camera, rect, 1.0, target);
+        assert_eq!(after.centre, camera.centre, "the view stood still");
+        assert_eq!(aim, View::new(camera, rect, 1.0).screen(target));
+        assert!(rect.contains(aim));
+    }
+
+    #[test]
+    fn an_off_screen_centre_recentres_and_aims_at_the_middle() {
+        let rect = stage(800.0, 600.0);
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 4.0,
+        };
+        let (after, aim) = centre_aim(camera, rect, 1.0, [500.0, 400.0]);
+        assert_eq!(after.centre, [500.0, 400.0]);
+        assert_eq!(aim, rect.center());
     }
 
     #[test]
