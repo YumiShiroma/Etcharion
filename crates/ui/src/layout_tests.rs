@@ -590,6 +590,7 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "project_folder",
     "units_mil",
     "ribbons",
+    "ribbon_fiducial_merged",
     "ribbon_seen",
     "strip_h",
     "strip_min_w",

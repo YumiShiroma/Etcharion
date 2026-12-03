@@ -208,6 +208,14 @@ pub struct Layout {
     /// that never had one still draws. The map is written by the ribbon editor.
     #[serde(default)]
     pub ribbons: std::collections::BTreeMap<Mode, RibbonArrangement>,
+    /// Whether the one-time fiducial merge has run on this file.
+    ///
+    /// A Stencil ribbon stored before the two fiducial tools were merged keeps
+    /// both entries, because adoption had appended each of them. The merge
+    /// moves the layer tool into the hidden list and records that it ran, so a
+    /// user who puts it back keeps it on later loads.
+    #[serde(default)]
+    pub(crate) ribbon_fiducial_merged: bool,
     /// The order every mode shared before they got their own.
     ///
     /// Read once from an older file and migrated into every mode's `ribbons`
@@ -408,6 +416,10 @@ impl Layout {
         // catalogue but in no mode's stored order, so no ribbon would draw it.
         // Append it to the modes it applies to and record that in the file.
         let adopted = crate::ribbon::adopt(&mut layout);
+        // A stored Stencil ribbon written before the two fiducial tools were
+        // merged still carries both entries; the layer tool goes to the hidden
+        // list once, and the flag keeps a later re-add from being undone.
+        let merged_fiducial = merge_fiducial(&mut layout);
         // A stack written by an older build can be wider than the splitter
         // allows; left alone it would push the inspector off the canvas and
         // leave the checklist wider than its column. Fix the file once.
@@ -427,6 +439,7 @@ impl Layout {
             || topic != layout.preferences_topic
             || migrated
             || adopted
+            || merged_fiducial
             || scrubbed_changed
         {
             layout.left.width = left;
@@ -551,6 +564,32 @@ impl Layout {
             ),
         )
     }
+}
+
+/// Drops the second fiducial tool from a Stencil ribbon stored before 0.0.1139.
+///
+/// The row used to carry `Fiducial layer` and `Collect fiducials`, and adoption
+/// appended both to arrangements written before either existed. One tool is
+/// enough: the collection creates the layer on confirm. The layer tool moves to
+/// the mode's hidden list, where the ribbon editor can put it back, and the
+/// layout records that the merge ran so a deliberate re-add survives a restart.
+pub(crate) fn merge_fiducial(layout: &mut Layout) -> bool {
+    if layout.ribbon_fiducial_merged {
+        return false;
+    }
+    layout.ribbon_fiducial_merged = true;
+    if let Some(ribbon) = layout.ribbons.get_mut(&Mode::Stencil) {
+        let listed = ribbon.order.iter().any(|key| key == "fiducial_layer");
+        let collection = ribbon.order.iter().any(|key| key == "collect_fiducials");
+        if listed && collection {
+            ribbon.order.retain(|key| key != "fiducial_layer");
+            if !ribbon.hidden.iter().any(|key| key == "fiducial_layer") {
+                ribbon.hidden.push("fiducial_layer".to_owned());
+            }
+        }
+    }
+    // The flag itself is a change the file has to keep.
+    true
 }
 
 pub(crate) fn default_theme() -> String {

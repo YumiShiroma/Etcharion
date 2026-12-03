@@ -57,6 +57,9 @@ impl Default for Layout {
             ribbon_order: Vec::new(),
             ribbon_hidden: Vec::new(),
             ribbon_seen: Vec::new(),
+            // A fresh layout has nothing to merge; only a file written before
+            // the field existed opens with `false` and runs the merge once.
+            ribbon_fiducial_merged: true,
             strip_h: default_strip_height(),
             strip_min_w: default_strip_min_width(),
             tool_widths: std::collections::BTreeMap::new(),

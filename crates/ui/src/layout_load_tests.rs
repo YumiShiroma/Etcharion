@@ -205,3 +205,36 @@ fn a_legacy_grid_origin_is_read_once_and_never_written() {
         "the field is not saved again"
     );
 }
+
+#[test]
+fn a_stored_stencil_ribbon_loses_the_second_fiducial_tool_once() {
+    // A file written before the field existed opens with the flag clear.
+    let mut layout = Layout {
+        ribbon_fiducial_merged: false,
+        ..Layout::default()
+    };
+    layout.ribbons.insert(
+        Mode::Stencil,
+        RibbonArrangement {
+            order: vec![
+                "collect_fiducials".to_owned(),
+                "fiducial_layer".to_owned(),
+                "stencil_aperture".to_owned(),
+            ],
+            hidden: Vec::new(),
+        },
+    );
+    assert!(merge_fiducial(&mut layout));
+    let stencil = &layout.ribbons[&Mode::Stencil];
+    assert_eq!(stencil.order, ["collect_fiducials", "stencil_aperture"]);
+    assert!(stencil.hidden.iter().any(|key| key == "fiducial_layer"));
+    assert!(
+        !merge_fiducial(&mut layout),
+        "the merge ran a second time on a re-added entry"
+    );
+    assert_eq!(
+        layout.ribbons[&Mode::Stencil].order,
+        ["collect_fiducials", "stencil_aperture"],
+        "a deliberate re-add survives the next load"
+    );
+}

@@ -1202,3 +1202,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1142 | **done** — Enter in a coordinate field moves the cursor to the figure, with the canvas as the target |
 | 0.0.1143 | **done** — typing a coordinate leaves the view still; the figure applies on Enter or release |
 | 0.0.1144 | **done** — a typed coordinate lands exactly: residual camera nudge after the warp, exact first click |
+| 0.0.1145 | **done** — a stored Stencil ribbon is merged to one fiducial tool, once |
