@@ -7,6 +7,7 @@ use etcharion_model::{Aperture, ApertureShape, Layer, LayerSide};
 mod assembly;
 mod board;
 mod clearance_tolerance;
+mod coherence;
 mod copper;
 mod drill;
 mod ipc;

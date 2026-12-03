@@ -8,18 +8,13 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::shape::{index_layer, rings_distance_to_item};
 use crate::*;
 
-/// Gap below which two copper outlines are treated as one conductor, in nm.
+/// The connectivity tolerance and contact grouping come from the netlist.
 ///
-/// Gerber writes four decimals of a millimetre, so a trace drawn to a pad edge
-/// can land a fraction of a micrometre short or long once the aperture and the
-/// coordinates are converted to integer nanometres. The mask rules already use
-/// 2 µm for the same reason; a pair closer than that is connectivity, not a
-/// clearance. The value is far below any manufacturing spacing, so it cannot
-/// hide a real gap.
-pub(crate) const CONNECTIVITY_TOLERANCE_NM: i64 = 2_000;
+/// DFM must not answer "one conductor" differently from the extractor: a pair
+/// the netlist joins is one copper group here too.
+pub(crate) use etcharion_netlist::CONNECTIVITY_TOLERANCE_NM;
 
 /// What a group proves about its nets.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,75 +119,22 @@ impl Group {
 }
 
 impl LayerGroups {
-    /// Groups the objects of one copper layer.
+    /// Groups the objects of one copper layer with the extractor's own rule.
     fn build(layer: &etcharion_model::Layer, layer_index: usize, nets: &NetMap) -> Self {
-        let margin = Nm::new(CONNECTIVITY_TOLERANCE_NM).to_mm();
-        let items = index_layer(
-            layer,
-            layer_index,
-            margin,
-            &[
-                ObjectKind::Trace,
-                ObjectKind::Arc,
-                ObjectKind::Flash,
-                ObjectKind::Region,
-            ],
-        );
-        let mut parent: Vec<usize> = (0..items.len()).collect();
-        let candidates = items
-            .iter()
-            .enumerate()
-            .map(|(slot, item)| Candidate {
-                envelope: item.envelope,
-                slot,
-            })
-            .collect::<Vec<_>>();
-        let tree = rstar::RTree::bulk_load(candidates);
-
-        for (slot, item) in items.iter().enumerate() {
-            for other in tree.locate_in_envelope_intersecting(item.envelope) {
-                if other.slot <= slot {
-                    continue;
-                }
-                let right = &items[other.slot];
-                if let Some(distance) = rings_distance_to_item(
-                    &item.ring,
-                    item.object,
-                    right,
-                    CONNECTIVITY_TOLERANCE_NM,
-                ) && distance <= CONNECTIVITY_TOLERANCE_NM
-                    && !inside_a_hole(layer, item, right)
-                    && !inside_a_hole(layer, right, item)
-                {
-                    union(&mut parent, slot, other.slot);
-                }
-            }
-        }
-
-        let mut slots: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
-        for slot in 0..items.len() {
-            let root = find(&mut parent, slot);
-            slots.entry(root).or_default().push(slot);
-        }
-
+        let members = etcharion_netlist::groups_on_layer(layer);
         let mut group_of = vec![usize::MAX; layer.objects.len()];
-        let mut groups = Vec::with_capacity(slots.len());
+        let mut groups = Vec::with_capacity(members.len());
         let mut net_names = BTreeMap::new();
-        for members in slots.into_values() {
-            let index = groups.len();
-            let mut objects = Vec::with_capacity(members.len());
+        for (index, objects) in members.into_iter().enumerate() {
             let mut group_nets = BTreeSet::new();
             let mut point: Option<[i64; 2]> = None;
-            for slot in members {
-                let item = &items[slot];
-                objects.push(item.index);
-                group_of[item.index] = index;
-                if let Some(net) = nets.get(&(layer_index, item.index)).copied() {
+            for object in &objects {
+                group_of[*object] = index;
+                if let Some(net) = nets.get(&(layer_index, *object)).copied() {
                     group_nets.insert(net);
                     if !net_names.contains_key(&net)
-                        && let Some(name) = item
-                            .layer
-                            .object_attributes(item.object)
+                        && let Some(name) = layer
+                            .object_attributes(&layer.objects[*object])
                             .and_then(|attributes| attributes.get(".N"))
                             .filter(|name| !name.is_empty())
                     {
@@ -200,14 +142,11 @@ impl LayerGroups {
                     }
                 }
                 if point.is_none() {
-                    let centre = item.bounds.centre();
                     point = Some(
                         layer
-                            .object_points(item.object)
+                            .object_points(&layer.objects[*object])
                             .first()
-                            .map_or([centre.x.get(), centre.y.get()], |point| {
-                                [point.x.get(), point.y.get()]
-                            }),
+                            .map_or([0, 0], |point| [point.x.get(), point.y.get()]),
                     );
                 }
             }
@@ -237,73 +176,5 @@ impl LayerGroups {
     /// Groups in deterministic order.
     pub(crate) fn groups(&self) -> impl Iterator<Item = &Group> {
         self.groups.iter()
-    }
-}
-
-/// Whether every point of `contained` lies strictly inside a hole of `container`.
-///
-/// A pour's outline includes the board, so a pad sitting in a clearance hole is
-/// inside the outer ring without touching copper. Treating that as containment
-/// would short every net the pour isolates. A point on the hole's edge is
-/// contact, not a hole, so the test is strict.
-fn inside_a_hole(
-    layer: &etcharion_model::Layer,
-    container: &crate::shape::ShapeItem<'_>,
-    contained: &crate::shape::ShapeItem<'_>,
-) -> bool {
-    if !matches!(
-        container.object.kind,
-        ObjectKind::Region | ObjectKind::Flash
-    ) || contained.ring.is_empty()
-    {
-        return false;
-    }
-    for hole in layer.object_holes(container.object) {
-        if !contained
-            .ring
-            .iter()
-            .all(|point| crate::point_in_ring(*point, hole))
-        {
-            continue;
-        }
-        let edges = crate::ring_segments(hole);
-        let on_edge = contained.ring.iter().any(|point| {
-            edges
-                .iter()
-                .any(|(a, b)| crate::point_segment_closest(*point, *a, *b).0 == 0)
-        });
-        if !on_edge {
-            return true;
-        }
-    }
-    false
-}
-
-struct Candidate {
-    envelope: rstar::AABB<[f64; 2]>,
-    slot: usize,
-}
-
-impl rstar::RTreeObject for Candidate {
-    type Envelope = rstar::AABB<[f64; 2]>;
-
-    fn envelope(&self) -> Self::Envelope {
-        self.envelope
-    }
-}
-
-fn find(parent: &mut [usize], mut index: usize) -> usize {
-    while parent[index] != index {
-        parent[index] = parent[parent[index]];
-        index = parent[index];
-    }
-    index
-}
-
-fn union(parent: &mut [usize], left: usize, right: usize) {
-    let left_root = find(parent, left);
-    let right_root = find(parent, right);
-    if left_root != right_root {
-        parent[right_root] = left_root;
     }
 }

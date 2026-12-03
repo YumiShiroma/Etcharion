@@ -93,7 +93,7 @@ model <- render <- ui
 | `etcharion-odbpp` | model, geom |
 | `etcharion-ipc2581` | model, geom |
 | `etcharion-ops` | model, geom |
-| `etcharion-dfm` | model |
+| `etcharion-dfm` | model, netlist |
 | `etcharion-netlist` | model |
 | `etcharion-diff` | model |
 | `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |

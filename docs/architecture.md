@@ -28,6 +28,7 @@ model                                          integer-nanometre board
 ## Crate graph
 
 ```text
+model <- netlist <- dfm
 model <- geom <- ops <- {dfm, netlist, diff} <- project <- ui <- app
 model <- render <- ui
 ```
@@ -45,7 +46,7 @@ is not in the table below.
 | `etcharion-odbpp` | model |
 | `etcharion-ipc2581` | model |
 | `etcharion-ops` | model, geom |
-| `etcharion-dfm` | model |
+| `etcharion-dfm` | model, netlist |
 | `etcharion-netlist` | model |
 | `etcharion-diff` | model |
 | `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |

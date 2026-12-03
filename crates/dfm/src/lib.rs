@@ -5,9 +5,10 @@
 //! value, the limit and the position, sorted so two runs on the same board
 //! produce the same report.
 //!
-//! Connectivity is passed in as a net map, not computed here: the DFM crate
-//! does not know the netlist crate, and a caller that has connectivity can make
-//! clearance net-aware without adding an edge to the graph.
+//! Connectivity is passed in as a net map, not imported here. The grouping and
+//! the drill landing rule come from the netlist crate, so a pair the extractor
+//! calls one conductor cannot be a short in DFM. A caller with an imported net
+//! map makes clearance net-aware without writing a second extractor.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]

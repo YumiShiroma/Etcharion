@@ -60,7 +60,9 @@ pub(crate) enum DerivedSpan {
 }
 
 /// Pads and stackup rows, built once for a run.
-pub(crate) struct ViaSpanIndex {
+pub(crate) struct ViaSpanIndex<'a> {
+    /// The netlist's landing index, so DFM and the span report agree.
+    landings: etcharion_netlist::Landings<'a>,
     pads: RTree<PadAt>,
     /// Pads whose centre is exactly on a drill point, the common case, with
     /// their layer and diameter.
@@ -71,10 +73,10 @@ pub(crate) struct ViaSpanIndex {
     thicknesses: Vec<i64>,
 }
 
-impl ViaSpanIndex {
+impl<'a> ViaSpanIndex<'a> {
     /// Indexes every copper flash and the copper rows of the stored stackup.
     #[must_use]
-    pub(crate) fn new(board: &Board) -> Self {
+    pub(crate) fn new(board: &'a Board) -> Self {
         let mut pads = Vec::new();
         let mut exact: ExactPads = BTreeMap::new();
         for (layer_index, layer) in board.layers.iter().enumerate() {
@@ -116,6 +118,7 @@ impl ViaSpanIndex {
             }
         }
         Self {
+            landings: etcharion_netlist::Landings::new(board),
             pads: RTree::bulk_load(pads),
             exact,
             rows,
@@ -131,25 +134,7 @@ impl ViaSpanIndex {
     /// The span and depth of one drilled point.
     #[must_use]
     pub(crate) fn span(&self, point: Point) -> DerivedSpan {
-        let mut layers = if let Some(exact) = self.exact.get(&(point.x.get(), point.y.get())) {
-            exact.iter().map(|(layer, _)| *layer).collect()
-        } else {
-            let reach = Nm::new(PAD_TOLERANCE_NM).to_mm();
-            let centre = [point.x.to_mm(), point.y.to_mm()];
-            let query = rstar::AABB::from_corners(
-                [centre[0] - reach, centre[1] - reach],
-                [centre[0] + reach, centre[1] + reach],
-            );
-            self.pads
-                .locate_in_envelope_intersecting(query)
-                .filter(|pad| {
-                    let dx = i128::from(pad.x) - i128::from(point.x.get());
-                    let dy = i128::from(pad.y) - i128::from(point.y.get());
-                    dx * dx + dy * dy <= i128::from(PAD_TOLERANCE_NM) * i128::from(PAD_TOLERANCE_NM)
-                })
-                .map(|pad| pad.layer)
-                .collect::<Vec<_>>()
-        };
+        let mut layers = self.landings.layers_at(point);
         layers.sort_unstable();
         layers.dedup();
         if layers.len() < 2 {

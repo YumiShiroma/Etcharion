@@ -372,7 +372,7 @@ fn count_unmeasured(
 fn land_finding(
     board: &Board,
     profile: &Profile,
-    spans: &ViaSpanIndex,
+    spans: &ViaSpanIndex<'_>,
     hole: &DrillHole<'_>,
     layer: usize,
     limit: i64,
