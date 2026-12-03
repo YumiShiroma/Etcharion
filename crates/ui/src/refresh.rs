@@ -243,6 +243,22 @@ impl Shell {
         }
     }
 
+    /// Whether anything drawn now reads the connectivity pass.
+    ///
+    /// CAM and DFM read nets on every frame: the net gate of the selection
+    /// filter, the name labels and the report. Stencil and Panel read none, so
+    /// their edits do not start it unless one of those features is switched on
+    /// (the labels and the gate are settings shared by every mode, and the
+    /// dock's Nets tab can be opened in any of them).
+    fn nets_needed(&self) -> bool {
+        if !matches!(self.mode, crate::Mode::Stencil | crate::Mode::Panelize) {
+            return true;
+        }
+        self.layout.show_net_names
+            || !self.layout.selection_filter.nets_off.is_empty()
+            || crate::panels::tab_shows_nets(self.menus.table_tab)
+    }
+
     /// Asks the worker for the connectivity and the pin report of the board.
     ///
     /// Called from the frame, a load, a document switch and a panel build: the
@@ -250,6 +266,15 @@ impl Shell {
     /// nets. A request already in flight for this board is left alone, and a
     /// board whose answers are in place asks for nothing.
     pub(crate) fn refresh_nets(&mut self) {
+        // The Stencil and Panel modes read no connectivity: one cuts paste and
+        // the other arrays boards. The pass is board-wide, so on a dense panel
+        // it is the most expensive thing an edit starts, and a fiducial layer
+        // made there used to begin it and show only "extracting the nets". Ask
+        // for it there only while a feature that reads nets is on; CAM and DFM
+        // always do.
+        if !self.nets_needed() {
+            return;
+        }
         self.net_cache.adopt(&self.board);
         self.net_report.adopt(&self.board);
         if self.net_cache.covers(&self.board) {

@@ -15,8 +15,19 @@ pub(crate) enum TableSection {
     Findings,
 }
 
+/// Whether the dock's `tab` is the nets table.
+///
+/// A mode that reads no nets elsewhere still asks for the connectivity pass
+/// while this tab is in front: the table is the one place its answers show.
+pub(crate) fn tab_shows_nets(tab: usize) -> bool {
+    sections_for(tab, false) == [TableSection::Nets]
+}
+
 /// The tables the dock draws for `tab`: the tab in front, and nothing else.
 ///
+/// `has_query` records whether the search field is empty. The answer is the
+/// same either way, and that is the point: a query narrows the dock to the
+/// active tab instead of fanning out over every table.
 /// `has_query` records whether the search field is empty. The answer is the
 /// same either way, and that is the point: a query narrows the dock to the
 /// active tab instead of fanning out over every table.
@@ -44,6 +55,14 @@ mod tests {
         TableSection::Nets,
         TableSection::Findings,
     ];
+
+    #[test]
+    fn only_the_nets_tab_asks_for_connectivity() {
+        assert!(tab_shows_nets(4), "the nets tab is tab four");
+        for tab in [0, 1, 2, 3, 5, 6] {
+            assert!(!tab_shows_nets(tab), "tab {tab} reads no nets");
+        }
+    }
 
     #[test]
     fn a_search_draws_only_the_tabs_own_table() {
