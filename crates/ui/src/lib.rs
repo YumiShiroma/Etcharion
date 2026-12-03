@@ -755,6 +755,8 @@ struct ShellUi {
     toolbar_w: f32,
     /// The strip row's measured width, frame padding included, last frame.
     strip_measured_w: f32,
+    /// Height the status band needed last frame, its padding included.
+    status_need_h: f32,
     /// The area width the strip drew last frame, after clamping and hysteresis.
     strip_applied_w: f32,
     /// The tool the two widths belong to; a change resets them.
@@ -778,9 +780,7 @@ struct ShellUi {
     /// The paste aperture editor.
     pub(crate) stencil_paste: windows::StencilPasteUi,
     /// Whether the colour picker's current press has opened an undo step.
-    ///
-    /// A picker reports a change on every frame it is dragged; the frames of
-    /// one press belong to one step, and releasing the pointer closes it.
+    /// The rule lives in `colour_coalesce`.
     pub(crate) colour_step_open: bool,
     /// The layer the Layers minus button asked to delete, waiting for its answer.
     pub(crate) layer_delete: Option<usize>,

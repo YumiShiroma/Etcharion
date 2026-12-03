@@ -11,6 +11,13 @@ pub(crate) const HINT_PAD: f32 = 8.0;
 /// Lines the armed hint may wrap to before the band clamps and scrolls.
 pub(crate) const HINT_MAX_LINES: usize = 2;
 
+/// Slack the band keeps over its measured content.
+///
+/// The band is sized from the previous frame's content height; without the
+/// point a rounding difference between two frames would raise the scroll bar
+/// for one frame whenever the content sat exactly on the band's edge.
+pub(crate) const HINT_FIT_SLACK: f32 = 1.0;
+
 /// The rows the band keeps besides the hint: the selection line above and the
 /// confirm line under an armed command.
 const HINT_SIDE_ROWS: usize = 2;
@@ -159,6 +166,47 @@ impl Shell {
         });
         if let Some(source) = answer {
             self.answer_fiducial_source(source);
+        }
+    }
+
+    /// Draws the hint band and remembers the height its rows needed.
+    ///
+    /// The band is placed from that height next frame, so an armed command, a
+    /// wrapped hint or the source question never scrolls inside a band stuck
+    /// at the base size: the column gives it the room out of the panels above.
+    /// A row that fits after the next frame is the only one that ever scrolls.
+    pub(crate) fn draw_hint_band(
+        &mut self,
+        ctx: &egui::Context,
+        rect: egui::Rect,
+        width: f32,
+        height: f32,
+    ) {
+        let frame = self.panel_frame();
+        let mut content_h = 0.0_f32;
+        egui::Area::new(egui::Id::new("cursor"))
+            .fixed_pos(rect.left_top())
+            .order(egui::Order::Middle)
+            .show(ctx, |ui| {
+                ui.set_width(width);
+                ui.set_height(height);
+                ui.set_clip_rect(rect);
+                frame.show(ui, |ui| {
+                    ui.set_min_height(height - 16.0);
+                    let output = egui::ScrollArea::vertical()
+                        .id_salt("status-scroll")
+                        .max_height(height - 16.0)
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.status_panel(ui));
+                    content_h = output.content_size.y;
+                });
+            });
+        // Padding and the point of slack, so the content fits its band exactly
+        // and a rounding difference cannot raise the bar for one frame.
+        let need = content_h + HINT_PAD * 2.0 + HINT_FIT_SLACK;
+        if (need - self.ui.status_need_h).abs() > 0.5 {
+            self.ui.status_need_h = need;
+            ctx.request_repaint();
         }
     }
 

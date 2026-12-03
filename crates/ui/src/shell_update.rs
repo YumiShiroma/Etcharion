@@ -454,8 +454,20 @@ impl Shell {
             // wrapped lines and pads itself, and the card keeps every row at a
             // narrow width; a band shorter than either clipped its text on the
             // panel's bottom edge.
-            let status_height = crate::panels::hint_band_height(crate::panels::HINT_MAX_LINES);
+            let base = crate::panels::hint_band_height(crate::panels::HINT_MAX_LINES);
             let coords_height = 168.0_f32.max(crate::panels::card_min_height(left_width));
+            // The hint band grows to what it drew last frame - an armed
+            // command, the fiducial question, the saved note - and pays for it
+            // out of the panels above: Coords moves up and the list keeps the
+            // rest. It scrolls only when the list would drop under its
+            // minimum, so the rows themselves never ask for a scroll bar.
+            let status_height = layout::status_band_height(
+                stage_height,
+                gap,
+                coords_height,
+                base,
+                self.ui.status_need_h,
+            );
             let reserved = status_height + gap + coords_height;
             // Coords belongs to the bottom of the column: it sits on the hint,
             // and the layer list takes what is above it. A tall window with
@@ -510,24 +522,7 @@ impl Shell {
                 egui::pos2(stage.min.x, status_y),
                 egui::vec2(left_width, status_height),
             );
-            egui::Area::new(egui::Id::new("cursor"))
-                .fixed_pos(egui::pos2(stage.min.x, status_y))
-                .order(egui::Order::Middle)
-                .show(ctx, |ui| {
-                    ui.set_width(left_width);
-                    ui.set_height(status_height);
-                    ui.set_clip_rect(status_rect);
-                    panel_frame.show(ui, |ui| {
-                        ui.set_min_height(status_height - 16.0);
-                        // The status block is dense and will grow; it scrolls
-                        // rather than drawing outside its own panel.
-                        egui::ScrollArea::vertical()
-                            .id_salt("status-scroll")
-                            .max_height(status_height - 16.0)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| self.status_panel(ui));
-                    });
-                });
+            self.draw_hint_band(ctx, status_rect, left_width, status_height);
         }
     }
 

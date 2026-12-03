@@ -40,6 +40,25 @@ pub(crate) fn left_stack(
     }
 }
 
+/// Height the hint band takes once its content is measured.
+///
+/// The band is the column's bottom: an armed command, a wrapped hint or the
+/// fiducial source question can ask for more rows than the base band keeps, and
+/// the band grows to them rather than scrolling. The space comes from the
+/// panels above it - Coords moves up and the layer list keeps only what is
+/// left - but the list never drops under [`MIN_LAYER_LIST`] and the band never
+/// drops under `base`. Beyond that cap the band stays and its rows scroll.
+pub(crate) fn status_band_height(
+    stage_height: f32,
+    gap: f32,
+    coords_height: f32,
+    base: f32,
+    measured: f32,
+) -> f32 {
+    let cap = (stage_height - coords_height - gap * 2.0 - MIN_LAYER_LIST).max(base);
+    measured.max(base).min(cap)
+}
+
 /// Space a floating card keeps from the edge of the stage, in points.
 pub(crate) const CARD_MARGIN: f32 = 24.0;
 
@@ -140,4 +159,37 @@ pub(crate) fn next_strip_width(
         _ => floor,
     };
     width.clamp(1.0, cap)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::layout::CHROME_GAP;
+
+    #[test]
+    fn the_hint_band_grows_to_its_rows_and_takes_the_room_from_above() {
+        let base = 88.0;
+        let (stage_h, coords_h) = (900.0, 168.0);
+        // Nothing measured yet: the base band stands.
+        assert_eq!(
+            status_band_height(stage_h, CHROME_GAP, coords_h, base, 0.0),
+            base
+        );
+        // A wrapped hint or an armed command gets its rows.
+        assert_eq!(
+            status_band_height(stage_h, CHROME_GAP, coords_h, base, 140.0),
+            140.0
+        );
+        // The list above keeps its minimum: beyond that the band stops growing.
+        let cap = stage_h - coords_h - CHROME_GAP * 2.0 - MIN_LAYER_LIST;
+        assert_eq!(
+            status_band_height(stage_h, CHROME_GAP, coords_h, base, 5_000.0),
+            cap
+        );
+        // In a stage too short for the list, the base band still stands.
+        assert_eq!(
+            status_band_height(260.0, CHROME_GAP, coords_h, base, 140.0),
+            base
+        );
+    }
 }
