@@ -493,7 +493,7 @@ impl Tool {
         match self {
             Tool::GeneratePaste => Icon::Generate,
             Tool::NewAperture | Tool::StencilAperture => Icon::Aperture,
-            Tool::FiducialLayer => Icon::Aperture,
+            Tool::FiducialLayer => Icon::Fiducial,
             Tool::CollectFiducials => Icon::Collect,
             Tool::ApertureLibrary => Icon::Library,
             Tool::Collect => Icon::Collect,

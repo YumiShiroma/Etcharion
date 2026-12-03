@@ -122,6 +122,7 @@ pack! {
     FilmBoxOrigin => "film-box-origin", "A film frame: the film box origin.";
     PanelArrayOrigin => "panel-array-origin", "One marked cell of four: the array origin.";
     DatumOrigin => "datum-origin", "A ring with ticks: place the datum origin.";
+    Fiducial => "fiducial", "A ring with a crosshair: the stencil fiducial layer.";
     ResetOrigins => "reset-origins", "An arrow round a point: reset the origins.";
     Preferences => "preferences", "A gear.";
     About => "about", "An information mark.";

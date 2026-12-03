@@ -162,7 +162,9 @@ impl Shell {
     /// move in progress, so the next clicks add objects to the command's set
     /// instead of starting something else.
     pub(crate) fn arm_pending(&mut self, command: Pending) {
-        if self.panel_read_only() {
+        // The fiducial collection writes the source board even when the panel is
+        // in front, so the panel's read-only rule does not apply to it.
+        if command != Pending::CollectFiducials && self.panel_read_only() {
             return;
         }
         // A command replaces every other gesture: two owners of the next click

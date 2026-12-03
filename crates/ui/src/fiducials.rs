@@ -90,6 +90,20 @@ impl Shell {
     /// Copies the collected flashes onto the source board's fiducial layer.
     pub(crate) fn collect_fiducial_picks(&mut self) {
         let picks = self.picks().targets();
+        if picks.is_empty() {
+            self.saved = Some(self.localizer.tr("fiducial-needs-flash").to_owned());
+            return;
+        }
+        // Confirming the picks makes the layer when it is not there yet: the
+        // operator asked for a fiducial layer with these points.
+        if crate::documents::panel_in_front(self.ui.documents.active) {
+            if let Some(mut source) = self.ui.documents.source.take() {
+                etcharion_ops::ensure_fiducial_layer(&mut source, &mut self.history);
+                self.ui.documents.source = Some(source);
+            }
+        } else {
+            etcharion_ops::ensure_fiducial_layer(&mut self.board, &mut self.history);
+        }
         if crate::documents::panel_in_front(self.ui.documents.active) {
             self.collect_fiducials_from_panel(&picks);
         } else {
