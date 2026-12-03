@@ -7,9 +7,11 @@
 //!
 //! The active datum is the solid marker. The other origins are dimmer and each
 //! has its own shape, so the operator can tell where `grid`, `film_box`,
-//! `panel_array` and `stencil` sit without reading a label. An origin that
-//! follows `space` because it was never set is not a separate point, and it gets
-//! no marker of its own.
+//! `panel_array` and `stencil` sit without reading a label. The project origin
+//! is drawn only when it is the datum: once Stencil works from the stencil
+//! origin, a dim ring at `space` is the outline of a point the job no longer
+//! measures from. An origin that follows `space` because it was never set is
+//! not a separate point, and it gets no marker of its own.
 
 use crate::Mode;
 use crate::view::View;
@@ -107,6 +109,11 @@ pub(crate) fn marks(mode: Mode, origins: Origins) -> Vec<OriginMark> {
             continue;
         }
         if kind == OriginKind::Stencil && mode != Mode::Stencil {
+            continue;
+        }
+        // The project origin is the datum unless Stencil has its own; a dim
+        // ring left at `space` then marks a point the job does not work from.
+        if kind == OriginKind::Space {
             continue;
         }
         if let Some(point) = point_of(kind, origins) {
@@ -290,21 +297,21 @@ mod tests {
     }
 
     #[test]
-    fn space_and_stencil_draw_one_in_cam_and_two_in_stencil() {
+    fn the_stencil_datum_does_not_leave_a_space_outline() {
         let origins = space_and_stencil();
         let cam = marks(Mode::Cam, origins);
         assert_eq!(cam.len(), 1);
         assert_eq!(cam[0].kind, OriginKind::Space);
         assert!(cam[0].solid);
 
+        // Stencil measures from its own origin, so the project point is not
+        // drawn at all: a dim ring there read as a leftover.
         let stencil = marks(Mode::Stencil, origins);
-        assert_eq!(stencil.len(), 2);
+        assert_eq!(stencil.len(), 1);
         assert_eq!(stencil[0].kind, OriginKind::Stencil);
         assert_eq!(stencil[0].shape, OriginShape::CrossRing);
         assert!(stencil[0].solid);
-        assert_eq!(stencil[1].kind, OriginKind::Space);
-        assert_eq!(stencil[1].shape, OriginShape::Ring);
-        assert!(!stencil[1].solid);
+        assert!(!stencil.iter().any(|mark| mark.kind == OriginKind::Space));
     }
 
     #[test]
@@ -314,12 +321,11 @@ mod tests {
         origins.set(OriginKind::FilmBox, Some(point(5, 6)));
         origins.set(OriginKind::PanelArray, Some(point(7, 8)));
         let drawn = marks(Mode::Stencil, origins);
-        assert_eq!(drawn.len(), 5);
+        assert_eq!(drawn.len(), 4);
         let dim = &drawn[1..];
         assert_eq!(
             dim.iter().map(|mark| mark.shape).collect::<Vec<_>>(),
             [
-                OriginShape::Ring,
                 OriginShape::Square,
                 OriginShape::Diamond,
                 OriginShape::Triangle,
