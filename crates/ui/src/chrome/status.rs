@@ -154,9 +154,10 @@ impl Shell {
             self.goto(world, ui.ctx());
         }
         // The camera followed every frame; the pointer moves once, after the
-        // edit ended.
+        // edit ended. Enter is the direct cursor command and moves it even with
+        // the Input setting off.
         if action.commit {
-            self.commit_goto(ui.ctx());
+            self.commit_goto(ui.ctx(), entered);
         }
     }
 

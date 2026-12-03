@@ -253,7 +253,10 @@ impl Shell {
         // target somewhere at the edge, or off screen.
         self.camera.centre = world;
         self.refresh_overlay();
-        let rect = ctx.content_rect();
+        // The screen point is the canvas centre, not the window's: the canvas
+        // is what the camera draws into, and a window centre under the right
+        // panel would send the pointer beside the coordinate it asked for.
+        let rect = self.cursor.canvas.unwrap_or_else(|| ctx.content_rect());
         let view = crate::view::View::new(*self.camera, rect, self.editors.ppp);
         let point = view.screen(world);
         self.cursor.world = Some(world);
@@ -264,10 +267,12 @@ impl Shell {
     /// Commits the coordinate edit: one warp for the whole edit, after release.
     ///
     /// The card calls this on Enter, on focus loss and on the release of the
-    /// drag. The gate refuses it while a button is down and records that the
-    /// edit has asked, so a second call for the same edit cannot queue a second
-    /// move.
-    pub(crate) fn commit_goto(&mut self, ctx: &egui::Context) {
+    /// drag. Enter is a direct command to the cursor - the same one `H` is -
+    /// and moves the pointer to the figure even with the Input setting off; a
+    /// release that ended the edit by itself keeps following the setting. The
+    /// gate refuses a warp while a button is down and records that the edit has
+    /// asked, so a second call for the same edit cannot queue a second move.
+    pub(crate) fn commit_goto(&mut self, ctx: &egui::Context, entered: bool) {
         if crate::pointer_trace::no_pointer_warp() {
             return;
         }
@@ -275,7 +280,12 @@ impl Shell {
             return;
         };
         self.cursor.warp.arm();
-        if self.cursor.warp.request(target) {
+        let queued = if entered {
+            self.cursor.warp.request_with_helper(target)
+        } else {
+            self.cursor.warp.request(target)
+        };
+        if queued {
             // The warp is settled at the end of this frame; the next one shows
             // where the pointer arrived, even when no input follows.
             ctx.request_repaint();
