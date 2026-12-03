@@ -143,6 +143,31 @@ struct ReleaseOptions<'a> {
     force: bool,
 }
 
+/// The board the package writes: the built panel when a spec is present.
+///
+/// The package is what the gate approved, so an array specification means the
+/// artwork is the panel, not the source board a manifest would then describe as
+/// an array it never contained.
+fn board_to_write<'a>(
+    board: &'a Board,
+    panel: Option<&etcharion_ops::PanelSpec>,
+) -> Result<
+    (
+        std::borrow::Cow<'a, Board>,
+        Option<etcharion_ops::PanelSummary>,
+    ),
+    String,
+> {
+    match panel {
+        Some(spec) => {
+            let (panel, summary) =
+                etcharion_ops::panelize(board, spec).map_err(|error| format!("panel: {error}"))?;
+            Ok((std::borrow::Cow::Owned(panel), Some(summary)))
+        }
+        None => Ok((std::borrow::Cow::Borrowed(board), None)),
+    }
+}
+
 /// Writes the package and returns its manifest.
 ///
 /// `output` is a directory, or a path ending in `.zip`; the archive is built in
@@ -194,6 +219,9 @@ fn package(
 
     let (errors, warnings, gate) = release_gate(&report, panel_report.as_ref(), force)?;
 
+    let (written, panel_summary) = board_to_write(board, panel)?;
+    let written = written.as_ref();
+
     let archive = output
         .extension()
         .is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
@@ -205,7 +233,7 @@ fn package(
         .map_err(|error| format!("cannot create {}: {error}", directory.display()))?;
 
     let files = write_contents(
-        board,
+        written,
         board_name,
         &directory,
         &report,
@@ -226,12 +254,14 @@ fn package(
             json!({
                 "findings": panel.findings.len(),
                 "errors": panel.count(etcharion_dfm::Severity::Error),
+                "instances": panel_summary.map_or(0, |summary| summary.instances),
+                "layers": written.layers.len(),
             })
         }),
         "geometry": {
-            "layers": board.layers.len(),
-            "objects": board.object_count(),
-            "components": board.components.len(),
+            "layers": written.layers.len(),
+            "objects": written.object_count(),
+            "components": written.components.len(),
         },
         "film": match (film, &film_summary) {
             (Some(spec), Some(summary)) => json!({
@@ -622,6 +652,31 @@ mod tests {
         assert_eq!(manifest["gate"], "forced");
         assert!(dir.join("panel.json").exists());
         assert!(manifest["panel"]["errors"].as_u64().unwrap() >= 1);
+    }
+
+    #[test]
+    fn a_panel_spec_releases_the_built_panel() {
+        let (_count_dir, dir) = workdir("panel-layers");
+        let spec = etcharion_ops::PanelSpec {
+            columns: 2,
+            rows: 2,
+            ..etcharion_ops::PanelSpec::default()
+        };
+        let source = good_board();
+        let (panel, _) = etcharion_ops::panelize(&source, &spec).unwrap();
+        assert_ne!(
+            panel.layers.len(),
+            source.layers.len(),
+            "the fixture's panel must differ from the source"
+        );
+
+        let manifest = package(&source, "board", &options(Some(&spec), None, true), &dir).unwrap();
+
+        assert_eq!(manifest["geometry"]["layers"], panel.layers.len());
+        assert_eq!(manifest["panel"]["layers"], panel.layers.len());
+        assert_eq!(manifest["panel"]["instances"], 4);
+        assert!(dir.join("Panel_Outline.gbr").exists());
+        assert!(dir.join("panel.json").exists());
     }
 
     #[test]
