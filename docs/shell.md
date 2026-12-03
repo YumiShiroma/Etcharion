@@ -414,7 +414,10 @@ figure or a drag is remembered, not applied: the camera and the pointer move
 once, when the edit commits — Enter, the release of the drag, or focus loss —
 so a digit typed on the way does not pan the board, and nothing moves while a
 button is down. The camera then centres on the coordinate and the pointer joins
-it at the middle of the canvas. A figure the readout wrote from the pointer is
+it at the middle of the canvas. A helper lands within a pixel, so the camera is
+nudged by the residual after the move and the figure sits exactly under the
+pointer; the first click there commits the figure itself, not the vertex or
+grid point snapping finds beside it. A figure the readout wrote from the pointer is
 not a command: the card writes it before drawing the field and does not treat
 that write as an edit, so moving the pointer over the board cannot ask for a
 warp.

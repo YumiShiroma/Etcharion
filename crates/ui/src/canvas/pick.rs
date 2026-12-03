@@ -41,6 +41,12 @@ pub(crate) struct Cursor {
     pub(crate) goto_x: f32,
     /// The second half of the same entry.
     pub(crate) goto_y: f32,
+    /// The figure a coordinate command committed, in world millimetres.
+    ///
+    /// The first click at that spot uses it exactly instead of the snapped
+    /// point: a typed coordinate is an instruction, and a vertex a tenth of a
+    /// millimetre away must not win over it.
+    pub(crate) exact: Option<[f32; 2]>,
     /// The figure the coordinate card has typed but not committed, in
     /// world millimetres.
     ///
@@ -150,6 +156,23 @@ impl Shell {
             );
         }
         (None, world)
+    }
+
+    /// The world point a click commits: the committed figure when the click
+    /// lands on it, otherwise the snapped point.
+    ///
+    /// Only the first click consumes the figure: the next one is an ordinary
+    /// click and may snap to whatever it lands near.
+    pub(crate) fn click_world(&mut self, raw: [f32; 2]) -> [f32; 2] {
+        // Two screen points: the warp lands within one, and a hand resting
+        // on the mouse may add a fraction.
+        let tolerance = 2.0 * self.editors.ppp / self.camera.scale.max(0.000_1);
+        if let Some(target) = self.cursor.exact.take()
+            && within_point(raw, target, tolerance)
+        {
+            return target;
+        }
+        self.snap_point(raw).1
     }
 
     /// Selects the object under the click, or the next one in the stack.
@@ -455,9 +478,22 @@ impl Shell {
     }
 }
 
+/// Whether a click at `raw` lands on `target` within `tolerance`.
+fn within_point(raw: [f32; 2], target: [f32; 2], tolerance: f32) -> bool {
+    (raw[0] - target[0]).abs() <= tolerance && (raw[1] - target[1]).abs() <= tolerance
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_click_on_the_committed_figure_keeps_it() {
+        let target = [20.0, 30.0];
+        assert!(within_point([20.0, 30.0], target, 0.1));
+        assert!(within_point([20.08, 29.94], target, 0.1));
+        assert!(!within_point([20.2, 30.0], target, 0.1));
+    }
 
     #[test]
     fn a_new_spot_starts_at_the_best_hit() {

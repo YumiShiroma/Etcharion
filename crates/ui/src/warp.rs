@@ -70,6 +70,20 @@ impl Shell {
             scale: ctx.pixels_per_point(),
         };
         let settlement = self.cursor.warp.settle(frame, pointer::warp);
+        // A helper lands within a pixel, not on it. Shift the camera by the
+        // residual so the figure asked for is exactly under the pointer: at a
+        // deep zoom the readout would otherwise say 0.0002 instead of the 0
+        // that was typed, and a click would sample that difference.
+        if let Some(arrival) = &settlement.arrival
+            && arrival.arrived
+        {
+            let points_per_mm = self.camera.scale / self.editors.ppp;
+            if points_per_mm > 0.0 {
+                self.camera.centre[0] -= (arrival.pointer[0] - arrival.target[0]) / points_per_mm;
+                self.camera.centre[1] += (arrival.pointer[1] - arrival.target[1]) / points_per_mm;
+                ctx.request_repaint();
+            }
+        }
         self.report_warp(&frame, &settlement);
         if let pointer::WarpAction::Viewport(target) = settlement.action
             && !crate::pointer_trace::no_pointer_warp()
@@ -273,6 +287,9 @@ impl Shell {
         let point = crate::view::View::new(*self.camera, rect, self.editors.ppp).screen(world);
         self.cursor.world = Some(world);
         self.cursor.snap = None;
+        // The click that follows lands on the figure, not on what snapping
+        // finds beside it.
+        self.cursor.exact = Some(world);
         if crate::pointer_trace::no_pointer_warp() {
             return;
         }

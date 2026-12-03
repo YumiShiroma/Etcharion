@@ -181,7 +181,7 @@ impl Shell {
                 (pointer.y - rect.min.y) * pixels_per_point,
             ];
             let raw = self.camera.screen_to_world(anchor, viewport);
-            let (_, world) = self.snap_point(raw);
+            let world = self.click_world(raw);
             if self.place_origin(world) {
                 return;
             }
