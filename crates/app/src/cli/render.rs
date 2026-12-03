@@ -461,22 +461,20 @@ pub(crate) fn edit(args: &[String]) -> i32 {
 
     let layer = &loaded.board.layers[hit.layer];
     let object = &layer.objects[hit.object];
-    let pivot = layer
-        .object_bounds(object)
-        .map_or(etcharion_model::Point::ORIGIN, |bounds| bounds.centre());
+    let datum = loaded.board.origins.space();
     println!(
-        "hit: {} object {} ({:?}), centre {:.3}, {:.3} mm",
+        "hit: {} object {} ({:?}), datum {:.3}, {:.3} mm",
         layer.name,
         hit.object,
         object.kind,
-        pivot.x.to_mm(),
-        pivot.y.to_mm()
+        datum.x.to_mm(),
+        datum.y.to_mm()
     );
 
     let mut history = etcharion_ops::History::new(100);
     let before = layer.object_points(object).to_vec();
 
-    if let Err(message) = apply_edits(&mut loaded.board, &mut history, &hit, &args, pivot) {
+    if let Err(message) = apply_edits(&mut loaded.board, &mut history, &hit, &args) {
         eprintln!("edit: {message}");
         return 1;
     }

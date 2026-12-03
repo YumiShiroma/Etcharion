@@ -141,13 +141,17 @@ pub(super) fn edit_target(
 }
 
 /// Runs the requested edits as one history step each.
+///
+/// A headless run is a CAM job, so it turns around the same Space origin the
+/// window's CAM path uses. The object's bounding-box centre is not the datum:
+/// a board imported far from `(0, 0)` would land somewhere else in the window.
 pub(super) fn apply_edits(
     board: &mut etcharion_model::Board,
     history: &mut etcharion_ops::History,
     hit: &etcharion_render::Hit,
     args: &EditArgs,
-    pivot: etcharion_model::Point,
 ) -> Result<(), &'static str> {
+    let pivot = board.origins.space();
     if args.rotate_deg != 0.0
         && etcharion_ops::rotate(
             board,
@@ -215,4 +219,56 @@ pub(super) fn report_history(
         restored == before,
         history.depth()
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_model::{Layer, LayerKind, LayerSide, ObjectKind, OriginKind, Point};
+
+    fn point(x: i64, y: i64) -> Point {
+        Point::new(Nm::new(x), Nm::new(y))
+    }
+
+    #[test]
+    fn a_rotate_turns_around_the_space_origin_not_the_object_centre() {
+        let mut board = etcharion_model::Board::new();
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        // The trace's bounding-box centre is (25, 10) mm, the Space origin is
+        // (10, 10) mm: a quarter turn tells the two apart.
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(20_000_000, 10_000_000), point(30_000_000, 10_000_000)],
+            &[],
+        );
+        board.push(layer);
+        board
+            .origins
+            .set(OriginKind::Space, Some(point(10_000_000, 10_000_000)));
+        let mut history = etcharion_ops::History::new(4);
+        let args = EditArgs {
+            x: None,
+            y: None,
+            rotate_deg: 90.0,
+            nudge_mm: 0.0,
+            width_mm: None,
+            output: None,
+            path: PathBuf::new(),
+        };
+        let hit = etcharion_render::Hit {
+            layer: 0,
+            object: 0,
+        };
+
+        apply_edits(&mut board, &mut history, &hit, &args).expect("the rotate applies");
+
+        let points = board.layers[0].object_points(&board.layers[0].objects[0]);
+        assert_eq!(
+            points,
+            [point(10_000_000, 20_000_000), point(10_000_000, 30_000_000)],
+            "a turn around the bbox centre would land at (25, 15) and (25, 5)"
+        );
+    }
 }

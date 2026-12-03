@@ -268,7 +268,7 @@ fn usage() {
     println!();
     println!("edit options:");
     println!("  --x <mm> --y <mm>     point to hit (default: board centre)");
-    println!("  --rotate <deg>        rotate the hit object around its centre");
+    println!("  --rotate <deg>        rotate the hit object around the Space origin");
     println!("  --nudge <mm>          move the hit object along x");
     println!("  --width <mm>          set the hit object's stroke width");
     println!("  -o <file>             write the result as a project archive");
