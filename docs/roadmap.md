@@ -1174,3 +1174,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1114 | **done** — one arc sampler, and offsets read each axis format |
 | 0.0.1115 | **done** — IPC-2581 component placement follows the schema |
 | 0.0.1116 | **done** — moiré, thermal and lower-left-line macros are drawn |
+| 0.0.1117 | **done** — Export, Print, Film, Workspaces and Stencil frames remember their rectangles |
+| 0.0.1118 | **done** — the cursor names the armed tool |
