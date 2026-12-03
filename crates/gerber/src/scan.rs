@@ -16,11 +16,6 @@ fn round_half_away(value: f64) -> i64 {
     }
 }
 
-/// Rounds a millimetre measurement to nanometres.
-pub(crate) fn round_mm(x_mm: f64) -> i64 {
-    Nm::from_mm(x_mm).get()
-}
-
 /// Whether `haystack` contains `needle`.
 pub(crate) fn contains(haystack: &[u8], needle: &[u8]) -> bool {
     haystack

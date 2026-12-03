@@ -21,8 +21,10 @@ impl<'a> Parser<'a> {
             self.refuse("step-and-repeat copies", copies, crate::MAX_REPEAT_COPIES);
             return;
         }
-        let step_x = command::measure(body, b'I', self.format, self.scale).unwrap_or(0);
-        let step_y = command::measure(body, b'J', self.format, self.scale).unwrap_or(0);
+        let step_x =
+            command::measure(body, b'I', self.format, command::Axis::X, self.scale).unwrap_or(0);
+        let step_y =
+            command::measure(body, b'J', self.format, command::Axis::Y, self.scale).unwrap_or(0);
         self.repeat = Some(crate::transform::Repeat {
             from: self.layer.objects.len(),
             across,

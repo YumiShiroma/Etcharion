@@ -407,9 +407,21 @@ fn the_waist_arcs_lie_on_the_channel_radius_from_the_seam_ends() {
                     < 1.0
             })
             .count();
+        let expected = etcharion_model::arc_geometry::sample(
+            etcharion_model::Point::ORIGIN,
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(radius as i64),
+                etcharion_model::Nm::ZERO,
+            ),
+            etcharion_model::Point::new(
+                etcharion_model::Nm::new(-(radius as i64)),
+                etcharion_model::Nm::ZERO,
+            ),
+            false,
+        )
+        .len();
         assert_eq!(
-            count,
-            etcharion_model::board::CORNER_STEPS,
+            count, expected,
             "each bite is sampled with the shared step count"
         );
     }
@@ -440,8 +452,12 @@ fn a_three_by_two_bridge_keeps_its_footprint_and_necks_to_one_millimetre() {
         .next()
         .expect("one bridge contour");
     let at = |x: f64, y: f64| {
-        ring.iter()
-            .any(|point| point.x.get() == mm(x).get() && point.y.get() == mm(y).get())
+        // The shared sampler rounds to the nanometre, so a corner or the middle
+        // of the waist is where the file says within a micrometre.
+        ring.iter().any(|point| {
+            (point.x.get() - mm(x).get()).abs() <= 1_000
+                && (point.y.get() - mm(y).get()).abs() <= 1_000
+        })
     };
     assert!(at(101.5, 49.0) && at(98.5, 51.0), "the corners survive");
     // width - depth = 1.0 mm at the middle of the moat.

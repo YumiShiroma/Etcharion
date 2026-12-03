@@ -69,8 +69,16 @@ pub fn sample(centre: Point, from: Point, to: Point, clockwise: bool) -> Vec<Poi
 }
 
 fn step_count(radius: f64, sweep: f64) -> usize {
-    ((sweep * radius / ARC_SPACING.get() as f64).ceil() as usize)
-        .clamp(ARC_MIN_STEPS, ARC_MAX_STEPS)
+    let steps = ((sweep * radius / ARC_SPACING.get() as f64).ceil() as usize)
+        .clamp(ARC_MIN_STEPS, ARC_MAX_STEPS);
+    // An even number puts a sample at the middle of the sweep. A half-circle
+    // then keeps its neck point, and a quarter its 45-degree point, instead of
+    // stepping past the place a caller measures.
+    if steps % 2 == 1 {
+        (steps + 1).min(ARC_MAX_STEPS)
+    } else {
+        steps
+    }
 }
 
 /// Samples the arc from `start` to `end` that passes through `through`.

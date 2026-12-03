@@ -14,8 +14,7 @@ use crate::aperture_macro::{self, MacroDef};
 use crate::block::{BlockObject, BlockOpen};
 use crate::commands as command;
 use crate::scan::{
-    contains, length, parse_f64, read_format_digits, read_number_slice, read_uint, round_mm,
-    split_params,
+    contains, length, parse_f64, read_format_digits, read_number_slice, read_uint, split_params,
 };
 
 mod apertures;
@@ -344,9 +343,11 @@ impl<'a> Parser<'a> {
         } else if let Some(body) = content.strip_prefix(b"IO") {
             // `%IO*%` is the deprecated twin of `%OF*%`: an image offset.
             self.transform.offset_x =
-                command::measure(body, b'A', self.format, self.scale).unwrap_or(0);
+                command::measure(body, b'A', self.format, command::Axis::X, self.scale)
+                    .unwrap_or(0);
             self.transform.offset_y =
-                command::measure(body, b'B', self.format, self.scale).unwrap_or(0);
+                command::measure(body, b'B', self.format, command::Axis::Y, self.scale)
+                    .unwrap_or(0);
         } else if let Some(body) = content.strip_prefix(b"LN") {
             // A layer name the file states itself, which is better than the one
             // its extension suggests.
@@ -364,9 +365,11 @@ impl<'a> Parser<'a> {
             };
         } else if let Some(body) = content.strip_prefix(b"OF") {
             self.transform.offset_x =
-                command::measure(body, b'A', self.format, self.scale).unwrap_or(0);
+                command::measure(body, b'A', self.format, command::Axis::X, self.scale)
+                    .unwrap_or(0);
             self.transform.offset_y =
-                command::measure(body, b'B', self.format, self.scale).unwrap_or(0);
+                command::measure(body, b'B', self.format, command::Axis::Y, self.scale)
+                    .unwrap_or(0);
         } else if let Some(body) = content.strip_prefix(b"SF") {
             let x = command::number(body, b'A').unwrap_or(1.0);
             let y = command::number(body, b'B').unwrap_or(1.0);
@@ -419,49 +422,9 @@ fn arc_polyline(
 ) -> Vec<Point> {
     let start = Point::new(Nm::new(x1), Nm::new(y1));
     let end = Point::new(Nm::new(x2), Nm::new(y2));
-
-    // Trigonometry happens in millimetres and is rounded once at the end, so
-    // the sampled points match the reference implementation.
-    let x1_mm = Nm::new(x1).to_mm();
-    let y1_mm = Nm::new(y1).to_mm();
-    let x2_mm = Nm::new(x2).to_mm();
-    let y2_mm = Nm::new(y2).to_mm();
-    let centre_x = x1_mm + Nm::new(i_offset.unwrap_or(0)).to_mm();
-    let centre_y = y1_mm + Nm::new(j_offset.unwrap_or(0)).to_mm();
-    let radius = ((x1_mm - centre_x).powi(2) + (y1_mm - centre_y).powi(2)).sqrt();
-    if radius < 1e-6 {
-        return vec![start, end];
-    }
-
-    let start_angle = (y1_mm - centre_y).atan2(x1_mm - centre_x);
-    let end_angle = (y2_mm - centre_y).atan2(x2_mm - centre_x);
-    let tau = std::f64::consts::TAU;
-    let mut sweep = if interpolation == 2 {
-        (start_angle - end_angle) % tau
-    } else {
-        (end_angle - start_angle) % tau
-    };
-    if sweep.is_sign_negative() {
-        sweep += tau;
-    }
-    if sweep.abs() < 1e-12 {
-        sweep = tau;
-    }
-
-    let steps = ((sweep / (tau / 64.0)).ceil() as usize).clamp(8, 128);
-    let mut points = Vec::with_capacity(steps + 1);
-    points.push(start);
-    for step in 1..steps {
-        let angle = if interpolation == 2 {
-            start_angle - sweep * step as f64 / steps as f64
-        } else {
-            start_angle + sweep * step as f64 / steps as f64
-        };
-        points.push(Point::new(
-            Nm::new(round_mm(centre_x + radius * angle.cos())),
-            Nm::new(round_mm(centre_y + radius * angle.sin())),
-        ));
-    }
-    points.push(end);
-    points
+    let centre = arc_centre(x1, y1, i_offset, j_offset);
+    // One sampler for every format: the same arc drawn in Gerber and read from
+    // IPC-2581 or ODB++ must produce the same points, and a second step rule
+    // here guaranteed it would not.
+    etcharion_model::arc_geometry::sample(centre, start, end, interpolation == 2)
 }

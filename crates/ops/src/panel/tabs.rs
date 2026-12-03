@@ -10,7 +10,6 @@
 
 use super::*;
 
-use etcharion_model::board::CORNER_STEPS;
 use etcharion_model::{ArcEdge, ArcSpec};
 
 /// How close a manual tab must be to a channel to snap, in millimetres.
@@ -673,8 +672,9 @@ impl Placement {
 /// depth, the four rectangle corners survive and carry [`TAB_FILLET_MM`]
 /// concave fillets; when the arcs reach the corners (the usual case, because a
 /// tab is as deep as its channel) the fillet collapses into the tangent point.
-/// Both the bite arcs and the fillets are sampled with [`CORNER_STEPS`]; the
-/// ring is closed, simple and counter-clockwise, with no repeated first point.
+/// Both the bite arcs and the fillets are sampled with the shared arc sampler;
+/// the ring is closed, simple and counter-clockwise, with no repeated first
+/// point.
 /// The same ring, with the circle every sampled arc edge came from.
 ///
 /// The samples stay canonical: bounds, picking and the old callers read points.
@@ -702,7 +702,7 @@ pub(super) fn bridge_ring_arcs(tab: &Tab) -> (Vec<Point>, Vec<ArcEdge>) {
         .min(width.min(depth) as f64 / 4.0)
         .min(half_d - shoulder)
         .max(0.0);
-    let mut ring = Vec::with_capacity(8 * CORNER_STEPS);
+    let mut ring = Vec::with_capacity(64);
     let mut arcs = Vec::with_capacity(6);
     // Right bite, bottom to top: a concave semicircle about the seam end.
     sample_arc(
@@ -810,27 +810,28 @@ fn sample_arc(
     to: f64,
     placement: &Placement,
 ) {
-    let steps = CORNER_STEPS.max(2);
     let spec = ArcSpec {
         centre: placement.point(centre.0, centre.1),
         clockwise: to < from,
     };
-    let first = arc_point(placement, centre, radius, from);
-    let start = if ring.last() == Some(&first) {
-        ring.len().saturating_sub(1)
-    } else {
-        ring.len()
+    // The panel uses the same sampler as the formats. A nine-step ring looked
+    // close enough until the contour was exported as an arc and reopened: the
+    // reader then sampled the same circle with its own spacing and the original
+    // intermediate points were no longer on the reopened contour.
+    let samples = etcharion_model::arc_geometry::sample(
+        spec.centre,
+        arc_point(placement, centre, radius, from),
+        arc_point(placement, centre, radius, to),
+        spec.clockwise,
+    );
+    let start = match samples.first() {
+        Some(first) if ring.last() == Some(first) => ring.len().saturating_sub(1),
+        _ => ring.len(),
     };
-    for step in 0..steps {
-        let t = step as f64 / (steps - 1) as f64;
-        let angle = from + (to - from) * t;
-        let (sin, cos) = angle.sin_cos();
-        push_unique(
-            ring,
-            placement,
-            centre.0 + radius * cos,
-            centre.1 + radius * sin,
-        );
+    for point in samples {
+        if ring.last() != Some(&point) {
+            ring.push(point);
+        }
     }
     let end = ring.len().saturating_sub(1);
     if ring.len() > start && end > start {

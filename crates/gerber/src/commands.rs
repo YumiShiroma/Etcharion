@@ -68,9 +68,38 @@ pub(crate) fn integer(body: &[u8], letter: u8) -> Option<u32> {
     std::str::from_utf8(&rest[..end]).ok()?.trim().parse().ok()
 }
 
+/// Which axis a distance belongs to.
+///
+/// `%FSLAX46Y25*%` gives the two axes different integer and decimal counts, so
+/// an `A`/`I` distance is read with the X format and a `B`/`J` distance with the
+/// Y format. Reading both with X put every Y offset and repeat step in the wrong
+/// place on an asymmetric file.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Axis {
+    /// The X axis, the format of `A` and `I` distances.
+    X,
+    /// The Y axis, the format of `B` and `J` distances.
+    Y,
+}
+
+impl Axis {
+    fn digits(self, format: Format) -> (u32, u32) {
+        match self {
+            Self::X => (format.x_int, format.x_dec),
+            Self::Y => (format.y_int, format.y_dec),
+        }
+    }
+}
+
 /// A distance after `letter`, with an explicit decimal point or in the
 /// file's coordinate format, whichever the writer used.
-pub(crate) fn measure(body: &[u8], letter: u8, format: Format, scale: i64) -> Option<i64> {
+pub(crate) fn measure(
+    body: &[u8],
+    letter: u8,
+    format: Format,
+    axis: Axis,
+    scale: i64,
+) -> Option<i64> {
     let start = body.iter().position(|byte| *byte == letter)? + 1;
     let rest = &body[start..];
     let end = rest
@@ -86,5 +115,6 @@ pub(crate) fn measure(body: &[u8], letter: u8, format: Format, scale: i64) -> Op
         }
         return Some(scaled.round() as i64);
     }
-    parse_coord(raw, format.x_int, format.x_dec, format.trailing, scale)
+    let (integer_digits, decimal_digits) = axis.digits(format);
+    parse_coord(raw, integer_digits, decimal_digits, format.trailing, scale)
 }
