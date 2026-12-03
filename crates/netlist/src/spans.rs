@@ -16,7 +16,7 @@ use std::fmt;
 
 use etcharion_model::{Board, LayerKind, ObjectKind, Plating};
 
-use super::{copper_entries, landing_index, landing_slots};
+use super::Landings;
 
 /// The class of a drill transition.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
@@ -185,8 +185,7 @@ pub fn report(board: &Board) -> SpanSummary {
         .enumerate()
         .map(|(position, (index, _))| (*index, position + 1))
         .collect();
-    let entries = copper_entries(board);
-    let tree = landing_index(board, &entries);
+    let landings = Landings::new(board);
 
     let mut summary = SpanSummary::default();
     let mut ranges: BTreeMap<SpanRange, usize> = BTreeMap::new();
@@ -196,8 +195,7 @@ pub fn report(board: &Board) -> SpanSummary {
         .filter(|layer| layer.kind() == LayerKind::Drill)
     {
         for object in &layer.objects {
-            let Some(hole) = hole_span(board, layer, object, &entries, &tree, &stack_of, &copper)
-            else {
+            let Some(hole) = hole_span(layer, object, &landings, &stack_of, &copper) else {
                 continue;
             };
             match object.kind {
@@ -239,11 +237,9 @@ pub fn report(board: &Board) -> SpanSummary {
 
 /// One drill object as a [`HoleSpan`], or `None` for a non-drill object.
 fn hole_span(
-    board: &Board,
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
-    entries: &[(usize, usize)],
-    tree: &rstar::RTree<super::Indexed>,
+    landings: &Landings<'_>,
     stack_of: &BTreeMap<usize, usize>,
     copper: &[(usize, &str)],
 ) -> Option<HoleSpan> {
@@ -258,14 +254,11 @@ fn hole_span(
         .unwrap_or_default();
     let plated = tool.plating != Plating::NonPlated;
     let slot = matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc);
-    let mut layer_indices = Vec::new();
-    if plated {
-        let hit = layer.object_points(object).first().copied()?;
-        let slots = landing_slots(board, tree, entries, hit);
-        layer_indices = slots.iter().map(|slot| entries[*slot].0).collect();
-        layer_indices.sort_unstable();
-        layer_indices.dedup();
-    }
+    let layer_indices = if plated {
+        landings.layers_for(layer, object)
+    } else {
+        Vec::new()
+    };
     let layers: Vec<CopperLanding> = layer_indices
         .iter()
         .filter_map(|index| {
@@ -441,6 +434,34 @@ mod tests {
                 .map(|layer| (layer.stack, layer.name.as_str()))
                 .collect::<Vec<_>>(),
             [(1, "F.Cu"), (2, "In1.Cu"), (3, "In2.Cu"), (4, "B.Cu")]
+        );
+    }
+
+    #[test]
+    fn a_slot_lands_where_only_its_far_end_reaches_copper() {
+        let mut top = copper("F.Cu", LayerSide::Top);
+        pad(&mut top, 5_000_000, 0);
+        let mut holes = drill(Plating::Plated, 300_000);
+        holes.add_object(
+            ObjectKind::Trace,
+            1,
+            Nm::ZERO,
+            &[
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(5_000_000), Nm::new(0)),
+            ],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(holes);
+
+        let report = report(&board);
+        assert_eq!(report.slots, 1);
+        assert_eq!(report.holes[0].layers.len(), 1, "the far end is copper");
+        assert_eq!(
+            report.holes[0].span.map(|span| span.to_string()),
+            Some("L1".to_owned())
         );
     }
 
