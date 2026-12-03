@@ -1192,3 +1192,5 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1132 | **done** — the Stencil layer list can be reordered by dragging |
 | 0.0.1133 | **done** — the hint band grows to its rows and takes the room from the panels above |
 | 0.0.1134 | **done** — choosing the fiducial tool takes the click, so a stale command cannot confirm it |
+| 0.0.1135 | **done** — Stencil and Panel stop paying for the connectivity pass unless a net feature is on |
+| 0.0.1136 | **done** — a refused fiducial set leaves no empty layer behind |
