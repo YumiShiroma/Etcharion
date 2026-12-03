@@ -80,11 +80,15 @@ that the entry stays in the library; `Remove` still deletes it.
 ## Fiducials
 
 The stencil is registered by pad-shaped marks on a layer of its own. `Fiducial
-layer` creates that layer (`Fiducials`) on the source board when it is missing,
-selects it and reports that it exists; the layer is ordinary board data, so the
-project saves it and every later panel build copies it like any other layer.
+layer` brings that layer (`Fiducials`) to the source board, selects it and arms
+the collection: click pads or drag a box, then confirm with the right button,
+and the confirm writes the layer with them. The layer is ordinary board data, so
+the project saves it and every later panel build copies it like any other layer.
+It is written only when the set has something to copy, so a set every pick was
+refused for leaves the board unchanged and reports the count.
 
-`Collect fiducials` arms flash picking: click pads or drag a box, then confirm
+`Collect fiducials` arms the same collection and is the entry point that asks
+where to pick when a panel is in front: click pads or drag a box, then confirm
 with the right button. Each picked pad is copied with its own aperture shape and
 point, and identical pads share one target D-code, so two pads of one aperture
 produce one target aperture and two objects. `Esc` drops the tool and the set. A

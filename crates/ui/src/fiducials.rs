@@ -27,11 +27,14 @@ pub(crate) struct FiducialUi {
 }
 
 impl Shell {
-    /// Creates the fiducial layer when needed and makes it the drawing layer.
+    /// Creates the fiducial layer when needed and arms the collection on it.
     ///
     /// A layer is source data: while the panel is in front the source is
     /// brought forward first, so the row and every later build agree on where
-    /// the layer lives.
+    /// the layer lives. The tool is the collection, not the empty row: a
+    /// worker who picks this one wants to click the pads next, and the confirm
+    /// writes the layer with them. Pressing it again on a board that already
+    /// has the layer asks for no rebuild, since nothing changed.
     pub(crate) fn arm_fiducial_layer(&mut self) {
         if crate::documents::panel_in_front(self.ui.documents.active) {
             self.switch_document(DocumentId::Source);
@@ -42,6 +45,7 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
+        let created = etcharion_ops::fiducial_layer(&self.board).is_none();
         let index = etcharion_ops::ensure_fiducial_layer(&mut self.board, &mut self.history);
         self.select_fiducial_layer(index);
         let name = self
@@ -53,7 +57,11 @@ impl Shell {
             self.localizer
                 .tr_args("fiducial-layer-exists", &[("name", name)]),
         );
-        self.rebuild();
+        if created {
+            self.rebuild();
+        }
+        // The layer is on the source now, so this arms the click on it.
+        self.begin_collect_fiducials();
     }
 
     /// Starts the collection, asking where to pick when a panel is in front.
