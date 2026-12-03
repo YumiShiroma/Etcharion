@@ -1177,3 +1177,9 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1117 | **done** — Export, Print, Film, Workspaces and Stencil frames remember their rectangles |
 | 0.0.1118 | **done** — the cursor names the armed tool |
 | 0.0.1119 | **done** — the legacy `origin_mm` is read once and never written again |
+| 0.0.1120 | **done** — CLI `edit --rotate` pivots on the Space origin |
+| 0.0.1121 | **done** — the Panel ribbon offers only what the panel can do |
+| 0.0.1122 | **done** — cancel is the first row of the palette |
+| 0.0.1123 | **done** — the export completion note follows the file plan |
+| 0.0.1124 | **done** — the writer, block-budget and Excellon rounding tests can fail |
+| 0.0.1125 | **done** — stale reader, writer and Windows-state prose corrected |
