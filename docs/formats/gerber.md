@@ -156,7 +156,7 @@ the golden fixtures pin; every other value is a separate path.
 |---|---|---|---|
 | units | `mm` | `mm` / `mil` | `%MOMM` or `%MOIN`. A mil package is an inch file: the coordinates and the aperture sizes are inches, because `%ADD` carries the file's unit. `%ADD10C,0.039370*%` is a 1 mm tool in a mil file. |
 | precision | `4:6` | `4:4` / `4:5` / `4:6` | Four integer digits and four, five or six fractional ones (`%FSLAX44Y44` …). Coordinates are rounded to 0.1 µm, 0.01 µm or 1 nm; in inches the last digit is 1e-4, 1e-5 or 1e-6 in. Aperture sizes stay decimal millimetres (inches in a mil file). |
-| names | as the layer | as the layer / Protel | `as the layer` writes `<layer>.gbr`; `Protel` writes the canonical extension of the kind and side (`.gtl`, `.gbl`, `.gtp`, `.gm1`, …). |
+| names | as the layer | as the layer / Protel / KiCad | `as the layer` writes `<layer>.gbr`; `Protel` writes the canonical extension of the kind and side (`.gtl`, `.gbl`, `.gtp`, `.gm1`, …); `KiCad` writes `<stem>-F_Cu.gbr`, `-B_Paste`, `-Edge_Cuts`, `-In1_Cu`, `-PTH.drl`, … |
 | X2 attributes | on | on / off | `off` drops the layer's informational `%TF` set and keeps `FilePolarity` and `GenerationSoftware`, which the writer adds itself. |
 
 A layer name that already ends in a Gerber function extension gives
