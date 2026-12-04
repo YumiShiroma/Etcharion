@@ -1236,3 +1236,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1176 | **done** — the panel reopens as the stored array, not a rebuild from the spec |
 | 0.0.1177 | **done** — the net pass call sites and the condition on each are written down |
 | 0.0.1178 | **done** — nets are extracted only on the DFM command, never on an edit |
+| 0.0.1179 | **done** — the pinned toolchain is Rust 1.100.1 |

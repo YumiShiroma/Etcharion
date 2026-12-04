@@ -29,7 +29,7 @@ it waits for an explicit decision from the maintainer.
 ## Requirements
 
 - Linux (X11 or Wayland) or Windows 10/11 x64
-- Rust 1.99.1 (pinned in `rust-toolchain.toml`; MSRV is 1.95)
+- Rust 1.100.1 (pinned in `rust-toolchain.toml`; MSRV is 1.95)
 - A Vulkan 1.2 driver (Intel, AMD, NVIDIA, or lavapipe); on Windows a DX12
   driver is the fallback when no Vulkan adapter is present
 - On Linux, the build needs a C linker, `pkg-config`, the X11/Wayland and

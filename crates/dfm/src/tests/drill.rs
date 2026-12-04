@@ -720,10 +720,9 @@ fn two_thousand_vias_are_derived_once_per_run() {
     board.stackup = span_stackup();
     let copper = board.layers.len() - 1;
     // One pad per layer per via, and one drill hit per via.
-    for index in 0..copper {
+    for layer in board.layers.iter_mut().take(copper) {
         for step in 0..2_000 {
             let at = point(10.0 + step as f64 * 0.01, 5.0);
-            let layer = &mut board.layers[index];
             layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[at], &[]);
         }
     }
