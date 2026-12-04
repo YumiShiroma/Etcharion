@@ -100,6 +100,21 @@ pub(super) fn per_layer(format: usize) -> bool {
     matches!(format, 0 | 4)
 }
 
+/// Whether the run button may fire.
+///
+/// A per-layer format needs a layer, but the stencil frame is tooling that
+/// needs no paste beside it: an operator sending only the frame ticks nothing
+/// and still gets a file, so the frame counts as the selection.
+pub(super) fn run_enabled(
+    path: &str,
+    format: usize,
+    selected: usize,
+    frame: bool,
+    files: usize,
+) -> bool {
+    !path.trim().is_empty() && files > 0 && (!per_layer(format) || selected > 0 || frame)
+}
+
 /// True when the destination is a folder rather than a single file.
 pub(super) fn folder_destination(format: usize) -> bool {
     FORMATS.get(format).is_some_and(|info| info.folder)

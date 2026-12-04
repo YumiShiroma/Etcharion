@@ -48,6 +48,20 @@ fn the_file_count_and_progress_follow_the_writer_plan() {
 }
 
 #[test]
+fn a_frame_alone_can_be_exported_from_the_stencil_scope() {
+    // Nothing ticked: the frame is the file, so the run is enabled.
+    assert!(run_enabled("/out/export", 0, 0, true, 1));
+    // The same empty selection without a frame is still refused.
+    assert!(!run_enabled("/out/export", 0, 0, false, 0));
+    // A board Gerber has no frame and needs a layer.
+    assert!(!run_enabled("/out/export", 0, 0, false, 2));
+    // A whole-board format needs no selection at all.
+    assert!(run_enabled("/out/export/board.ipc2581", 2, 0, false, 1));
+    // The destination is still required.
+    assert!(!run_enabled("  ", 0, 1, false, 1));
+}
+
+#[test]
 fn the_export_scope_asks_the_panel_predicate() {
     use crate::documents::DocumentId;
     assert_eq!(export_scope_name(Mode::Cam, DocumentId::Source), "board");

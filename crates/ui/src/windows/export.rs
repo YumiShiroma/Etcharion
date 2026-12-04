@@ -15,7 +15,7 @@ mod cards;
 
 use cards::{
     FORMATS, GROUPS, Tri, export_selection, file_count, fit_selection, folder_destination,
-    format_card, format_enabled, later_card, matches_query, per_layer, progress_units,
+    format_card, format_enabled, later_card, matches_query, per_layer, progress_units, run_enabled,
     switched_path, tri_box, tri_state, wrote_note,
 };
 
@@ -670,9 +670,13 @@ impl Shell {
                     *close = true;
                 }
                 let selected = self.ui.export.selected.iter().filter(|on| **on).count();
-                let can_run = !self.ui.export.path.trim().is_empty()
-                    && self.export_file_count(frame, fiducials) > 0
-                    && (!per_layer(self.ui.export.format) || selected > 0);
+                let can_run = run_enabled(
+                    &self.ui.export.path,
+                    self.ui.export.format,
+                    selected,
+                    frame,
+                    self.export_file_count(frame, fiducials),
+                );
                 if crate::widgets::bordered_enabled(
                     ui,
                     can_run,
@@ -785,10 +789,13 @@ impl Shell {
             self.saved = Some(self.localizer.tr("export-stencil-drill"));
             return;
         }
+        // The frame is a file of its own: a stencil order may carry it alone.
+        let frame = self.export_frame();
         if matches!(
             format,
             ExportFormat::Gerber | ExportFormat::StencilGerber | ExportFormat::Dxf
         ) && layers.is_empty()
+            && frame.is_none()
         {
             self.saved = Some(self.localizer.tr("export-nothing"));
             return;
@@ -830,7 +837,6 @@ impl Shell {
         // The footer asked the same function, so a frame it could not read is
         // neither counted nor handed to the writer. The fiducial layer is board
         // data, but a stencil order needs it without ticking its row.
-        let frame = self.export_frame();
         let fiducials = self.export_fiducials();
         let units = self.export_units(
             format_index,
