@@ -69,6 +69,7 @@ impl Default for Layout {
             width_presets: default_width_presets(),
             polygon_mode: crate::polygon::PolygonMode::default(),
             export_folder: String::new(),
+            export_options: crate::ExportOptions::default(),
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
             shortcut_overrides: std::collections::BTreeMap::new(),

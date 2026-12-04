@@ -580,6 +580,7 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "vsync",
     "panel_scene_limit",
     "export_format",
+    "export_options",
     "panel_camera",
     "selection_px",
     "windows",

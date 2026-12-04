@@ -238,3 +238,50 @@ fn a_stored_stencil_ribbon_loses_the_second_fiducial_tool_once() {
         "a deliberate re-add survives the next load"
     );
 }
+
+#[test]
+fn export_options_survive_a_restart_and_a_file_without_them_opens_on_the_pinned_bytes() {
+    let layout = Layout {
+        export_options: crate::ExportOptions {
+            gerber_names: crate::GerberNames::Protel,
+            x2_attributes: false,
+            gerber_units: crate::ExportUnits::Mil,
+            drill_units: crate::ExportUnits::Mil,
+            drill_zeros: crate::DrillZeros::Leading,
+            drill_files: crate::DrillFiles::Single,
+            drill_slots: crate::DrillSlots::G85,
+            dxf_units: crate::ExportUnits::Mil,
+        },
+        ..Layout::default()
+    };
+    let text = serde_json::to_string(&layout).unwrap();
+    let back: Layout = serde_json::from_str(&text).unwrap();
+    assert_eq!(back.export_options, layout.export_options);
+    assert_eq!(back.export_options.gerber_units, crate::ExportUnits::Mil);
+
+    // A layout written before the key existed opens on the bytes the writers
+    // produced then: as-imported names, attributes on, millimetres, decimal
+    // zeros, one file per drill layer and routed slots.
+    let mut value = serde_json::to_value(Layout::default()).unwrap();
+    value.as_object_mut().unwrap().remove("export_options");
+    let old: Layout = serde_json::from_value(value).unwrap();
+    let defaults = crate::ExportOptions::default();
+    assert_eq!(old.export_options, defaults);
+    assert_eq!(defaults.gerber_names, crate::GerberNames::AsIs);
+    assert!(defaults.x2_attributes);
+    assert_eq!(defaults.gerber_units, crate::ExportUnits::Mm);
+    assert_eq!(defaults.drill_units, crate::ExportUnits::Mm);
+    assert_eq!(defaults.drill_zeros, crate::DrillZeros::Decimal);
+    assert_eq!(defaults.drill_files, crate::DrillFiles::Separate);
+    assert_eq!(defaults.drill_slots, crate::DrillSlots::Routed);
+    assert_eq!(defaults.dxf_units, crate::ExportUnits::Mm);
+
+    // The stored names are the ones the file carries.
+    let stored = serde_json::to_value(defaults).unwrap();
+    assert_eq!(stored["gerber_names"], "as_is");
+    assert_eq!(stored["gerber_units"], "mm");
+    assert_eq!(stored["drill_zeros"], "decimal");
+    assert_eq!(stored["drill_files"], "separate");
+    assert_eq!(stored["drill_slots"], "routed");
+    assert_eq!(stored["dxf_units"], "mm");
+}

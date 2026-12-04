@@ -265,6 +265,13 @@ pub struct Layout {
     /// The folder the last export went to; empty starts beside the project.
     #[serde(default)]
     pub export_folder: String,
+    /// What each export format writes, as the dialog and the CLI left it.
+    ///
+    /// The defaults are the bytes the writers produced before the options
+    /// existed, so a package written without touching the dialog stays where
+    /// the golden tests pin it; a layout from before this key opens on them.
+    #[serde(default)]
+    pub export_options: crate::ExportOptions,
     /// Interface scale, applied as the egui zoom factor.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
