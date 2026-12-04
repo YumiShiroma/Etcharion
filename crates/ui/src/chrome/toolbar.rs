@@ -325,7 +325,7 @@ impl Shell {
         match tool {
             Tool::Labels => self.layout.show_labels,
             Tool::Dfm => self.frame.job == Some(JobKind::Dfm),
-            Tool::ExtractNets => self.frame.job == Some(JobKind::Nets),
+            Tool::ExtractNets => self.frame.nets_worker.busy(),
             _ => tool_armed(tool, self.armed()),
         }
     }

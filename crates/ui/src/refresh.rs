@@ -243,40 +243,16 @@ impl Shell {
         }
     }
 
-    /// Whether anything drawn now reads the connectivity pass.
-    ///
-    /// CAM and DFM read nets on every frame: the net gate of the selection
-    /// filter, the name labels and the report. Stencil and Panel read none, so
-    /// their edits do not start it unless one of those features is switched on
-    /// (the labels and the gate are settings shared by every mode, and the
-    /// dock's Nets tab can be opened in any of them).
-    fn nets_needed(&self) -> bool {
-        if !matches!(self.mode, crate::Mode::Stencil | crate::Mode::Panelize) {
-            return true;
-        }
-        self.layout.show_net_names
-            || !self.layout.selection_filter.nets_off.is_empty()
-            || crate::panels::tab_shows_nets(self.menus.table_tab)
-    }
-
     /// Asks the worker for the connectivity and the pin report of the board.
     ///
-    /// Called from the frame, a load, a document switch and a panel build: the
-    /// panels drawn later in that same frame must not show the previous board's
-    /// nets. A request already in flight for this board is left alone, and a
-    /// board whose answers are in place asks for nothing.
+    /// The operator starts this with Extract nets in DFM, and nothing else does:
+    /// a load, a document switch, an edit and a panel build only forget the
+    /// answers of the board that moved. A request already in flight for this
+    /// board is left alone, and a board whose answers are in place asks for
+    /// nothing.
     pub(crate) fn refresh_nets(&mut self) {
-        // The Stencil and Panel modes read no connectivity: one cuts paste and
-        // the other arrays boards. The pass is board-wide, so on a dense panel
-        // it is the most expensive thing an edit starts, and a fiducial layer
-        // made there used to begin it and show only "extracting the nets". Ask
-        // for it there only while a feature that reads nets is on; CAM and DFM
-        // always do.
-        if !self.nets_needed() {
-            return;
-        }
-        self.net_cache.adopt(&self.board);
-        self.net_report.adopt(&self.board);
+        self.net_cache.forget(&self.board);
+        self.net_report.forget(&self.board);
         if self.net_cache.covers(&self.board) {
             return;
         }
@@ -368,11 +344,32 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Drops answers whose board has moved or left the screen.
+    ///
+    /// Nothing rebuilds them in the background; the filter then allows every
+    /// net until the operator runs Extract nets again.
+    pub(crate) fn forget_stale_nets(&mut self) {
+        self.net_cache.forget(&self.board);
+        self.net_report.forget(&self.board);
+        if !self.net_cache.covers(&self.board) {
+            self.nets = None;
+        }
+    }
+
     /// Keeps the connectivity, the pin report and the count of a finished pass.
+    ///
+    /// An answer built for a board that moved while the worker ran is dropped:
+    /// the next Extract nets reads the new revision, and a net from the old one
+    /// is never offered to the filter.
     fn install_nets(&mut self, nets: Nets) {
+        if nets.key != self.board.key() {
+            return;
+        }
+        let objects = nets.map.len();
         self.net_cache.install(nets.key, nets.map, nets.sizes);
         self.net_report.install(nets.key, (*nets.report).clone());
         self.nets = Some(nets.count);
+        self.saved = Some(format!("{} nets · {objects} objects", nets.count));
     }
 
     /// What the status bar says while a build is in flight.

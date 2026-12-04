@@ -19,6 +19,7 @@ pub(crate) enum TableSection {
 ///
 /// A mode that reads no nets elsewhere still asks for the connectivity pass
 /// while this tab is in front: the table is the one place its answers show.
+#[cfg(test)]
 pub(crate) fn tab_shows_nets(tab: usize) -> bool {
     sections_for(tab, false) == [TableSection::Nets]
 }

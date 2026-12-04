@@ -742,9 +742,13 @@ impl Shell {
         self.start_job(JobKind::Dfm);
     }
 
-    /// Extracts connectivity in the background.
+    /// Extracts connectivity on the operator's command.
+    ///
+    /// This is the only place the answers are built: opening a project,
+    /// switching documents, editing artwork or building a panel never starts
+    /// the pass on its own.
     pub(crate) fn extract_nets(&mut self) {
-        self.start_job(JobKind::Nets);
+        self.refresh_nets();
     }
 
     /// Starts one background job unless another is already running.
@@ -761,30 +765,19 @@ impl Shell {
             return;
         }
         let board = self.board.snapshot();
-        let profile = if kind == JobKind::Dfm {
-            match self.current_profile() {
-                Some(mut profile) => {
-                    // The area ratio needs the stencil the job will use; the
-                    // profile is a document and does not own the shop setting.
-                    profile.stencil_thickness_nm =
-                        (f64::from(self.layout.stencil_thickness_mm) * 1e6).round() as i64;
-                    Some(profile)
-                }
-                None => {
-                    self.saved = Some(self.localizer.tr("dfm-profile-missing"));
-                    return;
-                }
-            }
-        } else {
-            None
+        let Some(mut profile) = self.current_profile() else {
+            self.saved = Some(self.localizer.tr("dfm-profile-missing"));
+            return;
         };
+        // The area ratio needs the stencil the job will use; the profile is a
+        // document and does not own the shop setting.
+        profile.stencil_thickness_nm =
+            (f64::from(self.layout.stencil_thickness_mm) * 1e6).round() as i64;
+        let profile = Some(profile);
         let attachment = self.ui.netlist.attachment().cloned();
         let (tx, rx) = crossbeam_channel::bounded(1);
         let spawned = std::thread::Builder::new()
-            .name(match kind {
-                JobKind::Dfm => "dfm".to_owned(),
-                JobKind::Nets => "netlist".to_owned(),
-            })
+            .name("dfm".to_owned())
             .spawn(move || {
                 // A rule that panics must not look like a worker that walked
                 // off: the shared guard turns the payload into the same
@@ -796,11 +789,6 @@ impl Shell {
                         attachment.as_ref(),
                     )),
                     (JobKind::Dfm, None) => JobResult::Failed("DFM profile is missing".to_owned()),
-                    (JobKind::Nets, _) => {
-                        let (count, objects) =
-                            crate::netlist_ui::net_counts(&board, attachment.as_ref());
-                        JobResult::Nets { count, objects }
-                    }
                 })
                 .unwrap_or_else(JobResult::Failed);
                 let _ = tx.send(result);
@@ -829,11 +817,6 @@ impl Shell {
                 self.ui.dfm.open_rule = report.findings.first().map(|first| first.rule.clone());
                 self.set_dfm(Some(report));
                 self.ui.dfm.selected = Some(0);
-                self.finish_job();
-            }
-            Some(Ok(JobResult::Nets { count, objects })) => {
-                self.nets = Some(count);
-                self.saved = Some(format!("{count} nets · {objects} objects"));
                 self.finish_job();
             }
             Some(Ok(JobResult::Failed(message))) => {

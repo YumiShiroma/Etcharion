@@ -401,7 +401,7 @@ impl Shell {
         self.ui.stencil_overrides.clear();
         // The other document has its own nets, and it starts at revision zero
         // just like the one that left the screen.
-        self.refresh_nets();
+        self.forget_stale_nets();
         // A report names the document it was built from, so it follows the
         // switch instead of keeping the parked board's rows.
         self.refresh_open_report();

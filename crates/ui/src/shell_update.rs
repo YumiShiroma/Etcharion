@@ -26,9 +26,9 @@ impl eframe::App for Shell {
         // A warp has to be asked for: the first button or wheel after a load is
         // what arms one, never the window opening.
         self.note_pointer_gesture(ui.ctx());
-        // The selection filter asks which net an object belongs to on every
-        // hover; the answers are rebuilt here, once per board and revision.
-        self.refresh_nets();
+        // The answers are built only by Extract nets; an edit or a document
+        // switch drops them so a stale net is never offered to the filter.
+        self.forget_stale_nets();
         self.frame_start(ui);
         self.sync_waivers();
         if self.mode != Mode::Dfm && self.ui.dfm.locate.is_some() {

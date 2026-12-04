@@ -43,30 +43,21 @@ Release build, `etcharion netlist`:
 
 ## When the pass runs
 
-The automatic pass feeds the selection filter's net gate, the net names on the
-canvas and the data dock's Nets tab. It is asked for from four places:
+Connectivity is built only when the operator asks for it: `Extract nets` in DFM.
+Opening a project, switching documents, editing artwork and building a panel do
+not start it. The selection filter's net gate, the data dock's Nets tab and the
+count in the DFM card stay empty until that command runs.
 
-- the frame, every pass, through `refresh_nets`;
-- a finished load, before the document is shown;
-- a document switch, so the panels drawn in the same frame name the new board;
-- a panel build, through the same call.
+The request stops early when the answers already describe the board's exact
+identity and revision, and when the same board is already running. A finished
+answer is installed only if the board did not move; any edit or document switch
+forgets the answers at the next frame, so a stale net is never offered to the
+filter. The status line shows `extracting the nets` while the worker runs and
+the count when it lands.
 
-The request is cheap because it stops early in three cases:
-
-- **not needed** — Stencil and Panel read no connectivity, so they ask for
-  nothing unless net names, the net gate or the Nets tab is switched on. Their
-  edits do not start a board-wide pass on a panel-sized copy.
-- **cached** — the answers name the board's identity and revision. A redraw, a
-  camera move, a colour or a layer-visibility change leaves the revision alone
-  and starts nothing. Any artwork edit moves it, and the next frame asks once.
-- **already running** — a worker busy with the same board is left alone, and a
-  newer board cancels it at the next stage instead of queueing.
-
-`Extract nets` in DFM is a separate job: it runs the same connectivity for the
-report's count and object total and does not feed the hover cache. A DFM run
-also extracts inside its own job for the report's rules; that answer is not
-reused by the automatic cache, so entering DFM starts both passes. A document
-switch back to a board whose answers are still cached asks for nothing.
+A DFM run extracts inside its own job for the report's rules; that answer is not
+reused by the cache. It does not start the automatic-looking pass because there
+is none: `Extract nets` is the only request.
 
 ## IPC-D-356
 

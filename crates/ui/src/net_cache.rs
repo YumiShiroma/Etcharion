@@ -1,16 +1,14 @@
-//! Net answers kept until the board changes.
+//! Net answers, built only on demand.
 //!
 //! The selection filter can switch a net off, and picking asks the question once
 //! per object under the cursor — thousands of times per drag. Extracting the
 //! connectivity on each question would make the pointer lag, so the answer is
-//! computed once per board and thrown away on the next edit.
+//! kept once a pass has been asked for.
 //!
-//! The extraction itself is not cheap either: one pass over a 38 060-object
-//! board measured 1 230 ms in debug, and it used to run inside the frame that
-//! followed every edit. It now runs in [`crate::refresh`] on a worker, so this
-//! type is the place the answer is kept, not the place it is made: the frame
-//! installs a finished answer, records a failure, or forgets answers that name
-//! another board.
+//! Nothing builds it in the background: the operator runs Extract nets in DFM,
+//! and [`crate::refresh`] starts the worker then. This type is where the answer
+//! is kept, not where it is made: the frame installs a finished answer, records
+//! a failure, or forgets answers whose board moved or left the screen.
 //!
 //! The first cache holds what the picking question needs and nothing else: the
 //! identifier per object, and how many objects each identifier has. The second
@@ -58,15 +56,14 @@ impl NetCache {
         self.identity == Some(board.identity()) && self.revision == Some(board.revision())
     }
 
-    /// Forgets answers that name another board.
+    /// Forgets answers that no longer describe the board in front.
     ///
     /// The map is keyed by object index, so it only means anything on the board
-    /// it was built from: a loaded board and a document switch must not read the
-    /// previous one's nets, even at revision zero. An edit of the same board
-    /// keeps the answers until the worker's new ones land — a net that no longer
-    /// exists cannot be picked, because the object that named it is gone.
-    pub(crate) fn adopt(&mut self, board: &SharedBoard) {
-        if self.identity != Some(board.identity()) {
+    /// identity and revision it was built from. Nothing rebuilds it in the
+    /// background any more: an edit, a load or a document switch drops the
+    /// answers, and Extract nets is what asks for them again.
+    pub(crate) fn forget(&mut self, board: &SharedBoard) {
+        if self.identity != Some(board.identity()) || self.revision != Some(board.revision()) {
             self.map.clear();
             self.sizes.clear();
             self.identity = Some(board.identity());
@@ -123,9 +120,9 @@ impl NetReportCache {
         Arc::clone(&self.report)
     }
 
-    /// Forgets the report of another board.
-    pub(crate) fn adopt(&mut self, board: &SharedBoard) {
-        if self.identity != Some(board.identity()) {
+    /// Forgets the report of another board or revision.
+    pub(crate) fn forget(&mut self, board: &SharedBoard) {
+        if self.identity != Some(board.identity()) || self.revision != Some(board.revision()) {
             self.report = Arc::new(etcharion_ops::Report::default());
             self.identity = Some(board.identity());
             self.revision = None;
@@ -218,7 +215,7 @@ mod tests {
         // A board that was loaded or built starts at revision zero too, so the
         // revision alone would keep the previous board's nets and sizes.
         let second = SharedBoard::new(Board::new());
-        cache.adopt(&second);
+        cache.forget(&second);
         assert!(!cache.covers(&second), "the new board has no answers yet");
         assert_eq!(cache.net_of(0, 0), None, "the answers are the new board's");
         assert!(
@@ -228,20 +225,17 @@ mod tests {
     }
 
     #[test]
-    fn an_edit_of_the_board_in_front_asks_for_new_answers() {
+    fn an_edit_drops_the_answers_until_they_are_asked_for_again() {
         let mut front = SharedBoard::new(board());
         let mut cache = answers(&front, front.key());
         assert!(cache.covers(&front), "the answers describe this board");
-        // An edit bumps the revision, which is half of the key.
+        // An edit bumps the revision, which is half of the key. Nothing
+        // rebuilds in the background, so the answers go at once.
         front.layers.clear();
-        cache.adopt(&front);
+        cache.forget(&front);
         assert!(!cache.covers(&front), "the edit needs a fresh pass");
-        // The answers of the previous revision stay readable until it lands, and
-        // a net that no longer exists cannot be picked because its object is gone.
-        assert!(cache.net_of(0, 0).is_some());
-        let rebuilt = answers(&front, front.key());
-        cache = rebuilt;
-        assert_eq!(cache.net_of(0, 0), None, "the edit changed the answer");
+        assert_eq!(cache.net_of(0, 0), None, "a stale net is not offered");
+        assert!(cache.sizes().is_empty());
     }
 
     #[test]
@@ -292,7 +286,7 @@ mod tests {
 
         // A board that was loaded or switched to starts at revision zero too.
         let second = SharedBoard::new(board_with_pin("GND"));
-        cache.adopt(&second);
+        cache.forget(&second);
         assert!(
             cache.report().rows.is_empty(),
             "the old board's rows are not shown as the new one's"

@@ -308,7 +308,7 @@ impl Shell {
             layers: self.board.layers.len(),
             stale: self.dfm_is_stale(),
             dfm_running: self.frame.job == Some(JobKind::Dfm),
-            nets_running: self.frame.job == Some(JobKind::Nets),
+            nets_running: self.frame.nets_worker.busy(),
         };
         let actions = view::dfm_panel_view(ui, self.theme, &self.localizer, &view);
         for action in actions {

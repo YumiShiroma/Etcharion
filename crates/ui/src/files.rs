@@ -592,7 +592,7 @@ impl Shell {
         self.apply_layer_visibility();
         // The net answers name objects of the board that just went away, and a
         // fresh board starts at revision zero just like the old one did.
-        self.refresh_nets();
+        self.forget_stale_nets();
         // The camera and the view snapshot belong to the board that was on
         // screen: restoring them over a new board put its geometry out of
         // sight, which reads as an empty window with the layers listed.

@@ -1235,3 +1235,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1175 | **done** — a damaged stencil document is dropped without losing the board |
 | 0.0.1176 | **done** — the panel reopens as the stored array, not a rebuild from the spec |
 | 0.0.1177 | **done** — the net pass call sites and the condition on each are written down |
+| 0.0.1178 | **done** — nets are extracted only on the DFM command, never on an edit |

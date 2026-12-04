@@ -255,23 +255,6 @@ pub(crate) fn run_report(
     )
 }
 
-/// Distinct nets and the objects they name, with or without an attachment.
-pub(crate) fn net_counts(board: &Board, attachment: Option<&Attachment>) -> (usize, usize) {
-    if let Some(attachment) = attachment {
-        let mut named = board.clone();
-        attachment.apply(&mut named);
-        return etcharion_dfm::imported_nets(&named)
-            .map_or((attachment.netlist.net_count(), 0), |imported| {
-                (imported.len(), imported.objects())
-            });
-    }
-    if let Some(imported) = etcharion_dfm::imported_nets(board) {
-        return (imported.len(), imported.objects());
-    }
-    let netlist = etcharion_netlist::extract(board);
-    (netlist.nets.len(), netlist.connected_objects())
-}
-
 /// The unmatched and unnamed counts the CLI prints, joined for one label.
 pub(crate) fn counts_line(
     note: &etcharion_dfm::NetlistReport,

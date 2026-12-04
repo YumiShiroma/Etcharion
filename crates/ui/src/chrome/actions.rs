@@ -285,7 +285,7 @@ impl Shell {
                 self.nets = None;
                 self.menus.show_dfm = false;
                 self.rebuild();
-                self.refresh_nets();
+                self.forget_stale_nets();
                 self.frame.needs_fit = true;
                 // The panel is the document in front now, so an open report
                 // reads the array rather than the source it came from.
