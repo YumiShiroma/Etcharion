@@ -736,18 +736,25 @@ impl Shell {
     }
 
     /// Writes the board and reports what happened.
-    /// The datum sentence a stencil report carries, and nothing for a board.
+    /// The datum sentence a finished export carries.
     ///
-    /// The stencil job's coordinates come from its own origin once one is set;
-    /// the note names the point the file was read from.
-    fn stencil_datum_note(&self, format: ExportFormat) -> Option<String> {
-        if format != ExportFormat::StencilGerber {
-            return None;
-        }
-        let key = crate::origins_ui::datum_key(self.mode, self.board.origins);
-        Some(
-            self.localizer
-                .tr_args("export-datum", &[("origin", self.localizer.tr(key))]),
+    /// Every format writes from a datum: the stencil job from its own origin,
+    /// else the grid, else Space; the rest from Space. Naming the point as well
+    /// as the origin lets an operator shift an import in CAM by that vector
+    /// when the job already holds the same board at another origin.
+    fn datum_note(&self, format: ExportFormat) -> String {
+        let (key, point) = if format == ExportFormat::StencilGerber {
+            (
+                crate::origins_ui::datum_key(self.mode, self.board.origins),
+                self.board.origins.stencil_or_grid(),
+            )
+        } else {
+            ("origin-space", self.board.origins.space())
+        };
+        let at = format!("{:.3} · {:.3} mm", point.x.to_mm(), point.y.to_mm());
+        self.localizer.tr_args(
+            "export-datum-point",
+            &[("origin", self.localizer.tr(key)), ("at", at)],
         )
     }
 
@@ -828,9 +835,8 @@ impl Shell {
         // painting while the worker does it.
         let export = std::sync::Arc::clone(&self.hooks.export);
         let note = self.localizer.tr("status-exported");
-        // The stencil report names the datum its coordinates came from; a board
-        // export keeps the old note.
-        let datum_note = self.stencil_datum_note(format);
+        // The report names the datum its coordinates came from, point and all.
+        let datum_note = self.datum_note(format);
         let target = path.clone();
         // The frame is tooling, not board data: it is built here, on the
         // stencil datum, and handed to the writer beside the selected paste.
@@ -857,12 +863,7 @@ impl Shell {
             export(
                 &board, &layers, frame, fiducials, format, options, &path, &progress,
             )?;
-            let note = match &datum_note {
-                Some(extra) => {
-                    format!("{note}: {written} · {} · {extra}", target.display())
-                }
-                None => format!("{note}: {written} · {}", target.display()),
-            };
+            let note = format!("{note}: {written} · {} · {datum_note}", target.display());
             Ok(crate::files::WriteDone {
                 note,
                 ..crate::files::WriteDone::default()

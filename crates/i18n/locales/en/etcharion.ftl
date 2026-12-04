@@ -258,6 +258,7 @@ export-stencil-drill = A drill layer cannot be part of a stencil export.
 export-frame-included = Frame.gbr included
 export-fiducials-included = Fiducials.gbr included
 export-datum = coordinates from the { $origin }
+export-datum-point = coordinates from: { $origin } · { $at }
 export-path = Destination
 export-run = Export
 export-needs-path = Type a destination first

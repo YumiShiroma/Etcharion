@@ -258,6 +258,7 @@ export-stencil-drill = Слой сверловки не может входит�
 export-frame-included = Frame.gbr включён
 export-fiducials-included = Fiducials.gbr включён
 export-datum = координаты от: { $origin }
+export-datum-point = координаты от: { $origin } · { $at }
 export-path = Назначение
 export-run = Экспорт
 export-needs-path = Сначала укажите путь
