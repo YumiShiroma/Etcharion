@@ -44,6 +44,18 @@ pub enum Slots {
     G85,
 }
 
+/// The integer and decimal digits of a fixed field.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Field {
+    /// Follow the units: 3:3 in millimetres, 2:4 in inches.
+    #[default]
+    Auto,
+    /// Two integer digits and four decimals.
+    TwoFour,
+    /// Three integer digits and three decimals.
+    ThreeThree,
+}
+
 /// How one Excellon file is written.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct Format {
@@ -53,6 +65,8 @@ pub struct Format {
     pub zeros: Zeros,
     /// A routed path or a `G85` line.
     pub slots: Slots,
+    /// The digits of a coordinate, unless the units decide.
+    pub field: Field,
 }
 
 impl Units {
@@ -67,17 +81,25 @@ impl Units {
 impl Format {
     /// Digits after the decimal point: 0.001 mm or 0.0001 in (0.1 mil).
     fn decimals(self) -> usize {
-        match self.units {
-            Units::Millimetres => 3,
-            Units::Mils => 4,
+        match self.field {
+            Field::TwoFour => 4,
+            Field::ThreeThree => 3,
+            Field::Auto => match self.units {
+                Units::Millimetres => 3,
+                Units::Mils => 4,
+            },
         }
     }
 
     /// Digits before the point in a fixed field: 3.3 mm or 2.4 in.
     fn integer_digits(self) -> usize {
-        match self.units {
-            Units::Millimetres => 3,
-            Units::Mils => 2,
+        match self.field {
+            Field::TwoFour => 2,
+            Field::ThreeThree => 3,
+            Field::Auto => match self.units {
+                Units::Millimetres => 3,
+                Units::Mils => 2,
+            },
         }
     }
 

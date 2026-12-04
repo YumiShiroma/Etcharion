@@ -82,6 +82,19 @@ pub enum GerberPrecision {
     Six,
 }
 
+/// The fixed number format of a drill file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DrillFormat {
+    /// Follow the units: 3:3 in millimetres, 2:4 in inches.
+    #[default]
+    Auto,
+    /// Two integer digits and four decimals: 0.0001 in, 0.1 mil.
+    TwoFour,
+    /// Three integer digits and three decimals: 0.001 mm.
+    ThreeThree,
+}
+
 /// Whether the plated and non-plated holes share one Excellon file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -130,6 +143,9 @@ pub struct ExportOptions {
     /// Zero suppression of a fixed-format drill file.
     #[serde(default)]
     pub drill_zeros: DrillZeros,
+    /// The integer and decimal digits of a drill coordinate.
+    #[serde(default)]
+    pub drill_format: DrillFormat,
     /// One file per drill layer, or one for the whole board.
     #[serde(default)]
     pub drill_files: DrillFiles,
@@ -150,6 +166,7 @@ impl Default for ExportOptions {
             gerber_precision: GerberPrecision::Six,
             drill_units: ExportUnits::Mm,
             drill_zeros: DrillZeros::Decimal,
+            drill_format: DrillFormat::Auto,
             drill_files: DrillFiles::Separate,
             drill_slots: DrillSlots::Routed,
             dxf_units: ExportUnits::Mm,

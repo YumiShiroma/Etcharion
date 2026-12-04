@@ -99,6 +99,17 @@ pub(crate) fn parse_export_args(args: &[String]) -> Result<ExportSettings, i32> 
                     }
                 };
             }
+            "--drill-format" => {
+                options.drill_format = match next_value(args, &mut index, "--drill-format")? {
+                    "auto" => etcharion_ui::DrillFormat::Auto,
+                    "2:4" => etcharion_ui::DrillFormat::TwoFour,
+                    "3:3" => etcharion_ui::DrillFormat::ThreeThree,
+                    _ => {
+                        eprintln!("--drill-format: use auto, 2:4 or 3:3");
+                        return Err(2);
+                    }
+                };
+            }
             "--drill-files" => {
                 options.drill_files = match next_value(args, &mut index, "--drill-files")? {
                     "separate" => etcharion_ui::DrillFiles::Separate,
@@ -182,6 +193,8 @@ mod export_flag_tests {
             "leading",
             "--drill-files",
             "single",
+            "--drill-format",
+            "2:4",
             "--drill-slots",
             "g85",
             "--dxf-units",
@@ -211,6 +224,10 @@ mod export_flag_tests {
         assert_eq!(
             settings.options.drill_files,
             etcharion_ui::DrillFiles::Single
+        );
+        assert_eq!(
+            settings.options.drill_format,
+            etcharion_ui::DrillFormat::TwoFour
         );
         assert_eq!(settings.options.drill_slots, etcharion_ui::DrillSlots::G85);
     }

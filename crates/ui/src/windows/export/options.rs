@@ -92,6 +92,30 @@ pub(super) fn zeros_group(
     );
 }
 
+pub(super) fn format_group(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    quiet: egui::Color32,
+    value: &mut DrillFormat,
+) {
+    quiet_label(ui, localizer, quiet, "export-drill-format");
+    ui.selectable_value(
+        value,
+        DrillFormat::Auto,
+        localizer.tr("export-drill-format-auto"),
+    );
+    ui.selectable_value(
+        value,
+        DrillFormat::TwoFour,
+        localizer.tr("export-drill-format-2-4"),
+    );
+    ui.selectable_value(
+        value,
+        DrillFormat::ThreeThree,
+        localizer.tr("export-drill-format-3-3"),
+    );
+}
+
 pub(super) fn files_group(
     ui: &mut egui::Ui,
     localizer: &Localizer,

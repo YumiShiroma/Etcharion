@@ -369,6 +369,11 @@ fn drill_format(options: &etcharion_ui::ExportOptions) -> etcharion_excellon::Fo
             etcharion_ui::DrillSlots::Routed => etcharion_excellon::Slots::Routed,
             etcharion_ui::DrillSlots::G85 => etcharion_excellon::Slots::G85,
         },
+        field: match options.drill_format {
+            etcharion_ui::DrillFormat::Auto => etcharion_excellon::Field::Auto,
+            etcharion_ui::DrillFormat::TwoFour => etcharion_excellon::Field::TwoFour,
+            etcharion_ui::DrillFormat::ThreeThree => etcharion_excellon::Field::ThreeThree,
+        },
     }
 }
 

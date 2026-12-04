@@ -351,6 +351,7 @@ fn every_unit_and_zero_format_reads_back_at_its_own_precision() {
                 units: Units::Mils,
                 zeros: Zeros::Decimal,
                 slots: Slots::Routed,
+                field: Field::Auto,
             },
             "INCH,TZ",
             3_000,
@@ -360,6 +361,7 @@ fn every_unit_and_zero_format_reads_back_at_its_own_precision() {
                 units: Units::Millimetres,
                 zeros: Zeros::Leading,
                 slots: Slots::Routed,
+                field: Field::Auto,
             },
             "METRIC,LZ",
             1_000,
@@ -369,6 +371,7 @@ fn every_unit_and_zero_format_reads_back_at_its_own_precision() {
                 units: Units::Millimetres,
                 zeros: Zeros::Trailing,
                 slots: Slots::Routed,
+                field: Field::Auto,
             },
             "METRIC,TZ",
             1_000,
@@ -378,6 +381,7 @@ fn every_unit_and_zero_format_reads_back_at_its_own_precision() {
                 units: Units::Mils,
                 zeros: Zeros::Leading,
                 slots: Slots::Routed,
+                field: Field::Auto,
             },
             "INCH,LZ",
             3_000,
@@ -387,6 +391,7 @@ fn every_unit_and_zero_format_reads_back_at_its_own_precision() {
                 units: Units::Mils,
                 zeros: Zeros::Trailing,
                 slots: Slots::Routed,
+                field: Field::Auto,
             },
             "INCH,TZ",
             3_000,
@@ -440,6 +445,7 @@ fn mils_are_an_inch_file_with_a_tenth_of_a_mil_in_the_last_digit() {
             units: Units::Mils,
             zeros: Zeros::Decimal,
             slots: Slots::Routed,
+            field: Field::Auto,
         },
     );
     assert!(text.contains("INCH,TZ"), "{text}");
@@ -472,6 +478,7 @@ fn a_fixed_field_drops_the_zeros_the_header_names() {
             units: Units::Millimetres,
             zeros: Zeros::Leading,
             slots: Slots::Routed,
+            field: Field::Auto,
         },
     );
     // 10.500 keeps its integer width and loses the fraction's zeros.
@@ -482,6 +489,7 @@ fn a_fixed_field_drops_the_zeros_the_header_names() {
             units: Units::Millimetres,
             zeros: Zeros::Trailing,
             slots: Slots::Routed,
+            field: Field::Auto,
         },
     );
     // 10.500 keeps the fraction and drops the integer's leading zeros.
@@ -495,6 +503,7 @@ fn g85_writes_a_straight_slot_as_one_line() {
         &layer,
         Format {
             slots: Slots::G85,
+            field: Field::Auto,
             ..Format::default()
         },
     );
@@ -558,6 +567,30 @@ fn plating_layer(plating: Plating, x: i64) -> Layer {
         &[],
     );
     layer
+}
+
+#[test]
+fn the_field_format_overrides_the_units() {
+    let layer = drill_layer();
+    let text = excellon_text_with(
+        &layer,
+        Format {
+            zeros: Zeros::Leading,
+            field: Field::TwoFour,
+            ..Format::default()
+        },
+    );
+    assert!(text.contains(";FILE_FORMAT=2:4"), "{text}");
+    let parsed = crate::parse("two-four.drl", text.as_bytes()).expect("the file parses");
+    let mut hits = parsed
+        .layer
+        .objects
+        .iter()
+        .filter(|object| object.kind == ObjectKind::Flash)
+        .map(|object| parsed.layer.object_points(object)[0])
+        .collect::<Vec<_>>();
+    hits.sort_by_key(|point| (point.x.get(), point.y.get()));
+    assert_eq!((hits[1].x.get(), hits[1].y.get()), (10_000_000, 20_000_000));
 }
 
 #[test]

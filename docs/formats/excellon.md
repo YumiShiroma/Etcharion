@@ -66,6 +66,7 @@ returns "no Gerber or Excellon layers were found" with a note saying what it is.
 | option | default | values | what changes |
 |---|---|---|---|
 | units | `mm` | `mm` / `mil` | `METRIC` or `INCH`. A mil file has four decimals, so the last digit is 0.1 mil (0.0001 in); the geometry is never rounded to a whole mil. |
+| format | `auto` | `auto` / `2:4` / `3:3` | The integer and decimal digits of a coordinate. `auto` is 3:3 in millimetres and 2:4 in inches, which is what the units imply; a chosen pair also sets the decimal fraction's digits. |
 | zeros | `decimal` | `decimal` / `leading` / `trailing` | `decimal` writes a point. `leading` (`LZ`) and `trailing` (`TZ`) write a fixed field — 3:3 mm or 2:4 in — state it in `;FILE_FORMAT`, and suppress the end the header names. The reader pads the same end back. |
 | files | separate | separate / one file | `separate` is one document per drill layer. `one file` merges the layers, groups the tools under `;TYPE=PLATED` and `;TYPE=NON_PLATED`, and names the document after its folder (`board.drl`). |
 | slots | routed | routed / `G85` | `routed` is `G00` / `M15` / `G01` / `M16`. `G85` writes a straight two-point slot as one `X..Y..G85X..Y..` line; arcs, polygons and regions stay routed because G85 has no form for them. |

@@ -19,7 +19,9 @@ use cards::{
     format_card, format_enabled, later_card, matches_query, per_layer, progress_units, run_enabled,
     switched_path, tri_box, tri_state, wrote_note,
 };
-use options::{files_group, names_group, precision_group, slots_group, units_group, zeros_group};
+use options::{
+    files_group, format_group, names_group, precision_group, slots_group, units_group, zeros_group,
+};
 
 /// The stable size of the export dialog: the format cards, the options line, the
 /// layer table and the destination open at 800 by 560, may be dragged down to
@@ -337,6 +339,8 @@ impl Shell {
                     units_group(ui, localizer, quiet, &mut options.drill_units);
                     ui.add_space(10.0);
                     zeros_group(ui, localizer, quiet, &mut options.drill_zeros);
+                    ui.add_space(10.0);
+                    format_group(ui, localizer, quiet, &mut options.drill_format);
                     ui.add_space(10.0);
                     files_group(ui, localizer, quiet, &mut options.drill_files);
                     ui.add_space(10.0);

@@ -249,6 +249,7 @@ fn export_options_survive_a_restart_and_a_file_without_them_opens_on_the_pinned_
             gerber_precision: crate::GerberPrecision::Four,
             drill_units: crate::ExportUnits::Mil,
             drill_zeros: crate::DrillZeros::Leading,
+            drill_format: crate::DrillFormat::TwoFour,
             drill_files: crate::DrillFiles::Single,
             drill_slots: crate::DrillSlots::G85,
             dxf_units: crate::ExportUnits::Mil,
@@ -274,6 +275,7 @@ fn export_options_survive_a_restart_and_a_file_without_them_opens_on_the_pinned_
     assert_eq!(defaults.gerber_precision, crate::GerberPrecision::Six);
     assert_eq!(defaults.drill_units, crate::ExportUnits::Mm);
     assert_eq!(defaults.drill_zeros, crate::DrillZeros::Decimal);
+    assert_eq!(defaults.drill_format, crate::DrillFormat::Auto);
     assert_eq!(defaults.drill_files, crate::DrillFiles::Separate);
     assert_eq!(defaults.drill_slots, crate::DrillSlots::Routed);
     assert_eq!(defaults.dxf_units, crate::ExportUnits::Mm);
@@ -284,6 +286,7 @@ fn export_options_survive_a_restart_and_a_file_without_them_opens_on_the_pinned_
     assert_eq!(stored["gerber_units"], "mm");
     assert_eq!(stored["gerber_precision"], "six");
     assert_eq!(stored["drill_zeros"], "decimal");
+    assert_eq!(stored["drill_format"], "auto");
     assert_eq!(stored["drill_files"], "separate");
     assert_eq!(stored["drill_slots"], "routed");
     assert_eq!(stored["dxf_units"], "mm");
