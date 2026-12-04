@@ -19,7 +19,7 @@ pub(crate) fn write_dxf(
     layers: &[usize],
     path: &std::path::Path,
 ) -> Result<usize, String> {
-    write_dxf_with(board, layers, path, None)
+    write_dxf_with(board, layers, path, None, etcharion_ui::ExportUnits::Mm)
 }
 
 /// The same writer with a progress handle the dialog can cancel.
@@ -28,6 +28,7 @@ pub(crate) fn write_dxf_with(
     layers: &[usize],
     path: &std::path::Path,
     progress: Option<&etcharion_ui::Progress>,
+    units: etcharion_ui::ExportUnits,
 ) -> Result<usize, String> {
     let layers = layers
         .iter()
@@ -37,16 +38,21 @@ pub(crate) fn write_dxf_with(
         return Err("no layers selected".to_owned());
     }
     let mut text = String::new();
-    // Header: version and units (4 = millimetres).
-    text.push_str(
-        "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n",
+    // Header: version and units (4 = millimetres, 9 = mils).
+    let insunits = match units {
+        etcharion_ui::ExportUnits::Mm => 4,
+        etcharion_ui::ExportUnits::Mil => 9,
+    };
+    let _ = write!(
+        text,
+        "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1009\n9\n$INSUNITS\n70\n{insunits}\n0\nENDSEC\n"
     );
     text.push_str("0\nSECTION\n2\nENTITIES\n");
     for layer in &layers {
         if progress.is_some_and(etcharion_ui::Progress::cancelled) {
             return Err("cancelled".to_owned());
         }
-        write_layer(&mut text, layer);
+        write_layer(&mut text, layer, units);
         if let Some(progress) = progress {
             progress.advance();
         }
@@ -57,7 +63,7 @@ pub(crate) fn write_dxf_with(
 }
 
 /// Every entity of one layer.
-fn write_layer(out: &mut String, layer: &Layer) {
+fn write_layer(out: &mut String, layer: &Layer, units: etcharion_ui::ExportUnits) {
     let name = layer_name(&layer.name);
     for object in &layer.objects {
         let points = layer.object_points(object);
@@ -76,28 +82,28 @@ fn write_layer(out: &mut String, layer: &Layer) {
                                 .iter()
                                 .map(|offset| Point::new(centre.x + offset.x, centre.y + offset.y))
                                 .collect::<Vec<_>>();
-                            write_polyline(out, &name, &shifted, true);
+                            write_polyline(out, &name, &shifted, true, units);
                         }
                     }
                 }
             }
             ObjectKind::Trace | ObjectKind::Arc => {
                 for pair in points.windows(2) {
-                    write_line(out, &name, pair[0], pair[1]);
+                    write_line(out, &name, pair[0], pair[1], units);
                 }
             }
             ObjectKind::Polygon => {
                 if points.len() >= 3 {
-                    write_polyline(out, &name, points, true);
+                    write_polyline(out, &name, points, true, units);
                 }
             }
             ObjectKind::Region => {
                 if points.len() >= 3 {
-                    write_polyline(out, &name, points, true);
+                    write_polyline(out, &name, points, true, units);
                 }
                 for hole in layer.object_holes(object) {
                     if hole.len() >= 3 {
-                        write_polyline(out, &name, hole, true);
+                        write_polyline(out, &name, hole, true, units);
                     }
                 }
             }
@@ -120,19 +126,31 @@ fn layer_name(name: &str) -> String {
     cleaned.chars().take(31).collect()
 }
 
-fn write_line(out: &mut String, layer: &str, from: Point, to: Point) {
+fn write_line(
+    out: &mut String,
+    layer: &str,
+    from: Point,
+    to: Point,
+    units: etcharion_ui::ExportUnits,
+) {
     let _ = write!(
         out,
         "0\nLINE\n8\n{layer}\n10\n{}\n20\n{}\n30\n0.0\n11\n{}\n21\n{}\n31\n0.0\n",
-        mm(from.x),
-        mm(from.y),
-        mm(to.x),
-        mm(to.y)
+        length(from.x, units),
+        length(from.y, units),
+        length(to.x, units),
+        length(to.y, units)
     );
 }
 
 /// A closed polyline through the points.
-fn write_polyline(out: &mut String, layer: &str, points: &[Point], closed: bool) {
+fn write_polyline(
+    out: &mut String,
+    layer: &str,
+    points: &[Point],
+    closed: bool,
+    units: etcharion_ui::ExportUnits,
+) {
     let _ = write!(
         out,
         "0\nPOLYLINE\n8\n{layer}\n66\n1\n70\n{}\n",
@@ -142,15 +160,19 @@ fn write_polyline(out: &mut String, layer: &str, points: &[Point], closed: bool)
         let _ = write!(
             out,
             "0\nVERTEX\n8\n{layer}\n10\n{}\n20\n{}\n30\n0.0\n",
-            mm(point.x),
-            mm(point.y)
+            length(point.x, units),
+            length(point.y, units)
         );
     }
     out.push_str("0\nSEQEND\n");
 }
 
-fn mm(value: etcharion_model::Nm) -> String {
-    format!("{:.4}", value.to_mm())
+fn length(value: etcharion_model::Nm, units: etcharion_ui::ExportUnits) -> String {
+    let value = match units {
+        etcharion_ui::ExportUnits::Mm => value.to_mm(),
+        etcharion_ui::ExportUnits::Mil => value.to_mm() / 0.0254,
+    };
+    format!("{value:.4}")
 }
 
 /// Reads a DXF file into a board.
@@ -250,6 +272,7 @@ fn units(pairs: &[Pair]) -> f64 {
         {
             return match units.value.parse::<i32>().unwrap_or(0) {
                 1 => 25.4,
+                9 => 0.0254,
                 2 => 304.8,
                 4 => 1.0,
                 5 => 10.0,
@@ -448,6 +471,17 @@ mod tests {
         assert!(text.contains("\n4\n"), "millimetres");
         assert!(text.contains("SECTION\n2\nENTITIES"));
         assert!(text.trim_end().ends_with("EOF"));
+    }
+
+    #[test]
+    fn a_mil_drawing_states_nine_and_scales_the_coordinates() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("mils.dxf");
+        write_dxf_with(&board(), &[0], &path, None, etcharion_ui::ExportUnits::Mil).unwrap();
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert!(text.contains("$INSUNITS\n70\n9"), "{text}");
+        assert!(text.contains("10\n78.7402"), "{text}");
+        assert!(text.contains("20\n118.1102"), "{text}");
     }
 
     #[test]

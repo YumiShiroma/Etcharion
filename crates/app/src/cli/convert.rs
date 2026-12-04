@@ -156,7 +156,7 @@ fn write_export(loaded: &Loaded, settings: &ExportSettings) -> Result<String, St
             };
             let target = output.join(format!("{stem}.dxf"));
             let moved = board_at(board, board.origins.space());
-            crate::dxf::write_dxf_with(&moved, &all, &target, None)
+            crate::dxf::write_dxf_with(&moved, &all, &target, None, etcharion_ui::ExportUnits::Mm)
                 .map(|layers| format!("wrote one DXF ({layers} layers) to {}", target.display()))
         }
     }

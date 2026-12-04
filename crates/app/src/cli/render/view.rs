@@ -169,7 +169,13 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                 }
                 etcharion_ui::ExportFormat::Dxf => {
                     let moved = crate::cli::export::board_at(board, board.origins.space());
-                    crate::dxf::write_dxf_with(&moved, layers, path, Some(progress))
+                    crate::dxf::write_dxf_with(
+                        &moved,
+                        layers,
+                        path,
+                        Some(progress),
+                        options.dxf_units,
+                    )
                 }
                 etcharion_ui::ExportFormat::NcDrill => {
                     let drills = layers
