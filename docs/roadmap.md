@@ -1205,3 +1205,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1145 | **done** — a stored Stencil ribbon is merged to one fiducial tool, once |
 | 0.0.1146 | **done** — a set stencil origin no longer leaves the project origin ring on the board |
 | 0.0.1147 | **done** — Help names Pan `P`, explains `H`, and documents the coordinate entry |
+| 0.0.1148 | **done** — the lock is refreshed after the system update; every module's suite is green |
