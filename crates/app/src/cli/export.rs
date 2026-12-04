@@ -146,27 +146,7 @@ pub(crate) fn write_selected_with_options(
             }
         })
         .collect::<Vec<_>>();
-    let mut names = layers
-        .iter()
-        .zip(&extensions)
-        .map(|(layer, extension)| output_name(&layer.name, extension))
-        .collect::<Vec<_>>();
-    let distinct = names.iter().collect::<std::collections::BTreeSet<_>>();
-    if distinct.len() != names.len() {
-        names = layers
-            .iter()
-            .zip(&extensions)
-            .map(|(layer, extension)| appended_name(&layer.name, extension))
-            .collect();
-    }
-    // Two names that differ only in a character the sanitiser replaces still
-    // land on one file; the second gains a number rather than replacing the
-    // first. A silent overwrite is a missing layer in a fabrication package.
-    let mut seen = std::collections::BTreeSet::new();
-    let names = names
-        .into_iter()
-        .map(|name| PathBuf::from(unique(name.to_string_lossy().into_owned(), &mut seen)))
-        .collect::<Vec<_>>();
+    let names = output_names(board, &layers, &extensions, options);
 
     // One drill document for the whole board: its plated and non-plated tools
     // share a table and a `;TYPE` section, so the folder gets one file named
@@ -230,6 +210,132 @@ pub(crate) fn write_selected_with_options(
         }
     }
     Ok(written)
+}
+
+/// The file name of every layer in the package.
+fn output_names(
+    board: &etcharion_model::Board,
+    layers: &[&etcharion_model::Layer],
+    extensions: &[&str],
+    options: &etcharion_ui::ExportOptions,
+) -> Vec<std::path::PathBuf> {
+    let kicad = options.gerber_names == etcharion_ui::GerberNames::Kicad;
+    let inner = if kicad {
+        inner_copper_numbers(board)
+    } else {
+        std::collections::BTreeMap::new()
+    };
+    let mut names = layers
+        .iter()
+        .zip(extensions)
+        .map(|(layer, extension)| {
+            if kicad {
+                kicad_name(layer, extension, inner.get(&layer.name).copied())
+            } else {
+                output_name(&layer.name, extension)
+            }
+        })
+        .collect::<Vec<_>>();
+    // A KiCad name is already unique by kind and side; a second layer of the
+    // same kind gains a number below, so the fallback is only for the
+    // as-the-layer and Protel naming.
+    if !kicad {
+        let distinct = names.iter().collect::<std::collections::BTreeSet<_>>();
+        if distinct.len() != names.len() {
+            names = layers
+                .iter()
+                .zip(extensions)
+                .map(|(layer, extension)| appended_name(&layer.name, extension))
+                .collect();
+        }
+    }
+    // Two names that differ only in a character the sanitiser replaces still
+    // land on one file; the second gains a number rather than replacing the
+    // first. A silent overwrite is a missing layer in a fabrication package.
+    let mut seen = std::collections::BTreeSet::new();
+    names
+        .into_iter()
+        .map(|name| PathBuf::from(unique(name.to_string_lossy().into_owned(), &mut seen)))
+        .collect::<Vec<_>>()
+}
+
+/// The number of each inner copper layer, in board order.
+fn inner_copper_numbers(
+    board: &etcharion_model::Board,
+) -> std::collections::BTreeMap<String, usize> {
+    let mut numbers = std::collections::BTreeMap::new();
+    let mut next = 1;
+    for layer in &board.layers {
+        if layer.kind() == etcharion_model::LayerKind::Copper
+            && layer.side == etcharion_model::LayerSide::Inner
+        {
+            numbers.insert(layer.name.clone(), next);
+            next += 1;
+        }
+    }
+    numbers
+}
+
+/// The layer name without a trailing Gerber function token.
+fn kicad_stem(name: &str) -> &str {
+    let Some((stem, token)) = name.rsplit_once(['-', '.']) else {
+        return name;
+    };
+    if etcharion_gerber::is_gerber(&format!("layer.{token}")) {
+        stem
+    } else {
+        name
+    }
+}
+
+/// A KiCad-style name, the way its plots are called.
+fn kicad_name(
+    layer: &etcharion_model::Layer,
+    extension: &str,
+    inner: Option<usize>,
+) -> std::path::PathBuf {
+    let stem = sanitize(kicad_stem(&layer.name));
+    if layer.kind() == etcharion_model::LayerKind::Drill {
+        let lower = stem.to_ascii_lowercase();
+        let stem = if lower.ends_with("-npth") {
+            &stem[..stem.len() - 5]
+        } else if lower.ends_with("-pth") {
+            &stem[..stem.len() - 4]
+        } else {
+            stem.as_str()
+        };
+        let plating = if layer
+            .drill_tools
+            .values()
+            .any(|tool| tool.plating == etcharion_model::Plating::Plated)
+        {
+            "PTH"
+        } else if layer
+            .drill_tools
+            .values()
+            .any(|tool| tool.plating == etcharion_model::Plating::NonPlated)
+        {
+            "NPTH"
+        } else {
+            "Drill"
+        };
+        return std::path::PathBuf::from(format!("{stem}-{plating}.{extension}"));
+    }
+    use etcharion_model::{LayerKind, LayerSide};
+    let function = match (layer.kind(), layer.side) {
+        (LayerKind::Copper, LayerSide::Top) => "F_Cu".to_owned(),
+        (LayerKind::Copper, LayerSide::Bottom) => "B_Cu".to_owned(),
+        (LayerKind::Copper, LayerSide::Inner) => format!("In{}_Cu", inner.unwrap_or(1)),
+        (LayerKind::Paste, LayerSide::Top) => "F_Paste".to_owned(),
+        (LayerKind::Paste, LayerSide::Bottom) => "B_Paste".to_owned(),
+        (LayerKind::SolderMask, LayerSide::Top) => "F_Mask".to_owned(),
+        (LayerKind::SolderMask, LayerSide::Bottom) => "B_Mask".to_owned(),
+        (LayerKind::Silkscreen, LayerSide::Top) => "F_Silkscreen".to_owned(),
+        (LayerKind::Silkscreen, LayerSide::Bottom) => "B_Silkscreen".to_owned(),
+        (LayerKind::Outline, _) => "Edge_Cuts".to_owned(),
+        _ => "User".to_owned(),
+    };
+    std::path::PathBuf::from(format!("{stem}-{function}.{extension}"))
 }
 
 /// The Gerber units and coordinate precision the dialog or the CLI chose.
@@ -361,6 +467,70 @@ mod tests {
         let format = drill_format(&options);
         assert_eq!(format.units, etcharion_excellon::Units::Mils);
         assert_eq!(format.zeros, etcharion_excellon::Zeros::Leading);
+    }
+
+    #[test]
+    fn kicad_names_follow_the_layer_function() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("board");
+        std::fs::create_dir(&folder).unwrap();
+        let mut board = Board::new();
+        for (name, kind, side) in [
+            ("sample-GTL", LayerKind::Copper, LayerSide::Top),
+            ("sample-GTP", LayerKind::Paste, LayerSide::Top),
+            ("sample-GM1", LayerKind::Outline, LayerSide::None),
+        ] {
+            board.push(Layer::new(name, kind, side));
+        }
+        let mut drill = Layer::new("sample-PTH", LayerKind::Drill, LayerSide::None);
+        drill.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        drill.drill_tools.insert(
+            1,
+            DrillTool {
+                plating: Plating::Plated,
+                ..DrillTool::default()
+            },
+        );
+        drill.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_000_000), Nm::new(1_000_000))],
+            &[],
+        );
+        board.push(drill);
+        let options = etcharion_ui::ExportOptions {
+            gerber_names: etcharion_ui::GerberNames::Kicad,
+            ..etcharion_ui::ExportOptions::default()
+        };
+        super::write_selected_with_options(
+            &board,
+            &folder,
+            "etcharion",
+            &[0, 1, 2, 3],
+            None,
+            None,
+            None,
+            None,
+            &options,
+        )
+        .expect("the package is written");
+        for name in [
+            "sample-F_Cu.gbr",
+            "sample-F_Paste.gbr",
+            "sample-Edge_Cuts.gbr",
+            "sample-PTH.drl",
+        ] {
+            assert!(folder.join(name).exists(), "{name} missing");
+        }
     }
 
     #[test]

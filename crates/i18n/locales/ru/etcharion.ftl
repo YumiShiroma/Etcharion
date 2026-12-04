@@ -265,6 +265,7 @@ export-precision-4-6 = 4:6
 export-precision = Точность
 export-names = Имена
 export-names-as-is = как у слоя
+export-names-kicad = KiCad
 export-names-protel = Protel
 export-x2 = X2-атрибуты
 export-zeros = Нули

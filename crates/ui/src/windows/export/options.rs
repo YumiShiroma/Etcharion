@@ -61,6 +61,11 @@ pub(super) fn names_group(
         GerberNames::Protel,
         localizer.tr("export-names-protel"),
     );
+    ui.selectable_value(
+        value,
+        GerberNames::Kicad,
+        localizer.tr("export-names-kicad"),
+    );
 }
 
 pub(super) fn zeros_group(

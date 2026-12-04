@@ -265,6 +265,7 @@ export-precision-4-6 = 4:6
 export-precision = Precision
 export-names = Names
 export-names-as-is = as the layer
+export-names-kicad = KiCad
 export-names-protel = Protel
 export-x2 = X2 attributes
 export-zeros = Zeros

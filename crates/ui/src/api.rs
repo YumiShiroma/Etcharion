@@ -52,6 +52,8 @@ pub enum GerberNames {
     AsIs,
     /// Protel extensions: `.gtl`, `.gbl`, `.gts`, …
     Protel,
+    /// KiCad names: `-F_Cu`, `-B_Paste`, `-Edge_Cuts`, … with `.gbr`.
+    Kicad,
 }
 
 /// Zero suppression of a fixed-format Excellon file.

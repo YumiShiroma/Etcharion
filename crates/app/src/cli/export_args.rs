@@ -65,8 +65,9 @@ pub(crate) fn parse_export_args(args: &[String]) -> Result<ExportSettings, i32> 
                 options.gerber_names = match next_value(args, &mut index, "--gerber-names")? {
                     "as-is" | "asis" => etcharion_ui::GerberNames::AsIs,
                     "protel" => etcharion_ui::GerberNames::Protel,
+                    "kicad" => etcharion_ui::GerberNames::Kicad,
                     _ => {
-                        eprintln!("--gerber-names: use as-is or protel");
+                        eprintln!("--gerber-names: use as-is, protel or kicad");
                         return Err(2);
                     }
                 };
