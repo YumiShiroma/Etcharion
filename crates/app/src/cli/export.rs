@@ -192,7 +192,11 @@ pub(crate) fn write_selected_with_options(
             bare.attributes.clear();
             etcharion_gerber::gerber_text(&bare, software)
         };
-        let target = output.join(&name);
+        // A customer folder may already hold a file with this name: a job's
+        // own Frame.gbr, an earlier export, a release package. Replacing it
+        // would destroy data the operator never handed us, so the new file
+        // steps aside instead.
+        let target = free_target(output, &name);
         std::fs::write(&target, text)
             .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
         written += 1;
@@ -201,6 +205,35 @@ pub(crate) fn write_selected_with_options(
         }
     }
     Ok(written)
+}
+
+/// The path a new file may take, stepping aside for what is already there.
+///
+/// `Frame.gbr` becomes `Frame-1.gbr`, then `Frame-2.gbr`, and so on. The export
+/// never replaces a file it did not write in this run.
+fn free_target(directory: &std::path::Path, name: &std::path::Path) -> std::path::PathBuf {
+    let target = directory.join(name);
+    if !target.exists() {
+        return target;
+    }
+    let stem = name.file_stem().map_or_else(
+        || "export".to_owned(),
+        |stem| stem.to_string_lossy().into_owned(),
+    );
+    let extension = name
+        .extension()
+        .map(|extension| extension.to_string_lossy().into_owned());
+    for number in 1.. {
+        let candidate = match &extension {
+            Some(extension) => format!("{stem}-{number}.{extension}"),
+            None => format!("{stem}-{number}"),
+        };
+        let path = directory.join(candidate);
+        if !path.exists() {
+            return path;
+        }
+    }
+    unreachable!("a counter that never ran out")
 }
 
 /// A copy of the whole board read from `datum`.
@@ -234,9 +267,29 @@ pub(crate) fn board_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{output_name, unique};
+    use super::{free_target, output_name, unique};
 
     use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point};
+
+    #[test]
+    fn an_existing_file_is_not_replaced_by_a_new_export() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Frame.gbr"), b"the job's own frame").unwrap();
+        let chosen = free_target(dir.path(), std::path::Path::new("Frame.gbr"));
+        assert_eq!(chosen.file_name().unwrap(), "Frame-1.gbr");
+        assert_eq!(
+            std::fs::read(dir.path().join("Frame.gbr")).unwrap(),
+            b"the job's own frame",
+            "the file that was there stays untouched"
+        );
+        // A second export steps again rather than joining the first.
+        std::fs::write(&chosen, b"the first export").unwrap();
+        let next = free_target(dir.path(), std::path::Path::new("Frame.gbr"));
+        assert_eq!(next.file_name().unwrap(), "Frame-2.gbr");
+        // A free name is used as it is.
+        let free = free_target(dir.path(), std::path::Path::new("Paste.gbr"));
+        assert_eq!(free.file_name().unwrap(), "Paste.gbr");
+    }
 
     #[test]
     fn a_written_layer_reads_from_the_datum_it_was_given() {

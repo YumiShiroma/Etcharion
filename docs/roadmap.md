@@ -1214,3 +1214,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1154 | **done** — the grid origin carries the film box, array and stencil origins until each is set |
 | 0.0.1155 | **done** — the export options are stored in the layout and survive a restart |
 | 0.0.1156 | **done** — the stencil frame exports on its own, with no paste ticked |
+| 0.0.1157 | **done** — an export steps aside for existing files instead of overwriting them |
