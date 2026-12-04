@@ -200,8 +200,8 @@ fn importing_two_files_merges_their_layers() {
     let paths = vec![root.join("F_Cu.gbr"), root.join("B_Cu.gbr")];
     let loaded = crate::cli::load_many(&paths).expect("load");
     assert_eq!(loaded.board.layers.len(), 2);
-    assert_eq!(loaded.board.layers[0].name, "F_Cu.gbr");
-    assert_eq!(loaded.board.layers[1].name, "B_Cu.gbr");
+    assert_eq!(loaded.board.layers[0].name, "F_Cu");
+    assert_eq!(loaded.board.layers[1].name, "B_Cu");
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn importing_the_same_file_twice_renames_the_second_layer() {
         .join("conformance/cases/dfm-multilayer-width-clean/input/F_Cu.gbr");
     let loaded = crate::cli::load_many(&[path.clone(), path]).expect("load");
     assert_eq!(loaded.board.layers.len(), 2);
-    assert_eq!(loaded.board.layers[1].name, "F_Cu.gbr (2)");
+    assert_eq!(loaded.board.layers[1].name, "F_Cu (2)");
 }
 
 #[test]
@@ -364,12 +364,7 @@ fn non_ascii_file_names_are_read() {
         .iter()
         .map(|layer| layer.name.as_str())
         .collect::<Vec<_>>();
-    for expected in [
-        "плата.gbr",
-        "Плата 1.gbr",
-        "top – копия.gbr",
-        "схема (2).drl",
-    ] {
+    for expected in ["плата", "Плата 1", "top – копия", "схема (2)"] {
         assert!(
             names.contains(&expected),
             "{expected} missing from {names:?}"

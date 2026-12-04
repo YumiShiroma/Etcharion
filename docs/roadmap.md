@@ -1220,3 +1220,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1160 | **done** — the export dialog is as tall as its content, not 680 |
 | 0.0.1161 | **done** — Gerber writes 4:4, 4:5 or 4:6 coordinate precision |
 | 0.0.1162 | **done** — Gerber writes millimetres or an inch file for mil |
+| 0.0.1163 | **done** — imported layer names drop the `.gbr`/`.drl`/`.txt` format suffix |
