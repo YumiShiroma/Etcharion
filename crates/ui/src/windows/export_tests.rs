@@ -48,6 +48,15 @@ fn the_file_count_and_progress_follow_the_writer_plan() {
 }
 
 #[test]
+fn the_dialog_opens_at_the_height_of_its_content() {
+    assert_eq!(EXPORT_WINDOW.default, [800.0, 560.0]);
+    // The untouched old default is replaced once; a hand-set size is kept.
+    assert_eq!(kept_export_size(Some([40.0, 30.0, 800.0, 680.0])), None);
+    let chosen = [40.0, 30.0, 800.0, 700.0];
+    assert_eq!(kept_export_size(Some(chosen)), Some(chosen));
+}
+
+#[test]
 fn a_frame_alone_can_be_exported_from_the_stencil_scope() {
     // Nothing ticked: the frame is the file, so the run is enabled.
     assert!(run_enabled("/out/export", 0, 0, true, 1));

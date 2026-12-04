@@ -19,11 +19,22 @@ use cards::{
     switched_path, tri_box, tri_state, wrote_note,
 };
 
-/// The stable size of the export dialog: the format cards, the layer table and
-/// the destination open at 800 by 680, may be dragged down to 680 by 480 and
-/// never past 1200 by 900.
+/// The stable size of the export dialog: the format cards, the options line, the
+/// layer table and the destination open at 800 by 560, may be dragged down to
+/// 680 by 480 and never past 1200 by 900.
+///
+/// The height is the content, not a guess: at the old 680 the dialog showed a
+/// band of empty window under the buttons on a board with few layers, and the
+/// table scrolls when a board has more rows than fit.
 pub(crate) const EXPORT_WINDOW: WindowSize =
-    WindowSize::new([800.0, 680.0], [680.0, 480.0], [1200.0, 900.0]);
+    WindowSize::new([800.0, 560.0], [680.0, 480.0], [1200.0, 900.0]);
+
+/// The height the dialog opened at before it was fitted to its content.
+///
+/// A window remembered at exactly this size was never resized by hand, so the
+/// new default replaces it once; any other remembered size is the operator's
+/// and is kept.
+const OLD_DEFAULT_HEIGHT: f32 = 680.0;
 
 /// The exporter dialog and its choices.
 pub(crate) struct ExportUi {
@@ -69,6 +80,14 @@ impl Default for ExportUi {
             last_default: String::new(),
         }
     }
+}
+
+/// The remembered rectangle, unless it is the size the dialog used to open at.
+///
+/// A window remembered at exactly the old default was never dragged, so the
+/// fitted default replaces it once; a size the operator chose is kept.
+fn kept_export_size(remembered: Option<[f32; 4]>) -> Option<[f32; 4]> {
+    remembered.filter(|rect| !(rect[2] == 800.0 && rect[3] == OLD_DEFAULT_HEIGHT))
 }
 
 /// The folder suffix the export writes for a mode and the document in front.
@@ -173,7 +192,8 @@ impl Shell {
         let mut run = false;
         let quiet = self.theme.text_tertiary();
         let screen = ctx.content_rect();
-        let target = EXPORT_WINDOW.open_rect(self.layout.windows.get("export").copied(), screen);
+        let remembered = kept_export_size(self.layout.windows.get("export").copied());
+        let target = EXPORT_WINDOW.open_rect(remembered, screen);
         let forcing = self.ui.export.rect_force.step(open, target);
         let shown = sized_window(
             self.localizer.tr("export-title"),
