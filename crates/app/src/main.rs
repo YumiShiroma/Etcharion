@@ -160,15 +160,16 @@ fn banner(localizer: &Localizer) {
 
 fn usage() {
     println!("etcharion [command]");
-    println!();
     println!("  (none)                open the interface with no board");
-    println!("  gpu-probe [options]   enumerate adapters and present frames");
     println!("  view [path] [options] open a Gerber file or directory, or start empty");
-    println!("  bench <path> [options] render offscreen and report throughput");
     println!("  pick <path> [options]  build the pick index and hit one point");
     println!("  edit <path> [options]            hit an object, edit it, save a project");
-    println!("  export <path> -o <dir>           write artwork, a package, drill or DXF");
-    println!("    --format gerber|odb|ipc2581|ncdrill|dxf   choose the output format");
+    println!(
+        "  export <path> -o <dir> [--format gerber|odb|ipc2581|ncdrill|dxf]  write artwork, a package, drill or DXF"
+    );
+    println!(
+        "    --units mm|mil · --gerber-names as-is|protel · --gerber-precision 4:4|4:5|4:6 · --no-x2-attributes · --drill-zeros decimal|leading|trailing · --drill-files separate|single · --drill-slots routed|g85 · --dxf-units mm|mil"
+    );
     println!("  boolean <path> [options]         union a layer's rings and report the result");
     println!("  pour <path> --layer N -o <file>  pour a layer into regions and write it");
     println!("  dfm <path> [options]             run design-for-manufacturing checks");
@@ -177,12 +178,12 @@ fn usage() {
     println!("    --waivers <file>               accept matching findings");
     println!("  panel <path> [options]           array a board into a panel and write it");
     println!("  release <path> -o <dir|zip>      write a fabrication package");
-    println!("  stackup <path>                   build and validate the physical stackup");
-    println!("  film <path> [options]            compensate copper for etching and film shrinkage");
-    println!("  netlist <path>                   extract connectivity from copper geometry");
-    println!("  library <path> [--collect]       list or fill the project library");
-    println!("  library export <path> [--collect] -o <file.json>   write a library package");
-    println!("  library import <path> <file.json> -o <out.etchio>  merge and save");
+    println!(
+        "  stackup <path>                   build and validate the physical stackup\n  film <path> [options]            compensate copper for etching and film shrinkage"
+    );
+    println!(
+        "  netlist <path>                   extract connectivity from copper geometry\n  library <path> [--collect]       list or fill the project library\n  library export <path> [--collect] -o <file.json>   write a library package\n  library import <path> <file.json> -o <out.etchio>  merge and save"
+    );
     println!("  build <path> --recipe <file>     run automation steps from a JSON recipe");
     println!("  netlist-compare <board> <ipc356> compare geometry nets against a test netlist");
     println!("  diff <before> <after> [--json]   compare two revisions of a board");
