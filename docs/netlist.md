@@ -41,6 +41,33 @@ Release build, `etcharion netlist`:
 | board-A | 310 | 4,648 | 343 ms |
 | board-D AGX Thor | 1,904 | 56,566 | 8,385 ms |
 
+## When the pass runs
+
+The automatic pass feeds the selection filter's net gate, the net names on the
+canvas and the data dock's Nets tab. It is asked for from four places:
+
+- the frame, every pass, through `refresh_nets`;
+- a finished load, before the document is shown;
+- a document switch, so the panels drawn in the same frame name the new board;
+- a panel build, through the same call.
+
+The request is cheap because it stops early in three cases:
+
+- **not needed** — Stencil and Panel read no connectivity, so they ask for
+  nothing unless net names, the net gate or the Nets tab is switched on. Their
+  edits do not start a board-wide pass on a panel-sized copy.
+- **cached** — the answers name the board's identity and revision. A redraw, a
+  camera move, a colour or a layer-visibility change leaves the revision alone
+  and starts nothing. Any artwork edit moves it, and the next frame asks once.
+- **already running** — a worker busy with the same board is left alone, and a
+  newer board cancels it at the next stage instead of queueing.
+
+`Extract nets` in DFM is a separate job: it runs the same connectivity for the
+report's count and object total and does not feed the hover cache. A DFM run
+also extracts inside its own job for the report's rules; that answer is not
+reused by the automatic cache, so entering DFM starts both passes. A document
+switch back to a board whose answers are still cached asks for nothing.
+
 ## IPC-D-356
 
 `crates/netlist/src/ipc356.rs` reads `317` test-point records for
