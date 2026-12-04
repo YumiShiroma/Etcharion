@@ -731,9 +731,9 @@ impl Shell {
 
     /// Runs the default DFM profile and opens the findings list.
     pub(crate) fn run_dfm(&mut self) {
-        // A report describes the source board; the panel is a derived document
-        // and is not checked.
-        if crate::documents::panel_in_front(self.ui.documents.active) {
+        // A report describes the source board; the panel and the stencil job
+        // are documents of their own and are not checked.
+        if crate::documents::derived_in_front(self.ui.documents.active) {
             self.set_mode(Mode::Dfm);
         }
         // DFM mode has the issue list in its own panel; the floating window is

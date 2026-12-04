@@ -396,7 +396,7 @@ impl Shell {
     /// resume is detected, and the copy lives beside the layout rather than in
     /// the job's own folder.
     pub(crate) fn write_recovery(&self, path: &std::path::Path) -> Result<(), String> {
-        let source = if crate::documents::panel_in_front(self.ui.documents.active) {
+        let source = if crate::documents::derived_in_front(self.ui.documents.active) {
             self.ui
                 .documents
                 .source
@@ -411,7 +411,10 @@ impl Shell {
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        etcharion_project::write_board_with(
+        let stencil = self
+            .board_of(crate::documents::DocumentId::Stencil)
+            .map(shared::SharedBoard::snapshot);
+        etcharion_project::write_board_with_stencil(
             path,
             &self.document_name(),
             &self.sources,
@@ -420,6 +423,7 @@ impl Shell {
                 panel: self.ui.documents.built_spec.as_ref(),
                 film: self.ui.documents.film.as_ref(),
             },
+            stencil.as_deref(),
         )
         .map_err(|error| error.to_string())
     }
@@ -476,6 +480,7 @@ impl Shell {
                 sources,
                 panel_spec: None,
                 film: None,
+                stencil: None,
             },
             scene,
             gpu,
@@ -494,6 +499,7 @@ impl Shell {
             sources,
             panel_spec,
             film,
+            stencil,
         } = opened;
         // The summary belongs to the board that was open, not the one arriving.
         self.editors.stencil = None;
@@ -545,6 +551,9 @@ impl Shell {
         self.history = History::new(100);
         self.files.saved_history = 0;
         self.ui.documents = crate::documents::Documents::default();
+        // The stencil document is loaded as it was saved, so its edits outlive
+        // a restart without ever appearing in CAM or DFM.
+        self.ui.documents.stencil = stencil.map(shared::SharedBoard::new);
         // Another board's layer names must not hide tools in this one.
         self.ui.drill.hidden.clear();
         self.editors.panel_build = crate::panels::PanelBuild::default();
@@ -589,6 +598,10 @@ impl Shell {
         // The pointer that was on the old board has not touched this one: a
         // warp pending from there must not land on the loaded geometry.
         self.disarm_warp();
+        // The mode was remembered from the last session, so the document it
+        // owns comes forward now: Stencil edits its own copy, Panelize shows
+        // the restored array, and CAM shows the source.
+        self.set_mode(self.mode);
         // An open Reports window belongs to the board that was in front; a
         // new project must replace its table, not just the canvas.
         self.refresh_open_report();
@@ -620,6 +633,11 @@ impl Shell {
 
     /// Reads `paths` and adds what it finds to the open board.
     pub(crate) fn open_paths_with(&mut self, paths: Vec<std::path::PathBuf>, merge: bool) {
+        // The board an import joins is the source; a derived document is not
+        // an import target, even when it is the one on screen.
+        if merge && self.ui.documents.active != crate::documents::DocumentId::Source {
+            self.set_mode(Mode::Cam);
+        }
         self.spawn_load_with(paths, merge);
     }
 
@@ -647,7 +665,16 @@ impl Shell {
         let open = std::sync::Arc::clone(&self.open);
         // An import that adds to the open board carries it into the worker, so
         // the merge and the scene build both happen off the interface thread.
-        let base = merge.then(|| (self.board.snapshot(), self.document_name()));
+        let base = merge.then(|| {
+            (
+                self.board.snapshot(),
+                self.document_name(),
+                // An import rewrites the source; the stencil copy is a
+                // document of its own and travels through unchanged.
+                self.board_of(crate::documents::DocumentId::Stencil)
+                    .map(shared::SharedBoard::snapshot),
+            )
+        });
         let device = self.render_state.device.clone();
         let queue = self.render_state.queue.clone();
         let format = self.render_state.target_format;

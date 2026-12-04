@@ -54,10 +54,10 @@ impl Shell {
             os: format!("{} ({})", std::env::consts::OS, std::env::consts::ARCH),
             gpu: self.frame.adapter.clone(),
             mode: self.localizer.tr(self.mode.short_key()),
-            document: if crate::documents::panel_in_front(self.ui.documents.active) {
-                "panel".to_owned()
-            } else {
-                "source".to_owned()
+            document: match self.ui.documents.active {
+                crate::documents::DocumentId::Panel => "panel".to_owned(),
+                crate::documents::DocumentId::Stencil => "stencil".to_owned(),
+                crate::documents::DocumentId::Source => "source".to_owned(),
             },
             document_name: self.document_name(),
             show_document_name: false,

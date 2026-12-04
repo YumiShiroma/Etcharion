@@ -465,6 +465,7 @@ fn adding_an_import_keeps_the_open_board() {
         unsupported: 0,
         panel_spec: None,
         film: None,
+        stencil: None,
     };
     let merged = crate::cli::merge_into(open, "sample".to_owned(), extra);
     assert_eq!(merged.board_name, "sample");

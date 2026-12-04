@@ -1231,3 +1231,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1171 | **done** — the drill number format can be set to 2:4 or 3:3 |
 | 0.0.1172 | **done** — the KiCad naming is described in the format docs and the Help |
 | 0.0.1173 | **done** — the project instructions are in English with the export, datum and build rules |
+| 0.0.1174 | **done** — Stencil edits its own document, saved in the project and invisible to CAM and DFM |

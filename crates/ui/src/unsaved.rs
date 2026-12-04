@@ -192,7 +192,19 @@ pub(crate) fn write_replacement_copy(
 impl Shell {
     /// Whether the board has edits the last save did not write.
     pub(crate) fn board_dirty(&self) -> bool {
-        crate::unsaved::board_is_dirty(self.history.depth(), self.files.saved_history)
+        let current =
+            crate::unsaved::board_is_dirty(self.history.depth(), self.files.saved_history);
+        // The stencil document travels in the same project, so its unsaved
+        // edits keep the project dirty even while the board is in front.
+        let stashed = self
+            .ui
+            .documents
+            .stashed_history
+            .as_ref()
+            .is_some_and(|history| {
+                crate::unsaved::board_is_dirty(history.depth(), self.ui.documents.stashed_saved)
+            });
+        current || stashed
     }
 
     /// Handles the window manager's close button.

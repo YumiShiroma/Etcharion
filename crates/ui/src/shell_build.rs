@@ -23,6 +23,16 @@ fn fitted_filter(layout: &Layout, layers: usize) -> SelectionFilter {
     filter
 }
 
+/// Attaches the watch and turns scroll zoom off for the window being built.
+///
+/// Kept out of the constructor so the field list stays one line per surface.
+fn attach_window(cc: &eframe::CreationContext<'_>, watch: &Arc<gpu_watch::GpuWatch>) {
+    if let Some(render_state) = cc.wgpu_render_state.as_ref() {
+        watch.attach(render_state, cc.egui_ctx.clone());
+    }
+    input::disable_scroll_zoom(&cc.egui_ctx);
+}
+
 impl Shell {
     /// Builds the board pass for the opened file and reports what it produced.
     fn build_gpu(
@@ -108,8 +118,7 @@ impl Shell {
         let Some(render_state) = cc.wgpu_render_state.as_ref() else {
             return Err("the wgpu render state is unavailable".to_owned());
         };
-        hooks.watch.attach(render_state, cc.egui_ctx.clone());
-        input::disable_scroll_zoom(&cc.egui_ctx);
+        attach_window(cc, &hooks.watch);
         let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
@@ -214,6 +223,7 @@ impl Shell {
             },
         };
         shell.adopt_tool_defaults();
+        shell.set_mode(shell.mode);
         shell.report_load_note();
         Ok(shell)
     }

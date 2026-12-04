@@ -1,5 +1,20 @@
 # Stencil frames
 
+## The document
+
+Stencil is a document, not a mode over the board. Choosing the mode copies the
+board it is set to — the source, or the built panel when the target says so —
+and every paste edit, opening, fiducial and drawing lands in that copy. CAM and
+DFM keep editing the source and never see the copy; an edit made in CAM after
+the copy was taken does not rewrite it. `Source` / `Panel` in the mode row is
+the base of the copy: choosing the other one starts it again and drops its
+edits.
+
+The copy is stored in the project beside the board, so it survives a restart.
+Saving writes both documents, and an unsaved stencil edit keeps the project
+dirty exactly like a board edit. Undo in Stencil steps through the stencil
+copy's own edits; a CAM step is never replayed on it.
+
 A stencil frame is tooling, not decoration. Its outline, corners, cutouts and
 registration marks are what the stencil sheet is cut around, and they belong in
 the stencil export beside the paste. The frame is not board data: it is never
@@ -80,27 +95,18 @@ that the entry stays in the library; `Remove` still deletes it.
 ## Fiducials
 
 The stencil is registered by pad-shaped marks on a layer of its own. `Collect
-fiducials` brings that layer (`Fiducials`) to the source board, selects it and
-arms the collection: click pads or drag a box, then confirm with the right
-button, and the confirm writes the layer with them. The layer is ordinary board
-data, so the project saves it and every later panel build copies it like any
-other layer. It is written only when the set has something to copy, so a set
-every pick was refused for leaves the board unchanged and reports the count;
-collecting again adds to the same layer. Each picked pad is copied with its own aperture shape and
-point, and identical pads share one target D-code, so two pads of one aperture
-produce one target aperture and two objects. `Esc` drops the tool and the set. A
-pick that is not a flash, or a pad whose aperture is missing, is skipped and
-counted in the report.
-
-When a built panel is in front the first collection asks once a session,
-`Collect fiducials from:`. `Board` picks on the source board's own view; `Panel`
-picks on the panel and maps each point back through the instance that contains
-it. The instance transform is the one the panelizer already uses — the source is
-rotated about its bounds centre and moved so each rotated minimum lands on its
-grid origin — so the inverse needs only the source board and the `PanelSpec`
-(`panel_to_source` in `crates/ops/src/panel.rs`). A point outside every instance
-is refused rather than written as a panel-space coordinate into the source
-layer.
+fiducials` brings that layer (`Fiducials`) to the stencil document, selects it
+and arms the collection: click pads or drag a box, then confirm with the right
+button, and the confirm writes the layer with them. The layer is ordinary data
+of that document, so the project saves it with the stencil copy, and it is the
+layer the stencil export writes beside the paste. It is written only when the
+set has something to copy, so a set every pick was refused for leaves the
+document unchanged and reports the count; collecting again adds to the same
+layer. Each picked pad is copied with its own aperture shape and point, and
+identical pads share one target D-code, so two pads of one aperture produce one
+target aperture and two objects. `Esc` drops the tool and the set. A pick that
+is not a flash, or a pad whose aperture is missing, is skipped and counted in
+the report.
 
 ## The export
 

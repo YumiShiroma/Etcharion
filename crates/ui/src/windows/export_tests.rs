@@ -71,19 +71,12 @@ fn a_frame_alone_can_be_exported_from_the_stencil_scope() {
 }
 
 #[test]
-fn the_export_scope_asks_the_panel_predicate() {
+fn the_export_scope_follows_the_document_in_front() {
     use crate::documents::DocumentId;
-    assert_eq!(export_scope_name(Mode::Cam, DocumentId::Source), "board");
-    assert_eq!(export_scope_name(Mode::Cam, DocumentId::Panel), "panel");
-    assert_eq!(
-        export_scope_name(Mode::Panelize, DocumentId::Panel),
-        "panel"
-    );
-    // Stencil writes its own document whatever the panel says.
-    assert_eq!(
-        export_scope_name(Mode::Stencil, DocumentId::Source),
-        "stencil"
-    );
+    assert_eq!(export_scope_name(DocumentId::Source), "board");
+    assert_eq!(export_scope_name(DocumentId::Panel), "panel");
+    // The stencil job writes its own copy, never the source or the array.
+    assert_eq!(export_scope_name(DocumentId::Stencil), "stencil");
 }
 
 #[test]

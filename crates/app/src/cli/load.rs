@@ -21,6 +21,8 @@ pub(crate) struct Loaded {
     pub(crate) panel_spec: Option<etcharion_ops::PanelSpec>,
     /// Film compensation the archive was written with.
     pub(crate) film: Option<etcharion_ops::FilmNote>,
+    /// The stencil document an archive carried.
+    pub(crate) stencil: Option<Board>,
 }
 
 impl Loaded {
@@ -39,6 +41,7 @@ impl Loaded {
             unsupported: 0,
             panel_spec: None,
             film: None,
+            stencil: None,
         }
     }
 
@@ -56,6 +59,12 @@ impl Loaded {
     ) -> Self {
         self.panel_spec = panel_spec;
         self.film = film;
+        self
+    }
+
+    /// Keeps the stencil document a project archive stores.
+    pub(crate) fn with_stencil(mut self, stencil: Option<Board>) -> Self {
+        self.stencil = stencil;
         self
     }
 
@@ -322,7 +331,8 @@ fn load_project(path: &Path) -> Result<Loaded, String> {
     );
     Ok(Loaded::new(project.board, project.title, summary)
         .with_sources(project.sources)
-        .with_archive(project.panel_spec, project.film))
+        .with_archive(project.panel_spec, project.film)
+        .with_stencil(project.stencil))
 }
 
 /// Lets an X2 `.FileFunction` attribute decide what a layer is.
@@ -610,6 +620,7 @@ pub(crate) fn merge_into(open: Board, name: String, extra: Loaded) -> Loaded {
     Loaded::new(board, name, summary)
         .with_sources(extra.sources)
         .with_archive(extra.panel_spec, extra.film)
+        .with_stencil(extra.stencil)
         .with_counts(extra.unknown_macros, extra.unsupported)
 }
 

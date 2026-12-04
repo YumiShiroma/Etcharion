@@ -119,11 +119,16 @@ pub(crate) fn view(args: &[String]) -> i32 {
     };
     let open: etcharion_ui::OpenHook = std::sync::Arc::new(
         |paths: &[std::path::PathBuf],
-         open: Option<(std::sync::Arc<etcharion_model::Board>, String)>| {
+         open: Option<(
+            std::sync::Arc<etcharion_model::Board>,
+            String,
+            Option<std::sync::Arc<etcharion_model::Board>>,
+        )>| {
             let mut loaded = crate::cli::load_many(paths)
                 .inspect_err(|error| etcharion_ui::startup::message("view: load", error))?;
-            if let Some((board, name)) = open {
+            if let Some((board, name, stencil)) = open {
                 loaded = crate::cli::merge_into((*board).clone(), name, loaded);
+                loaded.stencil = stencil.map(|stencil| (*stencil).clone());
             }
             Ok(etcharion_ui::OpenedBoard {
                 board: loaded.board,
@@ -131,6 +136,7 @@ pub(crate) fn view(args: &[String]) -> i32 {
                 sources: loaded.sources,
                 panel_spec: loaded.panel_spec,
                 film: loaded.film,
+                stencil: loaded.stencil,
             })
         },
     );

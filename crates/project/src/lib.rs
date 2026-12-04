@@ -45,9 +45,12 @@ pub const MANIFEST: &str = "project.json";
 /// is not referenced by the manifest, so the oracle
 /// never opens it, while this build restores the user's choice.
 pub const LAYER_TYPES: &str = "etcharion/layer_types.json";
+/// The same side-car for the stencil document.
+const STENCIL_LAYER_TYPES: &str = "stencil/layer_types.json";
 
 mod guard;
 mod layers;
+mod stencil;
 
 /// One archived fabrication source.
 #[derive(Clone, Debug)]
@@ -77,6 +80,11 @@ pub struct Project {
     pub panel_spec: Option<etcharion_ops::PanelSpec>,
     /// Film compensation the archive was written with, when it was.
     pub film: Option<etcharion_ops::FilmNote>,
+    /// The stencil document, when the project carried one.
+    ///
+    /// It is a board of its own: the stencil job edits it without touching the
+    /// source, and CAM and DFM never see it.
+    pub stencil: Option<Board>,
 }
 
 /// One object the manifest keeps under `board`, if the archive has it.
@@ -133,7 +141,23 @@ pub fn write_board(
     sources: &[SourceFile],
     board: &Board,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), Extras::default())
+    write_project(path, title, sources, Some(board), Extras::default(), None)
+}
+
+/// Writes a board and the stencil document beside it.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for the same reasons as [`write_board`].
+pub fn write_board_with_stencil(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: &Board,
+    extras: Extras<'_>,
+    stencil: Option<&Board>,
+) -> Result<(), ProjectError> {
+    write_project(path, title, sources, Some(board), extras, stencil)
 }
 
 /// What an archive carries beyond the board itself.
@@ -157,7 +181,7 @@ pub fn write_board_with(
     board: &Board,
     extras: Extras<'_>,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), extras)
+    write_project(path, title, sources, Some(board), extras, None)
 }
 
 /// Writes a board together with the panel specification that describes it.
@@ -181,6 +205,7 @@ pub fn write_board_with_panel(
         sources,
         Some(board),
         Extras { panel, film: None },
+        None,
     )
 }
 
@@ -190,9 +215,11 @@ fn write_project(
     sources: &[SourceFile],
     board: Option<&Board>,
     extras: Extras<'_>,
+    stencil: Option<&Board>,
 ) -> Result<(), ProjectError> {
     let mut manifest = manifest_value(title, sources);
     let mut board_members = Vec::new();
+    let stencil_members = stencil.map(crate::stencil::members).unwrap_or_default();
     if let Some(board) = board {
         let stackup = serde_json::to_value(&board.stackup)
             .map_err(|error| ProjectError::Manifest(error.to_string()))?;
@@ -236,11 +263,23 @@ fn write_project(
             .map_err(|error| ProjectError::Manifest(error.to_string()))?;
     }
 
+    if let Some(stencil) = stencil {
+        manifest["stencil"] = crate::stencil::manifest_value(stencil, &stencil_members)?;
+    }
+
     // The archive is written beside the target and renamed over it: a full
     // disk, a panic or a killed process then leaves the previous project
     // intact instead of truncating it.
     let temporary = temporary_path(path);
-    if let Err(error) = write_archive(&temporary, &manifest, board, &board_members, sources) {
+    if let Err(error) = write_archive(
+        &temporary,
+        &manifest,
+        board,
+        &board_members,
+        stencil,
+        &stencil_members,
+        sources,
+    ) {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
@@ -265,6 +304,8 @@ fn write_archive(
     manifest: &Value,
     board: Option<&Board>,
     board_members: &[String],
+    stencil: Option<&Board>,
+    stencil_members: &[String],
     sources: &[SourceFile],
 ) -> Result<(), ProjectError> {
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
@@ -303,6 +344,10 @@ fn write_archive(
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
         zip.write_all(layers::meta_value(board).to_string().as_bytes())
             .map_err(|error| ProjectError::Archive(error.to_string()))?;
+    }
+
+    if let Some(stencil) = stencil {
+        crate::stencil::write_members(&mut zip, options, stencil, stencil_members)?;
     }
 
     for source in sources {
@@ -437,7 +482,7 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         ));
     }
 
-    let (board, skipped) = read_board_layers(&mut archive, &mut guard, &manifest)?;
+    let (board, skipped) = read_board_layers(&mut archive, &mut guard, &manifest, "board")?;
     let mut board = match board {
         // A member that did not parse leaves the edited copy incomplete; the
         // sources the archive also carries are the fallback, so a damaged
@@ -451,14 +496,20 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     apply_net_voltages(&mut board, &manifest)?;
     let sidecar = guard.read(&mut archive, LAYER_TYPES)?;
     layers::restore(sidecar.as_deref(), &mut board);
-    if let Some(entries) = manifest.get("library").and_then(Value::as_array) {
-        for entry in entries {
-            if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone())
-            {
-                board.library.insert(item);
-            }
+    // A damaged stencil document is dropped rather than taking the whole
+    // project with it: the source board is the part a project cannot lose.
+    let stencil = match read_board_layers(&mut archive, &mut guard, &manifest, "stencil")? {
+        (Some(mut stencil), false) => {
+            let block = manifest.get("stencil");
+            apply_origins_from(&mut stencil, block);
+            apply_library(&mut stencil, block);
+            let sidecar = guard.read(&mut archive, STENCIL_LAYER_TYPES)?;
+            layers::restore(sidecar.as_deref(), &mut stencil);
+            Some(stencil)
         }
-    }
+        _ => None,
+    };
+    apply_library(&mut board, Some(&manifest));
     let panel_spec = board_extra(&manifest, "panel_spec");
     let film = board_extra(&manifest, "film");
 
@@ -468,7 +519,23 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
         sources,
         panel_spec,
         film,
+        stencil,
     })
+}
+
+/// Adds the library items a block carries, skipping entries that do not parse.
+fn apply_library(board: &mut Board, block: Option<&Value>) {
+    let Some(entries) = block
+        .and_then(|block| block.get("library"))
+        .and_then(Value::as_array)
+    else {
+        return;
+    };
+    for entry in entries {
+        if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone()) {
+            board.library.insert(item);
+        }
+    }
 }
 
 /// Parses archived sources into a board, skipping files that fail to read.
@@ -512,7 +579,7 @@ fn apply_file_function(layer: &mut etcharion_model::Layer) {
     }
 }
 
-fn origins_value(board: &Board) -> Value {
+pub(crate) fn origins_value(board: &Board) -> Value {
     let pair = |point: etcharion_model::Point| json!([point.x.get(), point.y.get()]);
     let origins = board.origins;
     let space = origins.space();
@@ -536,7 +603,12 @@ fn origins_value(board: &Board) -> Value {
 
 /// Reads the optional origins block; an older archive has none.
 fn apply_origins(board: &mut Board, manifest: &Value) {
-    let Some(origins) = manifest.get("board").and_then(|board| board.get("origins")) else {
+    apply_origins_from(board, manifest.get("board"));
+}
+
+/// The same reader for any block that carries an `origins` object.
+fn apply_origins_from(board: &mut Board, block: Option<&Value>) {
+    let Some(origins) = block.and_then(|block| block.get("origins")) else {
         return;
     };
     let read = |key: &str| -> Option<etcharion_model::Point> {
@@ -643,10 +715,11 @@ fn read_board_layers<R: Read + Seek>(
     archive: &mut zip::ZipArchive<R>,
     guard: &mut guard::Guard,
     manifest: &Value,
+    section: &str,
 ) -> Result<(Option<Board>, bool), ProjectError> {
     let Some(entries) = manifest
-        .get("board")
-        .and_then(|board| board.get("layers"))
+        .get(section)
+        .and_then(|block| block.get("layers"))
         .and_then(Value::as_array)
     else {
         return Ok((None, false));

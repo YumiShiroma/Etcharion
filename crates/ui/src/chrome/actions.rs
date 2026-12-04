@@ -316,7 +316,7 @@ impl Shell {
         match etcharion_ops::generate_paste_with(&mut self.board, expansion, thickness, &overrides)
         {
             Ok(summary) => {
-                if self.ui.documents.active == DocumentId::Source {
+                if !crate::documents::panel_in_front(self.ui.documents.active) {
                     // The generated layers replace every paste layer. When the
                     // old ones sit at the tail, a layer commit restores them;
                     // interleaved ones fall back to the new-layer record.

@@ -94,17 +94,16 @@ fn kept_export_size(remembered: Option<[f32; 4]>) -> Option<[f32; 4]> {
     remembered.filter(|rect| !(rect[2] == 800.0 && rect[3] == OLD_DEFAULT_HEIGHT))
 }
 
-/// The folder suffix the export writes for a mode and the document in front.
+/// The folder suffix the export writes for the document in front.
 ///
-/// Stencil jobs write their own document; otherwise the panel in front decides,
-/// through the same `panel_in_front` every command asks.
-fn export_scope_name(mode: Mode, active: crate::documents::DocumentId) -> &'static str {
-    if mode == Mode::Stencil {
-        "stencil"
-    } else if crate::documents::panel_in_front(active) {
-        "panel"
-    } else {
-        "board"
+/// Each document has its own scope: the stencil job writes its copy, the panel
+/// writes the array, and the board writes its source. The mode is not asked,
+/// because a mode can be entered before its document exists.
+fn export_scope_name(active: crate::documents::DocumentId) -> &'static str {
+    match active {
+        crate::documents::DocumentId::Stencil => "stencil",
+        crate::documents::DocumentId::Panel => "panel",
+        crate::documents::DocumentId::Source => "board",
     }
 }
 
@@ -139,7 +138,7 @@ impl Shell {
 
     /// Which document the export will write, as a folder suffix.
     fn export_scope(&self) -> &'static str {
-        export_scope_name(self.mode, self.ui.documents.active)
+        export_scope_name(self.ui.documents.active)
     }
 
     /// The board name without the project extension, for a file export.

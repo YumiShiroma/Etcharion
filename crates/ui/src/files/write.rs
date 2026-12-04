@@ -73,7 +73,7 @@ impl Shell {
         // The archive is the source document; the panel is derived and travels
         // as its specification, so saving while the panel is in front must not
         // store the array as the board.
-        let source = if crate::documents::panel_in_front(self.ui.documents.active) {
+        let source = if crate::documents::derived_in_front(self.ui.documents.active) {
             self.ui
                 .documents
                 .source
@@ -89,6 +89,11 @@ impl Shell {
         let sources = self.sources.clone();
         let panel = self.ui.documents.built_spec.clone();
         let film = self.ui.documents.film.clone();
+        // Whichever document is parked, the stencil copy is the one this save
+        // writes; while Stencil is in front it is the active board.
+        let stencil = self
+            .board_of(crate::documents::DocumentId::Stencil)
+            .map(shared::SharedBoard::snapshot);
         let note = self.localizer.tr("status-saved");
         let shown = self.status_path(&path);
         // The board snapshot and the undo depth travel together: an edit made
@@ -102,7 +107,7 @@ impl Shell {
             return false;
         }
         let started = self.write_board_in_background(source, move |board| {
-            etcharion_project::write_board_with(
+            etcharion_project::write_board_with_stencil(
                 &path,
                 &title,
                 &sources,
@@ -111,6 +116,7 @@ impl Shell {
                     panel: panel.as_ref(),
                     film: film.as_ref(),
                 },
+                stencil.as_deref(),
             )
             .map_err(|error| format!("save failed: {error}"))?;
             Ok(WriteDone {
@@ -236,6 +242,15 @@ impl Shell {
                 // made while the worker ran is deeper and stays unsaved.
                 if let Some(depth) = saved_history {
                     self.files.saved_history = depth;
+                    // The stencil document was written by the same save; the
+                    // stashed stack belongs to a document that cannot change
+                    // while it is parked, so its depth is current.
+                    self.ui.documents.stashed_saved = self
+                        .ui
+                        .documents
+                        .stashed_history
+                        .as_ref()
+                        .map_or(0, etcharion_ops::History::depth);
                 }
                 match crate::unsaved::write_finished(Ok(()), then) {
                     Ok(crate::unsaved::Next::Close) => self.close_now(ctx),

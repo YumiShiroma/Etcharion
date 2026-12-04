@@ -66,8 +66,16 @@ pub(crate) struct SharedBoard {
 impl SharedBoard {
     /// Wraps a board that no worker has seen yet.
     pub(crate) fn new(board: Board) -> Self {
+        Self::from_snapshot(Arc::new(board))
+    }
+
+    /// Wraps a snapshot another document already shares.
+    ///
+    /// A derived document starts from the board in front without walking its
+    /// objects; the first edit copies it through `Arc::make_mut` as usual.
+    pub(crate) fn from_snapshot(board: Arc<Board>) -> Self {
         Self {
-            board: Arc::new(board),
+            board,
             revision: 0,
             components_epoch: 0,
             stackup_epoch: 0,

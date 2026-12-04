@@ -16,6 +16,8 @@ pub(crate) enum DocumentId {
     Source,
     /// The last panel build.
     Panel,
+    /// The stencil job, saved with the project and hidden from CAM and DFM.
+    Stencil,
 }
 
 /// Whether the derived panel is the document in front.
@@ -27,6 +29,15 @@ pub(crate) enum DocumentId {
 #[must_use]
 pub(crate) fn panel_in_front(active: DocumentId) -> bool {
     active == DocumentId::Panel
+}
+
+/// Whether a derived document is in front.
+///
+/// The panel and the stencil job are documents of their own: saving parks them
+/// and writes the source, and neither is what CAM or DFM edits.
+#[must_use]
+pub(crate) fn derived_in_front(active: DocumentId) -> bool {
+    matches!(active, DocumentId::Panel | DocumentId::Stencil)
 }
 
 /// Which document Stencil works on.
@@ -64,6 +75,17 @@ pub(crate) struct Documents {
     pub(crate) source: Option<shared::SharedBoard>,
     /// The panel board, parked while the source is active.
     pub(crate) panel: Option<shared::SharedBoard>,
+    /// The stencil document, saved with the project and never shown in CAM.
+    pub(crate) stencil: Option<shared::SharedBoard>,
+    /// The undo history of the document that is not in front, while either
+    /// the stencil job or the board it was copied from is on screen.
+    ///
+    /// The stencil document has its own steps: undoing a CAM edit while the
+    /// stencil is in front would replay it on the wrong board, and the other
+    /// way round.
+    pub(crate) stashed_history: Option<etcharion_ops::History>,
+    /// The depth `stashed_history` was last saved at.
+    pub(crate) stashed_saved: usize,
     /// Revision of the source the parked panel was built from.
     pub(crate) panel_revision: u64,
     /// The specification the parked panel was built from.
@@ -77,10 +99,14 @@ pub(crate) struct Documents {
     pub(crate) source_camera: Option<CameraController>,
     /// Camera of the panel, kept while the source is in front.
     pub(crate) panel_camera: Option<CameraController>,
+    /// Camera of the stencil document, kept while it is not in front.
+    pub(crate) stencil_camera: Option<CameraController>,
     /// Source geometry, kept while it is not in front.
     pub(crate) source_view: Option<ViewSnapshot>,
     /// Panel geometry, kept only while it is small enough to be worth it.
     pub(crate) panel_view: Option<ViewSnapshot>,
+    /// Stencil geometry, kept only while it is small enough to be worth it.
+    pub(crate) stencil_view: Option<ViewSnapshot>,
     /// The stencil fiducial source question and the session's answer.
     pub(crate) fiducials: crate::fiducials::FiducialUi,
 }
@@ -226,15 +252,13 @@ impl Shell {
             }
         }
         self.mode = mode;
-        let wants_panel = (mode == Mode::Panelize
-            || (mode == Mode::Stencil && self.ui.stencil_target == StencilTarget::Panel))
-            && self.has_panel();
-        let target = if wants_panel {
-            DocumentId::Panel
+        if mode == Mode::Stencil {
+            self.show_stencil();
+        } else if mode == Mode::Panelize && self.has_panel() {
+            self.switch_document(DocumentId::Panel);
         } else {
-            DocumentId::Source
-        };
-        self.switch_document(target);
+            self.switch_document(DocumentId::Source);
+        }
     }
 
     /// Closes every window and tool that would write the board.
@@ -255,10 +279,38 @@ impl Shell {
         self.refresh_overlay();
     }
 
-    /// Moves the requested document into the shell and parks the other one.
+    /// Moves the requested document into the shell and parks the active one.
+    ///
+    /// A document is never cloned to switch: the values are moved past each
+    /// other, and the view and camera of the one that leaves stay with it.
     pub(crate) fn switch_document(&mut self, target: DocumentId) {
         if target == self.ui.documents.active {
             return;
+        }
+        let next = match target {
+            DocumentId::Source => self.ui.documents.source.take(),
+            DocumentId::Panel => self.ui.documents.panel.take(),
+            DocumentId::Stencil => self.ui.documents.stencil.take(),
+        };
+        let Some(next) = next else {
+            return;
+        };
+        // Crossing the stencil boundary swaps the undo stack, so a step taken
+        // on the board is never replayed on the stencil document.
+        if target == DocumentId::Stencil || self.ui.documents.active == DocumentId::Stencil {
+            let other = self
+                .ui
+                .documents
+                .stashed_history
+                .take()
+                .unwrap_or_else(|| etcharion_ops::History::new(100));
+            let leaving = std::mem::replace(&mut self.history, other);
+            self.ui.documents.stashed_history = Some(leaving);
+            let saved = std::mem::replace(
+                &mut self.files.saved_history,
+                self.ui.documents.stashed_saved,
+            );
+            self.ui.documents.stashed_saved = saved;
         }
         // A paste summary names apertures of the document that was in front.
         self.editors.stencil = None;
@@ -272,42 +324,37 @@ impl Shell {
             self.cancel_panel_tool();
         }
         // A switch leaves every owner in both directions: a trace or a library
-        // placement armed on one board must not write to the other.
+        // placement armed on one board must not write to another.
         self.disarm_all();
         if target == DocumentId::Panel {
             self.leave_editing();
         }
         let camera = self.camera;
-        if panel_in_front(self.ui.documents.active) {
-            self.layout.panel_camera = Some(camera_value(*camera));
-        }
-        let keep = self.ui.documents.active == DocumentId::Source
+        let keep = self.ui.documents.active != DocumentId::Panel
             || self.frame.objects <= self.layout.panel_scene_limit;
         let view = ViewSnapshot::take(self);
         match self.ui.documents.active {
-            DocumentId::Source => self.ui.documents.source_view = keep.then_some(view),
-            DocumentId::Panel => self.ui.documents.panel_view = keep.then_some(view),
-        }
-        match target {
-            DocumentId::Panel => {
-                self.ui.documents.source_camera = Some(camera);
-                let Some(panel) = self.ui.documents.panel.take() else {
-                    return;
-                };
-                let source = std::mem::replace(&mut self.board, panel);
-                self.ui.documents.source = Some(source);
-                self.ui.documents.active = DocumentId::Panel;
-            }
             DocumentId::Source => {
+                self.ui.documents.source_camera = Some(camera);
+                self.ui.documents.source_view = keep.then_some(view);
+            }
+            DocumentId::Panel => {
                 self.ui.documents.panel_camera = Some(camera);
-                let Some(source) = self.ui.documents.source.take() else {
-                    return;
-                };
-                let panel = std::mem::replace(&mut self.board, source);
-                self.ui.documents.panel = Some(panel);
-                self.ui.documents.active = DocumentId::Source;
+                self.layout.panel_camera = Some(camera_value(*camera));
+                self.ui.documents.panel_view = keep.then_some(view);
+            }
+            DocumentId::Stencil => {
+                self.ui.documents.stencil_camera = Some(camera);
+                self.ui.documents.stencil_view = keep.then_some(view);
             }
         }
+        let previous = std::mem::replace(&mut self.board, next);
+        match self.ui.documents.active {
+            DocumentId::Source => self.ui.documents.source = Some(previous),
+            DocumentId::Panel => self.ui.documents.panel = Some(previous),
+            DocumentId::Stencil => self.ui.documents.stencil = Some(previous),
+        }
+        self.ui.documents.active = target;
         // A build of the document that just left is not this document's scene,
         // and the parked view already carries the pixels this one needs.
         self.frame.scene_worker.abandon();
@@ -315,6 +362,7 @@ impl Shell {
         let view = match self.ui.documents.active {
             DocumentId::Source => self.ui.documents.source_view.take(),
             DocumentId::Panel => self.ui.documents.panel_view.take(),
+            DocumentId::Stencil => self.ui.documents.stencil_view.take(),
         };
         match view {
             Some(view) => view.put(self),
@@ -324,6 +372,7 @@ impl Shell {
         let camera = match self.ui.documents.active {
             DocumentId::Source => self.ui.documents.source_camera,
             DocumentId::Panel => self.ui.documents.panel_camera,
+            DocumentId::Stencil => self.ui.documents.stencil_camera,
         };
         if let Some(camera) = camera {
             self.camera = camera;
@@ -341,6 +390,81 @@ impl Shell {
         // A report names the document it was built from, so it follows the
         // switch instead of keeping the parked board's rows.
         self.refresh_open_report();
+    }
+
+    /// The parked or active board of one document.
+    pub(crate) fn board_of(&self, id: DocumentId) -> Option<&shared::SharedBoard> {
+        if self.ui.documents.active == id {
+            Some(&self.board)
+        } else {
+            match id {
+                DocumentId::Source => self.ui.documents.source.as_ref(),
+                DocumentId::Panel => self.ui.documents.panel.as_ref(),
+                DocumentId::Stencil => self.ui.documents.stencil.as_ref(),
+            }
+        }
+    }
+
+    /// The source board, whichever document is in front.
+    pub(crate) fn source_board(&self) -> Option<&shared::SharedBoard> {
+        self.board_of(DocumentId::Source)
+    }
+
+    /// The panel board, whichever document is in front.
+    pub(crate) fn panel_board(&self) -> Option<&shared::SharedBoard> {
+        self.board_of(DocumentId::Panel)
+    }
+
+    /// Shows the stencil document, creating it on first use.
+    ///
+    /// It is a document of its own: the copy is taken from the source or the
+    /// panel once, then edited without touching either and saved with the
+    /// project.
+    fn show_stencil(&mut self) {
+        if self.ui.documents.stencil.is_none() {
+            let Some(base) = self.stencil_base() else {
+                self.switch_document(DocumentId::Source);
+                return;
+            };
+            self.ui.documents.stencil = Some(shared::SharedBoard::from_snapshot(base));
+        }
+        self.switch_document(DocumentId::Stencil);
+    }
+
+    /// The board a new stencil document starts from.
+    fn stencil_base(&self) -> Option<std::sync::Arc<Board>> {
+        let board = match self.ui.stencil_target {
+            StencilTarget::Panel => self.panel_board().or_else(|| self.source_board())?,
+            StencilTarget::Source => self.source_board()?,
+        };
+        Some(board.snapshot())
+    }
+
+    /// Starts the stencil document again from its target, dropping its edits.
+    fn rebuild_stencil(&mut self) {
+        let Some(base) = self.stencil_base() else {
+            return;
+        };
+        let fresh = shared::SharedBoard::from_snapshot(base);
+        if self.ui.documents.active == DocumentId::Stencil {
+            self.board = fresh;
+            // The old steps name objects the new copy no longer has, so the
+            // stack starts empty; the marker names a depth no stack reaches,
+            // because starting again is an unsaved change of the document.
+            self.history = etcharion_ops::History::new(100);
+            self.files.saved_history = usize::MAX;
+            self.ui.documents.stencil_view = None;
+            self.ui.documents.stencil_camera = None;
+            self.clear_selection();
+            self.rebuild();
+            self.frame.needs_fit = true;
+        } else {
+            self.ui.documents.stencil = Some(fresh);
+            if self.ui.documents.stashed_history.is_some() {
+                self.ui.documents.stashed_history = Some(etcharion_ops::History::new(100));
+                self.ui.documents.stashed_saved = usize::MAX;
+            }
+        }
     }
 
     /// Whether a panel exists, parked or in front.
@@ -390,10 +514,9 @@ impl Shell {
         self.ui.stencil_target = target;
         self.layout.stencil_target = target;
         if self.mode == Mode::Stencil {
-            self.switch_document(match target {
-                StencilTarget::Source => DocumentId::Source,
-                StencilTarget::Panel => DocumentId::Panel,
-            });
+            // The target is the board a new stencil document starts from; the
+            // operator picked it, so the document starts again from it.
+            self.rebuild_stencil();
         }
     }
 

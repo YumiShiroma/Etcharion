@@ -123,6 +123,7 @@ fn document_name(document: crate::documents::DocumentId) -> &'static str {
     match document {
         crate::documents::DocumentId::Source => "source",
         crate::documents::DocumentId::Panel => "panel",
+        crate::documents::DocumentId::Stencil => "stencil",
     }
 }
 

@@ -1,5 +1,7 @@
 use super::*;
-use etcharion_model::{Layer, NM_PER_MM, Nm, ObjectKind, Point};
+use etcharion_model::{
+    Aperture, ApertureShape, Layer, NM_PER_MM, Nm, ObjectKind, OriginKind, Point,
+};
 
 const GERBER: &str = "%FSLAX46Y46*%
 %MOMM*%
@@ -355,6 +357,84 @@ fn a_panel_tab_exports_arcs_and_reopens_within_a_micrometre() {
             "{point:?} is missing from the reopened contour"
         );
     }
+}
+
+#[test]
+fn a_stencil_document_round_trips_beside_the_board() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("stencil.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    let mut stencil = board.clone();
+    stencil.origins.set(
+        OriginKind::Space,
+        Some(Point::new(Nm::new(1_000_000), Nm::new(2_000_000))),
+    );
+    let mut paste = Layer::new("Stencil.Paste", LayerKind::Paste, LayerSide::Top);
+    paste.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    paste.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(5_000_000), Nm::new(6_000_000))],
+        &[],
+    );
+    stencil.push(paste);
+    stencil.library.insert(etcharion_model::LibraryItem::new(
+        "stencil-opening",
+        etcharion_model::LibraryKind::Aperture,
+        "Opening",
+        serde_json::Value::Null,
+    ));
+
+    write_board_with_stencil(
+        &path,
+        "stencil",
+        &sources,
+        &board,
+        Extras::default(),
+        Some(&stencil),
+    )
+    .unwrap();
+    let project = read(&path).unwrap();
+    let restored = project.stencil.expect("the stencil document");
+    assert_eq!(restored.layers.len(), stencil.layers.len());
+    assert!(
+        restored
+            .layers
+            .iter()
+            .any(|layer| layer.name == "Stencil.Paste"),
+        "the stencil paste layer is missing"
+    );
+    assert_eq!(
+        restored.origins.space(),
+        Point::new(Nm::new(1_000_000), Nm::new(2_000_000))
+    );
+    assert!(
+        restored
+            .library
+            .items
+            .iter()
+            .any(|item| item.id == "stencil-opening"),
+        "the stencil library is missing"
+    );
+    // The source board is what it was: the stencil is a document of its own.
+    assert_eq!(project.board.layers.len(), board.layers.len());
+    assert!(
+        project
+            .board
+            .layers
+            .iter()
+            .all(|layer| layer.name != "Stencil.Paste")
+    );
 }
 
 #[test]
