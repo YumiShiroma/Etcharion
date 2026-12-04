@@ -398,14 +398,15 @@ pitch in world coordinates, so zooming reveals more or fewer lines rather than
 changing the pitch.
 
 The Origins menu sets Space, grid, film box, panel array and, in Stencil, the
-stencil origin. Grid, film box and panel array follow Space until they are set
-and follow it again when cleared. The stencil origin is independent: it is
-absent until set, changing Space never moves it, and changing it never moves
-Space, grid, film box or panel array. In Stencil mode the datum command
-(`Правка → Начало координат → Опорная точка…`), the Coords readout, the Info card
-and the stencil export read from the stencil origin when one is set and from
-Space otherwise; every other mode keeps reading Space. Clearing the stencil
-origin returns the readout to Space without erasing Space.
+stencil origin. Grid follows Space until it is set and follows it again when
+cleared. The grid is the working datum: film box, panel array and the stencil
+datum follow it until each is set itself, and follow it again when cleared, so
+moving the grid carries them and an explicit origin overrides it. In Stencil
+mode the datum command (`Правка → Начало координат → Опорная точка…`), the Coords
+readout, the Info card and the stencil export read from the stencil origin when
+one is set and from the grid otherwise — and from Space when the grid is unset;
+every other mode keeps reading Space. Clearing the stencil origin returns the
+readout to the grid without erasing Space.
 
 ## Coordinate entry and the pointer
 

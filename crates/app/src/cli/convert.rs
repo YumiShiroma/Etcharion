@@ -823,7 +823,7 @@ pub(crate) fn write_paste(
         "etcharion",
         &paste,
         None,
-        Some(board.origins.stencil_or_space()),
+        Some(board.origins.stencil_or_grid()),
     )
 }
 

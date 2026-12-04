@@ -1211,3 +1211,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1151 | **done** — a library row no longer replaces the DFM, Stencil or Panel panel and clears like a selection |
 | 0.0.1152 | **done** — Move and Copy snap to the grid and to objects like every other gesture |
 | 0.0.1153 | **done** — Move and Copy drop the grabbed point on a grid node |
+| 0.0.1154 | **done** — the grid origin carries the film box, array and stencil origins until each is set |

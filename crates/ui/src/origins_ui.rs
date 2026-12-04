@@ -59,12 +59,12 @@ pub(crate) fn datum_kind(mode: Mode) -> OriginKind {
 
 /// The origin coordinates and the stencil export read from in a mode.
 ///
-/// In Stencil that is the stencil datum when it is set, else the project one;
-/// the stencil datum never follows `space`, so this is a fallback for display,
-/// not a second copy of it.
+/// In Stencil that is the stencil datum when it is set, else the grid (which
+/// follows `space` until it is set); the stencil datum never follows `space`
+/// itself, so this is a fallback for display, not a second copy of it.
 pub(crate) fn datum(mode: Mode, origins: Origins) -> Point {
     match datum_kind(mode) {
-        OriginKind::Stencil => origins.stencil_or_space(),
+        OriginKind::Stencil => origins.stencil_or_grid(),
         _ => origins.space(),
     }
 }
@@ -81,10 +81,12 @@ pub(crate) fn transform_pivot(mode: Mode, origins: Origins) -> Point {
 }
 
 /// In Stencil that is the stencil origin only when one is set; otherwise the
-/// project origin is the datum, and the report says so.
+/// grid carries it, and with no grid either the project origin does — the key
+/// names whichever one the numbers actually come from.
 pub(crate) fn datum_key(mode: Mode, origins: Origins) -> &'static str {
     match (mode, origins.stencil()) {
         (Mode::Stencil, Some(_)) => "origin-stencil",
+        (Mode::Stencil, None) if origins.is_set(OriginKind::Grid) => "origin-grid",
         _ => "origin-space",
     }
 }
@@ -133,6 +135,20 @@ mod tests {
             origin_armed_text(&en, OriginKind::Grid),
             "Grid origin: click a point on the board · Esc cancels"
         );
+    }
+
+    #[test]
+    fn a_stencil_job_without_its_own_origin_reads_from_the_grid() {
+        let mut origins = Origins::default();
+        origins.set(OriginKind::Grid, Some(point(1, 2)));
+        assert_eq!(datum_key(Mode::Stencil, origins), "origin-grid");
+        assert_eq!(datum(Mode::Stencil, origins), point(1, 2));
+        // Every other mode still reads the project datum.
+        assert_eq!(datum_key(Mode::Cam, origins), "origin-space");
+        assert_eq!(datum(Mode::Cam, origins), Point::ORIGIN);
+        // A grid that follows space reports space.
+        origins.set(OriginKind::Grid, None);
+        assert_eq!(datum_key(Mode::Stencil, origins), "origin-space");
     }
 
     #[test]

@@ -670,7 +670,7 @@ fn an_archive_without_a_stencil_origin_reads_none() {
         Point::new(Nm::new(5_000_000), Nm::new(-2_000_000))
     );
     assert_eq!(board.origins.stencil(), None);
-    assert_eq!(board.origins.stencil_or_space(), board.origins.space());
+    assert_eq!(board.origins.stencil_or_grid(), board.origins.space());
 }
 
 #[test]

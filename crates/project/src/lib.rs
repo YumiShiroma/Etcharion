@@ -526,8 +526,8 @@ fn origins_value(board: &Board) -> Value {
     json!({
         "space": pair(space),
         "grid": optional(origins.grid(), space),
-        "film_box": optional(origins.film_box(), space),
-        "panel_array": optional(origins.panel_array(), space),
+        "film_box": optional(origins.film_box(), origins.grid()),
+        "panel_array": optional(origins.panel_array(), origins.grid()),
         // The stencil datum never follows space, so an absent one is written as
         // null rather than as the space point it would be compared with.
         "stencil": origins.stencil().map_or(Value::Null, pair),

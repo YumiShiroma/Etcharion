@@ -50,21 +50,25 @@ impl Origins {
     }
 
     /// The grid origin, or the space origin when it follows.
+    ///
+    /// The grid is the working datum: every other origin that was not set
+    /// follows it, so moving the grid carries the film box, the panel array and
+    /// the stencil with it.
     #[must_use]
     pub fn grid(self) -> Point {
         self.grid.unwrap_or(self.space)
     }
 
-    /// The film box origin, or the space origin when it follows.
+    /// The film box origin, or the grid origin when it follows.
     #[must_use]
     pub fn film_box(self) -> Point {
-        self.film_box.unwrap_or(self.space)
+        self.film_box.unwrap_or_else(|| self.grid())
     }
 
-    /// The panel array origin, or the space origin when it follows.
+    /// The panel array origin, or the grid origin when it follows.
     #[must_use]
     pub fn panel_array(self) -> Point {
-        self.panel_array.unwrap_or(self.space)
+        self.panel_array.unwrap_or_else(|| self.grid())
     }
 
     /// The stencil origin, or `None` while the operator has not set one.
@@ -77,10 +81,14 @@ impl Origins {
         self.stencil
     }
 
-    /// The datum the stencil job reads from: its own origin, else `space`.
+    /// The datum the stencil job reads from: its own origin, else the grid.
+    ///
+    /// An unset stencil datum follows the grid, which itself follows `space`
+    /// until the operator sets it; the job still has no origin of its own, so
+    /// [`Self::stencil`] stays `None`.
     #[must_use]
-    pub fn stencil_or_space(self) -> Point {
-        self.stencil.unwrap_or(self.space)
+    pub fn stencil_or_grid(self) -> Point {
+        self.stencil.unwrap_or_else(|| self.grid())
     }
 
     /// A point as the operator reads it: its distance from the space origin.
@@ -169,25 +177,33 @@ mod tests {
     }
 
     #[test]
-    fn the_stencil_origin_does_not_follow_space() {
+    fn the_other_origins_follow_the_grid() {
         let mut origins = Origins::default();
         origins.set(OriginKind::Space, Some(point(10, 20)));
-        assert_eq!(
-            origins.stencil(),
-            None,
-            "an unset stencil origin is absent, not space"
-        );
-        assert_eq!(origins.stencil_or_space(), point(10, 20));
-        origins.set(OriginKind::Stencil, Some(point(1, 2)));
-        // Moving the project datum leaves the stencil job alone.
-        origins.set(OriginKind::Space, Some(point(30, 40)));
-        assert_eq!(origins.stencil(), Some(point(1, 2)));
-        assert_eq!(origins.stencil_or_space(), point(1, 2));
-        // Clearing it falls back to space for reading, not to a copy of it.
-        origins.set(OriginKind::Stencil, None);
-        assert_eq!(origins.stencil(), None);
-        assert_eq!(origins.stencil_or_space(), point(30, 40));
-        assert_eq!(origins.space(), point(30, 40), "space itself is untouched");
+        // Nothing is set: the grid and everything after it read from space.
+        assert_eq!(origins.grid(), point(10, 20));
+        assert_eq!(origins.film_box(), point(10, 20));
+        assert_eq!(origins.panel_array(), point(10, 20));
+        assert_eq!(origins.stencil_or_grid(), point(10, 20));
+        // The grid is the working datum: setting it carries the rest.
+        origins.set(OriginKind::Grid, Some(point(1, 2)));
+        assert_eq!(origins.film_box(), point(1, 2));
+        assert_eq!(origins.panel_array(), point(1, 2));
+        assert_eq!(origins.stencil_or_grid(), point(1, 2));
+        assert_eq!(origins.stencil(), None, "the job has no origin of its own");
+        assert_eq!(origins.space(), point(10, 20), "space itself is untouched");
+        // An explicit origin overrides the grid and stays there.
+        origins.set(OriginKind::FilmBox, Some(point(3, 4)));
+        origins.set(OriginKind::PanelArray, Some(point(5, 6)));
+        origins.set(OriginKind::Stencil, Some(point(7, 8)));
+        origins.set(OriginKind::Grid, Some(point(11, 12)));
+        assert_eq!(origins.film_box(), point(3, 4));
+        assert_eq!(origins.panel_array(), point(5, 6));
+        assert_eq!(origins.stencil_or_grid(), point(7, 8));
+        assert_eq!(origins.grid(), point(11, 12));
+        // Clearing an override puts it back on the grid.
+        origins.set(OriginKind::FilmBox, None);
+        assert_eq!(origins.film_box(), point(11, 12));
     }
 
     #[test]

@@ -929,7 +929,7 @@ mod tests {
         origins.set(OriginKind::Stencil, Some(placed));
         assert_eq!(
             crate::origins_ui::datum(Mode::Stencil, origins),
-            origins.stencil_or_space()
+            origins.stencil_or_grid()
         );
         assert_eq!(crate::origins_ui::datum(Mode::Stencil, origins), placed);
         let mut cleared = origins;

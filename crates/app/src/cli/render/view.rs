@@ -137,7 +137,7 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                         "etcharion",
                         layers,
                         Some(progress),
-                        Some(board.origins.stencil_or_space()),
+                        Some(board.origins.stencil_or_grid()),
                         frame.as_ref(),
                         fiducials.as_ref(),
                         &options,
