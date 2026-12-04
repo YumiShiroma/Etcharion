@@ -6,31 +6,41 @@ use std::fmt::Write as _;
 use etcharion_model::{GraphicObject, Layer, Point};
 
 use super::attributes::{object_attributes, reset_attributes};
-use super::format::{distance, write_xy};
+use super::format::{Precision, distance, offset, write_xy};
 
-pub(super) fn write_flash(object: &GraphicObject, code: u32, layer: &Layer) -> String {
+pub(super) fn write_flash(
+    object: &GraphicObject,
+    code: u32,
+    layer: &Layer,
+    precision: Precision,
+) -> String {
     let Some(first) = layer.object_points(object).first() else {
         return String::new();
     };
     let mut text = object_attributes(object, layer);
     let _ = writeln!(text, "D{code}*");
-    write_xy(&mut text, *first);
+    write_xy(&mut text, *first, precision);
     text.push_str("D03*\n");
     text.push_str(reset_attributes(object, layer));
     text
 }
 
-pub(super) fn write_trace(object: &GraphicObject, code: u32, layer: &Layer) -> String {
+pub(super) fn write_trace(
+    object: &GraphicObject,
+    code: u32,
+    layer: &Layer,
+    precision: Precision,
+) -> String {
     let points = layer.object_points(object);
     if points.len() < 2 {
         return String::new();
     }
     let mut text = object_attributes(object, layer);
     let _ = writeln!(text, "D{code}*");
-    write_xy(&mut text, points[0]);
+    write_xy(&mut text, points[0], precision);
     text.push_str("D02*\n");
     for point in &points[1..] {
-        write_xy(&mut text, *point);
+        write_xy(&mut text, *point, precision);
         text.push_str("D01*\n");
     }
     text.push_str(reset_attributes(object, layer));
@@ -73,6 +83,7 @@ pub(super) fn write_arc(
     code: u32,
     layer: &Layer,
     spec: etcharion_model::ArcSpec,
+    precision: Precision,
 ) -> String {
     let points = layer.object_points(object);
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
@@ -80,16 +91,12 @@ pub(super) fn write_arc(
     };
     let mut text = object_attributes(object, layer);
     let _ = writeln!(text, "D{code}*");
-    write_xy(&mut text, *first);
+    write_xy(&mut text, *first, precision);
     text.push_str("D02*\n");
     text.push_str(if spec.clockwise { "G02*\n" } else { "G03*\n" });
-    write_xy(&mut text, *last);
-    let _ = writeln!(
-        text,
-        "I{}J{}D01*",
-        spec.centre.x.get() - first.x.get(),
-        spec.centre.y.get() - first.y.get()
-    );
+    write_xy(&mut text, *last, precision);
+    let (i, j) = offset(*first, spec.centre, precision);
+    let _ = writeln!(text, "I{i}J{j}D01*");
     text.push_str("G01*\n");
     text.push_str(reset_attributes(object, layer));
     text
@@ -105,6 +112,7 @@ pub(super) fn write_polygon(
     index: usize,
     code: u32,
     layer: &Layer,
+    precision: Precision,
 ) -> String {
     let points = layer.object_points(object);
     if points.len() < 3 {
@@ -112,9 +120,9 @@ pub(super) fn write_polygon(
     }
     let mut text = object_attributes(object, layer);
     let _ = writeln!(text, "D{code}*");
-    write_xy(&mut text, points[0]);
+    write_xy(&mut text, points[0], precision);
     text.push_str("D02*\n");
-    text.push_str(&closed_edges(points, layer.region_arcs(index)));
+    text.push_str(&closed_edges(points, layer.region_arcs(index), precision));
     text.push_str(reset_attributes(object, layer));
     text
 }
@@ -124,7 +132,11 @@ pub(super) fn write_polygon(
 /// The last edge wraps to the first point, so it is emitted explicitly; an
 /// arc that wraps has `to == 0`. The walk visits at most one edge per point,
 /// which keeps a stale hint from looping.
-fn closed_edges(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
+fn closed_edges(
+    points: &[Point],
+    arcs: &[etcharion_model::ArcEdge],
+    precision: Precision,
+) -> String {
     let by_edge = arcs
         .iter()
         .map(|arc| (arc.edge as usize, arc))
@@ -141,17 +153,13 @@ fn closed_edges(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
             } else {
                 "G03*\n"
             });
-            write_xy(&mut text, points[to]);
-            let _ = writeln!(
-                text,
-                "I{}J{}D01*",
-                arc.spec.centre.x.get() - points[index].x.get(),
-                arc.spec.centre.y.get() - points[index].y.get()
-            );
+            write_xy(&mut text, points[to], precision);
+            let (i, j) = offset(points[index], arc.spec.centre, precision);
+            let _ = writeln!(text, "I{i}J{j}D01*");
             text.push_str("G01*\n");
             index = to;
         } else {
-            write_xy(&mut text, points[next]);
+            write_xy(&mut text, points[next], precision);
             text.push_str("D01*\n");
             index = next;
         }
@@ -185,8 +193,8 @@ fn arc_fits_closed(points: &[Point], arc: &etcharion_model::ArcEdge) -> Option<u
     on_circle.then_some(to)
 }
 
-fn contour(points: &[Point]) -> String {
-    contour_with(points, &[])
+fn contour(points: &[Point], precision: Precision) -> String {
+    contour_with(points, &[], precision)
 }
 
 /// A region contour, with the arcs its edges came from.
@@ -195,7 +203,11 @@ fn contour(points: &[Point]) -> String {
 /// `G02`/`G03`; every other edge is the polyline it is. The check is the same
 /// one a trace gets, so an edit that moved the points turns the arc back into
 /// samples instead of writing a wrong circle.
-fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
+fn contour_with(
+    points: &[Point],
+    arcs: &[etcharion_model::ArcEdge],
+    precision: Precision,
+) -> String {
     if points.len() < 3 {
         return String::new();
     }
@@ -206,7 +218,7 @@ fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
         .map(|arc| (arc.edge as usize, arc))
         .collect::<BTreeMap<_, _>>();
     let mut text = String::from("G36*\n");
-    write_xy(&mut text, points[0]);
+    write_xy(&mut text, points[0], precision);
     text.push_str("D02*\n");
     let mut index = 0;
     while index + 1 < points.len() {
@@ -219,19 +231,15 @@ fn contour_with(points: &[Point], arcs: &[etcharion_model::ArcEdge]) -> String {
             } else {
                 "G03*\n"
             });
-            write_xy(&mut text, points[fits]);
-            let _ = writeln!(
-                text,
-                "I{}J{}D01*",
-                arc.spec.centre.x.get() - points[index].x.get(),
-                arc.spec.centre.y.get() - points[index].y.get()
-            );
+            write_xy(&mut text, points[fits], precision);
+            let (i, j) = offset(points[index], arc.spec.centre, precision);
+            let _ = writeln!(text, "I{i}J{j}D01*");
             // The arc is modal: the edge after it is a line again.
             text.push_str("G01*\n");
             index = fits;
             continue;
         }
-        write_xy(&mut text, points[next]);
+        write_xy(&mut text, points[next], precision);
         text.push_str("D01*\n");
         index = next;
     }
@@ -264,20 +272,21 @@ pub(super) fn write_region(
     index: usize,
     clear: bool,
     layer: &Layer,
+    precision: Precision,
 ) -> String {
     let points = layer.object_points(object);
     if points.len() < 3 {
         return String::new();
     }
     let mut text = object_attributes(object, layer);
-    text.push_str(&contour_with(points, layer.region_arcs(index)));
+    text.push_str(&contour_with(points, layer.region_arcs(index), precision));
     let holes = layer.object_holes(object).collect::<Vec<_>>();
     if !holes.is_empty() {
         let hole_polarity = if clear { "LPD" } else { "LPC" };
         let restore = if clear { "LPC" } else { "LPD" };
         let _ = writeln!(text, "%{hole_polarity}*%");
         for hole in holes {
-            text.push_str(&contour(hole));
+            text.push_str(&contour(hole, precision));
         }
         let _ = writeln!(text, "%{restore}*%");
     }

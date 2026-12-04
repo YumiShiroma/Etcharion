@@ -1218,3 +1218,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1158 | **done** — the export status names the datum point so an import can be shifted |
 | 0.0.1159 | **done** — Excellon writes mm or mil, decimal or fixed LZ/TZ zeros |
 | 0.0.1160 | **done** — the export dialog is as tall as its content, not 680 |
+| 0.0.1161 | **done** — Gerber writes 4:4, 4:5 or 4:6 coordinate precision |

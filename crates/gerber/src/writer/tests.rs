@@ -1,6 +1,6 @@
 //! Writer round trips and byte-level expectations.
 
-use super::gerber_text;
+use super::{Precision, gerber_text, gerber_text_with};
 use crate::parse;
 use etcharion_model::{
     Aperture, ApertureShape, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point, Polarity,
@@ -237,6 +237,46 @@ fn layer_with(objects: impl FnOnce(&mut Layer)) -> Layer {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
     objects(&mut layer);
     layer
+}
+
+#[test]
+fn the_coordinate_precision_states_its_digits_and_rounds_to_them() {
+    let layer = layer_with(|layer| {
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(1_000_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            10,
+            Nm::ZERO,
+            &[Point::new(Nm::new(1_234_567), Nm::new(-2_345_678))],
+            &[],
+        );
+    });
+    for (precision, digits, expected_x, expected_y) in [
+        (Precision::Four, "44", 1_234_600, -2_345_700),
+        (Precision::Five, "45", 1_234_570, -2_345_680),
+        (Precision::Six, "46", 1_234_567, -2_345_678),
+    ] {
+        let text = gerber_text_with(&layer, "etcharion", precision);
+        assert!(
+            text.contains(&format!("%FSLAX{digits}Y{digits}*%")),
+            "{digits}:\n{text}"
+        );
+        let parsed = parse("precision.gbr", text.as_bytes()).expect("the file parses");
+        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!(
+            (point.x.get(), point.y.get()),
+            (expected_x, expected_y),
+            "{digits}"
+        );
+    }
 }
 
 #[test]

@@ -22,7 +22,7 @@ mod aperture_macro;
 
 pub use aperture_macro::{Expr, MacroDef, Primitive, evaluate, parse_macro};
 pub use parser::{ParseStats, Parsed, parse};
-pub use writer::{DEFAULT_APERTURE_NM, gerber_text};
+pub use writer::{DEFAULT_APERTURE_NM, Precision, gerber_text, gerber_text_with};
 
 use etcharion_model::{LayerKind, LayerSide};
 use thiserror::Error;

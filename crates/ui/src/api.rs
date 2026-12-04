@@ -67,6 +67,19 @@ pub enum DrillZeros {
     Trailing,
 }
 
+/// Fractional digits of a Gerber coordinate; the integer part is always four.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GerberPrecision {
+    /// 4:4, 0.1 µm per unit.
+    Four,
+    /// 4:5, 0.01 µm per unit.
+    Five,
+    /// 4:6, one nanometre per unit, the model's own resolution.
+    #[default]
+    Six,
+}
+
 /// Whether the plated and non-plated holes share one Excellon file.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -106,6 +119,9 @@ pub struct ExportOptions {
     /// Units of the Gerber files.
     #[serde(default)]
     pub gerber_units: ExportUnits,
+    /// Digits after the point of a Gerber coordinate.
+    #[serde(default)]
+    pub gerber_precision: GerberPrecision,
     /// Units of the Excellon files.
     #[serde(default)]
     pub drill_units: ExportUnits,
@@ -129,6 +145,7 @@ impl Default for ExportOptions {
             gerber_names: GerberNames::AsIs,
             x2_attributes: true,
             gerber_units: ExportUnits::Mm,
+            gerber_precision: GerberPrecision::Six,
             drill_units: ExportUnits::Mm,
             drill_zeros: DrillZeros::Decimal,
             drill_files: DrillFiles::Separate,

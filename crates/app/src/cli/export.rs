@@ -183,14 +183,14 @@ pub(crate) fn write_selected_with_options(
         let text = if *extension == "drl" {
             etcharion_excellon::excellon_text_with(source, drill_format(options))
         } else if options.x2_attributes {
-            etcharion_gerber::gerber_text(source, software)
+            etcharion_gerber::gerber_text_with(source, software, gerber_precision(options))
         } else {
             // `FilePolarity` and `GenerationSoftware` are written by the
             // writer itself; everything else in the map is information a
             // consumer may or may not want.
             let mut bare = source.clone();
             bare.attributes.clear();
-            etcharion_gerber::gerber_text(&bare, software)
+            etcharion_gerber::gerber_text_with(&bare, software, gerber_precision(options))
         };
         // A customer folder may already hold a file with this name: a job's
         // own Frame.gbr, an earlier export, a release package. Replacing it
@@ -205,6 +205,15 @@ pub(crate) fn write_selected_with_options(
         }
     }
     Ok(written)
+}
+
+/// The Gerber coordinate precision the dialog or the CLI chose.
+fn gerber_precision(options: &etcharion_ui::ExportOptions) -> etcharion_gerber::Precision {
+    match options.gerber_precision {
+        etcharion_ui::GerberPrecision::Four => etcharion_gerber::Precision::Four,
+        etcharion_ui::GerberPrecision::Five => etcharion_gerber::Precision::Five,
+        etcharion_ui::GerberPrecision::Six => etcharion_gerber::Precision::Six,
+    }
 }
 
 /// The Excellon units and zero suppression the dialog or the CLI chose.
@@ -282,9 +291,24 @@ pub(crate) fn board_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{drill_format, free_target, output_name, unique};
+    use super::{drill_format, free_target, gerber_precision, output_name, unique};
 
     use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point};
+
+    #[test]
+    fn the_gerber_precision_reaches_the_writer() {
+        let mut options = etcharion_ui::ExportOptions::default();
+        assert_eq!(
+            gerber_precision(&options),
+            etcharion_gerber::Precision::Six,
+            "the default stays the bytes of before"
+        );
+        options.gerber_precision = etcharion_ui::GerberPrecision::Four;
+        assert_eq!(
+            gerber_precision(&options),
+            etcharion_gerber::Precision::Four
+        );
+    }
 
     #[test]
     fn the_drill_options_reach_the_writer() {
