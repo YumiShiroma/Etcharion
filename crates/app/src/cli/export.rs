@@ -183,14 +183,14 @@ pub(crate) fn write_selected_with_options(
         let text = if *extension == "drl" {
             etcharion_excellon::excellon_text_with(source, drill_format(options))
         } else if options.x2_attributes {
-            etcharion_gerber::gerber_text_with(source, software, gerber_precision(options))
+            etcharion_gerber::gerber_text_with(source, software, gerber_format(options))
         } else {
             // `FilePolarity` and `GenerationSoftware` are written by the
             // writer itself; everything else in the map is information a
             // consumer may or may not want.
             let mut bare = source.clone();
             bare.attributes.clear();
-            etcharion_gerber::gerber_text_with(&bare, software, gerber_precision(options))
+            etcharion_gerber::gerber_text_with(&bare, software, gerber_format(options))
         };
         // A customer folder may already hold a file with this name: a job's
         // own Frame.gbr, an earlier export, a release package. Replacing it
@@ -207,12 +207,18 @@ pub(crate) fn write_selected_with_options(
     Ok(written)
 }
 
-/// The Gerber coordinate precision the dialog or the CLI chose.
-fn gerber_precision(options: &etcharion_ui::ExportOptions) -> etcharion_gerber::Precision {
-    match options.gerber_precision {
-        etcharion_ui::GerberPrecision::Four => etcharion_gerber::Precision::Four,
-        etcharion_ui::GerberPrecision::Five => etcharion_gerber::Precision::Five,
-        etcharion_ui::GerberPrecision::Six => etcharion_gerber::Precision::Six,
+/// The Gerber units and coordinate precision the dialog or the CLI chose.
+fn gerber_format(options: &etcharion_ui::ExportOptions) -> etcharion_gerber::Format {
+    etcharion_gerber::Format {
+        units: match options.gerber_units {
+            etcharion_ui::ExportUnits::Mm => etcharion_gerber::Units::Millimetres,
+            etcharion_ui::ExportUnits::Mil => etcharion_gerber::Units::Inches,
+        },
+        precision: match options.gerber_precision {
+            etcharion_ui::GerberPrecision::Four => etcharion_gerber::Precision::Four,
+            etcharion_ui::GerberPrecision::Five => etcharion_gerber::Precision::Five,
+            etcharion_ui::GerberPrecision::Six => etcharion_gerber::Precision::Six,
+        },
     }
 }
 
@@ -291,23 +297,23 @@ pub(crate) fn board_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{drill_format, free_target, gerber_precision, output_name, unique};
+    use super::{drill_format, free_target, gerber_format, output_name, unique};
 
     use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point};
 
     #[test]
-    fn the_gerber_precision_reaches_the_writer() {
+    fn the_gerber_units_and_precision_reach_the_writer() {
         let mut options = etcharion_ui::ExportOptions::default();
         assert_eq!(
-            gerber_precision(&options),
-            etcharion_gerber::Precision::Six,
+            gerber_format(&options),
+            etcharion_gerber::Format::default(),
             "the default stays the bytes of before"
         );
+        options.gerber_units = etcharion_ui::ExportUnits::Mil;
         options.gerber_precision = etcharion_ui::GerberPrecision::Four;
-        assert_eq!(
-            gerber_precision(&options),
-            etcharion_gerber::Precision::Four
-        );
+        let format = gerber_format(&options);
+        assert_eq!(format.units, etcharion_gerber::Units::Inches);
+        assert_eq!(format.precision, etcharion_gerber::Precision::Four);
     }
 
     #[test]

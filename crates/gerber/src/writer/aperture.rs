@@ -6,7 +6,7 @@ use std::fmt::Write as _;
 use etcharion_model::{Aperture, ApertureShape, GraphicObject, Layer, Nm};
 
 use super::DEFAULT_APERTURE_NM;
-use super::format::mm;
+use super::format::{Format, length};
 
 /// True when the shape has a native `ADD` command.
 fn is_native(shape: &ApertureShape) -> bool {
@@ -38,7 +38,7 @@ fn is_native(shape: &ApertureShape) -> bool {
 ///
 /// One primitive per ring, so a disjoint macro keeps all of its parts. The
 /// layout matches the reference writer, including the repeated closing point.
-fn outline_macro(code: u32, rings: &[etcharion_model::Ring]) -> Option<String> {
+fn outline_macro(code: u32, rings: &[etcharion_model::Ring], format: Format) -> Option<String> {
     let mut primitives = String::new();
     let mut used = 0usize;
 
@@ -49,9 +49,19 @@ fn outline_macro(code: u32, rings: &[etcharion_model::Ring]) -> Option<String> {
         used += 1;
         let _ = write!(primitives, "4,1,{},", ring.len());
         for point in ring {
-            let _ = write!(primitives, "{:.6},{:.6},", mm(point.x), mm(point.y));
+            let _ = write!(
+                primitives,
+                "{:.6},{:.6},",
+                length(point.x, format),
+                length(point.y, format)
+            );
         }
-        let _ = write!(primitives, "{:.6},{:.6},0*", mm(ring[0].x), mm(ring[0].y));
+        let _ = write!(
+            primitives,
+            "{:.6},{:.6},0*",
+            length(ring[0].x, format),
+            length(ring[0].y, format)
+        );
     }
 
     if used == 0 {
@@ -161,21 +171,31 @@ impl Registry {
     }
 }
 
-pub(super) fn aperture_definition(aperture: &Aperture) -> Option<String> {
+pub(super) fn aperture_definition(aperture: &Aperture, format: Format) -> Option<String> {
     if !is_native(&aperture.shape) {
-        return outline_macro(aperture.code, &aperture.shape.outline()?);
+        return outline_macro(aperture.code, &aperture.shape.outline()?, format);
     }
     let code = aperture.code;
     let mut text = String::new();
     match &aperture.shape {
         ApertureShape::Circle { diameter } => {
-            let _ = write!(text, "%ADD{code}C,{:.6}*%", mm(*diameter));
+            let _ = write!(text, "%ADD{code}C,{:.6}*%", length(*diameter, format));
         }
         ApertureShape::Rectangle { width, height, .. } => {
-            let _ = write!(text, "%ADD{code}R,{:.6}X{:.6}*%", mm(*width), mm(*height));
+            let _ = write!(
+                text,
+                "%ADD{code}R,{:.6}X{:.6}*%",
+                length(*width, format),
+                length(*height, format)
+            );
         }
         ApertureShape::Obround { width, height, .. } => {
-            let _ = write!(text, "%ADD{code}O,{:.6}X{:.6}*%", mm(*width), mm(*height));
+            let _ = write!(
+                text,
+                "%ADD{code}O,{:.6}X{:.6}*%",
+                length(*width, format),
+                length(*height, format)
+            );
         }
         ApertureShape::Polygon {
             diameter,
@@ -185,7 +205,7 @@ pub(super) fn aperture_definition(aperture: &Aperture) -> Option<String> {
             let _ = write!(
                 text,
                 "%ADD{code}P,{:.6}X{vertices}X{}*%",
-                mm(*diameter),
+                length(*diameter, format),
                 degrees(rotation.get())
             );
         }

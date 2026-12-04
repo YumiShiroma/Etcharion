@@ -1,6 +1,6 @@
 //! Writer round trips and byte-level expectations.
 
-use super::{Precision, gerber_text, gerber_text_with};
+use super::{Format, Precision, Units, gerber_text, gerber_text_with};
 use crate::parse;
 use etcharion_model::{
     Aperture, ApertureShape, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point, Polarity,
@@ -264,7 +264,11 @@ fn the_coordinate_precision_states_its_digits_and_rounds_to_them() {
         (Precision::Five, "45", 1_234_570, -2_345_680),
         (Precision::Six, "46", 1_234_567, -2_345_678),
     ] {
-        let text = gerber_text_with(&layer, "etcharion", precision);
+        let format = Format {
+            units: Units::Millimetres,
+            precision,
+        };
+        let text = gerber_text_with(&layer, "etcharion", format);
         assert!(
             text.contains(&format!("%FSLAX{digits}Y{digits}*%")),
             "{digits}:\n{text}"
@@ -277,6 +281,47 @@ fn the_coordinate_precision_states_its_digits_and_rounds_to_them() {
             "{digits}"
         );
     }
+}
+
+#[test]
+fn an_inch_file_scales_its_coordinates_and_its_apertures() {
+    let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    layer.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(25_400_000), Nm::new(12_700_000))],
+        &[],
+    );
+    let format = Format {
+        units: Units::Inches,
+        precision: Precision::Six,
+    };
+    let text = gerber_text_with(&layer, "etcharion", format);
+    assert!(text.contains("%MOIN*%"), "{text}");
+    assert!(text.contains("%ADD10C,0.039370*%"), "{text}");
+    assert!(text.contains("X1000000Y500000"), "{text}");
+    let parsed = parse("inch.gbr", text.as_bytes()).expect("the inch file parses");
+    let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+    assert_eq!((point.x.get(), point.y.get()), (25_400_000, 12_700_000));
+    let aperture = parsed.layer.apertures.values().next().expect("aperture");
+    let ApertureShape::Circle { diameter } = aperture.shape else {
+        panic!("the inch tool is not a circle: {:?}", aperture.shape);
+    };
+    assert!(
+        (diameter.get() - 1_000_000).abs() <= 1_000,
+        "the tool reads back within the six decimals of an inch file: {}",
+        diameter.get()
+    );
 }
 
 #[test]

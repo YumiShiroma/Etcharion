@@ -20,7 +20,7 @@ use std::fmt::Write as _;
 
 use etcharion_model::{Layer, Nm, ObjectKind, Polarity};
 
-pub use format::Precision;
+pub use format::{Format, Precision, Units};
 
 use aperture::{Registry, aperture_definition};
 use objects::{arc_hint, write_arc, write_flash, write_polygon, write_region, write_trace};
@@ -35,7 +35,7 @@ const INTEGER_DIGITS: u32 = 4;
 /// `software` is the generator string for the `TF.GenerationSoftware` attribute.
 #[must_use]
 pub fn gerber_text(layer: &Layer, software: &str) -> String {
-    gerber_text_with(layer, software, Precision::default())
+    gerber_text_with(layer, software, Format::default())
 }
 
 /// Renders a layer with the coordinate precision the operator chose.
@@ -45,7 +45,7 @@ pub fn gerber_text(layer: &Layer, software: &str) -> String {
 /// Aperture sizes are decimals in millimetres and do not depend on the
 /// coordinate format.
 #[must_use]
-pub fn gerber_text_with(layer: &Layer, software: &str, precision: Precision) -> String {
+pub fn gerber_text_with(layer: &Layer, software: &str, format: Format) -> String {
     let mut registry = Registry::from_layer(layer);
 
     let mut attributes = layer.attributes.clone();
@@ -69,10 +69,11 @@ pub fn gerber_text_with(layer: &Layer, software: &str, precision: Precision) -> 
     for (key, value) in &attributes {
         let _ = writeln!(body, "%TF{key},{value}*%");
     }
-    let digits = precision.digits();
+    let digits = format.precision.digits();
     let _ = write!(
         body,
-        "%FSLAX{INTEGER_DIGITS}{digits}Y{INTEGER_DIGITS}{digits}*%\n%MOMM*%\n"
+        "%FSLAX{INTEGER_DIGITS}{digits}Y{INTEGER_DIGITS}{digits}*%\n{}*%\n",
+        format.units.command()
     );
     // The layer's own polarity is a property of the film, not of the objects:
     // `%TF.FilePolarity,Negative*%` already tells the reader to invert, so the
@@ -101,7 +102,7 @@ pub fn gerber_text_with(layer: &Layer, software: &str, precision: Precision) -> 
         match object.kind {
             ObjectKind::Flash => {
                 let code = registry.source_code(object.aperture, object, layer);
-                operations.push_str(&write_flash(object, code, layer, precision));
+                operations.push_str(&write_flash(object, code, layer, format));
             }
             ObjectKind::Arc => {
                 let code = registry.circle_code(object.width);
@@ -109,8 +110,8 @@ pub fn gerber_text_with(layer: &Layer, software: &str, precision: Precision) -> 
                     // An arc whose hint still fits its points goes out as an
                     // arc; anything else is written as the polyline it is.
                     operations.push_str(&match arc_hint(object, layer) {
-                        Some(spec) => write_arc(object, code, layer, spec, precision),
-                        None => write_trace(object, code, layer, precision),
+                        Some(spec) => write_arc(object, code, layer, spec, format),
+                        None => write_trace(object, code, layer, format),
                     });
                 }
             }
@@ -120,32 +121,26 @@ pub fn gerber_text_with(layer: &Layer, software: &str, precision: Precision) -> 
                 // in the file either way.
                 let code = registry.circle_code(object.width);
                 if object.len >= 2 {
-                    operations.push_str(&write_trace(object, code, layer, precision));
+                    operations.push_str(&write_trace(object, code, layer, format));
                 }
             }
             ObjectKind::Polygon => {
                 let code = registry.circle_code(object.width);
                 if object.len >= 3 {
-                    operations.push_str(&write_polygon(object, index, code, layer, precision));
+                    operations.push_str(&write_polygon(object, index, code, layer, format));
                 }
             }
             ObjectKind::Region => {
                 if let Some(code) = region_code {
                     let _ = writeln!(operations, "D{code}*");
-                    operations.push_str(&write_region(
-                        object,
-                        index,
-                        object.clear,
-                        layer,
-                        precision,
-                    ));
+                    operations.push_str(&write_region(object, index, object.clear, layer, format));
                 }
             }
         }
     }
 
     for aperture in registry.definitions.values() {
-        if let Some(definition) = aperture_definition(aperture) {
+        if let Some(definition) = aperture_definition(aperture, format) {
             body.push_str(&definition);
             body.push('\n');
         }

@@ -55,26 +55,73 @@ impl Precision {
     }
 }
 
-/// A length in millimetres, ready for `{:.6}`.
-pub(super) fn mm(value: Nm) -> f64 {
-    value.to_mm()
+/// Units a Gerber file is written in.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Units {
+    /// Millimetres: `%MOMM`.
+    #[default]
+    Millimetres,
+    /// Inches: `%MOIN`. The figures are the inch form of a mil package; the
+    /// operator reads them in mils, the file never says so.
+    Inches,
+}
+
+impl Units {
+    /// The file's own unit command.
+    pub(super) fn command(self) -> &'static str {
+        match self {
+            Self::Millimetres => "%MOMM",
+            Self::Inches => "%MOIN",
+        }
+    }
+}
+
+/// The units and coordinate precision of one written file.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Format {
+    /// `%MOMM` or `%MOIN`.
+    pub units: Units,
+    /// Digits after the point.
+    pub precision: Precision,
+}
+
+impl Format {
+    /// One nanometre value in the file's coordinate units, rounded to nearest.
+    pub(super) fn unit(self, nm: i64) -> i64 {
+        match self.units {
+            Units::Millimetres => self.precision.unit(nm),
+            Units::Inches => {
+                // 1/10^digits inch, in nanometres.
+                let divisor = 25_400_000.0 / 10f64.powi(self.precision.digits() as i32);
+                (nm as f64 / divisor).round() as i64
+            }
+        }
+    }
+}
+
+/// A length in the file's unit, ready for `{:.6}`.
+pub(super) fn length(value: Nm, format: Format) -> f64 {
+    match format.units {
+        Units::Millimetres => value.to_mm(),
+        Units::Inches => value.to_mm() / 25.4,
+    }
 }
 
 /// Writes an `X`/`Y` pair in the file's units.
-pub(super) fn write_xy(out: &mut String, value: Point, precision: Precision) {
+pub(super) fn write_xy(out: &mut String, value: Point, format: Format) {
     let _ = write!(
         out,
         "X{}Y{}",
-        precision.unit(value.x.get()),
-        precision.unit(value.y.get())
+        format.unit(value.x.get()),
+        format.unit(value.y.get())
     );
 }
 
 /// Writes an `I`/`J` offset from two points, in the file's units.
-pub(super) fn offset(from: Point, to: Point, precision: Precision) -> (i64, i64) {
+pub(super) fn offset(from: Point, to: Point, format: Format) -> (i64, i64) {
     (
-        precision.unit(to.x.get() - from.x.get()),
-        precision.unit(to.y.get() - from.y.get()),
+        format.unit(to.x.get() - from.x.get()),
+        format.unit(to.y.get() - from.y.get()),
     )
 }
 
