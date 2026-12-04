@@ -390,12 +390,24 @@ impl Shell {
         }
         let world_at =
             |shell: &Self, point: egui::Pos2| View::new(*shell.camera, rect, ppp).world(point);
-        // A move is a board edit like a measure or a trace, so it lands on the
-        // same snapped points: the grid step and the object snap decide where
-        // the grabbed point goes, and the delta between two snapped points is a
-        // whole step when only the grid is on.
-        let snapped_at =
-            |shell: &Self, point: egui::Pos2| shell.snap_point(world_at(shell, point)).1;
+        // The drop lands on a grid node: the grabbed point keeps its offset
+        // from the pointer and the pointer's snapped figure is where that point
+        // goes. Object snap is not used here on purpose — the selection is
+        // still in the pick index during the drag, so its own vertices would
+        // grab the pointer and the objects would jump between themselves
+        // instead of following the grid.
+        let grid_at = |shell: &Self, point: egui::Pos2| {
+            let raw = world_at(shell, point);
+            if !shell.layout.snap_grid || shell.layout.snap_step_mm <= 0.0 {
+                return raw;
+            }
+            let grid = shell.board.origins.grid();
+            crate::camera::snap_to_grid(
+                raw,
+                [grid.x.to_mm() as f32, grid.y.to_mm() as f32],
+                shell.layout.snap_step_mm,
+            )
+        };
         if response.drag_started_by(egui::PointerButton::Primary) {
             let Some(press) = response.interact_pointer_pos() else {
                 return;
@@ -405,11 +417,13 @@ impl Shell {
                 // Off the selection: the drag belongs to the rubber band.
                 return;
             }
-            self.cursor.move_from = Some(snapped_at(self, press));
+            // The grab keeps the point the operator took hold of; the drop is
+            // what snaps, so the grabbed point lands on a node.
+            self.cursor.move_from = Some(raw);
             self.cursor.move_delta = [0.0, 0.0];
         }
         if response.dragged_by(egui::PointerButton::Primary)
-            && let Some(now) = response.interact_pointer_pos().map(|p| snapped_at(self, p))
+            && let Some(now) = response.interact_pointer_pos().map(|p| grid_at(self, p))
             && let Some(from) = self.cursor.move_from
         {
             self.cursor.move_delta = [now[0] - from[0], now[1] - from[1]];
