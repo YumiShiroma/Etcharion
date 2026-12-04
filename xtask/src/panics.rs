@@ -13,8 +13,8 @@ use std::process::Command;
 use crate::workspace_root;
 
 /// The sentence the rules must carry for each choice.
-const ABORT_RULE: &str = "`panic = \"abort\"` в release";
-const UNWIND_RULE: &str = "`panic = \"unwind\"` в release";
+const ABORT_RULE: &str = "`panic = \"abort\"` in release";
+const UNWIND_RULE: &str = "`panic = \"unwind\"` in release";
 
 /// Runs the check.
 pub(crate) fn check_panics() -> Result<(), String> {

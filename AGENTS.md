@@ -1,72 +1,73 @@
-# Etcharion — инструкции проекта
+# Etcharion — project instructions
 
-Etcharion — открытая CAM/DFM-станция для технологической подготовки производства
-печатных плат. Linux, нативный Vulkan, Rust. Каноническая модель — целые
-нанометры. Этот файл — закон для любого агента и человека, работающего в
-репозитории. Если правило здесь противоречит удобству, побеждает правило.
+Etcharion is an open CAM/DFM workstation for printed-circuit-board
+manufacturing preparation. Linux, native Vulkan, Rust. The canonical model is
+integer nanometres. This file is law for any agent or person working in the
+repository. If a rule here conflicts with convenience, the rule wins.
 
-## Summary (English)
+## Summary
 
-The full rules are in Russian. This summary lists what a contributor outside
-the project needs before a first commit:
-
-- Run `cargo xtask check` before every commit. It covers the architecture,
-  code shape, standards, conformance cases and matrix, documentation links,
-  egui versions, i18n, `fmt`, `clippy` and the test suite; `cargo machete` and
+- Run `cargo xtask check` before every commit. It covers the architecture, code
+  shape, standards, conformance cases and matrix, documentation links, egui
+  versions, i18n, `fmt`, `clippy` and the test suite; `cargo machete` and
   `cargo deny` run too when they are installed.
 - Use Conventional Commits and sign every commit with `git commit -s`. The
   history is linear and trunk-based; `master` stays green.
+- Stage explicit paths only: never `git add -A` or `git add .`. After a commit,
+  read `git show --stat`; a foreign file in the commit is a mistake.
+- One logical change per commit: behaviour without refactoring, or refactoring
+  without behaviour. A mixed commit is not reviewed.
 - The workspace version stays `0.0.1`, and `publish = false` stays. `0.1.0`,
   tags and release packages are the owner's explicit decision, not a step the
   backlog can trigger.
-- The dependency table below is a ceiling, not a target. Units are typed
-  (`Nm`, `Deg`, `Mm`), every edit is undoable, and output is deterministic.
 - Never commit real customer board data or `fixtures-private/`. Large fixtures
   come from `ETCHARION_FIXTURES`, not from the repository.
 - Every interface string is a Fluent key in `crates/i18n/locales/en` and
   `crates/i18n/locales/ru`; `i18n-check` fails when the key sets differ.
+- Answer the owner in Russian, briefly: code or action first, explanation only
+  when needed. Do not restate the task.
 
-## Команды
+## Commands
 
 ```bash
-cargo xtask check          # всё ниже одной командой — обязательна перед каждым коммитом
+cargo xtask check          # everything below in one command — required before every commit
 cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
-cargo xtask check-arch     # граф зависимостей
-cargo xtask check-style    # размер функций, файлов, вложенность
-cargo xtask i18n-check     # наборы ключей в локалях
-cargo xtask check-links    # относительные ссылки в документации
-cargo xtask standards      # требования с цитатами и их связь с профилями
-cargo xtask conformance --check   # кейсы и юридическая чистота дерева
-cargo xtask conformance --local   # кейсы против собранного приложения
-cargo xtask conformance --external # KiCad DRC на той же плате
-cargo xtask legacy         # сравнение с замороженным корпусом
-cargo xtask install-hooks  # один раз после клонирования: pre-commit + DCO
+cargo xtask check-arch     # dependency graph
+cargo xtask check-style    # function and file size, nesting
+cargo xtask i18n-check     # key sets in the locales
+cargo xtask check-links    # relative links in the documentation
+cargo xtask standards      # requirements with quotations and their link to profiles
+cargo xtask conformance --check   # cases and legal cleanliness of the tree
+cargo xtask conformance --local   # cases against the built application
+cargo xtask conformance --external # KiCad DRC on the same board
+cargo xtask legacy         # comparison with the frozen corpus
+cargo xtask install-hooks  # once after cloning: pre-commit + DCO
 ```
 
-`cargo xtask check` гоняет статические гейты джобы `lint` и тесты джобы
-`test`, а также `standards`, кейсы `conformance` и свежесть матрицы. Это две
-минуты; полное ревью через десять коммитов стоит дороже.
+`cargo xtask check` runs the static gates of the `lint` job and the tests of the
+`test` job, as well as `standards`, the `conformance` cases and matrix
+freshness. It takes two minutes; a full review every ten commits costs more.
 
-`cargo xtask install-hooks` ставит `.git/hooks/pre-commit` с тем же
-`cargo xtask check` и `commit-msg`, требующий `Signed-off-by`. Хуки не
-коммитятся: они принадлежат клону.
+`cargo xtask install-hooks` installs `.git/hooks/pre-commit` with the same
+`cargo xtask check` and a `commit-msg` hook that requires `Signed-off-by`. Hooks
+are not committed: they belong to the clone.
 
-`cargo xtask legacy` сравнивает вывод с закоммиченным корпусом `tests/legacy/`
-и не требует ни Python, ни второго чекаута. `cargo xtask conformance
---external` требует `kicad-cli` и в локальный гейт не входит: быстрый `check`
-не должен зависеть от чужого инструмента.
-`cargo xtask bench` гоняет criterion-набор, `--quick` только собирает его;
-еженедельная CI-задача запускает его и складывает отчёт как артефакт. Числа
-вносит в `docs/benchmarks.md` владелец: CI их не сравнивает с бюджетом и не
-коммитит.
+`cargo xtask legacy` compares the output with the committed corpus
+`tests/legacy/` and needs neither Python nor a second checkout.
+`cargo xtask conformance --external` requires `kicad-cli` and is not part of the
+local gate: the fast `check` must not depend on somebody else's tool.
+`cargo xtask bench` runs the criterion suite; `--quick` only builds it. A weekly
+CI job runs it and stores the report as an artefact. The numbers go into
+`docs/benchmarks.md` by the owner: CI does not compare them with a budget and
+does not commit them.
 
-## Архитектурные правила
+## Architecture rules
 
-### Граф зависимостей как закон
+### The dependency graph is law
 
-Разрешения только в одну сторону:
+Permissions run one way only:
 
 ```text
 model <- geom <- ops
@@ -76,16 +77,16 @@ model <- {dfm, netlist, diff}
 model <- render <- ui
 ```
 
-`model` не зависит ни от чего, кроме `std`, `serde`, `serde_json` и `thiserror`. `ui` не
-знает про парсеры. Проверяется не глазами, а `cargo xtask check-arch`: обход
-`cargo metadata` и падение на запрещённом ребре.
+`model` depends on nothing but `std`, `serde`, `serde_json` and `thiserror`.
+`ui` knows nothing about parsers. This is checked by `cargo xtask check-arch`:
+it walks `cargo metadata` and fails on a forbidden edge.
 
-Разрешённые рёбра — это **потолок, а не цель**. Новое ребро допустимо, только
-если без него нельзя, и тогда оно сначала появляется в таблице ниже, в
-`docs/architecture.md` и в `xtask/src/main.rs`.
+Allowed edges are a **ceiling, not a target**. A new edge is permissible only
+when there is no way around it, and then it first appears in the table below,
+in `docs/architecture.md` and in `xtask/src/main.rs`.
 
-| Крейт | Может зависеть от |
-|---|---|
+| Crate | May depend on |
+| --- | --- |
 | `etcharion-model` | — |
 | `etcharion-geom` | model |
 | `etcharion-gerber` | model, geom |
@@ -100,411 +101,506 @@ model <- render <- ui
 | `etcharion-render` | model |
 | `etcharion-i18n` | — |
 | `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n |
-| `etcharion-app` | все продуктовые крейты |
-| `xtask` | — (инструмент разработчика, не продуктовый крейт) |
+| `etcharion-app` | all product crates |
+| `xtask` | — (a developer tool, not a product crate) |
 
-Ограничения на внешние зависимости:
+External dependency limits:
 
-- `model` — только `serde`, `serde_json` и `thiserror`. `serde_json` разрешён
-  как модель данных `serde`: элементы библиотеки хранят полезную нагрузку в
-  JSON, иначе чужие элементы не пережили бы сохранение.
-- `egui`/`eframe` — только в `ui`.
-- `wgpu`/`winit` — только в `render`.
-- `clap` не используется: аргументы разбираются в `app/src/cli`.
-- Парсеры (`gerber`, `excellon`, `odbpp`, `ipc2581`) не знают про `ops`.
+- `model` — only `serde`, `serde_json` and `thiserror`. `serde_json` is allowed
+  as `serde`'s data model: library elements keep their payload in JSON,
+  otherwise foreign elements would not survive a save.
+- `egui`/`eframe` — only in `ui`.
+- `wgpu`/`winit` — only in `render`.
+- `clap` is not used: arguments are parsed in `app/src/cli`.
+- Parsers (`gerber`, `excellon`, `odbpp`, `ipc2581`) know nothing about `ops`.
 
-### Единицы — типами, а не комментариями
+### Units as types, not comments
 
-`struct Nm(i64)`, `struct Deg(f64)`, `struct Mm(f64)`. Голый `i64` в публичных
-сигнатурах запрещён. `Mm` живёт только на границе UI и рендера. В Python это
-дисциплина, в Rust это ошибка компиляции — не упускать.
+`struct Nm(i64)`, `struct Deg(f64)`, `struct Mm(f64)`. A bare `i64` in public
+signatures is forbidden. `Mm` lives only at the UI and render boundary. In
+Python this was discipline; in Rust it is a compile error — do not miss it.
 
-### Инварианты — в конструкторах
+### Invariants live in constructors
 
-`BBox::new` не даёт `max < min`. `Region` требует ≥3 точек и правильного
-обхода колец. `Aperture` валидируется при создании. Никаких «правильных по
-договорённости» структур, которые можно собрать неправильно.
+`BBox::new` rejects `max < min`. `Region` requires at least three points and a
+correct ring orientation. `Aperture` is validated on creation. No
+"correct-by-convention" structs that can be assembled wrongly.
 
-### Отмена как инвариант
+### Undo is an invariant
 
-Каждая команда редактирования обратима: `apply` возвращает патч, `undo`
-возвращает плату к состоянию до команды. Новая команда без обратного действия
-не мержится. Тест — применить, отменить, сравнить объект: не «похоже», а
-равные координаты и апертуры.
+Every editing command is reversible: `apply` returns a patch, `undo` returns the
+board to its state before the command. A new command without a reverse action
+is not merged. The test is apply, undo, compare the object: not "looks
+similar", but equal coordinates and apertures.
 
-### Детерминизм — контракт, а не побочный эффект
+### Determinism is a contract, not a side effect
 
-Округление до нм, удаление коллинеарных вершин, старт кольца с
-лексикографически минимальной точки, дырки по часовой стрелке, сортировка по
-bbox. Записано в `docs/geometry.md` и покрыто тестами на конкретных входах, а
-не «как получилось». Свойства (`proptest`) проверяют round-trip парсеров и
-детерминизм булевых операций; остальные инварианты держатся примером с
-граничными числами.
+Rounding to nanometres, removing collinear vertices, starting a ring at the
+lexicographically smallest point, holes clockwise, sorting by bbox. This is
+written in `docs/geometry.md` and covered by tests on concrete inputs, not by
+"whatever came out". Properties (`proptest`) check parser round-trips and the
+determinism of Boolean operations; the remaining invariants are held by
+examples with boundary numbers.
 
-### Ошибки
+### Errors
 
-`thiserror` в библиотеках, `anyhow` только в `app` и `cli`.
-`unwrap`/`expect`/`panic!` запрещены в библиотеках: `clippy::unwrap_used`,
-`clippy::expect_used`, `clippy::panic` стоят в `deny` на уровне воркспейса.
-В тестах разрешены через `#![cfg_attr(test, allow(...))]` в корне крейта.
-Парсеры обязаны возвращать `Result` на любом мусоре.
+`thiserror` in libraries, `anyhow` only in `app` and `cli`.
+`unwrap`/`expect`/`panic!` are forbidden in libraries: `clippy::unwrap_used`,
+`clippy::expect_used` and `clippy::panic` sit in `deny` at workspace level. In
+tests they are allowed through `#![cfg_attr(test, allow(...))]` at the crate
+root. Parsers must return `Result` on any garbage.
 
-### CLI как контракт
+### CLI as a contract
 
-- Код возврата `0` — успех, `1` — ошибка. Данные в stdout, диагностика в
+- Exit code `0` is success, `1` is failure. Data on stdout, diagnostics on
   stderr.
-- `--json` печатает стабильные имена полей: переименование — изменение
-  контракта, как публичного API.
-- Headless-команды не задают вопросов и не открывают окно.
-- `schema <kind>` перечисляет то, что команда обещает; новый ключ в JSON
-  добавляется туда же, в том же коммите.
+- `--json` prints stable field names: renaming one is a contract change, like a
+  public API.
+- Headless commands ask no questions and open no window.
+- `schema <kind>` lists what the command promises; a new JSON key is added there
+  in the same commit.
 
-### Потоки
+### Threads
 
-UI-поток никогда не блокируется. В рабочие потоки уходит снимок платы
-(`Arc<Board>`), результаты возвращаются через `crossbeam-channel`. `rayon`
-только внутри чистых функций, без общего состояния.
+The UI thread never blocks. A board snapshot (`Arc<Board>`) goes to worker
+threads, results come back through `crossbeam-channel`. `rayon` only inside pure
+functions, without shared state.
 
-### Паники
+### Panics
 
-`panic = "unwind"` в release, и это не случайность: release собирается с
-раскруткой, поэтому паника в рабочем потоке ловится на границе
-(`panic_guard::guard`), превращается в строку отчёта и не уносит с собой
-несохранённую плату. Парсеры Gerber/ODB++/IPC-2581 и писатель архива работают с
-недоверенным вводом, и `abort` делал эти границы мёртвым кодом; согласованность
-профиля с этим правилом проверяет `cargo xtask check-panics`, а `catch_unwind`
-без раскрутки гейт считает ошибкой.
+`panic = "unwind"` in release, and that is no accident: release is built with
+unwinding, so a panic in a worker is caught at the boundary
+(`panic_guard::guard`), turned into a report string and does not take the
+unsaved board with it. The Gerber/ODB++/IPC-2581 parsers and the archive writer
+work on untrusted input, and `abort` would make those boundaries dead code;
+`cargo xtask check-panics` checks that the profile agrees with this rule, and
+the gate treats `catch_unwind` without unwinding as an error.
 
 ### unsafe
 
-`#![forbid(unsafe_code)]` во всех крейтах. Если понадобится (dlopen Vulkan,
-mmap) — отдельный маленький крейт с явным разрешением и комментарием,
-объясняющим инвариант.
+`#![forbid(unsafe_code)]` in every crate. If it is ever needed (dlopen Vulkan,
+mmap), a separate small crate with an explicit permission and a comment
+explaining the invariant.
 
-### Публичный API
+### Public API
 
-По умолчанию `pub(crate)`. Всё `pub` — это semver-обязательство.
-`publish = false` во всех крейтах до 0.1.0.
+`pub(crate)` by default. Everything `pub` is a semver commitment. `publish =
+false` in every crate until 0.1.0.
 
-### Размер и форма кода
+### Size and shape of code
 
-Длинная функция — это место, где прячется баг, и кусок, который нельзя
-ревьюить по частям. Пределы проверяются `cargo xtask check-style`, а не
-взглядом:
+A long function is where a bug hides and a piece that cannot be reviewed in
+parts. The limits are checked by `cargo xtask check-style`, not by eye:
 
-| Что | Предел | Как считается |
-|---|---:|---|
-| Тело функции | 120 строк | от `fn` до закрывающей скобки |
-| Файл | 1 000 строк | все строки |
-| Вложенность в функции | 7 | максимальная глубина `{}` |
+| What | Limit | How it is counted |
+| --- | ---: | --- |
+| Function body | 120 lines | from `fn` to the closing brace |
+| File | 1,000 lines | all lines |
+| Nesting in a function | 7 | maximum `{}` depth |
 
-`xtask/style-baseline.txt` — список текущих нарушителей с их размером. Правила:
+`xtask/style-baseline.txt` is the list of current offenders with their size.
+The rules:
 
-- **новый код в baseline не попадает.** Не влезает — дели функцию, а не
-  дописывай число в baseline;
-- запись в baseline двигается только вниз. Починил — сразу опусти число, иначе
-  `check-style` упадёт на устаревшей записи;
-- `check-style --update` — для осознанного изменения; его дифф виден в коммите
-  и ревьюится как код.
+- **new code does not enter the baseline.** If it does not fit, split the
+  function; do not append a number to the baseline;
+- a baseline entry only moves down. Fix it and lower the number immediately,
+  otherwise `check-style` fails on the stale entry;
+- `check-style --update` is for a deliberate change; its diff is visible in the
+  commit and reviewed as code.
 
-Целевой размер функции — 60–80 строк. 120 — предел, а не норма.
+The target function size is 60–80 lines. 120 is a limit, not the norm.
 
-Запрещено то, из чего и получаются «длинные цепочки»:
+Forbidden, because this is where "long chains" come from:
 
-- серия из пяти и более однотипных `if` по одному признаку вместо таблицы,
-  массива или `match`;
-- функция, которая одновременно решает и рисует: сначала данные, потом
-  отрисовка (`mode_chips` в `ui/src/widgets.rs` — образец такого деления);
-- `impl` на сотни строк без деления по темам: панели, окна, хром и холст живут
-  в разных модулях;
-- ручное дублирование одной и той же проверки в десяти командах вместо общей
-  функции.
+- a series of five or more same-shaped `if`s on one predicate instead of a
+  table, an array or a `match`;
+- a function that both decides and draws: data first, drawing second
+  (`mode_chips` in `ui/src/widgets.rs` is the model for that split);
+- an `impl` of hundreds of lines without splitting by subject: panels, windows,
+  chrome and canvas live in different modules;
+- manually repeating one check in ten commands instead of one shared function.
 
-## Контроль версий
+## Version control
 
-**Trunk-based.** `master` всегда зелёный, короткие ветки, линейная история без
-merge-коммитов. Никакой долгоживущей `dev`.
+**Trunk-based.** `master` is always green, branches are short, history is linear
+without merge commits. No long-lived `dev`.
 
-- Ветки: `feat/0.0.2-lod`, `fix/gerber-macro-rotation`, `perf/render-lod`.
-- Коммиты: Conventional Commits. Scope — имя крейта: `feat(gerber):`,
-  `perf(render):`, `docs(roadmap):`. В теле — почему, не что.
-- Теги: аннотированные `v0.0.1`. Версия в `Cargo.toml` через
-  `version.workspace = true`, одна на весь воркспейс.
-- Версия в About собирается из того же места: пока версия воркспейса `0.0.1`,
-  окно печатает стадию разработки — последнюю строку `docs/metrics-log.md`;
-  когда версия воркспейса поднята выше `0.0.1`, печатается она. Поднимать
-  версию, ставить тег и собирать релизный пакет — только по команде владельца.
-- `master` защищён с 0.0.1: CI обязателен, push напрямую запрещён,
-  `Signed-off-by` обязателен.
-- `release/0.0.5` — только если нужен хотфикс после тега.
+- Branches: `feat/0.0.2-lod`, `fix/gerber-macro-rotation`, `perf/render-lod`.
+- Commits: Conventional Commits. Scope is the crate name: `feat(gerber):`,
+  `perf(render):`, `docs(roadmap):`. The body explains why, not what.
+- Stage explicit paths; never `git add -A`. After a commit, `git show --stat`
+  must show only the files of that change.
+- Tags: annotated `v0.0.1`. The version in `Cargo.toml` comes through
+  `version.workspace = true`, one for the whole workspace.
+- The version in About comes from the same place: while the workspace version is
+  `0.0.1`, the window prints the development stage — the last row of
+  `docs/metrics-log.md`; once the workspace version is above `0.0.1`, it prints
+  that. Raising the version, tagging and building a release package happen only
+  on the owner's command.
+- `master` is protected from 0.0.1: CI is mandatory, direct pushes are
+  forbidden, `Signed-off-by` is required.
+- `release/0.0.5` exists only when a hotfix after a tag is needed.
 
 ### 0.1.0
 
-`0.1.0` — не следующий номер в очереди, а решение владельца проекта. Без его
-явной команды нельзя: менять версию воркспейса на `0.1.0`, снимать
-`publish = false`, ставить тег `v0.1.0` и собирать релизный пакет под этим
-номером. Работа идёт этапами `0.0.x`; всё, что нужно для готовности, делается и
-фиксируется заранее, но объявление версии ждёт команды. Закрытый backlog сам по
-себе командой не является.
+`0.1.0` is not the next number in the queue; it is the project owner's decision.
+Without an explicit command it is forbidden to: change the workspace version to
+`0.1.0`, remove `publish = false`, tag `v0.1.0` and build a release package
+under that number. Work proceeds in `0.0.x` stages; everything needed for
+readiness is done and recorded beforehand, but the version announcement waits
+for the command. A closed backlog is not a command by itself.
 
-## Данные
+## Data
 
-`fixtures-private/` в `.gitignore`, как в Python. Реальные платы — никогда в
-репозиторий. Крупные тестовые наборы — по переменной `ETCHARION_FIXTURES`, не
-через LFS.
+`fixtures-private/` is in `.gitignore`, as it was in Python. Real boards never
+enter the repository. Large test sets come through the `ETCHARION_FIXTURES`
+environment variable, not through LFS.
 
-## Соответствие стандартам
+## Standards conformance
 
-Источник истины — не чужой движок, а три слоя, записанные в ADR 0007:
+The source of truth is not somebody else's engine but three layers, recorded in
+ADR 0007:
 
-- **формат** — свободные спецификации Ucamco и их тестовые наборы;
-- **технология** — требования в `standards/` с идентификатором, пределом и
-  ссылкой на источник; текст стандарта не хранится и не перепечатывается;
-- **геометрия** — математика, проверяемая свойствами и независимым DRC KiCad.
+- **format** — the free Ucamco specifications and their test sets;
+- **technology** — requirements in `standards/` with an identifier, a limit and
+  a source reference; the standard's text is not stored or reprinted;
+- **geometry** — mathematics checked by properties and an independent KiCad DRC.
 
-Правила, которые проверяются, а не подразумеваются:
+Rules that are checked, not assumed:
 
-- у каждого числового предела в профиле есть требование, и его значение
-  совпадает с профилем (`cargo xtask standards`);
-- у требования есть кейс, и у кейса есть требование (`conformance --check`);
-- `own` в матрице помечается ⚠ и стандартом не называется;
-- чужие спецификации и наборы скачиваются по URL и хэшу в `target/`, но не
-  коммитятся (`conformance --check` падает на `.pdf`/`.zip` в `standards/` и
-  `conformance/`; `check-public` — на любом архиве вне allowlist).
+- every numeric limit in a profile has a requirement, and its value matches the
+  profile (`cargo xtask standards`);
+- a requirement has a case, and a case has a requirement (`conformance
+  --check`);
+- `own` in the matrix is marked ⚠ and is not called a standard;
+- foreign specifications and test sets are downloaded by URL and hash into
+  `target/`, but are not committed (`conformance --check` fails on `.pdf`/`.zip`
+  in `standards/` and `conformance/`; `check-public` fails on any archive
+  outside the allowlist).
 
-Матрица `docs/conformance.md` генерируется и проверяется гейтом: расхождение
-данных и таблицы — ошибка сборки, а не повод обновить таблицу руками.
+The `docs/conformance.md` matrix is generated and checked by the gate: a
+mismatch between the data and the table is a build error, not a reason to update
+the table by hand.
 
-Python-проект ранее служил эталоном, но его эвристики перестали быть
-контрактом (ADR 0007). Байтовый корпус `tests/legacy/` заморожен: он
-обнаруживает случайное изменение вывода, а не доказывает соответствие.
-Порядок осознанного изменения описан в `docs/legacy-parity.md`.
+The Python project was once the reference, but its heuristics stopped being the
+contract (ADR 0007). The byte corpus `tests/legacy/` is frozen: it detects an
+accidental output change, it does not prove conformance. The procedure for a
+deliberate change is in `docs/legacy-parity.md`.
 
-## Тесты
+## Tests
 
-Тест — часть изменения, а не задача «потом». Коммит, который меняет поведение и
-не меняет тесты, обязан объяснить в теле, почему тест невозможен.
+A test is part of the change, not a "later" task. A commit that changes
+behaviour and does not change tests must explain in its body why a test is
+impossible.
 
-### Ядро
+### Core
 
-| Крейт | Что обязано быть покрыто |
-|---|---|
-| `model`, `geom` | инварианты конструкторов, детерминизм, границы: пусто, одна точка, переполнение |
-| `gerber`, `excellon`, `odbpp`, `ipc2581` | каждый поддержанный элемент формата; мусор возвращает `Err`, а не паника |
-| `ops` | каждая команда редактирования и её отмена: undo возвращает исходное состояние |
-| `dfm` | на каждое правило — срабатывание и молчание на чистой геометрии |
-| `netlist`, `diff`, `project` | round-trip: сохранить → прочитать → сравнить |
-| `app` | команда, которая пишет файл, проверяется корпусом `legacy`; поведение DFM — кейсом в `conformance/` |
+| Crate | What must be covered |
+| --- | --- |
+| `model`, `geom` | constructor invariants, determinism, boundaries: empty, one point, overflow |
+| `gerber`, `excellon`, `odbpp`, `ipc2581` | every supported element of the format; garbage returns `Err`, not a panic |
+| `ops` | every editing command and its undo: undo returns the original state |
+| `dfm` | for every rule, a hit and silence on clean geometry |
+| `netlist`, `diff`, `project` | round-trip: save → read → compare |
+| `app` | a command that writes a file is checked by the `legacy` corpus; DFM behaviour by a case in `conformance/` |
 
-Имя теста — утверждение (`grid_snap_uses_the_board_origin`), а не имя функции
-(`test_snap_2`).
+A test name is a statement (`grid_snap_uses_the_board_origin`), not a function
+name (`test_snap_2`).
 
-Временный каталог теста — `tempfile::TempDir`, а не
-`std::env::temp_dir().join("etcharion-…")`: `TempDir` удаляет его и при панике.
-Тест не оставляет файлов в `/tmp`; после прогона, который оставил 1 946
-каталогов `etcharion-*`, это правило проверяется глазами в ревью и
-`ls -d /tmp/etcharion*` в конце прогона.
+A test's temporary directory is `tempfile::TempDir`, not
+`std::env::temp_dir().join("etcharion-…")`: `TempDir` removes it even on a
+panic. A test leaves no files in `/tmp`; after a run that left 1,946
+`etcharion-*` directories, this rule is checked by eye in review and by
+`ls -d /tmp/etcharion*` at the end of a run.
 
-### Интерфейс
+### Interface
 
-- Любой интерактивный элемент живёт в `ui/src/widgets.rs` или соседнем модуле
-  как функция «данные → выбор». `Shell` только применяет выбор. Это условие
-  тестируемости: `Shell::new` требует `wgpu::RenderState` и читает
-  пользовательский layout, поэтому `Shell` в тесты не тащат. Снапшоты снимаются
-  только с чистых виджетов и только под фичей `snapshots`.
-- На каждый виджет — сценарий `egui_kittest`: клик и результат, выключенное
-  состояние, узкий и широкий тулбар.
-- Горячие клавиши — таблица в `shortcuts.rs`; тест на каждую комбинацию и на
-  подавление при вводе текста.
-- Панель обязана иметь тест на содержимое — строки, числа, формат, — а не
-  только на факт отрисовки.
-- Скриншот-регрессия: два эталона (mode chips, строка находки DFM) под фичей
-  `snapshots`; отдельная CI-задача ставит lavapipe и гоняет их.
-  Снапшот дополняет сценарный тест, но не заменяет его: поведение проверяется
-  AccessKit-запросом, картинка — только внешним видом.
+- Every interactive element lives in `ui/src/widgets.rs` or a neighbouring
+  module as a "data → choice" function. `Shell` only applies the choice. This is
+  the condition for testability: `Shell::new` requires a `wgpu::RenderState` and
+  reads the user layout, so `Shell` is not dragged into tests. Snapshots are
+  taken only from pure widgets and only under the `snapshots` feature.
+- Every widget gets an `egui_kittest` scenario: a click and its result, the
+  disabled state, a narrow and a wide toolbar.
+- Hotkeys are a table in `shortcuts.rs`; a test for every combination and for
+  suppression while typing text.
+- A panel must have a content test — rows, numbers, format — not only a test
+  that it draws.
+- Screenshot regression: two references (mode chips, a DFM finding row) under
+  the `snapshots` feature; a separate CI job installs lavapipe and runs them. A
+  snapshot complements a scenario test, it does not replace it: behaviour is
+  checked by an AccessKit query, the picture only by appearance.
 
-## Документация
+## Documentation
 
 ```text
 docs/
-├── architecture.md      граф крейтов и правила границ
-├── geometry.md          единицы, инварианты, детерминизм
-├── render.md            пайплайны, буферы, LOD, выбор адаптера
+├── architecture.md      crate graph and boundary rules
+├── geometry.md          units, invariants, determinism
+├── render.md            pipelines, buffers, LOD, adapter choice
 ├── formats/             gerber.md, excellon.md, odbpp.md, ipc2581.md, project.md
 ├── automation.md, dfm.md, diff.md, panelization.md, roadmap.md
-├── benchmarks.md        датированные замеры с окружением
-├── conformance.md       сгенерированная матрица требований
-├── help-guide.md        руководство первого запуска для окна Help
-├── icons.md             формат архива иконок
-├── legacy-parity.md     как устроен корпус и как его обновлять
-├── metrics-log.md       журнал этапов: команда, окружение, результат
-├── security-queue.md    недоверенный ввод и проверки устойчивости
-├── windows.md           сборка, установщик и журнал запуска Windows
+├── benchmarks.md        dated measurements with the environment
+├── conformance.md       generated requirements matrix
+├── help-guide.md        first-run guide for the Help window
+├── icons.md             icon archive format
+├── legacy-parity.md     how the corpus works and how to update it
+├── metrics-log.md       stage journal: command, environment, result
+├── security-queue.md    untrusted input and robustness checks
+├── windows.md           build, installer and the Windows run log
 ├── libraries.md, shell.md, stackup.md
 └── adr/                 0001-render-backend.md, 0002-boolean-kernel.md, ...
 ```
 
-- ADR на каждое необратимое решение. Формат: контекст, варианты, решение,
-  последствия. ADR не редактируются — только помечаются «заменён на NNNN».
-- README в каждом крейте: назначение, разрешённые зависимости, инварианты, что
-  тестируется.
-- `#![warn(missing_docs)]` на `model` и `geom`; `//!` в каждом модуле объясняет
-  назначение и инварианты.
-- `docs/roadmap.md` обновляется в том же коммите, что и поведение.
-- Относительные ссылки в `docs/` и корневых `.md` проверяются `cargo xtask
-  check-links`; битая ссылка — ошибка сборки, а не повод починить потом.
-- Каждый замер дописывается в `docs/metrics-log.md`: команда, профиль сборки,
-  фикстура, результат. Сводные таблицы — в `docs/benchmarks.md`.
-- `CHANGELOG.md` генерируется `git-cliff` из коммитов, по этапам.
+- An ADR for every irreversible decision. Format: context, options, decision,
+  consequences. ADRs are not edited — only marked "superseded by NNNN".
+- A README in every crate: purpose, allowed dependencies, invariants, what is
+  tested.
+- `#![warn(missing_docs)]` on `model` and `geom`; `//!` in every module explains
+  the purpose and invariants.
+- `docs/roadmap.md` is updated in the same commit as the behaviour.
+- Relative links in `docs/` and the root `.md` files are checked by
+  `cargo xtask check-links`; a broken link is a build error, not a "fix later".
+- Every measurement is appended to `docs/metrics-log.md`: command, build
+  profile, fixture, result. Summary tables go to `docs/benchmarks.md`.
+- `CHANGELOG.md` is generated by `git-cliff` from commits, by stage.
 
-## Качество и процесс
+## Quality and process
 
-**Definition of Done — на каждый коммит, не на релиз:**
+**Definition of Done is per commit, not per release:**
 
-1. `cargo xtask check` зелёный: архитектура, размер кода, i18n, fmt, clippy,
-   тесты.
-2. Новое поведение покрыто тестом по таблицам раздела «Тесты».
-3. `docs/roadmap.md` и `docs/metrics-log.md` обновлены в том же коммите.
-4. Коммит делает одно: либо рефакторинг без изменения поведения, либо
-   поведение без рефакторинга. Смешанный коммит ревьюится целиком и потому не
-   ревьюится.
-5. Диф читается за один проход. Больше 400 строк в одном файле — сигнал
-   разделить изменение или вынести модуль, а не «потом разберёмся».
+1. `cargo xtask check` is green: architecture, code size, i18n, fmt, clippy,
+   tests.
+2. New behaviour is covered by a test according to the tables in "Tests".
+3. `docs/roadmap.md` and `docs/metrics-log.md` are updated in the same commit.
+4. The commit does one thing: either refactoring without behaviour change, or
+   behaviour without refactoring. A mixed commit is reviewed as a whole and
+   therefore is not reviewed.
+5. The diff is read in one pass. More than 400 lines in one file is a signal to
+   split the change or extract a module, not "we will sort it out later".
 
-**CI:** lint+test на каждый push и PR; conformance (standards, кейсы, хэш-загрузка,
-свежесть матрицы) на каждый push и PR; `conformance --external` (KiCad DRC) на PR
-и в еженедельной задаче; legacy (замороженный корпус) на каждый push и PR;
-`ui-snapshots` на каждый push и PR; `cargo xwin check` для
-`x86_64-pc-windows-msvc` на каждый PR; hygiene (`check-public` и запрет
-приватных путей в изменении) на каждый push и PR; bench раз в неделю
-(`schedule`) и только загружает отчёт criterion, числа вносит владелец в
-`docs/benchmarks.md`; fuzz гоняет 50 000 входов на цель на каждый push и PR, а
-длинную кампанию перед выпуском владелец запускает вручную через workflow
-`fuzz-campaign`.
+**CI:** lint+test on every push and PR; conformance (standards, cases, hash
+download, matrix freshness) on every push and PR; `conformance --external`
+(KiCad DRC) on PRs and in the weekly job; legacy (frozen corpus) on every push
+and PR; `ui-snapshots` on every push and PR; `cargo xwin check` for
+`x86_64-pc-windows-msvc` on every PR; hygiene (`check-public` and a ban on
+private paths in the change) on every push and PR; bench weekly (`schedule`) and
+it only uploads the criterion report, the owner puts numbers into
+`docs/benchmarks.md`; fuzz runs 50,000 inputs per target on every push and PR,
+and the long pre-release campaign is started by the owner manually through the
+`fuzz-campaign` workflow.
 
-`conformance` доказывает, что вывод удовлетворяет требованиям `standards/` и
-открывается в KiCad; замороженный корпус `tests/legacy/` доказывает только то,
-что байты не изменились случайно. Одно не заменяет другое: кейс может пройти
-при сдвинувшихся байтах, а golden-файл — совпасть с выводом, нарушающим
-требование.
+`conformance` proves that the output satisfies the requirements in `standards/`
+and opens in KiCad; the frozen corpus `tests/legacy/` proves only that the bytes
+did not change accidentally. One does not replace the other: a case can pass
+while the bytes moved, and a golden file can match output that violates a
+requirement.
 
-**Фаззинг парсеров.** `cargo-fuzz` на пяти целях: `gerber`, `excellon`,
-`odbpp`, `ipc2581` и архив проекта; вход — недоверенные файлы, свойство — «не
-паникует, не зависает». CI гоняет 50 000 входов на цель; длинную кампанию перед
-выпуском запускает владелец через workflow `fuzz-campaign`, её результат
-(найденное и исправленное) пишется в `docs/metrics-log.md`. Падение фаззера
-закрывается тестом с минимизированным входом, а не только записью в корпус.
+**Parser fuzzing.** `cargo-fuzz` on five targets: `gerber`, `excellon`, `odbpp`,
+`ipc2581` and the project archive; input is untrusted files, the property is "no
+panic, no hang". CI runs 50,000 inputs per target; the long pre-release campaign
+is started by the owner through the `fuzz-campaign` workflow, and its result
+(what was found and fixed) goes into `docs/metrics-log.md`. A fuzzer crash is
+closed with a test on the minimised input, not only with a corpus entry.
 
-**Бюджеты производительности — замер, а не догадка.** `criterion` и `dhat`
-подключены: `cargo xtask bench` гоняет набор, `--quick` только собирает его;
-еженедельная CI-задача записывает числа. Снятые значения живут в
-`docs/benchmarks.md`, а не в этом файле. Перф-коммит без числа не закрывается.
-Текущий бюджет кадра — 16.7 мс на 1280×720 на OpenAir-Max.
+**Performance budgets are a measurement, not a guess.** `criterion` and `dhat`
+are wired in: `cargo xtask bench` runs the suite, `--quick` only builds it; the
+weekly CI job records the numbers. The measured values live in
+`docs/benchmarks.md`, not in this file. A performance commit without a number is
+not closed. The current frame budget is 16.7 ms at 1280×720 on OpenAir-Max.
 
-**MSRV** зафиксирован в `rust-toolchain.toml` и поднимается осознанно.
+**MSRV** is pinned in `rust-toolchain.toml` and raised deliberately.
 
-**Зависимости:** минимум. `cargo-machete` (неиспользуемые), `cargo xtask
-check-dupes` (все крейты семейства egui одной версии) и `cargo deny check`
-(лицензии, advisory-база, wildcard-версии) работают в CI и в `cargo xtask
-check`.
+**Dependencies:** minimum. `cargo-machete` (unused), `cargo xtask check-dupes`
+(all egui-family crates at one version) and `cargo deny check` (licences,
+advisory database, wildcard versions) run in CI and in `cargo xtask check`.
 
-`cargo tree --duplicates` сам по себе ничего не проверяет: он печатает и
-выходит с нулём. Поэтому одинаковость версий egui держит отдельная задача.
-Остальные дубликаты (`syn 2`/`3`, `thiserror 1`/`2`, два `calloop`) приходят
-транзитивно от `winit` и `accesskit`; `cargo deny` сообщает о них
-предупреждением. Запрет на них заблокировал бы обновления, которые мы не
-выбираем, поэтому `multiple-versions = "deny"` не ставится.
+`cargo tree --duplicates` by itself checks nothing: it prints and exits with
+zero. That is why egui version equality is held by a separate task. Other
+duplicates (`syn 2`/`3`, `thiserror 1`/`2`, two `calloop`s) come transitively
+from `winit` and `accesskit`; `cargo deny` reports them as warnings. Denying
+them would block updates we do not choose, so `multiple-versions = "deny"` is
+not set.
 
-Advisory можно подавить только записью в `deny.toml` с причиной и
-недоступностью апгрейда; четыре таких записи — unmaintained-транзитивы winit и
-accesskit. Новая advisory без разбора роняет сборку, а не добавляется в
-`ignore` по привычке.
+An advisory may be suppressed only by an entry in `deny.toml` with a reason and
+the unavailability of an upgrade; there are four such entries — unmaintained
+transitives of winit and accesskit. A new advisory without a review fails the
+build instead of being added to `ignore` out of habit.
 
-## Интерфейс
+## Interface
 
-- `egui` 0.36 + кастомный проход `wgpu` через `frame.wgpu_render_state()`.
-  Плата и интерфейс рисуются в одну поверхность, без композитинга виджетов.
-- Выбор GPU явный: `--gpu discrete|integrated|index:N|software`, диагностика в
-  «О программе».
-- i18n обязательна: ни одной строки интерфейса в коде, только ключи. Ресурсы в
+- `egui` 0.36 plus a custom `wgpu` pass through `frame.wgpu_render_state()`.
+  The board and the interface are drawn into one surface, without compositing
+  widgets.
+- GPU choice is explicit: `--gpu discrete|integrated|index:N|software`,
+  diagnostics in "About".
+- i18n is mandatory: no interface string in code, only keys. Resources live in
   `crates/i18n/locales/<lang>/etcharion.ftl`.
-- Ключи — kebab-case с префиксом области: `action-`, `panel-`, `mode-`,
-  `stage-`, `field-`, `window-`. Ключ называет смысл, а не текст:
-  `panel-vscore`, а не `v-score-label`.
-- Новая строка появляется в `en` и `ru` в одном коммите; `cargo xtask
-  i18n-check` падает, если наборы ключей разошлись.
-- Литеральный текст в вызовах отрисовки запрещён и проверяется:
-  `i18n-check` сканирует `.label(`, `.button(`, `.heading(`, `.on_hover_text(`
-  и падает на слове в кавычках. Одиночная буква (`X`, `Y`) — символ, не текст.
-- Команда и инструмент стоят **до** выделения. Пункт меню без выделения не
-  выключается, а взводит инструмент: объекты набираются кликами и рамкой в любых
-  местах платы, левый клик добавляет и повторным кликом убирает объект, ПКМ
-  подтверждает набор, `Esc` снимает инструмент и оставляет набор. Взведённый
-  инструмент называет себя, считает выбранное и говорит про ПКМ и `Esc` в
-  статусной строке; подсказка пункта меню говорит то же до нажатия. Команда,
-  срабатывающая на первом клике, — ошибка: набор из нескольких объектов тогда
-  невозможен. Подробности — в `docs/shell.md`. Правило добавлено после
-  `Draw to flash` и `Oversize / Undersize`: они требовали выделение заранее и
-  срабатывали на первом клике, поэтому набрать несколько объектов в разных местах
-  было нельзя.
+- Keys are kebab-case with an area prefix: `action-`, `panel-`, `mode-`,
+  `stage-`, `field-`, `window-`. A key names the meaning, not the text:
+  `panel-vscore`, not `v-score-label`.
+- A new string appears in `en` and `ru` in the same commit; `cargo xtask
+  i18n-check` fails when the key sets diverge.
+- Literal text in drawing calls is forbidden and checked: `i18n-check` scans
+  `.label(`, `.button(`, `.heading(`, `.on_hover_text(` and fails on a quoted
+  word. A single letter (`X`, `Y`) is a symbol, not text.
+- A command and a tool come **before** a selection. A menu item is not disabled
+  without a selection; it arms a tool: objects are collected by clicks and a
+  rubber band anywhere on the board, a left click adds and a second click
+  removes an object, the right button confirms the set, `Esc` drops the tool and
+  keeps the set. An armed tool names itself, counts the selection and says what
+  the right button and `Esc` do in the status line; the menu item's hint says
+  the same before the click. A command that fires on the first click is a
+  mistake: a set of several objects in different places would then be
+  impossible. Details are in `docs/shell.md`. The rule was added after `Draw to
+  flash` and `Oversize / Undersize`: they required a selection in advance and
+  fired on the first click, so several objects in different places could not be
+  collected.
 
-## Окна: размер принадлежит окну, а не содержимому
+## Windows: the size belongs to the window, not the content
 
-Плавающее окно не растёт от содержимого. Это правило появилось после четырёх
-подходов к окну настроек: оно открывалось на всю высоту, потом на всю ширину,
-потому что размер брался из `default_rect` (egui помнит прямоугольник по `Id`),
-затем из отчёта egui (там есть заголовок), затем из минимальной ширины карточек.
+A floating window does not grow from its content. This rule appeared after four
+approaches to the settings window: it opened at full height, then at full width,
+because the size came from `default_rect` (egui remembers a rectangle by `Id`),
+then from egui's report (which includes the title bar), then from the minimum
+width of the cards.
 
-Правило:
+The rule:
 
-- у каждого плавающего окна есть **константы** дефолта, минимума и максимума;
-  они лежат рядом с окном, а не выводятся из содержимого;
-- `max_size` ставится **каждый кадр**, а `fixed_pos`/`fixed_size` — только первые
-  два кадра после открытия или смены цели (`RectForce`, `FORCED_FRAMES = 2`):
-  иначе окно нельзя растянуть руками, а сравнение с отчётом egui не сходится
-  никогда, потому что отчёт включает заголовок;
-- в layout сохраняется **целевой** прямоугольник, зажатый и снапнутый; если egui
-  проигнорировал размер, фактический записывается один раз, и следующий запуск
-  начинается с него;
-- содержимое живёт в `ui.available_width()` с `set_max_width`; ни одна строка не
-  расширяет окно, длинные подписи обрезаются, счётчики прижаты вправо;
-- раскладка, которая не влезает, **перестраивается** по порогу ширины (карточки
-  две колонки при ≥ 620 pt, одна ниже; панели редактора риббона рядом при ≥ 520,
-  иначе друг под другом), а не просит окно стать шире;
-- на каждое окно — тест: открыть, прогнать несколько кадров, размер совпадает с
-  константами; ручной resize после двух кадров не затирается; повторное
-  открытие снова принуждает; узкое окно даёт перестроенную раскладку.
+- every floating window has **constants** for the default, minimum and maximum;
+  they sit next to the window, not derived from content;
+- `max_size` is set **every frame**, while `fixed_pos`/`fixed_size` are set only
+  in the first two frames after opening or a target change (`RectForce`,
+  `FORCED_FRAMES = 2`): otherwise the window cannot be resized by hand, and the
+  comparison with egui's report never agrees because the report includes the
+  title bar;
+- layout stores the **target** rectangle, clamped and snapped; if egui ignored
+  the size, the actual one is recorded once and the next launch starts from it;
+- content lives in `ui.available_width()` with `set_max_width`; no row widens
+  the window, long labels are clipped, counters are pinned to the right;
+- a layout that does not fit is **reflowed** at a width threshold (cards in two
+  columns at ≥ 620 pt, one below; ribbon editor panels side by side at ≥ 520,
+  otherwise one under the other), instead of asking the window to get wider;
+- every window gets a test: open it, run several frames, the size matches the
+  constants; a manual resize after two frames is not overwritten; reopening
+  forces the size again; a narrow window produces the reflowed layout.
 
-## Ревизия доски не двигается на кадр
+## The board revision does not move on a frame
 
-`SharedBoard::deref_mut` поднимает ревизию, а ревизия — ключ всех кадровых кешей.
-Поэтому отрисовка не берёт `&mut` доски: окно рисует из черновика или клона, а
-пишет через `edit_*` только по действию пользователя. Инциденты: `quick_part`
-(2.4 с на клик из-за пересчёта нетлиста), `Stackup` (1230 мс на кадр),
-поле цепи в Info. В debug у `DerefMut` стоит `#[track_caller]` и запоминается
-место поднятия; тест рисует кадры и проверяет, что ревизия не сдвинулась.
+`SharedBoard::deref_mut` bumps the revision, and the revision is the key of
+every frame cache. Therefore drawing does not take `&mut` on the board: the
+window draws from a draft or a clone, and writes through `edit_*` only on a user
+action. Incidents: `quick_part` (2.4 s per click because the netlist was
+recomputed), `Stackup` (1,230 ms per frame), the net field in Info. In debug,
+`DerefMut` has `#[track_caller]` and remembers where the bump happened; a test
+draws frames and checks that the revision did not move.
 
-## Чего не делать
+## Export and datum
 
-- Не добавлять крейт, не добавив его в таблицу и в `xtask`.
-- Не тащить `anyhow` в библиотеки, а `unwrap` — вообще куда-либо, кроме тестов.
-- Не вводить глобальное изменяемое состояние.
-- Не коммитить внутреннее планирование, очереди работ и макеты интерфейса:
-  здесь — код, документация к нему и ассеты, которые собираются в бинарник
-  (финальные SVG и шрифты). Планирование и макеты ведутся отдельно и в этот
-  репозиторий не попадают ни файлом, ни в истории.
-- Не коммитить реальные производственные данные.
-- Не начинать оптимизацию без профиля и не закрывать перф-задачу без числа.
-- Не менять формат проекта без ADR.
+Export is a contract like the project format: the defaults are the **committed
+bytes**, and every new option is a separate path enabled explicitly. The golden
+byte tests of the writers stay on the defaults.
 
-## Этот файл
+### Units and precision
 
-- Правило добавляется отдельным коммитом `docs(agents):` с объяснением, какой
-  инцидент его вызвал. Правило без истории — правило, которое удалят.
-- Правило без проверки помечается как ручное. Непроверяемое правило — это
-  пожелание, а не закон: всё, что можно проверить в `xtask`, проверяется там.
-- Устаревшее правило удаляется, а не обрастает оговорками: файл, которому не
-  верят, не соблюдают целиком.
-- Правила выпуска (кто и когда ставит тег, порядок веток при релизе) ведутся
-  отдельно от этого файла: здесь описано только то, что обязан соблюдать любой,
-  кто присылает изменение.
+- Units are only **`mm` and `mil`**. There is no separate "inch" in the
+  interface: `mil` is the inch form of the file.
+- Geometry is **not rounded to a mil**. `mil` changes the unit and the precision
+  of the record, not the coordinates. The exception is the declared Gerber
+  precision `4:4/4:5/4:6`.
+- Gerber: `%MOMM`/`%MOIN`, coordinates **and aperture sizes** in the file's
+  unit; `%ADD10C,0.039370*%` is a 1 mm tool in an inch file.
+- Gerber precision is `4:4`, `4:5`, `4:6`; the integer part is always four
+  digits. `4:6` is the default and the bytes of before.
+- Excellon: `METRIC`/`INCH`; zeros `decimal`/`leading`/`trailing`; fixed format
+  `2:4`/`3:3` or `auto` (3:3 mm, 2:4 inch). `LZ`/`TZ` are stated in
+  `;FILE_FORMAT`, and the reader pads the same end back.
+- DXF: `$INSUNITS` 4 (mm) or 9 (mil), coordinates scaled; the reader must
+  understand 9.
+
+### Files and names
+
+- Gerber: `as the layer` (`.gbr`), `Protel` (`.gtl/.gbl/.gtp/.gm1…`), `KiCad`
+  (`-F_Cu`, `-B_Paste`, `-F_Mask`, `-F_Silkscreen`, `-Edge_Cuts`, `-In1_Cu`,
+  `-PTH.drl`/`-NPTH.drl`).
+- **Never overwrite an existing file.** A taken name gets `-1`, `-2`; a job
+  folder need not be cleaned beforehand. `std::fs::write` straight onto the
+  target is a mistake.
+- Drill: `separate` is a file per layer; `single` is one `.drl` with
+  `;TYPE=PLATED/NON_PLATED` sections, named after its folder; slots are
+  `routed` or `G85` (straight two-point slots only; arcs, polygons and regions
+  stay routed).
+- Import: a format suffix (`.gbr`, `.drl`, `.txt`) is removed from the layer
+  name; a function extension (`.GTP`, `.gm1`) becomes a hyphen
+  (`sample-GTP`, `panel-gm1`). Classification reads the real file name before
+  the rename; a `%LN` inside the file wins.
+
+### Datum
+
+- **Everything is built from the datum.** The board and the drill read from the
+  space origin; the stencil from its own origin, otherwise the grid, otherwise
+  the space origin.
+- Export subtracts the datum; the file is written from it. An import into an
+  occupied CAM job is shifted by the datum vector.
+- The report after an export prints the **datum point**, not only the origin's
+  name.
+- The grid is the working origin: film box, panel array and stencil follow it
+  until each is set separately; an explicit origin stays where it is.
+
+## Build and delivery
+
+- A Windows package is built **on request**; the Linux build is restarted on the
+  owner's project when they ask or when a change is being shown.
+- Order: `cargo build --release`; check the stage string in the binary; restart
+  Linux on the project; `packaging/windows/build.sh`; remove old packages from
+  `dist/windows/`; report the paths and what to check.
+- `dist/` is not committed. A package is named after the stage; if a commit with
+  a stage row appeared after the build, rebuild, otherwise "About" and the
+  package name diverge.
+- Before a release check: `cargo test --release`, an end-to-end export on a real
+  project, a clean `layout.json`; the checklist is in the private `ops.md`.
+
+## Subagents
+
+- At most two at a time, on disjoint files.
+- After an agent, `git show --stat`: the commit must not contain foreign files.
+- A gate that fails on somebody else's unfinished work is waited out and rerun,
+  not bypassed.
+
+## How to answer the owner
+
+- In Russian and briefly: code or action first, explanation only when needed.
+  Do not restate the task.
+- A visual change is shown as a mockup first (private repository, `design/`);
+  the owner picks. A mockup is neither overloaded nor empty; the export window
+  is a line of segmented controls, 800 × 560.
+- Publication, a tag, `0.1.0` and a release package happen only on an explicit
+  command.
+
+## What not to do
+
+- Do not add a crate without adding it to the table in this file,
+  `docs/architecture.md` and `xtask/src/main.rs`.
+- Do not bring `anyhow` into libraries, or `unwrap` anywhere but tests.
+- Do not introduce global mutable state.
+- Do not commit internal planning, interface mockups, or real production data.
+- Do not start an optimisation without a profile, and do not close a
+  performance task without a number.
+- Do not change the project format without an ADR.
+- Do not publish, tag or raise the version without a command.
+- Do not overwrite an existing export file.
+- Do not add a new option and change the default bytes.
+- Do not put a literal interface string in code.
+
+## This file
+
+- A rule is added in a separate `docs(agents):` commit with an explanation of
+  the incident that caused it. A rule without history is a rule that will be
+  removed.
+- A rule without a check is marked as manual. An unverifiable rule is a wish, not
+  law: everything that can be checked in `xtask` is checked there.
+- An obsolete rule is removed, not padded with caveats: a file that is not
+  believed is not followed as a whole.
+- Release rules (who and when tags, the branch order at release) are kept
+  separately from this file: here is only what anyone submitting a change must
+  follow.
