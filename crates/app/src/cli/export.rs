@@ -168,6 +168,31 @@ pub(crate) fn write_selected_with_options(
         .map(|name| PathBuf::from(unique(name.to_string_lossy().into_owned(), &mut seen)))
         .collect::<Vec<_>>();
 
+    // One drill document for the whole board: its plated and non-plated tools
+    // share a table and a `;TYPE` section, so the folder gets one file named
+    // after its own folder rather than one per layer.
+    if options.drill_files == etcharion_ui::DrillFiles::Single {
+        let drills = layers
+            .iter()
+            .copied()
+            .filter(|layer| layer.kind() == etcharion_model::LayerKind::Drill)
+            .collect::<Vec<_>>();
+        if !drills.is_empty() {
+            let stem = output.file_name().map_or_else(
+                || "drill".to_owned(),
+                |stem| stem.to_string_lossy().into_owned(),
+            );
+            let target = free_target(output, &output_name(&stem, "drl"));
+            let text = etcharion_excellon::excellon_text_merged(&drills, drill_format(options));
+            std::fs::write(&target, text)
+                .map_err(|error| format!("cannot write {}: {error}", target.display()))?;
+            if let Some(progress) = progress {
+                progress.advance();
+            }
+            return Ok(1);
+        }
+    }
+
     let mut written = 0;
     for ((layer, extension), name) in layers.iter().zip(&extensions).zip(names) {
         if progress.is_some_and(etcharion_ui::Progress::cancelled) {
@@ -234,6 +259,10 @@ fn drill_format(options: &etcharion_ui::ExportOptions) -> etcharion_excellon::Fo
             etcharion_ui::DrillZeros::Leading => etcharion_excellon::Zeros::Leading,
             etcharion_ui::DrillZeros::Trailing => etcharion_excellon::Zeros::Trailing,
         },
+        slots: match options.drill_slots {
+            etcharion_ui::DrillSlots::Routed => etcharion_excellon::Slots::Routed,
+            etcharion_ui::DrillSlots::G85 => etcharion_excellon::Slots::G85,
+        },
     }
 }
 
@@ -299,7 +328,10 @@ pub(crate) fn board_at(
 mod tests {
     use super::{drill_format, free_target, gerber_format, output_name, unique};
 
-    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point};
+    use etcharion_model::{
+        Aperture, ApertureShape, Board, DrillTool, Layer, LayerKind, LayerSide, Nm, ObjectKind,
+        OriginKind, Plating, Point,
+    };
 
     #[test]
     fn the_gerber_units_and_precision_reach_the_writer() {
@@ -329,6 +361,64 @@ mod tests {
         let format = drill_format(&options);
         assert_eq!(format.units, etcharion_excellon::Units::Mils);
         assert_eq!(format.zeros, etcharion_excellon::Zeros::Leading);
+    }
+
+    #[test]
+    fn a_single_drill_file_merges_the_board_layers() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("board");
+        std::fs::create_dir(&folder).unwrap();
+        let mut board = Board::new();
+        for (name, plating, x) in [
+            ("PTH", Plating::Plated, 1_000_000i64),
+            ("NPTH", Plating::NonPlated, 5_000_000),
+        ] {
+            let mut layer = Layer::new(name, LayerKind::Drill, LayerSide::None);
+            layer.apertures.insert(
+                1,
+                Aperture {
+                    code: 1,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(1_000_000),
+                    },
+                },
+            );
+            layer.drill_tools.insert(
+                1,
+                DrillTool {
+                    plating,
+                    ..DrillTool::default()
+                },
+            );
+            layer.add_object(
+                ObjectKind::Flash,
+                1,
+                Nm::ZERO,
+                &[Point::new(Nm::new(x), Nm::ZERO)],
+                &[],
+            );
+            board.push(layer);
+        }
+        let options = etcharion_ui::ExportOptions {
+            drill_files: etcharion_ui::DrillFiles::Single,
+            ..etcharion_ui::ExportOptions::default()
+        };
+        let written = super::write_selected_with_options(
+            &board,
+            &folder,
+            "etcharion",
+            &[0, 1],
+            None,
+            None,
+            None,
+            None,
+            &options,
+        )
+        .expect("the drill file is written");
+        assert_eq!(written, 1);
+        let text = std::fs::read_to_string(folder.join("board.drl")).expect("one file");
+        assert!(text.contains(";TYPE=PLATED"), "{text}");
+        assert!(text.contains(";TYPE=NON_PLATED"), "{text}");
     }
 
     #[test]

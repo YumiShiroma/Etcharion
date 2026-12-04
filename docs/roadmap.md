@@ -1222,3 +1222,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1162 | **done** — Gerber writes millimetres or an inch file for mil |
 | 0.0.1163 | **done** — imported layer names drop the `.gbr`/`.drl`/`.txt` format suffix |
 | 0.0.1164 | **done** — function extensions name the layer with a hyphen, not a dot |
+| 0.0.1165 | **done** — NC Drill writes one plated/non-plated file and G85 slots |

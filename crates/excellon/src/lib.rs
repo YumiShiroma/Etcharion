@@ -13,7 +13,9 @@ pub mod writer;
 
 mod reader;
 
-pub use writer::{Format, Units, Zeros, excellon_text, excellon_text_with};
+pub use writer::{
+    Format, Slots, Units, Zeros, excellon_text, excellon_text_merged, excellon_text_with,
+};
 
 use std::collections::BTreeMap;
 
