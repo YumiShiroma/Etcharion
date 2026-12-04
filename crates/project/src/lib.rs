@@ -498,15 +498,18 @@ fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     layers::restore(sidecar.as_deref(), &mut board);
     // A damaged stencil document is dropped rather than taking the whole
     // project with it: the source board is the part a project cannot lose.
-    let stencil = match read_board_layers(&mut archive, &mut guard, &manifest, "stencil")? {
-        (Some(mut stencil), false) => {
+    let stencil = match read_board_layers(&mut archive, &mut guard, &manifest, "stencil") {
+        Ok((Some(mut stencil), false)) => {
             let block = manifest.get("stencil");
             apply_origins_from(&mut stencil, block);
             apply_library(&mut stencil, block);
-            let sidecar = guard.read(&mut archive, STENCIL_LAYER_TYPES)?;
-            layers::restore(sidecar.as_deref(), &mut stencil);
+            if let Ok(Some(sidecar)) = guard.read(&mut archive, STENCIL_LAYER_TYPES) {
+                layers::restore(Some(&sidecar), &mut stencil);
+            }
             Some(stencil)
         }
+        // The board is the part a project cannot lose; a stencil copy that
+        // cannot be read is dropped instead of taking the archive with it.
         _ => None,
     };
     apply_library(&mut board, Some(&manifest));

@@ -480,6 +480,7 @@ fn an_archive_without_a_panel_loads_without_one() {
     write_board(&path, "board", &sources, &parse_sources(&sources)).unwrap();
     let project = read(&path).unwrap();
     assert_eq!(project.panel_spec, None);
+    assert!(project.stencil.is_none());
 }
 
 #[test]
