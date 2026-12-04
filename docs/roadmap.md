@@ -1209,3 +1209,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1149 | **done** — the per-format export options are modelled and saved, defaults unchanged |
 | 0.0.1150 | **done** — Gerber export honours the Protel names and the X2 attribute switch |
 | 0.0.1151 | **done** — a library row no longer replaces the DFM, Stencil or Panel panel and clears like a selection |
+| 0.0.1152 | **done** — Move and Copy snap to the grid and to objects like every other gesture |

@@ -390,20 +390,26 @@ impl Shell {
         }
         let world_at =
             |shell: &Self, point: egui::Pos2| View::new(*shell.camera, rect, ppp).world(point);
+        // A move is a board edit like a measure or a trace, so it lands on the
+        // same snapped points: the grid step and the object snap decide where
+        // the grabbed point goes, and the delta between two snapped points is a
+        // whole step when only the grid is on.
+        let snapped_at =
+            |shell: &Self, point: egui::Pos2| shell.snap_point(world_at(shell, point)).1;
         if response.drag_started_by(egui::PointerButton::Primary) {
             let Some(press) = response.interact_pointer_pos() else {
                 return;
             };
-            let from = world_at(self, press);
-            if !self.over_selection(from) {
+            let raw = world_at(self, press);
+            if !self.over_selection(raw) {
                 // Off the selection: the drag belongs to the rubber band.
                 return;
             }
-            self.cursor.move_from = Some(from);
+            self.cursor.move_from = Some(snapped_at(self, press));
             self.cursor.move_delta = [0.0, 0.0];
         }
         if response.dragged_by(egui::PointerButton::Primary)
-            && let Some(now) = response.interact_pointer_pos().map(|p| world_at(self, p))
+            && let Some(now) = response.interact_pointer_pos().map(|p| snapped_at(self, p))
             && let Some(from) = self.cursor.move_from
         {
             self.cursor.move_delta = [now[0] - from[0], now[1] - from[1]];
