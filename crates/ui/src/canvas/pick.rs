@@ -225,12 +225,16 @@ impl Shell {
         if self.selection.is_none()
             && self.multi_selection.is_empty()
             && self.editors.component_selection.is_none()
+            && self.editors.library_selection.is_none()
         {
             return;
         }
         self.selection = None;
         self.multi_selection.clear();
         self.editors.component_selection = None;
+        // A library row is a selection like any other: the next board click,
+        // Esc or a command that collects objects leaves it.
+        self.editors.library_selection = None;
         self.drag_select = None;
         self.pick_cycle = PickCycle::default();
         self.refresh_overlay();

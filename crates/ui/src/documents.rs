@@ -205,6 +205,10 @@ impl Shell {
             // flash, text, trace, polygon, round or library arm made in CAM
             // writes to layers the new mode hides.
             self.disarm_all();
+            // A library row belongs to the window that picked it; the mode
+            // switch leaves every selection behind, and a stale aperture row
+            // would otherwise replace the new mode's panel.
+            self.editors.library_selection = None;
             // The Trim tool starts in the gesture its mode is for: one object
             // in DFM, a line in the three manufacturing modes. The mode switch
             // drops the clicked ends and the arm rather than carrying one

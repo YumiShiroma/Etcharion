@@ -18,14 +18,12 @@ impl Shell {
         // tool: a distance is read next to the object, not in a status strip.
         self.measure_readout(ui);
 
-        if self.editors.component_selection.is_some() {
-            self.component_inspector(ui);
-            return;
-        }
-        if self.editors.library_selection.is_some() {
-            self.library_inspector(ui);
-            return;
-        }
+        // The mode's own panel comes first. A library row picked in the Parts
+        // window or kept by the aperture editor used to be checked before the
+        // DFM checklist and the Stencil and Panel summaries, so it replaced
+        // them in every mode and never went away; a row of the library is a
+        // CAM affordance, and only CAM and the two manufacturing summaries
+        // show it at all.
         if matches!(self.mode, Mode::Dfm) {
             // The checklist pins its card to the bottom of the panel, so it
             // draws the card itself instead of stacking it in the scroll.
@@ -40,6 +38,14 @@ impl Shell {
         }
         if self.mode == Mode::Panelize {
             self.panel_inspector(ui);
+        }
+        if self.editors.component_selection.is_some() {
+            self.component_inspector(ui);
+            return;
+        }
+        if self.editors.library_selection.is_some() {
+            self.library_inspector(ui);
+            return;
         }
         self.cam_inspector(ui);
     }
