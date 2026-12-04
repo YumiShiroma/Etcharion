@@ -9,14 +9,125 @@
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-use etcharion_model::Nm;
-
 use etcharion_model::{ApertureShape, DrillTool, HoleKind, Layer, ObjectKind, Plating};
 
-const DIGITS: usize = 3;
+/// Units of a written Excellon file.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Units {
+    /// Millimetres: a `METRIC` header and three decimals.
+    #[default]
+    Millimetres,
+    /// Mils, written as an inch file: an `INCH` header and four decimals, so
+    /// the last digit is 0.1 mil. The geometry is never rounded to a mil.
+    Mils,
+}
 
-fn length(nm: i64) -> String {
-    format!("{:.*}", DIGITS, Nm::new(nm).to_mm())
+/// How a coordinate is written.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Zeros {
+    /// A decimal point, as every file this writer produced before the option.
+    #[default]
+    Decimal,
+    /// `LZ`: leading zeros are kept and trailing zeros are dropped.
+    Leading,
+    /// `TZ`: trailing zeros are kept and leading zeros are dropped.
+    Trailing,
+}
+
+/// How one Excellon file is written.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub struct Format {
+    /// `METRIC` or `INCH`.
+    pub units: Units,
+    /// A decimal point or a fixed two-part field.
+    pub zeros: Zeros,
+}
+
+impl Units {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Millimetres => "METRIC",
+            Self::Mils => "INCH",
+        }
+    }
+}
+
+impl Format {
+    /// Digits after the decimal point: 0.001 mm or 0.0001 in (0.1 mil).
+    fn decimals(self) -> usize {
+        match self.units {
+            Units::Millimetres => 3,
+            Units::Mils => 4,
+        }
+    }
+
+    /// Digits before the point in a fixed field: 3.3 mm or 2.4 in.
+    fn integer_digits(self) -> usize {
+        match self.units {
+            Units::Millimetres => 3,
+            Units::Mils => 2,
+        }
+    }
+
+    /// Nanometres in one unit of the file.
+    fn per_unit(self) -> f64 {
+        match self.units {
+            Units::Millimetres => 1_000_000.0,
+            Units::Mils => 25_400_000.0,
+        }
+    }
+}
+
+/// One decimal length, used for tool diameters and a decimal coordinate.
+fn length(nm: i64, format: Format) -> String {
+    format!("{:.*}", format.decimals(), nm as f64 / format.per_unit())
+}
+
+/// One coordinate in the format's own notation.
+///
+/// A fixed field is a whole number of 10^-decimals units, zero-padded to the
+/// stated width and then suppressed on the end the header names. The reader
+/// pads the same end back, so a written file reopens on the same point.
+fn field(nm: i64, format: Format) -> String {
+    if format.zeros == Zeros::Decimal {
+        return length(nm, format);
+    }
+    let decimals = format.decimals();
+    let scale = 10f64.powi(decimals as i32);
+    let scaled = (nm as f64 / format.per_unit() * scale).round() as i64;
+    let magnitude = scaled.unsigned_abs();
+    let divisor = 10u64.pow(decimals as u32);
+    let (integer, fraction) = (magnitude / divisor, magnitude % divisor);
+    let mut digits = match format.zeros {
+        Zeros::Leading => format!(
+            "{integer:0width$}{fraction:0decimals$}",
+            width = format.integer_digits()
+        ),
+        _ => format!("{integer}{fraction:0decimals$}"),
+    };
+    match format.zeros {
+        Zeros::Leading => {
+            // The integer part keeps its width; only the fraction's trailing
+            // zeros go, which is what `LZ` tells a reader to put back.
+            while digits.len() > format.integer_digits() && digits.ends_with('0') {
+                digits.pop();
+            }
+        }
+        Zeros::Trailing => {
+            let trimmed = digits.trim_start_matches('0');
+            digits = if trimmed.is_empty() {
+                "0".to_owned()
+            } else {
+                trimmed.to_owned()
+            };
+        }
+        Zeros::Decimal => {}
+    }
+    if scaled < 0 {
+        format!("-{digits}")
+    } else {
+        digits
+    }
 }
 
 /// Writes a coordinate pair straight into the document.
@@ -24,14 +135,12 @@ fn length(nm: i64) -> String {
 /// A hole is three numbers, and a drill file is mostly holes: formatting each
 /// coordinate into a `String` and copying it gave every one of them an
 /// allocation of its own.
-fn push_pair(text: &mut String, point: etcharion_model::Point) {
+fn push_pair(text: &mut String, point: etcharion_model::Point, format: Format) {
     let _ = write!(
         text,
-        "X{:.*}Y{:.*}",
-        DIGITS,
-        point.x.to_mm(),
-        DIGITS,
-        point.y.to_mm()
+        "X{}Y{}",
+        field(point.x.get(), format),
+        field(point.y.get(), format)
     );
 }
 
@@ -68,11 +177,22 @@ impl ToolKey {
     }
 }
 
-/// Renders a drill layer as a decimal Excellon document.
+/// Renders a drill layer as an Excellon document in the default format.
+///
+/// The defaults — millimetres, decimal coordinates, `METRIC,TZ` — are the bytes
+/// this writer produced before the options existed.
 ///
 /// Returns an empty string when the layer holds no drill geometry.
 #[must_use]
 pub fn excellon_text(layer: &Layer) -> String {
+    excellon_text_with(layer, Format::default())
+}
+
+/// Renders a drill layer with the units and zero suppression the operator chose.
+///
+/// Returns an empty string when the layer holds no drill geometry.
+#[must_use]
+pub fn excellon_text_with(layer: &Layer, format: Format) -> String {
     // Only circle apertures become tools; anything else is not drill data.
     // Codes that agree on size, plating, hole class and kind share one tool.
     let mut codes: BTreeMap<ToolKey, Vec<u32>> = BTreeMap::new();
@@ -93,7 +213,20 @@ pub fn excellon_text(layer: &Layer) -> String {
         }
     }
 
-    let mut text = String::from("M48\nMETRIC,TZ\nG90\n");
+    let mut text = String::from("M48\n");
+    if format.zeros != Zeros::Decimal {
+        let _ = writeln!(
+            text,
+            ";FILE_FORMAT={}:{}",
+            format.integer_digits(),
+            format.decimals()
+        );
+    }
+    let suppression = match format.zeros {
+        Zeros::Leading => ",LZ",
+        Zeros::Decimal | Zeros::Trailing => ",TZ",
+    };
+    let _ = writeln!(text, "{}{suppression}\nG90", format.units.name());
     for (index, (key, members)) in codes.iter().enumerate() {
         // Keep the plating hint next to the tool: an Excellon header may mix
         // plated and non-plated tools, and a project reopen must not lose it.
@@ -105,7 +238,11 @@ pub fn excellon_text(layer: &Layer) -> String {
                 text.push_str(&format!("; #@! TA.AperFunction,{hint}\n"));
             }
         }
-        text.push_str(&format!("T{}C{}\n", index + 1, length(key.diameter)));
+        text.push_str(&format!(
+            "T{}C{}\n",
+            index + 1,
+            length(key.diameter, format)
+        ));
     }
     text.push_str("%\nG05\n");
 
@@ -136,7 +273,7 @@ pub fn excellon_text(layer: &Layer) -> String {
         for index in flashes.get(&tool).into_iter().flatten() {
             let object = &layer.objects[*index];
             if let Some(point) = layer.object_points(object).first() {
-                push_pair(&mut text, *point);
+                push_pair(&mut text, *point, format);
                 text.push('\n');
             }
         }
@@ -149,21 +286,21 @@ pub fn excellon_text(layer: &Layer) -> String {
             }
             match object.kind {
                 ObjectKind::Arc => match object.arc {
-                    Some(spec) => write_arc_route(&mut text, points, spec),
-                    None => write_route(&mut text, points, false),
+                    Some(spec) => write_arc_route(&mut text, points, spec, format),
+                    None => write_route(&mut text, points, false, format),
                 },
-                ObjectKind::Polygon => write_route(&mut text, points, true),
+                ObjectKind::Polygon => write_route(&mut text, points, true, format),
                 ObjectKind::Region => {
-                    write_route(&mut text, points, true);
+                    write_route(&mut text, points, true, format);
                     // A cut-out is a second closed tool path, not a hole in the
                     // stroke: the rout follows it and lifts between contours.
                     for hole in layer.object_holes(object) {
                         if hole.len() >= 3 {
-                            write_route(&mut text, hole, true);
+                            write_route(&mut text, hole, true, format);
                         }
                     }
                 }
-                _ => write_route(&mut text, points, false),
+                _ => write_route(&mut text, points, false, format),
             }
         }
     }
@@ -173,21 +310,21 @@ pub fn excellon_text(layer: &Layer) -> String {
 }
 
 /// One routed path: rapid to the start, lower the tool, draw, lift it.
-fn write_route(text: &mut String, points: &[etcharion_model::Point], closed: bool) {
+fn write_route(text: &mut String, points: &[etcharion_model::Point], closed: bool, format: Format) {
     let Some(first) = points.first() else {
         return;
     };
     text.push_str("G00");
-    push_pair(text, *first);
+    push_pair(text, *first, format);
     text.push_str("\nM15\n");
     for point in &points[1..] {
         text.push_str("G01");
-        push_pair(text, *point);
+        push_pair(text, *point, format);
         text.push('\n');
     }
     if closed && points.len() > 2 && points.last() != Some(first) {
         text.push_str("G01");
-        push_pair(text, *first);
+        push_pair(text, *first, format);
         text.push('\n');
     }
     text.push_str("M16\n");
@@ -198,20 +335,21 @@ fn write_arc_route(
     text: &mut String,
     points: &[etcharion_model::Point],
     spec: etcharion_model::ArcSpec,
+    format: Format,
 ) {
     let (Some(first), Some(last)) = (points.first(), points.last()) else {
         return;
     };
     text.push_str("G00");
-    push_pair(text, *first);
+    push_pair(text, *first, format);
     text.push_str("\nM15\n");
     text.push_str(if spec.clockwise { "G02" } else { "G03" });
-    push_pair(text, *last);
+    push_pair(text, *last, format);
     let _ = write!(
         text,
         "I{}J{}\nM16\n",
-        length(spec.centre.x.get() - first.x.get()),
-        length(spec.centre.y.get() - first.y.get())
+        field(spec.centre.x.get() - first.x.get(), format),
+        field(spec.centre.y.get() - first.y.get(), format)
     );
 }
 
@@ -581,6 +719,145 @@ mod tests {
                 .count(),
             1
         );
+    }
+
+    #[test]
+    fn every_unit_and_zero_format_reads_back_at_its_own_precision() {
+        let layer = drill_layer();
+        let formats = [
+            (Format::default(), "METRIC,TZ", 1_000),
+            (
+                Format {
+                    units: Units::Mils,
+                    zeros: Zeros::Decimal,
+                },
+                "INCH,TZ",
+                3_000,
+            ),
+            (
+                Format {
+                    units: Units::Millimetres,
+                    zeros: Zeros::Leading,
+                },
+                "METRIC,LZ",
+                1_000,
+            ),
+            (
+                Format {
+                    units: Units::Millimetres,
+                    zeros: Zeros::Trailing,
+                },
+                "METRIC,TZ",
+                1_000,
+            ),
+            (
+                Format {
+                    units: Units::Mils,
+                    zeros: Zeros::Leading,
+                },
+                "INCH,LZ",
+                3_000,
+            ),
+            (
+                Format {
+                    units: Units::Mils,
+                    zeros: Zeros::Trailing,
+                },
+                "INCH,TZ",
+                3_000,
+            ),
+        ];
+        for (format, units, tolerance) in formats {
+            let text = excellon_text_with(&layer, format);
+            assert!(text.contains(units), "{units}:\n{text}");
+            if format.zeros != Zeros::Decimal {
+                assert!(text.contains(";FILE_FORMAT="), "{text}");
+            }
+            let parsed = crate::parse("format.drl", text.as_bytes()).expect("the file parses");
+            let mut hits = parsed
+                .layer
+                .objects
+                .iter()
+                .filter(|object| object.kind == ObjectKind::Flash)
+                .map(|object| parsed.layer.object_points(object)[0])
+                .collect::<Vec<_>>();
+            hits.sort_by_key(|point| (point.x.get(), point.y.get()));
+            assert_eq!(hits.len(), 2, "{text}");
+            assert!((hits[0].x.get()).abs() <= tolerance, "{text}");
+            assert!((hits[0].y.get()).abs() <= tolerance, "{text}");
+            assert!((hits[1].x.get() - 10_000_000).abs() <= tolerance, "{text}");
+            assert!((hits[1].y.get() - 20_000_000).abs() <= tolerance, "{text}");
+        }
+    }
+
+    #[test]
+    fn mils_are_an_inch_file_with_a_tenth_of_a_mil_in_the_last_digit() {
+        let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(800_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(10_000_000), Nm::new(20_000_000))],
+            &[],
+        );
+        let text = excellon_text_with(
+            &layer,
+            Format {
+                units: Units::Mils,
+                zeros: Zeros::Decimal,
+            },
+        );
+        assert!(text.contains("INCH,TZ"), "{text}");
+        assert!(text.contains("C0.0315"), "the tool is in inches:\n{text}");
+        assert!(text.contains("X0.3937Y0.7874"), "{text}");
+    }
+
+    #[test]
+    fn a_fixed_field_drops_the_zeros_the_header_names() {
+        let mut layer = Layer::new("drill", LayerKind::Drill, LayerSide::None);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(800_000),
+                },
+            },
+        );
+        layer.add_object(
+            ObjectKind::Flash,
+            1,
+            Nm::ZERO,
+            &[Point::new(Nm::new(10_500_000), Nm::new(500_000))],
+            &[],
+        );
+        let leading = excellon_text_with(
+            &layer,
+            Format {
+                units: Units::Millimetres,
+                zeros: Zeros::Leading,
+            },
+        );
+        // 10.500 keeps its integer width and loses the fraction's zeros.
+        assert!(leading.contains("X0105Y0005"), "{leading}");
+        let trailing = excellon_text_with(
+            &layer,
+            Format {
+                units: Units::Millimetres,
+                zeros: Zeros::Trailing,
+            },
+        );
+        // 10.500 keeps the fraction and drops the integer's leading zeros.
+        assert!(trailing.contains("X10500Y500"), "{trailing}");
     }
 
     #[test]

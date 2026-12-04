@@ -181,7 +181,7 @@ pub(crate) fn write_selected_with_options(
             *layer
         };
         let text = if *extension == "drl" {
-            etcharion_excellon::excellon_text(source)
+            etcharion_excellon::excellon_text_with(source, drill_format(options))
         } else if options.x2_attributes {
             etcharion_gerber::gerber_text(source, software)
         } else {
@@ -205,6 +205,21 @@ pub(crate) fn write_selected_with_options(
         }
     }
     Ok(written)
+}
+
+/// The Excellon units and zero suppression the dialog or the CLI chose.
+fn drill_format(options: &etcharion_ui::ExportOptions) -> etcharion_excellon::Format {
+    etcharion_excellon::Format {
+        units: match options.drill_units {
+            etcharion_ui::ExportUnits::Mm => etcharion_excellon::Units::Millimetres,
+            etcharion_ui::ExportUnits::Mil => etcharion_excellon::Units::Mils,
+        },
+        zeros: match options.drill_zeros {
+            etcharion_ui::DrillZeros::Decimal => etcharion_excellon::Zeros::Decimal,
+            etcharion_ui::DrillZeros::Leading => etcharion_excellon::Zeros::Leading,
+            etcharion_ui::DrillZeros::Trailing => etcharion_excellon::Zeros::Trailing,
+        },
+    }
 }
 
 /// The path a new file may take, stepping aside for what is already there.
@@ -267,9 +282,24 @@ pub(crate) fn board_at(
 
 #[cfg(test)]
 mod tests {
-    use super::{free_target, output_name, unique};
+    use super::{drill_format, free_target, output_name, unique};
 
     use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, OriginKind, Point};
+
+    #[test]
+    fn the_drill_options_reach_the_writer() {
+        let mut options = etcharion_ui::ExportOptions::default();
+        assert_eq!(
+            drill_format(&options).units,
+            etcharion_excellon::Units::Millimetres,
+            "the default stays the bytes of before"
+        );
+        options.drill_units = etcharion_ui::ExportUnits::Mil;
+        options.drill_zeros = etcharion_ui::DrillZeros::Leading;
+        let format = drill_format(&options);
+        assert_eq!(format.units, etcharion_excellon::Units::Mils);
+        assert_eq!(format.zeros, etcharion_excellon::Zeros::Leading);
+    }
 
     #[test]
     fn an_existing_file_is_not_replaced_by_a_new_export() {

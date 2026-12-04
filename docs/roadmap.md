@@ -1216,3 +1216,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1156 | **done** — the stencil frame exports on its own, with no paste ticked |
 | 0.0.1157 | **done** — an export steps aside for existing files instead of overwriting them |
 | 0.0.1158 | **done** — the export status names the datum point so an import can be shifted |
+| 0.0.1159 | **done** — Excellon writes mm or mil, decimal or fixed LZ/TZ zeros |

@@ -13,7 +13,7 @@ pub mod writer;
 
 mod reader;
 
-pub use writer::excellon_text;
+pub use writer::{Format, Units, Zeros, excellon_text, excellon_text_with};
 
 use std::collections::BTreeMap;
 
