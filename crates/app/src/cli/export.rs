@@ -93,19 +93,27 @@ pub(crate) fn write_selected_at(
     progress: Option<&etcharion_ui::Progress>,
     datum: Option<etcharion_model::Point>,
 ) -> Result<usize, String> {
-    write_selected_extra(
-        board, output, software, selected, progress, datum, None, None,
+    write_selected_with_options(
+        board,
+        output,
+        software,
+        selected,
+        progress,
+        datum,
+        None,
+        None,
+        &etcharion_ui::ExportOptions::default(),
     )
 }
 
-/// The stencil writer: the selected layers, the frame and the fiducials, from
-/// one datum.
+/// Writes the selected layers with the options the dialog or the CLI chose.
 ///
-/// The frame is tooling and the fiducials are board data, but both are written
-/// as their own files beside the selected layers. Each is written like any other
-/// layer, named after itself, from the same datum as the paste.
+/// The defaults are the bytes the writers produced before the options existed;
+/// a package written without touching the dialog is unchanged. `Protel` names
+/// only the file; clearing the X2 attributes leaves the polarity and the
+/// generator, which the writer adds itself.
 #[allow(clippy::too_many_arguments)]
-pub(crate) fn write_selected_with_frame(
+pub(crate) fn write_selected_with_options(
     board: &etcharion_model::Board,
     output: &std::path::Path,
     software: &str,
@@ -114,22 +122,7 @@ pub(crate) fn write_selected_with_frame(
     datum: Option<etcharion_model::Point>,
     frame: Option<&etcharion_model::Layer>,
     fiducials: Option<&etcharion_model::Layer>,
-) -> Result<usize, String> {
-    write_selected_extra(
-        board, output, software, selected, progress, datum, frame, fiducials,
-    )
-}
-
-#[allow(clippy::too_many_arguments)]
-fn write_selected_extra(
-    board: &etcharion_model::Board,
-    output: &std::path::Path,
-    software: &str,
-    selected: &[usize],
-    progress: Option<&etcharion_ui::Progress>,
-    datum: Option<etcharion_model::Point>,
-    frame: Option<&etcharion_model::Layer>,
-    fiducials: Option<&etcharion_model::Layer>,
+    options: &etcharion_ui::ExportOptions,
 ) -> Result<usize, String> {
     let mut layers = selected
         .iter()
@@ -146,6 +139,8 @@ fn write_selected_extra(
         .map(|layer| {
             if layer.kind() == etcharion_model::LayerKind::Drill {
                 "drl"
+            } else if options.gerber_names == etcharion_ui::GerberNames::Protel {
+                crate::cli::layer_extension(layer.kind(), layer.side)
             } else {
                 "gbr"
             }
@@ -178,17 +173,24 @@ fn write_selected_extra(
         if progress.is_some_and(etcharion_ui::Progress::cancelled) {
             return Err("cancelled".to_owned());
         }
-        let text = if let Some(datum) = datum {
-            let moved = etcharion_ops::read_from(layer, datum);
-            if *extension == "drl" {
-                etcharion_excellon::excellon_text(&moved)
-            } else {
-                etcharion_gerber::gerber_text(&moved, software)
-            }
-        } else if *extension == "drl" {
-            etcharion_excellon::excellon_text(layer)
+        let moved;
+        let source = if let Some(datum) = datum {
+            moved = etcharion_ops::read_from(layer, datum);
+            &moved
         } else {
-            etcharion_gerber::gerber_text(layer, software)
+            *layer
+        };
+        let text = if *extension == "drl" {
+            etcharion_excellon::excellon_text(source)
+        } else if options.x2_attributes {
+            etcharion_gerber::gerber_text(source, software)
+        } else {
+            // `FilePolarity` and `GenerationSoftware` are written by the
+            // writer itself; everything else in the map is information a
+            // consumer may or may not want.
+            let mut bare = source.clone();
+            bare.attributes.clear();
+            etcharion_gerber::gerber_text(&bare, software)
         };
         let target = output.join(&name);
         std::fs::write(&target, text)
@@ -343,7 +345,7 @@ mod tests {
             &[],
         );
         let dir = tempfile::tempdir().unwrap();
-        let written = super::write_selected_with_frame(
+        let written = super::write_selected_with_options(
             &board,
             dir.path(),
             "etcharion",
@@ -352,6 +354,7 @@ mod tests {
             Some(datum),
             Some(&frame),
             None,
+            &etcharion_ui::ExportOptions::default(),
         )
         .expect("the paste and the frame are written");
         assert_eq!(written, 2);
@@ -364,6 +367,76 @@ mod tests {
                 Point::new(Nm::new(5_000_000), Nm::new(0)),
             ]
         );
+    }
+
+    #[test]
+    fn a_protel_package_names_its_files_by_extension() {
+        let mut board = Board::new();
+        board.push(Layer::new("board-F_Cu", LayerKind::Copper, LayerSide::Top));
+        board.push(Layer::new(
+            "board-B_Cu",
+            LayerKind::Copper,
+            LayerSide::Bottom,
+        ));
+        board.push(Layer::new(
+            "board-F_Paste",
+            LayerKind::Paste,
+            LayerSide::Top,
+        ));
+        let dir = tempfile::tempdir().unwrap();
+        let options = etcharion_ui::ExportOptions {
+            gerber_names: etcharion_ui::GerberNames::Protel,
+            ..etcharion_ui::ExportOptions::default()
+        };
+        let written = super::write_selected_with_options(
+            &board,
+            dir.path(),
+            "etcharion",
+            &[0, 1, 2],
+            None,
+            None,
+            None,
+            None,
+            &options,
+        )
+        .expect("the layers are written");
+        assert_eq!(written, 3);
+        for name in ["board-F_Cu.gtl", "board-B_Cu.gbl", "board-F_Paste.gtp"] {
+            assert!(dir.path().join(name).exists(), "{name} is missing");
+        }
+    }
+
+    #[test]
+    fn clearing_the_x2_attributes_keeps_polarity_and_the_generator() {
+        let mut layer = Layer::new("F_Cu", LayerKind::Copper, LayerSide::Top);
+        layer
+            .attributes
+            .insert(".FileFunction".to_owned(), "Copper,L1,Top".to_owned());
+        layer.attributes.insert(".N".to_owned(), "GND".to_owned());
+        let mut board = Board::new();
+        board.push(layer);
+        let dir = tempfile::tempdir().unwrap();
+        let options = etcharion_ui::ExportOptions {
+            x2_attributes: false,
+            ..etcharion_ui::ExportOptions::default()
+        };
+        super::write_selected_with_options(
+            &board,
+            dir.path(),
+            "etcharion",
+            &[0],
+            None,
+            None,
+            None,
+            None,
+            &options,
+        )
+        .expect("the layer is written");
+        let text = std::fs::read_to_string(dir.path().join("F_Cu.gbr")).expect("the file exists");
+        assert!(!text.contains(".FileFunction"), "{text}");
+        assert!(!text.contains(".N,"), "{text}");
+        assert!(text.contains("%TF.FilePolarity,Positive*%"), "{text}");
+        assert!(text.contains("%TF.GenerationSoftware,"), "{text}");
     }
 
     #[test]
@@ -396,7 +469,7 @@ mod tests {
             &[],
         );
         let dir = tempfile::tempdir().unwrap();
-        let written = super::write_selected_with_frame(
+        let written = super::write_selected_with_options(
             &board,
             dir.path(),
             "etcharion",
@@ -405,6 +478,7 @@ mod tests {
             Some(datum),
             None,
             Some(&fiducials),
+            &etcharion_ui::ExportOptions::default(),
         )
         .expect("the paste and the fiducials are written");
         assert_eq!(written, 2);

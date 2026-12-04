@@ -732,6 +732,21 @@ impl Shell {
     }
 
     /// Writes the board and reports what happened.
+    /// The datum sentence a stencil report carries, and nothing for a board.
+    ///
+    /// The stencil job's coordinates come from its own origin once one is set;
+    /// the note names the point the file was read from.
+    fn stencil_datum_note(&self, format: ExportFormat) -> Option<String> {
+        if format != ExportFormat::StencilGerber {
+            return None;
+        }
+        let key = crate::origins_ui::datum_key(self.mode, self.board.origins);
+        Some(
+            self.localizer
+                .tr_args("export-datum", &[("origin", self.localizer.tr(key))]),
+        )
+    }
+
     fn export_now(&mut self) {
         let stencil = self.export_scope() == "stencil";
         let format_index = self.ui.export.format;
@@ -808,11 +823,7 @@ impl Shell {
         let note = self.localizer.tr("status-exported");
         // The stencil report names the datum its coordinates came from; a board
         // export keeps the old note.
-        let datum_note = (format == ExportFormat::StencilGerber).then(|| {
-            let key = crate::origins_ui::datum_key(self.mode, self.board.origins);
-            self.localizer
-                .tr_args("export-datum", &[("origin", self.localizer.tr(key))])
-        });
+        let datum_note = self.stencil_datum_note(format);
         let target = path.clone();
         // The frame is tooling, not board data: it is built here, on the
         // stencil datum, and handed to the writer beside the selected paste.
@@ -828,6 +839,7 @@ impl Shell {
             fiducials.is_some(),
         );
         let progress = std::sync::Arc::new(crate::jobs::Progress::new(units));
+        let options = self.layout.export_options;
         let label = path.display().to_string();
         let board = self.board.snapshot();
         let written = wrote_note(
@@ -836,7 +848,9 @@ impl Shell {
             self.export_file_count(frame.is_some(), fiducials.is_some()),
         );
         if self.write_with_progress(board, progress, label, move |board, progress| {
-            export(&board, &layers, frame, fiducials, format, &path, &progress)?;
+            export(
+                &board, &layers, frame, fiducials, format, options, &path, &progress,
+            )?;
             let note = match &datum_note {
                 Some(extra) => {
                     format!("{note}: {written} · {} · {extra}", target.display())

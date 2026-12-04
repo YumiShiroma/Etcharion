@@ -108,24 +108,30 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
          frame: Option<etcharion_model::Layer>,
          fiducials: Option<etcharion_model::Layer>,
          format: etcharion_ui::ExportFormat,
+         options: etcharion_ui::ExportOptions,
          path: &std::path::Path,
          progress: &etcharion_ui::Progress|
          -> Result<usize, String> {
             match format {
-                etcharion_ui::ExportFormat::Gerber => crate::cli::export::write_selected_at(
-                    board,
-                    path,
-                    "etcharion",
-                    layers,
-                    Some(progress),
-                    Some(board.origins.space()),
-                ),
+                etcharion_ui::ExportFormat::Gerber => {
+                    crate::cli::export::write_selected_with_options(
+                        board,
+                        path,
+                        "etcharion",
+                        layers,
+                        Some(progress),
+                        Some(board.origins.space()),
+                        None,
+                        None,
+                        &options,
+                    )
+                }
                 etcharion_ui::ExportFormat::StencilGerber => {
                     // The stencil job reads from its own datum when the operator
                     // set one, else from the project origin. The frame, when the
                     // switch is on, is written beside the paste from that same
                     // datum.
-                    crate::cli::export::write_selected_with_frame(
+                    crate::cli::export::write_selected_with_options(
                         board,
                         path,
                         "etcharion",
@@ -134,6 +140,7 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                         Some(board.origins.stencil_or_space()),
                         frame.as_ref(),
                         fiducials.as_ref(),
+                        &options,
                     )
                 }
                 etcharion_ui::ExportFormat::Odb => {
@@ -177,13 +184,16 @@ pub(super) fn export_hook() -> etcharion_ui::ExportHook {
                     if drills.is_empty() {
                         return Err("no drill layers on this board".to_owned());
                     }
-                    crate::cli::export::write_selected_at(
+                    crate::cli::export::write_selected_with_options(
                         board,
                         path,
                         "etcharion",
                         &drills,
                         Some(progress),
                         Some(board.origins.space()),
+                        None,
+                        None,
+                        &options,
                     )
                 }
             }

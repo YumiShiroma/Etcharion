@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use etcharion_model::Board;
 use etcharion_render::{BoardGpu, Scene};
+use serde::{Deserialize, Serialize};
 
 /// A format the export dialog can write.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,6 +27,122 @@ pub enum ExportFormat {
     Dxf,
 }
 
+/// Units a written file may use.
+///
+/// There is no separate inch choice: a file is either millimetres or mils, and
+/// mil is the inch form of the file with a mil grid for the figures. DXF carries
+/// mils as a unit of its own; Gerber and Excellon have only inches, so their
+/// writers convert.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExportUnits {
+    /// Millimetres.
+    #[default]
+    Mm,
+    /// Mils: the file is written in inches, the figures read in mils.
+    Mil,
+}
+
+/// How a Gerber package names its files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GerberNames {
+    /// After the layer's own name, as it was imported.
+    #[default]
+    AsIs,
+    /// Protel extensions: `.gtl`, `.gbl`, `.gts`, …
+    Protel,
+}
+
+/// Zero suppression of a fixed-format Excellon file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DrillZeros {
+    /// Decimal coordinates; zeros carry no meaning.
+    #[default]
+    Decimal,
+    /// Leading zeros written, fixed format.
+    Leading,
+    /// Trailing zeros written, fixed format.
+    Trailing,
+}
+
+/// Whether the plated and non-plated holes share one Excellon file.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DrillFiles {
+    /// One file per drill layer, as the board holds them.
+    #[default]
+    Separate,
+    /// One file with plated and non-plated sections.
+    Single,
+}
+
+/// How an oval hole is written.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DrillSlots {
+    /// A routed path (`G00`/`G01`).
+    #[default]
+    Routed,
+    /// A `G85` slot.
+    G85,
+}
+
+/// What each export format writes.
+///
+/// The defaults are the bytes the writers produced before the options existed,
+/// so a package written without touching the dialog stays where the golden
+/// tests pin it. Every field is defaulted on its own, so a file written by a
+/// later build that gains a key still opens here.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExportOptions {
+    /// How a Gerber package names its files.
+    #[serde(default)]
+    pub gerber_names: GerberNames,
+    /// Write the layer's X2 attributes beside polarity and the generator.
+    #[serde(default = "x2_on")]
+    pub x2_attributes: bool,
+    /// Units of the Gerber files.
+    #[serde(default)]
+    pub gerber_units: ExportUnits,
+    /// Units of the Excellon files.
+    #[serde(default)]
+    pub drill_units: ExportUnits,
+    /// Zero suppression of a fixed-format drill file.
+    #[serde(default)]
+    pub drill_zeros: DrillZeros,
+    /// One file per drill layer, or one for the whole board.
+    #[serde(default)]
+    pub drill_files: DrillFiles,
+    /// How an oval hole is written.
+    #[serde(default)]
+    pub drill_slots: DrillSlots,
+    /// Units of the DXF drawing.
+    #[serde(default)]
+    pub dxf_units: ExportUnits,
+}
+
+impl Default for ExportOptions {
+    fn default() -> Self {
+        Self {
+            gerber_names: GerberNames::AsIs,
+            x2_attributes: true,
+            gerber_units: ExportUnits::Mm,
+            drill_units: ExportUnits::Mm,
+            drill_zeros: DrillZeros::Decimal,
+            drill_files: DrillFiles::Separate,
+            drill_slots: DrillSlots::Routed,
+            dxf_units: ExportUnits::Mm,
+        }
+    }
+}
+
+/// Serde default for a switch that is on.
+fn x2_on() -> bool {
+    true
+}
+
 /// Writes a board to a path.
 ///
 /// The writers live in the application, which owns the parser crates; the
@@ -33,7 +150,8 @@ pub enum ExportFormat {
 /// arguments are the stencil frame and the fiducial layer, already placed on the
 /// stencil datum: the frame is tooling and the fiducials are board data, but
 /// both are written beside the paste rather than appended to the board the
-/// window opened, and only the stencil writer consumes them.
+/// window opened, and only the stencil writer consumes them. The options carry
+/// what the dialog and the CLI chose: units, names and the drill layout.
 pub type ExportHook = Arc<
     dyn Fn(
             &Board,
@@ -41,6 +159,7 @@ pub type ExportHook = Arc<
             Option<etcharion_model::Layer>,
             Option<etcharion_model::Layer>,
             ExportFormat,
+            ExportOptions,
             &std::path::Path,
             &crate::jobs::Progress,
         ) -> Result<usize, String>
