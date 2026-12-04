@@ -1226,3 +1226,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1166 | **done** — DXF writes millimetres or mils |
 | 0.0.1167 | **done** — the export CLI exposes every writer option as a flag |
 | 0.0.1168 | **done** — the export dialog shows the per-format options line |
+| 0.0.1169 | **done** — the export options are described in the format docs and the Help |

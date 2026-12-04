@@ -146,3 +146,19 @@ four counters agree, file for file, with a fabrication tool's own report:
 polyline into single segments reports 9 397 for `GTL` where the file has 2 156
 runs. Comparing totals across readers hides that; comparing flashes, arcs and
 regions does not.
+
+## Writer options
+
+The dialog and the CLI choose what the writer emits. The defaults are the bytes
+the golden fixtures pin; every other value is a separate path.
+
+| option | default | values | what changes |
+|---|---|---|---|
+| units | `mm` | `mm` / `mil` | `%MOMM` or `%MOIN`. A mil package is an inch file: the coordinates and the aperture sizes are inches, because `%ADD` carries the file's unit. `%ADD10C,0.039370*%` is a 1 mm tool in a mil file. |
+| precision | `4:6` | `4:4` / `4:5` / `4:6` | Four integer digits and four, five or six fractional ones (`%FSLAX44Y44` …). Coordinates are rounded to 0.1 µm, 0.01 µm or 1 nm; in inches the last digit is 1e-4, 1e-5 or 1e-6 in. Aperture sizes stay decimal millimetres (inches in a mil file). |
+| names | as the layer | as the layer / Protel | `as the layer` writes `<layer>.gbr`; `Protel` writes the canonical extension of the kind and side (`.gtl`, `.gbl`, `.gtp`, `.gm1`, …). |
+| X2 attributes | on | on / off | `off` drops the layer's informational `%TF` set and keeps `FilePolarity` and `GenerationSoftware`, which the writer adds itself. |
+
+A layer name that already ends in a Gerber function extension gives
+`<stem>-<function>.gbr` as the layer file, so `sample.GTP` becomes
+`sample-GTP.gbr` and no name carries a doubled `.gbr`.
