@@ -89,6 +89,13 @@ impl Shell {
         let sources = self.sources.clone();
         let panel = self.ui.documents.built_spec.clone();
         let film = self.ui.documents.film.clone();
+        // The panel travels as the board it was last built into; its numbers
+        // are frozen with it so the reopened settings card says the same.
+        let panel_board = self
+            .board_of(crate::documents::DocumentId::Panel)
+            .map(shared::SharedBoard::snapshot);
+        let panel_summary = self.editors.panel_build.summary.unwrap_or_default();
+        let panel_metrics = self.editors.panel_build.metrics;
         // Whichever document is parked, the stencil copy is the one this save
         // writes; while Stencil is in front it is the active board.
         let stencil = self
@@ -107,7 +114,14 @@ impl Shell {
             return false;
         }
         let started = self.write_board_in_background(source, move |board| {
-            etcharion_project::write_board_with_stencil(
+            let panel_write = panel_board
+                .as_ref()
+                .map(|board| etcharion_project::PanelWrite {
+                    board,
+                    summary: panel_summary,
+                    metrics: panel_metrics,
+                });
+            etcharion_project::write_board_with_documents(
                 &path,
                 &title,
                 &sources,
@@ -116,6 +130,7 @@ impl Shell {
                     panel: panel.as_ref(),
                     film: film.as_ref(),
                 },
+                panel_write,
                 stencil.as_deref(),
             )
             .map_err(|error| format!("save failed: {error}"))?;

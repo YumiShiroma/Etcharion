@@ -414,7 +414,14 @@ impl Shell {
         let stencil = self
             .board_of(crate::documents::DocumentId::Stencil)
             .map(shared::SharedBoard::snapshot);
-        etcharion_project::write_board_with_stencil(
+        let panel = self
+            .board_of(crate::documents::DocumentId::Panel)
+            .map(|panel| etcharion_project::PanelWrite {
+                board: panel,
+                summary: self.editors.panel_build.summary.unwrap_or_default(),
+                metrics: self.editors.panel_build.metrics,
+            });
+        etcharion_project::write_board_with_documents(
             path,
             &self.document_name(),
             &self.sources,
@@ -423,6 +430,7 @@ impl Shell {
                 panel: self.ui.documents.built_spec.as_ref(),
                 film: self.ui.documents.film.as_ref(),
             },
+            panel,
             stencil.as_deref(),
         )
         .map_err(|error| error.to_string())
@@ -479,6 +487,7 @@ impl Shell {
                 name,
                 sources,
                 panel_spec: None,
+                panel: None,
                 film: None,
                 stencil: None,
             },
@@ -498,13 +507,22 @@ impl Shell {
             name,
             sources,
             panel_spec,
+            panel: panel_document,
             film,
             stencil,
         } = opened;
         // The summary belongs to the board that was open, not the one arriving.
         self.editors.stencil = None;
         self.ui.documents.film = film;
-        let rebuilt = panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec));
+        // A stored panel is shown as it was built; an archive written before
+        // panels were stored still rebuilds it from the specification.
+        let rebuilt = match panel_document {
+            Some(document) => Some(crate::documents::RestoredPanel::from_document(
+                document,
+                panel_spec.clone().unwrap_or_default(),
+            )),
+            None => panel_spec.and_then(|spec| crate::documents::restored_panel(&board, spec)),
+        };
         self.frame.lit_pixels = gpu.verify(&self.render_state.device, &self.render_state.queue);
         self.frame.bounds = gpu.bounds();
         // The old fit belongs to the old board: the zoom label reads the new
@@ -569,21 +587,7 @@ impl Shell {
         self.nets = None;
         self.ui.netlist.clear();
         self.set_dfm(None);
-        if let Some(panel) = rebuilt {
-            self.ui.documents.panel = Some(shared::SharedBoard::new(panel.board));
-            // The settings follow the archive, so Build starts from the recipe
-            // that made the panel on screen rather than from the local layout.
-            self.editors.panel_spec = panel.spec.clone();
-            self.ui.documents.built_spec = Some(panel.spec);
-            self.ui.documents.panel_camera =
-                crate::documents::saved_camera(self.layout.panel_camera);
-            // The numbers are frozen with the build, exactly as after pressing
-            // Build: measuring the panel itself would array the array.
-            self.editors.panel_build.summary = Some(panel.summary);
-            self.editors.panel_build.metrics = panel.metrics;
-            self.ui.stencil_target =
-                crate::documents::resolve_target(self.layout.stencil_target, true);
-        }
+        self.install_restored_panel(rebuilt);
         self.rebuild_layers();
         self.apply_layer_visibility();
         // The net answers name objects of the board that just went away, and a
@@ -605,6 +609,24 @@ impl Shell {
         // An open Reports window belongs to the board that was in front; a
         // new project must replace its table, not just the canvas.
         self.refresh_open_report();
+    }
+
+    /// Parks a panel read from an archive and adopts the recipe that made it.
+    fn install_restored_panel(&mut self, panel: Option<crate::documents::RestoredPanel>) {
+        let Some(panel) = panel else {
+            return;
+        };
+        self.ui.documents.panel = Some(shared::SharedBoard::new(panel.board));
+        // The settings follow the archive, so Build starts from the recipe
+        // that made the panel on screen rather than from the local layout.
+        self.editors.panel_spec = panel.spec.clone();
+        self.ui.documents.built_spec = Some(panel.spec);
+        self.ui.documents.panel_camera = crate::documents::saved_camera(self.layout.panel_camera);
+        // The numbers are frozen with the build, exactly as after pressing
+        // Build: measuring the panel itself would array the array.
+        self.editors.panel_build.summary = Some(panel.summary);
+        self.editors.panel_build.metrics = panel.metrics;
+        self.ui.stencil_target = crate::documents::resolve_target(self.layout.stencil_target, true);
     }
 
     /// Loads one path.
@@ -665,15 +687,22 @@ impl Shell {
         let open = std::sync::Arc::clone(&self.open);
         // An import that adds to the open board carries it into the worker, so
         // the merge and the scene build both happen off the interface thread.
-        let base = merge.then(|| {
-            (
-                self.board.snapshot(),
-                self.document_name(),
-                // An import rewrites the source; the stencil copy is a
-                // document of its own and travels through unchanged.
-                self.board_of(crate::documents::DocumentId::Stencil)
-                    .map(shared::SharedBoard::snapshot),
-            )
+        let base = merge.then(|| crate::OpenBase {
+            board: self.board.snapshot(),
+            name: self.document_name(),
+            panel_spec: self.ui.documents.built_spec.clone(),
+            panel: self
+                .board_of(crate::documents::DocumentId::Panel)
+                .map(|board| etcharion_project::PanelDocument {
+                    board: (*board.snapshot()).clone(),
+                    summary: self.editors.panel_build.summary.unwrap_or_default(),
+                    metrics: self.editors.panel_build.metrics,
+                }),
+            // An import rewrites the source; the stencil copy is a document of
+            // its own and travels through unchanged.
+            stencil: self
+                .board_of(crate::documents::DocumentId::Stencil)
+                .map(shared::SharedBoard::snapshot),
         });
         let device = self.render_state.device.clone();
         let queue = self.render_state.queue.clone();

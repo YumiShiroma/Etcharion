@@ -1,6 +1,6 @@
 # 0010. Persist the panel as a specification, not as layers
 
-Status: accepted
+Status: superseded by [0017](0017-stored-panel.md)
 Date: 2026-11-09
 
 ## Context

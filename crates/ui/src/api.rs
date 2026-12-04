@@ -285,10 +285,29 @@ pub struct OpenedBoard {
     pub sources: Vec<etcharion_project::SourceFile>,
     /// Panel specification stored in the archive, if it had one.
     pub panel_spec: Option<etcharion_ops::PanelSpec>,
+    /// The stored panel board the archive carried, if it did.
+    pub panel: Option<etcharion_project::PanelDocument>,
     /// Film compensation the archive was written with, if it was.
     pub film: Option<etcharion_ops::FilmNote>,
     /// The stencil document the archive carried, if it did.
     pub stencil: Option<Board>,
+}
+
+/// What an import starts from: the open document and the copies it carries.
+///
+/// An import rewrites the source board; the panel, its specification and the
+/// stencil copy are documents of their own and travel through unchanged.
+pub struct OpenBase {
+    /// The board the import joins.
+    pub board: Arc<Board>,
+    /// Its display name.
+    pub name: String,
+    /// The panel specification, when the job has an array.
+    pub panel_spec: Option<etcharion_ops::PanelSpec>,
+    /// The stored panel board, when there is one.
+    pub panel: Option<etcharion_project::PanelDocument>,
+    /// The stencil copy, when there is one.
+    pub stencil: Option<Arc<Board>>,
 }
 
 /// Opens a path from the interface, supplied by the application.
@@ -296,10 +315,5 @@ pub struct OpenedBoard {
 /// The parsers live in `etcharion-app`; the interface must not know Gerber from
 /// ODB++, so the loader arrives as a function.
 pub type OpenHook = Arc<
-    dyn Fn(
-            &[std::path::PathBuf],
-            Option<(Arc<Board>, String, Option<Arc<Board>>)>,
-        ) -> Result<OpenedBoard, String>
-        + Send
-        + Sync,
+    dyn Fn(&[std::path::PathBuf], Option<OpenBase>) -> Result<OpenedBoard, String> + Send + Sync,
 >;

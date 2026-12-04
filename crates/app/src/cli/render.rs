@@ -118,23 +118,23 @@ pub(crate) fn view(args: &[String]) -> i32 {
         }
     };
     let open: etcharion_ui::OpenHook = std::sync::Arc::new(
-        |paths: &[std::path::PathBuf],
-         open: Option<(
-            std::sync::Arc<etcharion_model::Board>,
-            String,
-            Option<std::sync::Arc<etcharion_model::Board>>,
-        )>| {
+        |paths: &[std::path::PathBuf], open: Option<etcharion_ui::OpenBase>| {
             let mut loaded = crate::cli::load_many(paths)
                 .inspect_err(|error| etcharion_ui::startup::message("view: load", error))?;
-            if let Some((board, name, stencil)) = open {
-                loaded = crate::cli::merge_into((*board).clone(), name, loaded);
-                loaded.stencil = stencil.map(|stencil| (*stencil).clone());
+            if let Some(base) = open {
+                loaded = crate::cli::merge_into((*base.board).clone(), base.name, loaded);
+                // The derived documents are not part of the source the import
+                // rewrites; they travel with the job unchanged.
+                loaded.panel_spec = base.panel_spec;
+                loaded.panel = base.panel;
+                loaded.stencil = base.stencil.map(|stencil| (*stencil).clone());
             }
             Ok(etcharion_ui::OpenedBoard {
                 board: loaded.board,
                 name: loaded.board_name,
                 sources: loaded.sources,
                 panel_spec: loaded.panel_spec,
+                panel: loaded.panel,
                 film: loaded.film,
                 stencil: loaded.stencil,
             })

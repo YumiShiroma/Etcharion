@@ -174,6 +174,21 @@ pub(crate) struct RestoredPanel {
     pub(crate) metrics: Option<PanelMetrics>,
 }
 
+impl RestoredPanel {
+    /// Takes a panel exactly as the archive stored it.
+    pub(crate) fn from_document(
+        document: etcharion_project::PanelDocument,
+        spec: PanelSpec,
+    ) -> Self {
+        Self {
+            board: document.board,
+            spec,
+            summary: document.summary,
+            metrics: document.metrics,
+        }
+    }
+}
+
 /// Rebuilds a panel from a project archive, or nothing when the spec no longer
 /// describes a buildable panel.
 pub(crate) fn restored_panel(source: &Board, spec: PanelSpec) -> Option<RestoredPanel> {

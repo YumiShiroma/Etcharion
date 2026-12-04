@@ -330,7 +330,7 @@ impl Default for PanelSpec {
 }
 
 /// What a panel produced.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PanelSummary {
     /// Instances placed.
     pub instances: usize,
@@ -380,7 +380,7 @@ pub enum PanelError {
 }
 
 /// The panel's shape before it exists, for the settings panel's live numbers.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PanelMetrics {
     /// Instances the spec places.
     pub instances: usize,

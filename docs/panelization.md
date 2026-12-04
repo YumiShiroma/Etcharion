@@ -213,20 +213,24 @@ The board, the panel and the stencil job are three documents, not three states
 of one field:
 
 - **source** — the board as loaded and edited; CAM and DFM work on it;
-- **panel** — the last build, derived from a revision of the source; Panel mode
-  shows it and Stencil can target it with its own Target switch, Board or
-  Panel;
+- **panel** — the last build, stored in the project as the array it was, with
+  the specification beside it; Panel mode shows it and Stencil can target it
+  with its own Target switch, Board or Panel;
 - **stencil** — a copy taken from the target when Stencil is entered; its paste,
   openings, fiducials and drawings are edited there and stored in the project,
   and CAM and DFM never see them.
 
 Building a panel parks the source instead of replacing it: CAM still shows the
-board it was built from, and DFM never sees the flattened array. The panel
-remembers the source revision and the specification it was built from; if either
-changes, the result step says the panel is stale and Build refreshes it. Nothing
-rebuilds in the background — a parked document does no work until it is brought
-in front. The stencil copy is the same: choosing the other target starts it
-again from that document, and an undo stack travels with each one.
+board it was built from, and DFM never sees the flattened array. The archive
+stores the built array itself, so reopening a project shows exactly the panel
+that was on screen, even when the source changed afterwards; the specification
+is stored with it, so Build starts from the same recipe and refreshes the array.
+The panel remembers the source revision and the specification it was built from;
+if either changes in the session, the result step says the panel is stale and
+Build refreshes it. Nothing rebuilds in the background — a parked document does
+no work until it is brought in front. The stencil copy is the same: choosing the
+other target starts it again from that document, and an undo stack travels with
+each one.
 
 Each document keeps its own camera. Only the visible document is drawn: its GPU
 buffers are uploaded when it comes in front, and a parked document costs no

@@ -464,6 +464,7 @@ fn adding_an_import_keeps_the_open_board() {
         unknown_macros: 0,
         unsupported: 0,
         panel_spec: None,
+        panel: None,
         film: None,
         stencil: None,
     };

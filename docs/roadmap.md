@@ -1233,3 +1233,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1173 | **done** — the project instructions are in English with the export, datum and build rules |
 | 0.0.1174 | **done** — Stencil edits its own document, saved in the project and invisible to CAM and DFM |
 | 0.0.1175 | **done** — a damaged stencil document is dropped without losing the board |
+| 0.0.1176 | **done** — the panel reopens as the stored array, not a rebuild from the spec |
