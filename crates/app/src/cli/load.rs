@@ -342,22 +342,30 @@ fn apply_file_function(layer: &mut etcharion_model::Layer) {
     }
 }
 
-/// The layer name a file gives: its own name without the artwork extension.
+/// The layer name a file gives: its own name without a file extension.
 ///
-/// Only the format suffixes are dropped. Altium names a layer by its function
-/// extension (`sample.GTP`), so that dot is part of the name and stays; a
-/// trailing `.gbr`, `.drl` or `.txt` is the file's format and does not.
+/// A format suffix (`.gbr`, `.drl`, `.txt`) is dropped outright. A function
+/// suffix (`sample.GTP`, `panel.gm1`) names the layer, not the file, so it
+/// becomes a hyphenated part of the name: `sample-GTP`. The type still decides
+/// what the layer is, and two layers of one board keep distinct names without
+/// an extension-looking dot in them.
 fn layer_name(file_name: &str) -> String {
     let Some((stem, extension)) = file_name.rsplit_once('.') else {
         return file_name.to_owned();
     };
-    if matches!(
-        extension.to_ascii_lowercase().as_str(),
-        "gbr" | "drl" | "txt"
-    ) {
-        stem.to_owned()
+    let lower = extension.to_ascii_lowercase();
+    let stem = if matches!(lower.as_str(), "gbr" | "drl" | "txt") {
+        stem
     } else {
-        file_name.to_owned()
+        file_name
+    };
+    let Some((base, function)) = stem.rsplit_once('.') else {
+        return stem.to_owned();
+    };
+    if etcharion_gerber::is_gerber(&format!("layer.{function}")) {
+        format!("{base}-{function}")
+    } else {
+        stem.to_owned()
     }
 }
 
@@ -479,10 +487,6 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
         || "layer".to_owned(),
         |name| name.to_string_lossy().into_owned(),
     );
-    // The artwork extension is a file format, not part of the layer's name:
-    // `sample.GTP.gbr` is the GTP layer, and keeping the `.gbr` made the
-    // export write `sample.GTP.gbr.gbr` on the next run.
-    let layer_name = layer_name(&name);
 
     // The content decides, whatever the extension says: CAM350 numbers its
     // drill and Gerber output (`drl1`, `GRB_6`) past any table of names.
@@ -499,34 +503,42 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
         )));
     };
     if artwork == Artwork::Drill {
-        return Ok(match parse_drill(&layer_name, &bytes) {
-            Ok(parsed) => ParsedFile {
-                note: format!(
-                    "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
-                    parsed.layer.name,
-                    parsed.layer.len(),
-                    parsed.stats.tools,
-                    parsed.stats.hits,
-                    parsed.stats.slots,
-                ),
-                source: Some(SourceFile {
-                    member: format!("drills/{}", parsed.layer.name),
-                    name: parsed.layer.name.clone(),
-                    kind: etcharion_model::LayerKind::Drill,
-                    side: etcharion_model::LayerSide::None,
-                    bytes,
-                }),
-                layer: Some(parsed.layer),
-                unknown_macros: 0,
-                unsupported: 0,
-            },
+        return Ok(match parse_drill(&name, &bytes) {
+            Ok(mut parsed) => {
+                parsed.layer.name = layer_name(&name);
+                ParsedFile {
+                    note: format!(
+                        "  {:<48} {:>9} objects  {:>4} tools  {} hits, {} slots",
+                        parsed.layer.name,
+                        parsed.layer.len(),
+                        parsed.stats.tools,
+                        parsed.stats.hits,
+                        parsed.stats.slots,
+                    ),
+                    source: Some(SourceFile {
+                        member: format!("drills/{}", parsed.layer.name),
+                        name: parsed.layer.name.clone(),
+                        kind: etcharion_model::LayerKind::Drill,
+                        side: etcharion_model::LayerSide::None,
+                        bytes,
+                    }),
+                    layer: Some(parsed.layer),
+                    unknown_macros: 0,
+                    unsupported: 0,
+                }
+            }
             Err(error) => empty(format!("  {}: {error}", file.display())),
         });
     }
-    Ok(match parse(&layer_name, &bytes) {
+    Ok(match parse(&name, &bytes) {
         Ok(mut parsed) => {
             apply_file_function(&mut parsed.layer);
             apply_name_hint(&mut parsed.layer, &name);
+            // A `%LN` name in the file wins; the file's own name is only the
+            // fallback, and it loses the extension there.
+            if parsed.layer.name == name {
+                parsed.layer.name = layer_name(&name);
+            }
             ParsedFile {
                 note: format!(
                     "  {:<48} {:>9} objects  {:>4} apertures{}",
@@ -952,12 +964,14 @@ mod layer_name_tests {
 
     #[test]
     fn a_layer_is_named_without_its_artwork_extension() {
-        assert_eq!(layer_name("sample.GTP.gbr"), "sample.GTP");
+        assert_eq!(layer_name("sample.GTP.gbr"), "sample-GTP");
         assert_eq!(layer_name("Frame.GBR"), "Frame");
         assert_eq!(layer_name("drill.TXT"), "drill");
         assert_eq!(layer_name("max37-PTH.drl"), "max37-PTH");
-        // Altium's function extension is part of the name, not a format.
-        assert_eq!(layer_name("sample.GTP"), "sample.GTP");
+        // A function extension names the layer; it loses its dot.
+        assert_eq!(layer_name("sample.GTP"), "sample-GTP");
+        assert_eq!(layer_name("panel.gm1"), "panel-gm1");
+        assert_eq!(layer_name("sample.gtp.gbr"), "sample-gtp");
         assert_eq!(layer_name("outline"), "outline");
     }
 }
