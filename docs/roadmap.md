@@ -1225,3 +1225,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1165 | **done** — NC Drill writes one plated/non-plated file and G85 slots |
 | 0.0.1166 | **done** — DXF writes millimetres or mils |
 | 0.0.1167 | **done** — the export CLI exposes every writer option as a flag |
+| 0.0.1168 | **done** — the export dialog shows the per-format options line |

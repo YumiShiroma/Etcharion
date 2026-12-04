@@ -12,12 +12,14 @@ use super::export_paths::{
     Fault, default_file_name, export_path_for, fault_text, next_export_path, typed_fault,
 };
 mod cards;
+mod options;
 
 use cards::{
     FORMATS, GROUPS, Tri, export_selection, file_count, fit_selection, folder_destination,
     format_card, format_enabled, later_card, matches_query, per_layer, progress_units, run_enabled,
     switched_path, tri_box, tri_state, wrote_note,
 };
+use options::{files_group, names_group, precision_group, slots_group, units_group, zeros_group};
 
 /// The stable size of the export dialog: the format cards, the options line, the
 /// layer table and the destination open at 800 by 560, may be dragged down to
@@ -216,6 +218,7 @@ impl Shell {
                             .color(quiet),
                     );
                     self.export_format_cards(ui);
+                    self.export_options_row(ui);
                     ui.separator();
                     if per_layer(self.ui.export.format) {
                         self.export_layer_table(ui);
@@ -297,6 +300,51 @@ impl Shell {
             }
             self.ui.export.browse_open = false;
         }
+    }
+
+    /// The options line under the format cards.
+    ///
+    /// One quiet row of segmented choices, no cards: every value is a plain
+    /// word with the active one in the accent, and the group labels are the
+    /// same metadata size as the section headings.
+    fn export_options_row(&mut self, ui: &mut egui::Ui) {
+        let format = self.ui.export.format;
+        if !matches!(format, 0 | 3 | 4) {
+            return;
+        }
+        let localizer = &self.localizer;
+        let quiet = self.theme.text_tertiary();
+        let options = &mut self.layout.export_options;
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
+            ui.label(
+                egui::RichText::new(localizer.tr("export-options"))
+                    .size(9.5)
+                    .color(quiet),
+            );
+            ui.add_space(10.0);
+            match format {
+                0 => {
+                    units_group(ui, localizer, quiet, &mut options.gerber_units);
+                    ui.add_space(10.0);
+                    precision_group(ui, localizer, quiet, &mut options.gerber_precision);
+                    ui.add_space(10.0);
+                    names_group(ui, localizer, quiet, &mut options.gerber_names);
+                    ui.add_space(10.0);
+                    ui.checkbox(&mut options.x2_attributes, localizer.tr("export-x2"));
+                }
+                3 => {
+                    units_group(ui, localizer, quiet, &mut options.drill_units);
+                    ui.add_space(10.0);
+                    zeros_group(ui, localizer, quiet, &mut options.drill_zeros);
+                    ui.add_space(10.0);
+                    files_group(ui, localizer, quiet, &mut options.drill_files);
+                    ui.add_space(10.0);
+                    slots_group(ui, localizer, quiet, &mut options.drill_slots);
+                }
+                _ => units_group(ui, localizer, quiet, &mut options.dxf_units),
+            }
+        });
     }
 
     /// The board layers the stencil scope offers, or every layer otherwise.
@@ -726,6 +774,9 @@ impl Shell {
         frame: bool,
         fiducials: bool,
     ) -> usize {
+        if format_index == 3 && self.layout.export_options.drill_files == DrillFiles::Single {
+            return 1;
+        }
         let drills = self
             .board
             .layers
@@ -738,6 +789,11 @@ impl Shell {
     /// How many files the chosen format will write, with `frame` and the
     /// stencil's extra fiducial layer already decided.
     fn export_file_count(&self, frame: bool, fiducials: bool) -> usize {
+        if self.ui.export.format == 3
+            && self.layout.export_options.drill_files == DrillFiles::Single
+        {
+            return 1;
+        }
         let selected = self.ui.export.selected.iter().filter(|on| **on).count();
         let drills = self
             .board
