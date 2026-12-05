@@ -37,7 +37,14 @@ impl Shell {
             self.stencil_inspector(ui);
         }
         if self.mode == Mode::Panelize {
+            let built = self.editors.panel_build.summary.is_some();
             self.panel_inspector(ui);
+            // A built panel is the whole answer: the old object rows under the
+            // summary mixed two styles and made the card scroll. The object
+            // under the pointer is still named in the status line.
+            if built {
+                return;
+            }
         }
         if self.editors.component_selection.is_some() {
             self.component_inspector(ui);

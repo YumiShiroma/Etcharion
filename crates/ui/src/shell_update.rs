@@ -587,6 +587,7 @@ impl Shell {
                                 .max_width(right_width - 18.0)
                                 .auto_shrink([false, false])
                                 .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
                                     self.inspector_panel(ui);
                                 });
                         }
