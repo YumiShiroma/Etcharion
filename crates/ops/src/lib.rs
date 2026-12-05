@@ -31,7 +31,7 @@ pub use edit::{
     oversize_to_new_layer, place_flash, place_via, quick_part, rotate, rotate_many,
     set_aperture_shape, set_layer_colors, set_layer_properties, set_layer_type, set_net,
     set_net_voltage, set_object_aperture, set_object_polarity, set_width, translate,
-    translate_many, trim_line, trim_line_on, widen_many,
+    translate_many, trim_line, trim_line_on, trim_span_on, widen_many,
 };
 pub use fiducial::{
     FIDUCIAL_LAYER_NAME, FiducialReport, collect_fiducials, collect_fiducials_from_panel,

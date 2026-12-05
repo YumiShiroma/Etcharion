@@ -1238,3 +1238,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1178 | **done** — nets are extracted only on the DFM command, never on an edit |
 | 0.0.1179 | **done** — the pinned toolchain is Rust 1.100.1 |
 | 0.0.1180 | **done** — the stored panel is editable and every document keeps its own undo |
+| 0.0.1181 | **done** — Trim removes the clicked span between two crossings, the CAM way |

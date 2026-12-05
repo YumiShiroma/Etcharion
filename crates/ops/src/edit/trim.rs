@@ -97,8 +97,258 @@ pub fn trim_line_on(
             skipped,
         });
     }
-    let report = write_splits(board, history, splits, skipped);
+    let report = write_splits(board, history, splits, skipped, "trim line");
     Ok(report)
+}
+
+/// Removes the part of one trace or arc between its two bounding crossings.
+///
+/// The clicked point chooses the piece: the nearest intersection with a line
+/// object on a visible layer on each side of it becomes the new end, and the
+/// span between them is deleted. A piece with no crossing on one side is left
+/// alone; the interface says so rather than cutting to an arbitrary point.
+/// Regions keep their two-click slit; a flash has no centreline to trim.
+///
+/// # Errors
+///
+/// Returns [`EditError::InvalidCut`] when the layer or object does not exist
+/// or the object is not a trace or an arc.
+pub fn trim_span_on(
+    board: &mut Board,
+    history: &mut History,
+    layer: usize,
+    object: usize,
+    at: Point,
+    layers: &[usize],
+) -> Result<TrimReport, EditError> {
+    let Some(target) = board.layers.get(layer) else {
+        return Err(EditError::NoLayer(layer));
+    };
+    let Some(record) = target.objects.get(object) else {
+        return Err(EditError::NoObject { layer, object });
+    };
+    if !matches!(record.kind, ObjectKind::Trace | ObjectKind::Arc) {
+        return Err(EditError::InvalidCut);
+    }
+    let points = target.object_points(record);
+    if points.len() < 2 {
+        return Ok(TrimReport::default());
+    }
+    let Some(click) = along_of(points, at) else {
+        return Ok(TrimReport::default());
+    };
+    let mut bounds = Vec::new();
+    let Some(bounds_box) = target.object_bounds(record) else {
+        return Ok(TrimReport::default());
+    };
+    for (index, other) in board.layers.iter().enumerate() {
+        if !layers.contains(&index) {
+            continue;
+        }
+        for (object_index, other_object) in other.objects.iter().enumerate() {
+            if index == layer && object_index == object {
+                continue;
+            }
+            if !matches!(
+                other_object.kind,
+                ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region | ObjectKind::Polygon
+            ) {
+                continue;
+            }
+            let Some(box_of_other) = other.object_bounds(other_object) else {
+                continue;
+            };
+            if box_of_other.max().x.get() < bounds_box.min().x.get()
+                || box_of_other.min().x.get() > bounds_box.max().x.get()
+                || box_of_other.max().y.get() < bounds_box.min().y.get()
+                || box_of_other.min().y.get() > bounds_box.max().y.get()
+            {
+                continue;
+            }
+            let other_points = other.object_points(other_object);
+            for pair in points.windows(2) {
+                for other_pair in other_points.windows(2) {
+                    if let Some(t) =
+                        segment_parameter(pair[0], pair[1], other_pair[0], other_pair[1])
+                    {
+                        bounds.push(along_at(points, pair, t));
+                    }
+                }
+            }
+        }
+    }
+    // A click exactly on a crossing is not a span: the bounds must sit on
+    // either side of the point, not under it.
+    let margin = 1_000.0;
+    let left = bounds
+        .iter()
+        .copied()
+        .filter(|value| *value < click - margin)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let right = bounds
+        .iter()
+        .copied()
+        .filter(|value| *value > click + margin)
+        .fold(f64::INFINITY, f64::min);
+    if !left.is_finite() || !right.is_finite() {
+        return Ok(TrimReport::default());
+    }
+    let mut pieces = Vec::new();
+    let first = trim_until(points, left);
+    if first.len() >= 2 {
+        pieces.push(Piece {
+            points: first,
+            holes: Vec::new(),
+        });
+    }
+    let second = trim_from(points, right);
+    if second.len() >= 2 {
+        pieces.push(Piece {
+            points: second,
+            holes: Vec::new(),
+        });
+    }
+    if pieces.is_empty() {
+        return Ok(TrimReport::default());
+    }
+    let Some(before) = Snapshot::capture(target, object) else {
+        return Ok(TrimReport::default());
+    };
+    Ok(write_splits(
+        board,
+        history,
+        vec![Split {
+            layer,
+            object,
+            before,
+            pieces,
+        }],
+        0,
+        "trim segment",
+    ))
+}
+
+/// The distance in nanometres from the start of a polyline to `at`.
+fn along_of(points: &[Point], at: Point) -> Option<f64> {
+    let mut best: Option<(f64, f64)> = None;
+    let mut along = 0.0_f64;
+    for pair in points.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        let dx = (b.x.get() - a.x.get()) as f64;
+        let dy = (b.y.get() - a.y.get()) as f64;
+        let length = dx.hypot(dy);
+        if length <= 0.0 {
+            continue;
+        }
+        let t = (((at.x.get() - a.x.get()) as f64 * dx + (at.y.get() - a.y.get()) as f64 * dy)
+            / (length * length))
+            .clamp(0.0, 1.0);
+        let x = a.x.get() as f64 + dx * t;
+        let y = a.y.get() as f64 + dy * t;
+        let distance = (at.x.get() as f64 - x).powi(2) + (at.y.get() as f64 - y).powi(2);
+        if best.is_none_or(|(_, current)| distance < current) {
+            best = Some((along + length * t, distance));
+        }
+        along += length;
+    }
+    best.map(|(position, _)| position)
+}
+
+/// The distance from the start of the polyline to a crossing on `pair`.
+fn along_at(points: &[Point], pair: &[Point], t: f64) -> f64 {
+    debug_assert_eq!(pair.len(), 2);
+    let mut along = 0.0_f64;
+    for previous in points.windows(2) {
+        let dx = (previous[1].x.get() - previous[0].x.get()) as f64;
+        let dy = (previous[1].y.get() - previous[0].y.get()) as f64;
+        let length = dx.hypot(dy);
+        if previous[0] == pair[0] && previous[1] == pair[1] {
+            return along + length * t;
+        }
+        along += length;
+    }
+    along
+}
+
+/// The points from the start up to `along`.
+fn trim_until(points: &[Point], along: f64) -> Vec<Point> {
+    let mut kept = vec![points[0]];
+    let mut walked = 0.0_f64;
+    for pair in points.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        let dx = (b.x.get() - a.x.get()) as f64;
+        let dy = (b.y.get() - a.y.get()) as f64;
+        let length = dx.hypot(dy);
+        if length <= 0.0 {
+            continue;
+        }
+        if along <= walked + length {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            let cut = Point::new(
+                Nm::new((a.x.get() as f64 + dx * t).round() as i64),
+                Nm::new((a.y.get() as f64 + dy * t).round() as i64),
+            );
+            if kept.last() != Some(&cut) {
+                kept.push(cut);
+            }
+            return kept;
+        }
+        if kept.last() != Some(&b) {
+            kept.push(b);
+        }
+        walked += length;
+    }
+    kept
+}
+
+/// The points from `along` to the end.
+fn trim_from(points: &[Point], along: f64) -> Vec<Point> {
+    let mut walked = 0.0_f64;
+    let mut kept = Vec::new();
+    for pair in points.windows(2) {
+        let a = pair[0];
+        let b = pair[1];
+        let dx = (b.x.get() - a.x.get()) as f64;
+        let dy = (b.y.get() - a.y.get()) as f64;
+        let length = dx.hypot(dy);
+        if along <= walked + length {
+            let t = ((along - walked) / length).clamp(0.0, 1.0);
+            let cut = Point::new(
+                Nm::new((a.x.get() as f64 + dx * t).round() as i64),
+                Nm::new((a.y.get() as f64 + dy * t).round() as i64),
+            );
+            kept.push(cut);
+            if kept.last() != Some(&b) {
+                kept.push(b);
+            }
+            return kept;
+        }
+        walked += length;
+    }
+    kept
+}
+
+/// The parameter along `a..b` where it meets `c..d`, if the two segments cross.
+fn segment_parameter(a: Point, b: Point, c: Point, d: Point) -> Option<f64> {
+    let rx = (b.x.get() - a.x.get()) as f64;
+    let ry = (b.y.get() - a.y.get()) as f64;
+    let sx = (d.x.get() - c.x.get()) as f64;
+    let sy = (d.y.get() - c.y.get()) as f64;
+    let denominator = rx * sy - ry * sx;
+    if denominator.abs() < 1e-9 {
+        return None;
+    }
+    let qx = (c.x.get() - a.x.get()) as f64;
+    let qy = (c.y.get() - a.y.get()) as f64;
+    let t = (qx * sy - qy * sx) / denominator;
+    let u = (qx * ry - qy * rx) / denominator;
+    let epsilon = 1e-9;
+    if !(-epsilon..=1.0 + epsilon).contains(&t) || !(-epsilon..=1.0 + epsilon).contains(&u) {
+        return None;
+    }
+    Some(t.clamp(0.0, 1.0))
 }
 
 /// Walks the chosen layers and returns each object the line divides.
@@ -197,6 +447,7 @@ fn write_splits(
     history: &mut History,
     splits: Vec<Split>,
     skipped: usize,
+    label: &str,
 ) -> TrimReport {
     let mut base_len: Vec<(usize, usize)> = Vec::new();
     for split in &splits {
@@ -248,7 +499,7 @@ fn write_splits(
     }
     let objects = changes.len();
     history.push(Commit {
-        label: "trim line".to_owned(),
+        label: label.to_owned(),
         changes,
         base_len,
         added,
@@ -287,6 +538,86 @@ mod tests {
 
     fn points_of(layer: &Layer, index: usize) -> Vec<Point> {
         layer.object_points(&layer.objects[index]).to_vec()
+    }
+
+    #[test]
+    fn a_clicked_span_between_two_guides_is_removed() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        trace(&mut layer, 5_000_000);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(3_000_000, 0), point(3_000_000, 10_000_000)],
+            &[],
+        );
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(7_000_000, 0), point(7_000_000, 10_000_000)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(8);
+        let report = trim_span_on(
+            &mut board,
+            &mut history,
+            0,
+            0,
+            point(5_000_000, 5_000_000),
+            &[0],
+        )
+        .expect("trim span");
+        assert_eq!(report.objects, 1);
+        assert_eq!(report.pieces, 2, "the middle became two ends");
+        assert_eq!(
+            board.layers[0].objects.len(),
+            4,
+            "three objects became four"
+        );
+        assert_eq!(history.depth(), 1, "one span is one undo step");
+        let ends = points_of(&board.layers[0], 0);
+        assert_eq!(ends[0], point(0, 5_000_000));
+        assert_eq!(*ends.last().expect("an end"), point(3_000_000, 5_000_000));
+        let rest = points_of(&board.layers[0], 3);
+        assert_eq!(rest[0], point(7_000_000, 5_000_000));
+        assert_eq!(*rest.last().expect("an end"), point(10_000_000, 5_000_000));
+
+        history.undo(&mut board).expect("undo");
+        assert_eq!(board.layers[0].objects.len(), 3);
+        assert_eq!(
+            points_of(&board.layers[0], 0),
+            [point(0, 5_000_000), point(10_000_000, 5_000_000)]
+        );
+    }
+
+    #[test]
+    fn a_span_needs_a_crossing_on_both_sides() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        trace(&mut layer, 5_000_000);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(3_000_000, 0), point(3_000_000, 10_000_000)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(8);
+        let report = trim_span_on(
+            &mut board,
+            &mut history,
+            0,
+            0,
+            point(5_000_000, 5_000_000),
+            &[0],
+        )
+        .expect("trim span");
+        assert_eq!(report, TrimReport::default());
+        assert_eq!(history.depth(), 0, "nothing was recorded");
     }
 
     #[test]

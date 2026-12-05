@@ -194,13 +194,15 @@ run at once either: choosing it drops that selection, arms the command, and
 waits for the objects the operator picks next. Net and Via are commands like the
 rest — they collect what they need from clicks instead of reading whatever was
 highlighted before them. `Trim` is one tool with two modes, chosen on its
-parameter strip as `Object | Line`. `Object` collects one trace, arc or region,
-refuses a flash at the click with the cut's wording, and opens the same cut form
-on the right button: the position is typed from the trace's start, the gap
-defaults to 0.2 mm, and a region takes its two ends from the clicks instead.
-`Line` collects no object at all: its two clicks are the ends of the line, the
-crossings are marked while the pointer moves, and the right button cuts every
-visible trace, arc and region the segment crosses in one undo step. DFM starts
+parameter strip as `Object | Line`. `Object` is the CAM trim: a click removes
+the part of a trace or arc between its two nearest crossings with other visible
+line objects, in one undo step, and the ends stay on the crossings. A piece
+without a crossing on both sides opens the `Cut trace` form, where a gap can be
+placed by position; a region keeps its two-click slit in `Cut region`; a flash
+is refused with the cut's wording. `Line` collects no object at all: its two
+clicks are the ends of the line, the crossings are marked while the pointer
+moves, and the right button cuts every visible trace, arc and region the segment
+crosses in one undo step. DFM starts
 in `Object`, CAM, Panel and Stencil in `Line`; switching modes drops the clicks
 and the picked object, and `Esc` leaves either gesture without changing the
 board.

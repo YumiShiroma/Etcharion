@@ -250,6 +250,18 @@ impl Shell {
             }
             return true;
         }
+        // Object mode is the CAM trim: a left click deletes the piece between
+        // the two nearest crossings, and the right button leaves the tool.
+        if self.pending == Some(Pending::Trim(TrimMode::Object)) && !self.ui.trim_object.open {
+            if secondary {
+                self.pending = None;
+                self.leave_trim_object();
+                self.refresh_overlay();
+            } else {
+                self.trim_span_at(world);
+            }
+            return true;
+        }
         // The object mode's region cut owns both buttons while it waits for
         // its two ends: the left click marks one, the right one leaves.
         if self.ui.trim_object.armed {

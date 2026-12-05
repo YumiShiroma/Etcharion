@@ -104,6 +104,80 @@ impl Shell {
         self.refresh_overlay();
     }
 
+    /// Removes the part of the trace under `world` between its two crossings.
+    ///
+    /// This is the CAM trim gesture: a click on a piece bounded by other line
+    /// objects deletes that piece, leaving the ends on the crossings. A region
+    /// keeps its two-click slit. The tool stays armed so the next segment can
+    /// be trimmed without another command.
+    pub(crate) fn trim_span_at(&mut self, world: [f32; 2]) {
+        let point = Point::new(
+            Nm::new((world[0] * 1_000_000.0) as i64),
+            Nm::new((world[1] * 1_000_000.0) as i64),
+        );
+        let hits = self.pick_hits(world);
+        let Some(hit) = hits.iter().copied().find(|hit| {
+            self.board
+                .layers
+                .get(hit.layer)
+                .and_then(|layer| layer.objects.get(hit.object))
+                .is_some_and(|object| {
+                    matches!(
+                        object.kind,
+                        ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
+                    )
+                })
+        }) else {
+            self.saved = Some(self.localizer.tr("cut-needs-trace"));
+            return;
+        };
+        let Some(object) = self
+            .board
+            .layers
+            .get(hit.layer)
+            .and_then(|layer| layer.objects.get(hit.object))
+        else {
+            return;
+        };
+        if object.kind == ObjectKind::Region {
+            self.cut_at_click(world);
+            return;
+        }
+        let visible = self.visible_flags();
+        let layers: Vec<usize> = visible
+            .iter()
+            .enumerate()
+            .filter(|(_, shown)| **shown)
+            .map(|(index, _)| index)
+            .collect();
+        match etcharion_ops::trim_span_on(
+            &mut self.board,
+            &mut self.history,
+            hit.layer,
+            hit.object,
+            point,
+            &layers,
+        ) {
+            Ok(report) if report.changed() => {
+                self.selection = None;
+                self.multi_selection.clear();
+                self.rebuild();
+                self.saved = Some(format!(
+                    "{} {}",
+                    report.pieces,
+                    self.localizer.tr("trim-pieces")
+                ));
+            }
+            Ok(_) => {
+                // No piece is bounded on both sides; the typed cut still has
+                // a use, so the form opens on the same trace.
+                self.saved = Some(self.localizer.tr("trim-needs-bounds"));
+                self.cut_at_click(world);
+            }
+            Err(error) => self.saved = Some(self.edit_error_text(&error)),
+        }
+    }
+
     /// Opens the dialog on the trace under `world`, at the nearest point.
     pub(crate) fn cut_at_click(&mut self, world: [f32; 2]) {
         if self.ui.trim_object.region_ready && self.ui.trim_object.pending.is_none() {

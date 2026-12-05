@@ -122,6 +122,9 @@ impl Shell {
         if pending == Pending::Trim(TrimMode::Line) {
             return self.trim_prompt();
         }
+        if pending == Pending::Trim(TrimMode::Object) {
+            return self.localizer.tr("trim-segment-prompt");
+        }
         let count = if pending == Pending::DeletePart {
             self.editors.part_picks.len()
         } else if crate::commands::uses_filtered(pending) {
