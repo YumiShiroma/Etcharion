@@ -257,15 +257,13 @@ impl Shell {
                 // made while the worker ran is deeper and stays unsaved.
                 if let Some(depth) = saved_history {
                     self.files.saved_history = depth;
-                    // The stencil document was written by the same save; the
-                    // stashed stack belongs to a document that cannot change
-                    // while it is parked, so its depth is current.
-                    self.ui.documents.stashed_saved = self
-                        .ui
-                        .documents
-                        .stashed_history
-                        .as_ref()
-                        .map_or(0, etcharion_ops::History::depth);
+                    // The panel and stencil were written by the same save; a
+                    // parked document cannot change while it is parked, so its
+                    // depth is current.
+                    for (slot, history) in self.ui.documents.parked_histories.iter().enumerate() {
+                        self.ui.documents.parked_saved[slot] =
+                            history.as_ref().map_or(0, etcharion_ops::History::depth);
+                    }
                 }
                 match crate::unsaved::write_finished(Ok(()), then) {
                     Ok(crate::unsaved::Next::Close) => self.close_now(ctx),

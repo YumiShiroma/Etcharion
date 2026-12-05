@@ -71,40 +71,9 @@ impl Shell {
                     self.set_mode(mode);
                 }
 
-                self.panel_badge(ui);
                 self.dfm_badge(ui);
             });
         });
-    }
-
-    /// The panel chip: the derived document says so, and clicking leaves it.
-    pub(crate) fn panel_badge(&mut self, ui: &mut egui::Ui) {
-        if !crate::documents::panel_in_front(self.ui.documents.active) {
-            return;
-        }
-        let label = self.localizer.tr("panel-read-only");
-        // The chip's tooltip says the same thing every frame; format it once
-        // and hand it to the response rather than rebuilding it in the row.
-        let hint = self.localizer.tr("panel-source-edit");
-        let response = crate::widgets::bordered_button(
-            ui,
-            egui::Button::new(
-                egui::RichText::new(label)
-                    .size(9.5)
-                    .monospace()
-                    .color(self.theme.warn()),
-            )
-            .fill(egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 20))
-            .min_size(egui::vec2(0.0, 22.0)),
-            egui::Stroke::new(
-                1.0,
-                egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
-            ),
-            4,
-        );
-        if response.on_hover_text(hint).clicked() {
-            self.switch_document(crate::documents::DocumentId::Source);
-        }
     }
 
     /// The DFM chip: warning count when a report exists, a quiet label before.
@@ -226,18 +195,8 @@ impl Shell {
 
     /// The three placement tools of the specification.
     fn add_menu(&mut self, ui: &mut egui::Ui) {
-        // The built panel is derived and rebuilt, so a placement writing it
-        // would vanish. The rows stay visible and say why, like every other
-        // panel refusal, instead of arming a tool whose click is refused.
-        let panel = crate::documents::panel_in_front(self.ui.documents.active);
-        let enabled = placement::available(self.mode) && !panel;
-        let hint = |self_: &Self, key: &str| {
-            if panel {
-                self_.localizer.tr("panel-source-edit")
-            } else {
-                self_.localizer.tr(key)
-            }
-        };
+        let enabled = placement::available(self.mode);
+        let hint = |self_: &Self, key: &str| self_.localizer.tr(key);
         if ui
             .add_enabled(
                 enabled,

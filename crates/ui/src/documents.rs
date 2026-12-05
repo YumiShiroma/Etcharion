@@ -1,8 +1,8 @@
-//! The boards the shell can show: the source and the panel built from it.
+//! The boards the shell can show: the source, the panel and the stencil job.
 //!
-//! CAM, DFM and Stencil work on the source. Panel has its own board, built as a
-//! derived document; the source is parked, not replaced, so an edit in CAM is
-//! still the edit the panel was made from.
+//! CAM and DFM work on the source. Panel and Stencil are stored documents of
+//! their own: each has a board, a view, an undo stack and a saved depth, and a
+//! switch parks the one in front instead of replacing it.
 
 use crate::*;
 
@@ -18,6 +18,17 @@ pub(crate) enum DocumentId {
     Panel,
     /// The stencil job, saved with the project and hidden from CAM and DFM.
     Stencil,
+}
+
+impl DocumentId {
+    /// The slot this document owns in the parked-history table.
+    pub(crate) const fn slot(self) -> usize {
+        match self {
+            Self::Source => 0,
+            Self::Panel => 1,
+            Self::Stencil => 2,
+        }
+    }
 }
 
 /// Whether the derived panel is the document in front.
@@ -77,15 +88,14 @@ pub(crate) struct Documents {
     pub(crate) panel: Option<shared::SharedBoard>,
     /// The stencil document, saved with the project and never shown in CAM.
     pub(crate) stencil: Option<shared::SharedBoard>,
-    /// The undo history of the document that is not in front, while either
-    /// the stencil job or the board it was copied from is on screen.
+    /// The undo history of each document that is not in front, by slot.
     ///
-    /// The stencil document has its own steps: undoing a CAM edit while the
-    /// stencil is in front would replay it on the wrong board, and the other
-    /// way round.
-    pub(crate) stashed_history: Option<etcharion_ops::History>,
-    /// The depth `stashed_history` was last saved at.
-    pub(crate) stashed_saved: usize,
+    /// Each document has its own steps: undoing a CAM edit while the panel or
+    /// the stencil is in front would replay it on the wrong board, and the
+    /// other way round.
+    pub(crate) parked_histories: [Option<etcharion_ops::History>; 3],
+    /// The depth each parked history was last saved at, by slot.
+    pub(crate) parked_saved: [usize; 3],
     /// Revision of the source the parked panel was built from.
     pub(crate) panel_revision: u64,
     /// The specification the parked panel was built from.
@@ -310,23 +320,10 @@ impl Shell {
         let Some(next) = next else {
             return;
         };
-        // Crossing the stencil boundary swaps the undo stack, so a step taken
-        // on the board is never replayed on the stencil document.
-        if target == DocumentId::Stencil || self.ui.documents.active == DocumentId::Stencil {
-            let other = self
-                .ui
-                .documents
-                .stashed_history
-                .take()
-                .unwrap_or_else(|| etcharion_ops::History::new(100));
-            let leaving = std::mem::replace(&mut self.history, other);
-            self.ui.documents.stashed_history = Some(leaving);
-            let saved = std::mem::replace(
-                &mut self.files.saved_history,
-                self.ui.documents.stashed_saved,
-            );
-            self.ui.documents.stashed_saved = saved;
-        }
+        // Every document owns its undo stack: a step taken on the board is
+        // never replayed on the panel or the stencil copy, and the other way
+        // round.
+        self.swap_document_history(target);
         // A paste summary names apertures of the document that was in front.
         self.editors.stencil = None;
         // A tab tool belongs to the panel and stages its edit in the
@@ -407,6 +404,27 @@ impl Shell {
         self.refresh_open_report();
     }
 
+    /// Parks the active history and brings the target's stack forward.
+    fn swap_document_history(&mut self, target: DocumentId) {
+        let leaving = self.ui.documents.active.slot();
+        let entering = target.slot();
+        if leaving == entering {
+            return;
+        }
+        let saved = std::mem::replace(
+            &mut self.files.saved_history,
+            self.ui.documents.parked_saved[entering],
+        );
+        self.ui.documents.parked_saved[leaving] = saved;
+        let history = std::mem::replace(
+            &mut self.history,
+            self.ui.documents.parked_histories[entering]
+                .take()
+                .unwrap_or_else(|| etcharion_ops::History::new(100)),
+        );
+        self.ui.documents.parked_histories[leaving] = Some(history);
+    }
+
     /// The parked or active board of one document.
     pub(crate) fn board_of(&self, id: DocumentId) -> Option<&shared::SharedBoard> {
         if self.ui.documents.active == id {
@@ -475,9 +493,10 @@ impl Shell {
             self.frame.needs_fit = true;
         } else {
             self.ui.documents.stencil = Some(fresh);
-            if self.ui.documents.stashed_history.is_some() {
-                self.ui.documents.stashed_history = Some(etcharion_ops::History::new(100));
-                self.ui.documents.stashed_saved = usize::MAX;
+            let slot = DocumentId::Stencil.slot();
+            if self.ui.documents.parked_histories[slot].is_some() {
+                self.ui.documents.parked_histories[slot] = Some(etcharion_ops::History::new(100));
+                self.ui.documents.parked_saved[slot] = usize::MAX;
             }
         }
     }
@@ -490,35 +509,17 @@ impl Shell {
         self.ui.documents.panel.is_some() || panel_in_front(self.ui.documents.active)
     }
 
-    /// Parks the active source view before the panel takes its place.
-    pub(crate) fn cache_source_view(&mut self) {
-        let view = ViewSnapshot::take(self);
-        self.ui.documents.source_view = Some(view);
+    /// Whether an edit must be refused on the document in front.
+    ///
+    /// The panel is a stored document now: an edit is written with the project
+    /// and stays until Build replaces the array, so nothing is refused. The
+    /// call sites stay because a result that cannot be edited would answer
+    /// here again.
+    pub(crate) const fn panel_read_only(&self) -> bool {
+        false
     }
 
     /// Chooses the document Stencil works on and shows it at once.
-    /// Refuses a command while the panel is in front.
-    ///
-    /// The panel is built from the source and rebuilt on every Build, so an
-    /// edit made on it would vanish without a trace. Commands that write the
-    /// board ask this first; the status line says where the edit belongs.
-    pub(crate) fn panel_read_only(&mut self) -> bool {
-        if !panel_in_front(self.ui.documents.active) {
-            return false;
-        }
-        self.saved = Some(self.localizer.tr("panel-source-edit"));
-        true
-    }
-
-    /// Refuses a datum edit on the panel, naming who owns the datum.
-    pub(crate) fn panel_datum_read_only(&mut self) -> bool {
-        if !panel_in_front(self.ui.documents.active) {
-            return false;
-        }
-        self.saved = Some(self.localizer.tr("datum-panel-read-only"));
-        true
-    }
-
     pub(crate) fn set_stencil_target(&mut self, target: StencilTarget) {
         if target == StencilTarget::Panel && !self.has_panel() {
             return;
@@ -607,21 +608,19 @@ impl PanelReset {
     }
 }
 
-/// Writes a datum unless the panel is in front.
+/// Writes a datum into the document in front.
 ///
-/// The panel is derived and rebuilt from the source, so a datum edit made on it
-/// moves the marker only until the next Build drops it. Both entry points — the
-/// pending point on the canvas and the Datum dialog's Apply and Clear — go
-/// through here; `false` means the datum was left alone.
+/// The panel and the stencil are stored documents of their own, so each keeps
+/// the origin its build or its operator set until Build replaces the array.
+/// Both entry points — the pending point on the canvas and the Datum dialog's
+/// Apply and Clear — go through here; `false` means the datum was left alone.
 pub(crate) fn write_datum(
     board: &mut Board,
     active: DocumentId,
     kind: OriginKind,
     point: Option<Point>,
 ) -> bool {
-    if panel_in_front(active) {
-        return false;
-    }
+    let _ = active;
     board.origins.set(kind, point);
     true
 }
@@ -642,43 +641,46 @@ mod tests {
             "a switch away from the panel must still cancel its tool"
         );
         let mut board = Board::new();
-        let point = Some(Point::new(Nm::new(1_000_000), Nm::new(2_000_000)));
-        assert!(
-            !write_datum(&mut board, DocumentId::Panel, OriginKind::Space, point),
-            "the datum was written on the panel"
-        );
+        let point = Point::new(Nm::new(1_000_000), Nm::new(2_000_000));
+        assert!(write_datum(
+            &mut board,
+            DocumentId::Panel,
+            OriginKind::Space,
+            Some(point)
+        ));
+        assert_eq!(board.origins.space(), point);
         assert!(write_datum(
             &mut board,
             DocumentId::Source,
             OriginKind::Space,
-            point
+            Some(point)
         ));
     }
 
     #[test]
-    fn a_datum_edit_on_a_built_panel_is_refused() {
+    fn a_datum_edit_on_a_stored_panel_is_accepted() {
         let mut board = Board::new();
         let set = Point::new(Nm::new(1_000_000), Nm::new(2_000_000));
         let other = Point::new(Nm::new(3_000_000), Nm::new(4_000_000));
         board.origins.set(OriginKind::Stencil, Some(set));
 
         // The canvas entry point: a pending datum point.
-        assert!(!write_datum(
+        assert!(write_datum(
             &mut board,
             DocumentId::Panel,
             OriginKind::Stencil,
             Some(other)
         ));
-        assert_eq!(board.origins.stencil(), Some(set), "the marker moved");
+        assert_eq!(board.origins.stencil(), Some(other));
 
         // The dialog entry point: Clear.
-        assert!(!write_datum(
+        assert!(write_datum(
             &mut board,
             DocumentId::Panel,
             OriginKind::Stencil,
             None
         ));
-        assert_eq!(board.origins.stencil(), Some(set), "the datum was cleared");
+        assert_eq!(board.origins.stencil(), None, "the datum was not cleared");
 
         // The source still accepts the same edit.
         assert!(write_datum(

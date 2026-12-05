@@ -143,24 +143,6 @@ impl Shell {
     /// Draws one entry and, on a click, runs it.
     fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
         if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
-            if let Some(key) = self.ribbon_refusal(action) {
-                // A submenu that cannot act is a dead list; grey its icon and
-                // name the reason instead of opening it.
-                let theme = self.theme;
-                let label = self.localizer.tr(action.label_key());
-                let hint = self.localizer.tr(key);
-                let _ = icon_button(
-                    ui,
-                    theme,
-                    &self.icons,
-                    action.icon(),
-                    &label,
-                    &hint,
-                    false,
-                    false,
-                );
-                return;
-            }
             self.cam_menu(
                 ui,
                 action.icon(),
@@ -177,13 +159,9 @@ impl Shell {
         let active = self.ribbon_active(action);
         let theme = self.theme;
         let label = self.localizer.tr(action.label_key());
-        let hint = match self.ribbon_refusal(action) {
-            // A greyed row says why it cannot act instead of looking dead.
-            Some(key) => self.localizer.tr(key),
-            None => match action {
-                RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
-                _ => self.shortcut_hint_or_blank(action.shortcut()),
-            },
+        let hint = match action {
+            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
+            _ => self.shortcut_hint_or_blank(action.shortcut()),
         };
         if !icon_button(
             ui,
@@ -201,20 +179,11 @@ impl Shell {
     }
 
     fn ribbon_enabled(&self, action: RibbonAction) -> bool {
-        if self.ribbon_refusal(action).is_some() {
-            return false;
-        }
         match action {
             RibbonAction::Tool(tool) => self.tool_enabled(tool),
             RibbonAction::Measure => windows::measure_available(self.mode),
             _ => true,
         }
-    }
-
-    /// The reason a ribbon row cannot act on the document in front.
-    fn ribbon_refusal(&self, action: RibbonAction) -> Option<&'static str> {
-        let panel = crate::documents::panel_in_front(self.ui.documents.active);
-        panel_refusal(action, panel)
     }
 
     fn ribbon_active(&self, action: RibbonAction) -> bool {
@@ -329,30 +298,6 @@ impl Shell {
             _ => tool_armed(tool, self.armed()),
         }
     }
-}
-
-/// The reason a ribbon row is refused on the panel, if it is.
-///
-/// Copy, Mirror, Move, Align, Trim and Add placement edit the source board;
-/// the built panel is derived and rebuilt, so a row that would write it is
-/// disabled with the same sentence the other panel refusals print. Rotate and
-/// Delete are not refused: they arm the panel's own tab tools.
-pub(crate) fn panel_refusal(action: RibbonAction, panel: bool) -> Option<&'static str> {
-    if !panel {
-        return None;
-    }
-    let source_edit = match action {
-        RibbonAction::Copy
-        | RibbonAction::Mirror
-        | RibbonAction::Align
-        | RibbonAction::Oversize
-        | RibbonAction::QuickPart => true,
-        RibbonAction::Tool(tool) => {
-            tool.edits_board() && !matches!(tool, Tool::Undo | Tool::Redo | Tool::Delete)
-        }
-        _ => false,
-    };
-    source_edit.then_some("panel-source-edit")
 }
 
 /// Whether a tool is the one owner of the next click.
@@ -733,30 +678,6 @@ mod tests {
             RibbonAction::Tool(Tool::Move),
             Some(Armed::Panel(crate::panels::PanelTool::Rotate))
         ));
-    }
-
-    #[test]
-    fn the_panel_refuses_the_source_edits_with_a_reason() {
-        for action in [
-            RibbonAction::Copy,
-            RibbonAction::Mirror,
-            RibbonAction::Align,
-            RibbonAction::Oversize,
-            RibbonAction::QuickPart,
-            RibbonAction::Tool(Tool::Move),
-            RibbonAction::Tool(Tool::Trim),
-            RibbonAction::Tool(Tool::Apply),
-        ] {
-            assert_eq!(
-                panel_refusal(action, true),
-                Some("panel-source-edit"),
-                "{action:?} looked enabled on the panel"
-            );
-            assert_eq!(panel_refusal(action, false), None, "{action:?}");
-        }
-        // Rotate and Delete arm the panel's own tab tools, so they stay live.
-        assert_eq!(panel_refusal(RibbonAction::Rotate, true), None);
-        assert_eq!(panel_refusal(RibbonAction::Tool(Tool::Delete), true), None);
     }
 
     #[test]

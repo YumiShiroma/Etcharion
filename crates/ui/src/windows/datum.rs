@@ -73,9 +73,7 @@ impl Shell {
             if kind == OriginKind::Stencil {
                 if self.board.origins.stencil().is_some() {
                     ui.label(self.localizer.tr("datum-clear-hint"));
-                    if ui.button(self.localizer.tr("datum-clear")).clicked()
-                        && !self.panel_datum_read_only()
-                    {
+                    if ui.button(self.localizer.tr("datum-clear")).clicked() {
                         crate::documents::write_datum(
                             &mut self.board,
                             self.ui.documents.active,
@@ -107,16 +105,14 @@ impl Shell {
                     Nm::new(((pick[0] - self.origins_ui.x_mm) * 1_000_000.0) as i64),
                     Nm::new(((pick[1] - self.origins_ui.y_mm) * 1_000_000.0) as i64),
                 );
-                if !self.panel_datum_read_only() {
-                    crate::documents::write_datum(
-                        &mut self.board,
-                        self.ui.documents.active,
-                        kind,
-                        Some(point),
-                    );
-                    self.refresh_overlay();
-                    self.origins_ui.show = false;
-                }
+                crate::documents::write_datum(
+                    &mut self.board,
+                    self.ui.documents.active,
+                    kind,
+                    Some(point),
+                );
+                self.refresh_overlay();
+                self.origins_ui.show = false;
             }
         });
         let keep = keep_window_rect(

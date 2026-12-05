@@ -484,17 +484,13 @@ impl Shell {
 
     /// Undo in the panel restores a tab step; elsewhere it is the board history.
     pub(crate) fn undo_last(&mut self) {
-        if crate::documents::panel_in_front(self.ui.documents.active) {
-            if self
+        if crate::documents::panel_in_front(self.ui.documents.active)
+            && self
                 .history
                 .undo_tabs(&mut self.board, &mut self.editors.panel_spec)
                 .is_some()
-            {
-                self.finish_tab_edit();
-            }
-            return;
-        }
-        if self.panel_read_only() {
+        {
+            self.finish_tab_edit();
             return;
         }
         if self.history.undo(&mut self.board).is_some() {
@@ -504,17 +500,13 @@ impl Shell {
 
     /// Redo in the panel restores a tab step; elsewhere it is the board history.
     pub(crate) fn redo_last(&mut self) {
-        if crate::documents::panel_in_front(self.ui.documents.active) {
-            if self
+        if crate::documents::panel_in_front(self.ui.documents.active)
+            && self
                 .history
                 .redo_tabs(&mut self.board, &mut self.editors.panel_spec)
                 .is_some()
-            {
-                self.finish_tab_edit();
-            }
-            return;
-        }
-        if self.panel_read_only() {
+        {
+            self.finish_tab_edit();
             return;
         }
         if self.history.redo(&mut self.board).is_some() {

@@ -194,17 +194,23 @@ impl Shell {
     pub(crate) fn board_dirty(&self) -> bool {
         let current =
             crate::unsaved::board_is_dirty(self.history.depth(), self.files.saved_history);
-        // The stencil document travels in the same project, so its unsaved
-        // edits keep the project dirty even while the board is in front.
-        let stashed = self
-            .ui
-            .documents
-            .stashed_history
-            .as_ref()
-            .is_some_and(|history| {
-                crate::unsaved::board_is_dirty(history.depth(), self.ui.documents.stashed_saved)
-            });
-        current || stashed
+        // The panel and the stencil travel in the same project, so their
+        // unsaved edits keep it dirty even while another document is in front.
+        let parked =
+            self.ui
+                .documents
+                .parked_histories
+                .iter()
+                .enumerate()
+                .any(|(slot, history)| {
+                    history.as_ref().is_some_and(|history| {
+                        crate::unsaved::board_is_dirty(
+                            history.depth(),
+                            self.ui.documents.parked_saved[slot],
+                        )
+                    })
+                });
+        current || parked
     }
 
     /// Handles the window manager's close button.

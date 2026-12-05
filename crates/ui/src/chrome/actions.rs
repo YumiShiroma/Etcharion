@@ -256,15 +256,16 @@ impl Shell {
                 let panel = crate::shared::SharedBoard::new(board);
                 if crate::documents::panel_in_front(self.ui.documents.active) {
                     self.board = panel;
+                    // Build replaces the array; steps that name its old
+                    // objects do not apply to the new one.
+                    self.history = History::new(100);
+                    self.files.saved_history = usize::MAX;
                 } else {
-                    self.leave_editing();
-                    self.ui.documents.source_camera = Some(self.camera);
-                    self.cache_source_view();
-                    let source = std::mem::replace(&mut self.board, panel);
-                    self.ui.documents.source = Some(source);
-                    self.ui.documents.active = DocumentId::Panel;
-                    self.ui.documents.panel = None;
-                    self.ui.documents.panel_view = None;
+                    self.ui.documents.panel = Some(panel);
+                    let slot = DocumentId::Panel.slot();
+                    self.ui.documents.parked_histories[slot] = Some(History::new(100));
+                    self.ui.documents.parked_saved[slot] = usize::MAX;
+                    self.switch_document(DocumentId::Panel);
                 }
                 self.editors.panel_build.summary = Some(summary);
                 // The preference is only real while a panel exists.

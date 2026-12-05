@@ -601,7 +601,6 @@ impl Shell {
 
     /// Revert, library and apply, pinned under the window.
     fn aperture_actions(&mut self, ui: &mut egui::Ui, close: &mut bool) {
-        let read_only = crate::documents::panel_in_front(self.ui.documents.active);
         let shape = self.aperture_shape();
         let marks = self.field_marks();
         let code = self.editors.aperture_state.code;
@@ -641,7 +640,7 @@ impl Shell {
                 .min_size(egui::vec2(0.0, 30.0));
                 let applied = crate::widgets::bordered_enabled(
                     ui,
-                    marks.any() && code != 0 && !read_only,
+                    marks.any() && code != 0,
                     apply,
                     egui::Stroke::new(1.0, self.theme.accent_line()),
                     4,
@@ -668,8 +667,7 @@ impl Shell {
                     *close = true;
                 }
                 if ui
-                    .add_enabled(
-                        !read_only,
+                    .add(
                         egui::Button::new(
                             egui::RichText::new(self.localizer.tr("action-add-library")).size(11.0),
                         )

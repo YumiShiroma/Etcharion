@@ -7,8 +7,10 @@ DFM, export, artwork, diff — works without a panel-specific code path.
 ## Panel specification
 
 `PanelSpec` is Qt-free, serializable and stored in the project next to the
-unflattened source board. Reopening a project re-opens the specification, not a
-flattened result, so a panel can be edited after it was created.
+unflattened source board. The built array is stored with it, so reopening a
+project shows the panel as it was saved; Build rebuilds it from the
+specification and the source. A panel is a board, so it can be edited after it
+was created.
 
 It carries:
 
@@ -228,9 +230,11 @@ is stored with it, so Build starts from the same recipe and refreshes the array.
 The panel remembers the source revision and the specification it was built from;
 if either changes in the session, the result step says the panel is stale and
 Build refreshes it. Nothing rebuilds in the background — a parked document does
-no work until it is brought in front. The stencil copy is the same: choosing the
-other target starts it again from that document, and an undo stack travels with
-each one.
+no work until it is brought in front. The panel is a full board: move, copy,
+mirror, align, trim, drawing and the aperture tools edit it, the project saves
+those edits, and Build is the one command that replaces the array. The stencil
+copy is the same: choosing the other target starts it again from that document,
+and an undo stack and a saved depth travel with each document.
 
 Each document keeps its own camera. Only the visible document is drawn: its GPU
 buffers are uploaded when it comes in front, and a parked document costs no

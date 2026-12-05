@@ -266,7 +266,6 @@ impl Shell {
 
     /// Import, export, delete and the path they work on.
     fn library_actions(&mut self, ui: &mut egui::Ui) {
-        let read_only = crate::documents::panel_in_front(self.ui.documents.active);
         if let Some(note) = &self.editors.aperture_state.manager.note {
             ui.add(
                 egui::Label::new(
@@ -284,10 +283,7 @@ impl Shell {
                     .desired_width(250.0),
             );
             if ui
-                .add_enabled(
-                    !read_only,
-                    egui::Button::new(self.localizer.tr("aperture-import")),
-                )
+                .add(egui::Button::new(self.localizer.tr("aperture-import")))
                 .clicked()
             {
                 let path = self.editors.aperture_state.manager.path.clone();
@@ -334,7 +330,7 @@ impl Shell {
             }
             if ui
                 .add_enabled(
-                    delete_enabled(selected.as_deref(), read_only),
+                    delete_enabled(selected.as_deref(), false),
                     egui::Button::new(self.localizer.tr("aperture-delete")),
                 )
                 .clicked()
@@ -344,10 +340,7 @@ impl Shell {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui
-                    .add_enabled(
-                        !read_only,
-                        egui::Button::new(self.localizer.tr("action-collect")),
-                    )
+                    .add(egui::Button::new(self.localizer.tr("action-collect")))
                     .clicked()
                 {
                     let added = etcharion_ops::collect_apertures(&mut self.board);
@@ -395,10 +388,7 @@ impl Shell {
                 cancelled = true;
             }
         });
-        let read_only = self.ui.documents.active == crate::documents::DocumentId::Panel;
-        if confirmed
-            && !read_only
-            && etcharion_ops::delete_library_item(&mut self.board, &mut self.history, &id)
+        if confirmed && etcharion_ops::delete_library_item(&mut self.board, &mut self.history, &id)
         {
             self.editors.aperture_state.manager.selection = None;
             self.editors.aperture_state.manager.note = Some(self.localizer.tr("aperture-deleted"));

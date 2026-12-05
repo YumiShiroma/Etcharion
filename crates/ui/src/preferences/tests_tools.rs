@@ -43,6 +43,9 @@ fn the_not_applicable_note_only_reaches_a_command_the_mode_skips() {
         RibbonAction::Tool(Tool::Delete),
         RibbonAction::Tool(Tool::BuildPanel),
         RibbonAction::Tool(Tool::PlaceTab),
+        RibbonAction::Tool(Tool::Move),
+        RibbonAction::Copy,
+        RibbonAction::Mirror,
     ] {
         let hint = applicability_hint(&localizer, Mode::Panelize, action);
         assert_eq!(
@@ -54,9 +57,6 @@ fn the_not_applicable_note_only_reaches_a_command_the_mode_skips() {
         assert_ne!(hint, note);
     }
     for action in [
-        RibbonAction::Tool(Tool::Move),
-        RibbonAction::Copy,
-        RibbonAction::Mirror,
         RibbonAction::Tool(Tool::Checklist),
         RibbonAction::Tool(Tool::ExtractNets),
         RibbonAction::Tool(Tool::Via),

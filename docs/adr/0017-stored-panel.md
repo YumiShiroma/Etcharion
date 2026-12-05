@@ -33,7 +33,9 @@ need a recipe, not just a result.
 ## Consequences
 
 Reopening a project no longer depends on the panelizer producing the same array,
-and a panel edited before saving reopens with those edits. The archive grows by
+and a panel edited before saving reopens with those edits. The panel is a board
+like the source: the board tools edit it, its undo stack is its own, and Build
+is the one command that replaces it. The archive grows by
 the panel's size; a large array can add hundreds of megabytes. A panel that was
 built from an older source and saved without a Build now reopens stale relative
 to the source, which is the honest answer; the panel is a document, not a live
