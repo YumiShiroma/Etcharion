@@ -193,16 +193,16 @@ a selection before it exists, and an entry with objects already picked does not
 run at once either: choosing it drops that selection, arms the command, and
 waits for the objects the operator picks next. Net and Via are commands like the
 rest — they collect what they need from clicks instead of reading whatever was
-highlighted before them. `Trim` is one tool with two modes, chosen on its
-parameter strip as `Object | Line`. `Object` is the CAM trim: a click removes
-the part of a trace or arc between its two nearest crossings with other visible
-line objects, in one undo step, and the ends stay on the crossings. A piece
-without a crossing on both sides opens the `Cut trace` form, where a gap can be
-placed by position; a region keeps its two-click slit in `Cut region`; a flash
-is refused with the cut's wording. `Line` collects no object at all: its two
-clicks are the ends of the line, the crossings are marked while the pointer
-moves, and the right button cuts every visible trace, arc and region the segment
-crosses in one undo step. DFM starts
+highlighted before them. `Trim` is one tool with one click gesture. A click on a trace, arc or region
+removes the clicked piece between its two nearest crossings with other visible
+line objects, in one undo step, and the ends stay on the crossings; a piece
+without a crossing on both sides is refused with a status line, and a span whose
+crossings are the object's own ends removes the whole object. A click on empty
+space starts a cut line instead: the second click ends it, the crossings are
+marked while the pointer moves, and the right button cuts every visible trace,
+arc and region the segment crosses in one undo step. The right button leaves
+the tool when no line started; the typed `Cut trace` and the region's two-click
+`Cut region` forms stay in the command list. DFM starts
 in `Object`, CAM, Panel and Stencil in `Line`; switching modes drops the clicks
 and the picked object, and `Esc` leaves either gesture without changing the
 board.

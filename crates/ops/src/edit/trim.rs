@@ -26,7 +26,7 @@ impl TrimReport {
     /// Whether the trim changed the board.
     #[must_use]
     pub const fn changed(&self) -> bool {
-        self.pieces > 0
+        self.objects > 0
     }
 }
 
@@ -137,10 +137,83 @@ pub fn trim_span_on(
     let Some(click) = along_of(points, at) else {
         return Ok(TrimReport::default());
     };
-    let mut bounds = Vec::new();
-    let Some(bounds_box) = target.object_bounds(record) else {
+    let bounds = span_bounds(board, layer, object, points, layers);
+    // A click exactly on a crossing is not a span: the bounds must sit on
+    // either side of the point, not under it.
+    let margin = 1_000.0;
+    let left = bounds
+        .iter()
+        .copied()
+        .filter(|value| *value < click - margin)
+        .fold(f64::NEG_INFINITY, f64::max);
+    let right = bounds
+        .iter()
+        .copied()
+        .filter(|value| *value > click + margin)
+        .fold(f64::INFINITY, f64::min);
+    if !left.is_finite() || !right.is_finite() {
+        return Ok(TrimReport::default());
+    }
+    let mut pieces = Vec::new();
+    let first = trim_until(points, left);
+    if first.len() >= 2 {
+        pieces.push(Piece {
+            points: first,
+            holes: Vec::new(),
+        });
+    }
+    let second = trim_from(points, right);
+    if second.len() >= 2 {
+        pieces.push(Piece {
+            points: second,
+            holes: Vec::new(),
+        });
+    }
+    if pieces.is_empty() {
+        // The crossings are the object's own ends: the clicked span is the
+        // whole object, so the trim removes it rather than recording nothing.
+        let deleted = super::delete(board, history, layer, &[object])?;
+        return Ok(TrimReport {
+            objects: deleted,
+            pieces: 0,
+            skipped: 0,
+        });
+    }
+    let Some(before) = Snapshot::capture(target, object) else {
         return Ok(TrimReport::default());
     };
+    Ok(write_splits(
+        board,
+        history,
+        vec![Split {
+            layer,
+            object,
+            before,
+            pieces,
+        }],
+        0,
+        "trim segment",
+    ))
+}
+
+/// The crossings of one object with the visible line objects around it.
+fn span_bounds(
+    board: &Board,
+    layer: usize,
+    object: usize,
+    points: &[Point],
+    layers: &[usize],
+) -> Vec<f64> {
+    let Some(target) = board.layers.get(layer) else {
+        return Vec::new();
+    };
+    let Some(record) = target.objects.get(object) else {
+        return Vec::new();
+    };
+    let Some(bounds_box) = target.object_bounds(record) else {
+        return Vec::new();
+    };
+    let mut bounds = Vec::new();
     for (index, other) in board.layers.iter().enumerate() {
         if !layers.contains(&index) {
             continue;
@@ -177,55 +250,7 @@ pub fn trim_span_on(
             }
         }
     }
-    // A click exactly on a crossing is not a span: the bounds must sit on
-    // either side of the point, not under it.
-    let margin = 1_000.0;
-    let left = bounds
-        .iter()
-        .copied()
-        .filter(|value| *value < click - margin)
-        .fold(f64::NEG_INFINITY, f64::max);
-    let right = bounds
-        .iter()
-        .copied()
-        .filter(|value| *value > click + margin)
-        .fold(f64::INFINITY, f64::min);
-    if !left.is_finite() || !right.is_finite() {
-        return Ok(TrimReport::default());
-    }
-    let mut pieces = Vec::new();
-    let first = trim_until(points, left);
-    if first.len() >= 2 {
-        pieces.push(Piece {
-            points: first,
-            holes: Vec::new(),
-        });
-    }
-    let second = trim_from(points, right);
-    if second.len() >= 2 {
-        pieces.push(Piece {
-            points: second,
-            holes: Vec::new(),
-        });
-    }
-    if pieces.is_empty() {
-        return Ok(TrimReport::default());
-    }
-    let Some(before) = Snapshot::capture(target, object) else {
-        return Ok(TrimReport::default());
-    };
-    Ok(write_splits(
-        board,
-        history,
-        vec![Split {
-            layer,
-            object,
-            before,
-            pieces,
-        }],
-        0,
-        "trim segment",
-    ))
+    bounds
 }
 
 /// The distance in nanometres from the start of a polyline to `at`.
@@ -587,6 +612,43 @@ mod tests {
 
         history.undo(&mut board).expect("undo");
         assert_eq!(board.layers[0].objects.len(), 3);
+        assert_eq!(
+            points_of(&board.layers[0], 0),
+            [point(0, 5_000_000), point(10_000_000, 5_000_000)]
+        );
+    }
+
+    #[test]
+    fn a_span_bounded_only_by_the_ends_removes_the_object() {
+        let mut layer = Layer::new("V-Cut", LayerKind::Other, LayerSide::None);
+        trace(&mut layer, 5_000_000);
+        for x in [0, 10_000_000] {
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[point(x, 0), point(x, 10_000_000)],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(8);
+        let report = trim_span_on(
+            &mut board,
+            &mut history,
+            0,
+            0,
+            point(5_000_000, 5_000_000),
+            &[0],
+        )
+        .expect("trim span");
+        assert_eq!(report.objects, 1);
+        assert_eq!(report.pieces, 0, "the whole object went");
+        assert!(report.changed());
+        assert!(points_of(&board.layers[0], 0).is_empty());
+        assert_eq!(history.depth(), 1);
+        history.undo(&mut board).expect("undo");
         assert_eq!(
             points_of(&board.layers[0], 0),
             [point(0, 5_000_000), point(10_000_000, 5_000_000)]

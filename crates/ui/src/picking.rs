@@ -242,28 +242,8 @@ impl Shell {
             }
             return true;
         }
-        // An armed trim line owns the left button: two clicks fix its ends,
-        // and the right button confirms the whole line on its press.
-        if self.pending == Some(Pending::Trim(TrimMode::Line)) {
-            if !secondary {
-                self.trim_click(world);
-            }
-            return true;
-        }
-        // Object mode is the CAM trim: a left click deletes the piece between
-        // the two nearest crossings, and the right button leaves the tool.
-        if self.pending == Some(Pending::Trim(TrimMode::Object)) && !self.ui.trim_object.open {
-            if secondary {
-                self.pending = None;
-                self.leave_trim_object();
-                self.refresh_overlay();
-            } else {
-                self.trim_span_at(world);
-            }
-            return true;
-        }
-        // The object mode's region cut owns both buttons while it waits for
-        // its two ends: the left click marks one, the right one leaves.
+        // A region slit started by the trim owns both buttons while it waits
+        // for its two ends: the left click marks one, the right one leaves.
         if self.ui.trim_object.armed {
             if secondary {
                 self.ui.trim_object.armed = false;
@@ -272,6 +252,39 @@ impl Shell {
                 self.cut_at_click(raw);
             }
             return true;
+        }
+        // One trim tool. A left click on a trace, arc or region removes the
+        // clicked piece; a left click on empty space starts a cut line, and
+        // the second click ends it. The right button applies a finished line,
+        // says a partial one needs two ends, and leaves when no line started.
+        if self.pending == Some(Pending::Trim(TrimMode::Line)) {
+            if !secondary {
+                let target = self.ui.trim.start.is_none()
+                    && self.pick_hits(world).iter().any(|hit| {
+                        self.board
+                            .layers
+                            .get(hit.layer)
+                            .and_then(|layer| layer.objects.get(hit.object))
+                            .is_some_and(|object| {
+                                matches!(
+                                    object.kind,
+                                    ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
+                                )
+                            })
+                    });
+                if target {
+                    self.trim_span_at(world);
+                } else {
+                    self.trim_click(world);
+                }
+                return true;
+            }
+            if !self.trim_ready() && self.ui.trim.start.is_none() {
+                self.pending = None;
+                self.leave_trim();
+                self.refresh_overlay();
+                return true;
+            }
         }
         // An armed circle, ellipse or arc owns both buttons: left adds one
         // point of the gesture, right confirmed a complete one on its press.

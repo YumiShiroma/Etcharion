@@ -284,35 +284,17 @@ impl Shell {
                 self.arm_delete();
                 ui.close();
             }
-            let button = self.menu_sub(
-                ui.ctx(),
-                Some(Icon::Cut),
-                self.localizer.tr("action-trim"),
-                None,
-            );
-            let _ = egui::containers::menu::SubMenuButton::from_button(button)
-                .ui(ui, |ui| self.trim_items(ui));
+            if self
+                .menu_item(ui, Some(Icon::Cut), self.localizer.tr("action-trim"), None)
+                .clicked()
+            {
+                self.arm_command(Command::Trim(TrimMode::Line));
+                ui.close();
+            }
             ui.separator();
             self.origins_menu(ui);
             self.preferences_item(ui);
         });
-    }
-
-    /// The Edit menu's Trim submenu: the two gestures.
-    ///
-    /// Choosing a mode switches the armed tool and arms that gesture, so the
-    /// next click belongs to the mode the operator just picked.
-    fn trim_items(&mut self, ui: &mut egui::Ui) {
-        for mode in TrimMode::ALL {
-            if self
-                .menu_item(ui, None, self.localizer.tr(mode.label_key()), None)
-                .clicked()
-            {
-                self.switch_trim_mode(mode);
-                self.arm_command(Command::Trim(mode));
-                ui.close();
-            }
-        }
     }
 
     /// The Edit menu's Mirror submenu: the two axes.

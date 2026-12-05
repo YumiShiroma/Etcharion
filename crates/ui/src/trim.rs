@@ -26,27 +26,17 @@ pub(crate) enum TrimMode {
 }
 
 impl TrimMode {
-    /// Every mode, in the order the strip's chips are drawn.
+    /// Every mode, for the command tests that still name both.
+    #[cfg(test)]
     pub(crate) const ALL: [Self; 2] = [Self::Object, Self::Line];
 
-    /// The mode a fresh session starts in for `mode`.
+    /// The one gesture every mode starts in.
     ///
-    /// DFM works on one finding's trace, so it opens in Object; the three
-    /// manufacturing modes open in Line, which needs no collection.
-    pub(crate) const fn default_for(mode: Mode) -> Self {
-        if matches!(mode, Mode::Dfm) {
-            Self::Object
-        } else {
-            Self::Line
-        }
-    }
-
-    /// The localisation key of the mode's chip.
-    pub(crate) const fn label_key(self) -> &'static str {
-        match self {
-            Self::Object => "trim-mode-object",
-            Self::Line => "trim-mode-line",
-        }
+    /// The tool decides between the two behaviours from the click itself, so
+    /// the stored mode is always `Line`; `Object` remains only for the command
+    /// list the tests keep.
+    pub(crate) const fn default_for(_mode: Mode) -> Self {
+        Self::Line
     }
 }
 
@@ -127,33 +117,10 @@ impl Shell {
         self.ui.trim_object.region_ready = false;
     }
 
-    /// Switches the Trim tool's mode, dropping the clicks and picks in progress.
-    ///
-    /// The tool stays armed, so the next click belongs to the new gesture; a
-    /// stale object or line end from the old one would make it ambiguous.
-    pub(crate) fn switch_trim_mode(&mut self, mode: TrimMode) {
-        if self.ui.trim.mode == mode {
-            return;
-        }
-        let form_open = self.ui.trim_object.open;
-        self.ui.trim.switch(mode);
-        self.leave_trim_object();
-        self.ui.trim_object.open = false;
-        self.ui.trim_object.region = false;
-        // Switching away from an open form cancels that cut and arms the new
-        // gesture, so the strip does not vanish under the pointer; an already
-        // armed tool keeps its arm and changes only the mode.
-        if form_open || matches!(self.pending, Some(Pending::Trim(_))) {
-            self.pending = Some(Pending::Trim(mode));
-        }
-        self.clear_selection();
-        self.refresh_overlay();
-    }
-
     /// What the status line asks for at this stage of the gesture.
     pub(crate) fn trim_prompt(&self) -> String {
         let key = if self.ui.trim.start.is_none() {
-            "trim-click-start"
+            "trim-click-object-or-start"
         } else if self.ui.trim.end.is_none() {
             "trim-click-end"
         } else {
@@ -403,13 +370,12 @@ mod tests {
     }
 
     #[test]
-    fn each_editor_mode_opens_in_its_own_gesture() {
-        assert_eq!(TrimMode::default_for(Mode::Dfm), TrimMode::Object);
-        for mode in [Mode::Cam, Mode::Panelize, Mode::Stencil] {
+    fn every_editor_mode_opens_in_the_one_gesture() {
+        for mode in Mode::ALL {
             assert_eq!(
                 TrimMode::default_for(mode),
                 TrimMode::Line,
-                "{mode:?} draws a line across the board"
+                "{mode:?} opens the one trim gesture"
             );
         }
         assert_eq!(TrimUi::default().mode, TrimMode::Line);

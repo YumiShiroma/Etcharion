@@ -162,18 +162,13 @@ impl Shell {
                 self.selection = None;
                 self.multi_selection.clear();
                 self.rebuild();
-                self.saved = Some(format!(
-                    "{} {}",
-                    report.pieces,
-                    self.localizer.tr("trim-pieces")
-                ));
+                self.saved = Some(if report.pieces == 0 {
+                    self.localizer.tr("trim-deleted").to_owned()
+                } else {
+                    format!("{} {}", report.pieces, self.localizer.tr("trim-pieces"))
+                });
             }
-            Ok(_) => {
-                // No piece is bounded on both sides; the typed cut still has
-                // a use, so the form opens on the same trace.
-                self.saved = Some(self.localizer.tr("trim-needs-bounds"));
-                self.cut_at_click(world);
-            }
+            Ok(_) => self.saved = Some(self.localizer.tr("trim-needs-bounds")),
             Err(error) => self.saved = Some(self.edit_error_text(&error)),
         }
     }
