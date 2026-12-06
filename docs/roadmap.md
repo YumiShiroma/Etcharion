@@ -1242,3 +1242,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1182 | **done** — one Trim gesture: click a segment, or click empty space to cut a line |
 | 0.0.1183 | **done** — Panel Info shows only the built summary, without the old object rows |
 | 0.0.1184 | **done** — Trim picks the line under the cursor before a region that covers it |
+| 0.0.1185 | **done** — Trim picks the object under the raw pointer, not a snapped edge nearby |

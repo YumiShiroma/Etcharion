@@ -260,7 +260,7 @@ impl Shell {
         if self.pending == Some(Pending::Trim(TrimMode::Line)) {
             if !secondary {
                 let target = self.ui.trim.start.is_none()
-                    && self.pick_hits(world).iter().any(|hit| {
+                    && self.pick_hits(raw).iter().any(|hit| {
                         self.board
                             .layers
                             .get(hit.layer)
@@ -273,7 +273,10 @@ impl Shell {
                             })
                     });
                 if target {
-                    self.trim_span_at(world);
+                    // The object is picked at the raw pointer: object snap may
+                    // land on a nearby edge, and a trim aimed at one line must
+                    // not jump to the border that happens to be nearest.
+                    self.trim_span_at(raw);
                 } else {
                     self.trim_click(world);
                 }
