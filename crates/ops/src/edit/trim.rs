@@ -238,13 +238,26 @@ fn span_bounds(
             {
                 continue;
             }
-            let other_points = other.object_points(other_object);
-            for pair in points.windows(2) {
-                for other_pair in other_points.windows(2) {
-                    if let Some(t) =
-                        segment_parameter(pair[0], pair[1], other_pair[0], other_pair[1])
-                    {
-                        bounds.push(along_at(points, pair, t));
+            // A region's cutouts live in its holes, not its outer point run:
+            // a V-cut seam crossing an opening is bounded by the opening, and
+            // without these rings the trim would look unbounded.
+            let outer = other.object_points(other_object);
+            let holes = other.object_holes(other_object);
+            for ring in std::iter::once(outer).chain(holes) {
+                let closing = ring.len() >= 3 && ring.first() != ring.last();
+                for pair in points.windows(2) {
+                    for other_pair in ring.windows(2) {
+                        if let Some(t) =
+                            segment_parameter(pair[0], pair[1], other_pair[0], other_pair[1])
+                        {
+                            bounds.push(along_at(points, pair, t));
+                        }
+                    }
+                    if closing {
+                        let last = ring[ring.len() - 1];
+                        if let Some(t) = segment_parameter(pair[0], pair[1], last, ring[0]) {
+                            bounds.push(along_at(points, pair, t));
+                        }
                     }
                 }
             }
@@ -616,6 +629,48 @@ mod tests {
             points_of(&board.layers[0], 0),
             [point(0, 5_000_000), point(10_000_000, 5_000_000)]
         );
+    }
+
+    #[test]
+    fn a_cutout_hole_bounds_the_span_of_a_seam() {
+        let mut layer = Layer::new("V-Cut", LayerKind::Other, LayerSide::None);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(100_000),
+            &[point(0, 5_000_000), point(12_000_000, 5_000_000)],
+            &[],
+        );
+        let outer = [
+            point(0, 0),
+            point(11_000_000, 0),
+            point(11_000_000, 10_000_000),
+            point(0, 10_000_000),
+        ];
+        let hole = [
+            point(4_000_000, 4_000_000),
+            point(8_000_000, 4_000_000),
+            point(8_000_000, 6_000_000),
+            point(4_000_000, 6_000_000),
+        ];
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &outer, &[&hole]);
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(8);
+        let report = trim_span_on(
+            &mut board,
+            &mut history,
+            0,
+            0,
+            point(6_000_000, 5_000_000),
+            &[0],
+        )
+        .expect("trim span");
+        assert_eq!(report.pieces, 2);
+        let left = points_of(&board.layers[0], 0);
+        let right = points_of(&board.layers[0], 2);
+        assert_eq!(*left.last().expect("an end"), point(4_000_000, 5_000_000));
+        assert_eq!(right[0], point(8_000_000, 5_000_000));
     }
 
     #[test]

@@ -1243,3 +1243,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1183 | **done** — Panel Info shows only the built summary, without the old object rows |
 | 0.0.1184 | **done** — Trim picks the line under the cursor before a region that covers it |
 | 0.0.1185 | **done** — Trim picks the object under the raw pointer, not a snapped edge nearby |
+| 0.0.1186 | **done** — Trim is bounded by region cutouts, not only the outer ring |
