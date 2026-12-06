@@ -116,18 +116,26 @@ impl Shell {
             Nm::new((world[1] * 1_000_000.0) as i64),
         );
         let hits = self.pick_hits(world);
-        let Some(hit) = hits.iter().copied().find(|hit| {
+        // A line wins over a region at the same point: a pour or a cutout
+        // covers the cursor, but the operator aiming at a trace wants the
+        // trace, not the filled shape underneath it.
+        let kind = |hit: &Hit| {
             self.board
                 .layers
                 .get(hit.layer)
                 .and_then(|layer| layer.objects.get(hit.object))
-                .is_some_and(|object| {
-                    matches!(
-                        object.kind,
-                        ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Region
-                    )
-                })
-        }) else {
+                .map(|object| object.kind)
+        };
+        let hit = hits
+            .iter()
+            .copied()
+            .find(|hit| matches!(kind(hit), Some(ObjectKind::Trace | ObjectKind::Arc)))
+            .or_else(|| {
+                hits.iter()
+                    .copied()
+                    .find(|hit| matches!(kind(hit), Some(ObjectKind::Region)))
+            });
+        let Some(hit) = hit else {
             self.saved = Some(self.localizer.tr("cut-needs-trace"));
             return;
         };
