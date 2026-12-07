@@ -204,14 +204,16 @@ impl Theme {
         }
     }
 
-    /// Translucent accent fill.
+    /// Soft accent fill.
+    ///
+    /// Opaque on purpose: the translucent version blended with whatever was
+    /// behind it, so the same selection read `#2b291b` over a field and
+    /// `#302d20` over a panel. One colour everywhere is the point of a token.
     #[must_use]
     pub fn accent_soft(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => {
-                egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34)
-            }
-            Self::Light => egui::Color32::from_rgba_unmultiplied(0xac, 0x4e, 0x07, 24),
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x30, 0x2d, 0x20),
+            Self::Light => egui::Color32::from_rgb(0xf7, 0xee, 0xe8),
         }
     }
 
