@@ -18,7 +18,7 @@ const LOG_HEADER: &str = "Log, last ";
 const PROBLEM_HEADER: &str = "Problem:\n";
 
 /// How many startup-log lines a report carries.
-pub(crate) const LOG_LINES: usize = 30;
+pub(crate) const LOG_LINES: usize = 200;
 
 /// Where the issue form opens.
 pub(crate) const ISSUES_URL: &str = "https://github.com/yumi_shiroma/etcharion/issues/new";
@@ -139,7 +139,7 @@ pub(crate) fn report_text(facts: &ReportFacts) -> String {
     );
 
     let lines = kept_log(facts);
-    let _ = writeln!(text, "{LOG_HEADER}{LOG_LINES} lines:");
+    let _ = writeln!(text, "{LOG_HEADER}{} lines:", lines.len());
     for line in &lines {
         text.push_str(line);
         text.push('\n');
@@ -271,8 +271,7 @@ fn split_log(body: &str) -> Option<(String, Vec<String>, String)> {
 fn with_lines(head: &str, lines: &[String], tail: &str) -> String {
     let mut text = String::new();
     text.push_str(head);
-    text.push_str(LOG_HEADER);
-    let _ = writeln!(text, "{LOG_LINES} lines:");
+    let _ = writeln!(text, "{LOG_HEADER}{} lines:", lines.len());
     for line in lines {
         text.push_str(line);
         text.push('\n');
@@ -393,9 +392,17 @@ mod tests {
             "Board: 11 layers · 368 nets · 212 parts · 1 234 objects · 5 findings (2 waived)"
         ));
         assert!(text.contains("View: labels on · net names off · HUD on · panel strip off"));
-        assert!(text.contains("Log, last 30 lines:"));
+        assert!(text.contains("Log, last 1 lines:"));
         assert!(text.contains("The preview flickers when I zoom."));
         assert!(text.contains("GPU: Vulkan · NVIDIA GeForce 940M"));
+    }
+
+    #[test]
+    fn the_log_block_counts_the_lines_it_carries() {
+        let mut facts = facts();
+        facts.log = (0..5).map(|line| format!("step {line}")).collect();
+        let text = report_text(&facts);
+        assert!(text.contains("Log, last 5 lines:"), "{text}");
     }
 
     #[test]

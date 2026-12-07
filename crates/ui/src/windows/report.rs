@@ -107,7 +107,7 @@ impl Shell {
         )
         .open(&mut open);
         let shown = window.show(ctx, |ui| {
-            let content = bound_content(ui, target);
+            bound_content(ui, target);
             ui.label(
                 egui::RichText::new(self.localizer.tr("report-public"))
                     .size(9.5)
@@ -130,17 +130,41 @@ impl Shell {
             facts.description = description.clone();
             facts.show_document_name = include_name;
             payload = report_text(&facts);
+            // The actions are a bottom panel, so the preview gets the room
+            // that is left instead of a fixed slice and a band of empty window
+            // under the buttons.
+            egui::Panel::bottom("report-actions")
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        if ui.button(self.localizer.tr("action-copy")).clicked() {
+                            copy = true;
+                        }
+                        if ui.button(self.localizer.tr("report-save")).clicked() {
+                            save = true;
+                        }
+                        if ui.button(self.localizer.tr("report-open-issue")).clicked() {
+                            issue = true;
+                        }
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            if ui.button(self.localizer.tr("report-close")).clicked() {
+                                close = true;
+                            }
+                        });
+                    });
+                });
             ui.label(
                 egui::RichText::new(self.localizer.tr("report-preview"))
                     .size(11.0)
                     .color(quiet),
             );
-            let preview_height = (content - 300.0).max(100.0);
             let mut preview = payload.clone();
             egui::ScrollArea::vertical()
                 .id_salt("report-preview")
-                .max_height(preview_height)
+                .max_height(ui.available_height())
                 .auto_shrink([false, false])
+                .stick_to_bottom(true)
                 .show(ui, |ui| {
                     ui.add(
                         egui::TextEdit::multiline(&mut preview)
@@ -149,23 +173,6 @@ impl Shell {
                             .interactive(false),
                     );
                 });
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button(self.localizer.tr("action-copy")).clicked() {
-                    copy = true;
-                }
-                if ui.button(self.localizer.tr("report-save")).clicked() {
-                    save = true;
-                }
-                if ui.button(self.localizer.tr("report-open-issue")).clicked() {
-                    issue = true;
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(self.localizer.tr("report-close")).clicked() {
-                        close = true;
-                    }
-                });
-            });
         });
         self.ui.report.description = description;
         self.ui.report.include_name = include_name;
