@@ -90,7 +90,7 @@ impl Theme {
         visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0, strong);
 
         visuals.selection.bg_fill = soft;
-        visuals.selection.stroke = egui::Stroke::new(1.0, line);
+        visuals.selection.stroke = egui::Stroke::new(1.0, accent);
 
         ctx.set_visuals(visuals);
         ctx.all_styles_mut(|style| {

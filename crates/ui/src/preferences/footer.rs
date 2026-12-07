@@ -202,9 +202,22 @@ fn footer_apply(
     dirty: bool,
     actions: &mut FooterActions,
 ) -> (egui::Response, egui::Response) {
-    let primary = egui::Button::new(egui::RichText::new(localizer.tr("action-apply")).size(12.0))
-        .min_size(egui::vec2(APPLY_W, FOOTER_ROW_H))
-        .fill(theme.accent_soft());
+    // Apply is the primary action: amber fill and dark ink while there is
+    // something to write. A disabled Apply stays on the soft surface so it
+    // does not advertise a write that cannot happen.
+    let (fill, ink) = if dirty {
+        (theme.accent(), theme.background())
+    } else {
+        (theme.accent_soft(), theme.text_tertiary())
+    };
+    let primary = egui::Button::new(
+        egui::RichText::new(localizer.tr("action-apply"))
+            .size(12.0)
+            .color(ink),
+    )
+    .min_size(egui::vec2(APPLY_W, FOOTER_ROW_H))
+    .fill(fill)
+    .stroke(egui::Stroke::new(1.0, theme.accent_line()));
     let apply = ui
         .add_enabled(dirty, primary)
         .on_hover_text(localizer.tr("prefs-apply-hint"));

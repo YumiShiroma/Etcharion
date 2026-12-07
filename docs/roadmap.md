@@ -1274,3 +1274,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1214 | **done** — editable export defaults and visible slider rails |
 | 0.0.1215 | **done** — a relaunch keeps the saved settings |
 | 0.0.1216 | **done** — the soft accent fill is opaque #302d20 |
+| 0.0.1217 | **done** — amber Apply and one selected edge |

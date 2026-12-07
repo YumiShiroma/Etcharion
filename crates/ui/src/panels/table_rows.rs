@@ -150,7 +150,7 @@ pub(crate) fn row_band(ui: &egui::Ui, rect: egui::Rect, theme: crate::Theme) {
         rect,
         egui::CornerRadius::same(3),
         theme.accent_soft(),
-        egui::Stroke::new(1.0, theme.accent_line()),
+        egui::Stroke::new(1.0, theme.accent()),
         egui::StrokeKind::Inside,
     );
 }
@@ -641,12 +641,12 @@ mod tests {
 
     #[test]
     fn a_focused_field_keeps_a_one_point_ring() {
-        // The focus is a ring in the accent line, not a filled bar: the fill
-        // stays the field's own surface and the stroke is a single point.
+        // The focus is a ring in the accent, not a filled bar: the fill stays
+        // the field's own surface and the stroke is a single point.
         let field = field_frame("R1", "");
         assert_eq!(field.fill, crate::Theme::Dark.field());
         assert_eq!(field.stroke.width, 1.0);
-        assert_eq!(field.stroke.color, crate::Theme::Dark.accent_line());
+        assert_eq!(field.stroke.color, crate::Theme::Dark.accent());
     }
 
     #[test]
