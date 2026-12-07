@@ -5,13 +5,38 @@
 //! which command. The shortcut table shares the page with the pointer profile
 //! because both answer "how do I do this on screen".
 
-use super::{row, row_widget, subheading};
+use super::{check_row, row, row_widget, subheading};
 use crate::layout::ZoomAnchor;
 use crate::*;
 
 impl Shell {
-    /// Pointer profile, zoom anchor and the selection frame.
+    /// Pointer profile, zoom anchor, the selection frame and the shortcuts.
+    ///
+    /// The page is two columns: the settings stay on the left and the shortcut
+    /// table on the right, so neither has to be scrolled past the other.
     pub(super) fn preferences_editing(&mut self, ui: &mut egui::Ui) {
+        let gap = 18.0;
+        let column = ((ui.available_width() - gap) * 0.5).max(220.0);
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(column);
+                self.editing_inputs(ui);
+                self.editing_snapping(ui);
+            });
+            ui.add_space(gap);
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width().max(220.0));
+                egui::ScrollArea::vertical()
+                    .id_salt("prefs-shortcuts-scroll")
+                    .max_height(ui.available_height())
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.preferences_shortcuts(ui));
+            });
+        });
+    }
+
+    /// The left column: pointer, zoom anchor and selection frame.
+    fn editing_inputs(&mut self, ui: &mut egui::Ui) {
         let (input, marker) = self.pref_label("prefs-input");
         row(ui, &input, marker, |ui| {
             for (profile, key) in [
@@ -60,13 +85,39 @@ impl Shell {
             .on_hover_text(self.localizer.tr("prefs-selection-width-hint"));
         });
         self.prefs_hint(ui, "prefs-selection-width-hint");
-        self.preferences_shortcuts(ui);
+    }
+
+    /// Grid and object snapping, the same rule the Coords card uses.
+    fn editing_snapping(&mut self, ui: &mut egui::Ui) {
+        let (title, _) = self.pref_label("prefs-snapping");
+        subheading(ui, &title, self.theme.text_tertiary());
+        let (grid, marker) = self.pref_label("prefs-snap-grid");
+        check_row(ui, &grid, marker, &mut self.layout.snap_grid)
+            .on_hover_text(self.localizer.tr("panel-snap-grid"));
+        let (objects, marker) = self.pref_label("prefs-snap-object");
+        check_row(ui, &objects, marker, &mut self.layout.snap_object)
+            .on_hover_text(self.localizer.tr("panel-snap-object"));
+        let (step, marker) = self.pref_label("prefs-grid-step");
+        row(ui, &step, marker, |ui| {
+            ui.add(
+                egui::DragValue::new(&mut self.layout.snap_step_mm)
+                    .speed(0.05)
+                    .range(0.001..=10.0)
+                    .max_decimals(3)
+                    .suffix(" mm"),
+            );
+        });
     }
 
     /// The shortcut overrides, their conflicts and their reset.
     fn preferences_shortcuts(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-shortcuts");
         subheading(ui, &title, self.theme.text_tertiary());
+        ui.add(
+            egui::TextEdit::singleline(&mut self.preferences.shortcuts_query)
+                .hint_text(self.localizer.tr("prefs-shortcut-search"))
+                .desired_width(f32::INFINITY),
+        );
         let conflicts = crate::shortcuts::conflicts(&self.layout.shortcut_overrides);
         if !conflicts.is_empty() {
             let pairs = conflicts
@@ -130,7 +181,7 @@ impl Shell {
             self.localizer.tr("prefs-shortcuts-list")
         ))
         .id_salt("prefs-shortcuts-list")
-        .default_open(false)
+        .default_open(true)
         .show(ui, |ui| self.shortcut_rows(ui, &mut capture, &mut start));
 
         if let Some(index) = start {
@@ -155,7 +206,7 @@ impl Shell {
     ) {
         let localizer = &self.localizer;
         let theme = self.theme;
-        let query = self.preferences.query.trim().to_lowercase();
+        let query = self.preferences.shortcuts_query.trim().to_lowercase();
         let overrides = &mut self.layout.shortcut_overrides;
         let mut group = "";
         for (index, binding) in crate::shortcuts::BINDINGS.iter().enumerate() {
