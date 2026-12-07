@@ -1247,3 +1247,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1187 | **done** — V-cut seams stop at cutouts instead of scoring air |
 | 0.0.1188 | **done** — a panel edge without a rail is left to the board outlines, not framed |
 | 0.0.1189 | **done** — the rectangular inner border is removed; the clipped scribe is the edge rule |
+| 0.0.1190 | **done** — Panel Info uses the same field table as CAM and Stencil |

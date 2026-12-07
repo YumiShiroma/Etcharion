@@ -1042,7 +1042,6 @@ stencil-paste-design-reset = Reset
 stencil-paste-design-heel-toe = Heel / Toe
 stencil-paste-design-library-empty = No library items
 stencil-paste-design-new-name = New layer name
-panel-instances = Instances
 
 action-collect = Collect from board
 panel-empty-library = Library is empty
@@ -1546,7 +1545,6 @@ density-labels = Labels
 density-icons = Icons
 action-reset-layout = Reset all settings…
 action-reset = Reset
-stage-panel = Panel
 panel-objects = Objects
 panel-history = History
 

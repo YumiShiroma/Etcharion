@@ -1042,7 +1042,6 @@ stencil-paste-design-reset = Сбросить
 stencil-paste-design-heel-toe = Пятка / носок
 stencil-paste-design-library-empty = В библиотеке нет элементов
 stencil-paste-design-new-name = Имя нового слоя
-panel-instances = Экземпляры
 
 action-collect = Собрать апертуры
 panel-empty-library = Библиотека пуста
@@ -1546,7 +1545,6 @@ density-labels = Подписи
 density-icons = Значки
 action-reset-layout = Сбросить все настройки…
 action-reset = Сбросить
-stage-panel = Панель
 panel-objects = Объекты
 panel-history = История
 

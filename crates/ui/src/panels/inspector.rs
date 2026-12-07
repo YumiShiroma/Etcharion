@@ -30,21 +30,13 @@ impl Shell {
             self.dfm_checklist(ui);
             return;
         }
-        // Panel and Stencil put what the mode produced above the object the
-        // pointer picked: the sheet is what the technician asked about, and the
-        // pad under it is the follow-up question.
+        // Stencil puts what the paste build produced above the object the
+        // pointer picked: the sheet is what the technician asked about, and
+        // the pad under it is the follow-up question. Panel has no such card:
+        // its build numbers live in the Panelize panel, and Info reads like
+        // CAM and Stencil there.
         if self.mode == Mode::Stencil {
             self.stencil_inspector(ui);
-        }
-        if self.mode == Mode::Panelize {
-            let built = self.editors.panel_build.summary.is_some();
-            self.panel_inspector(ui);
-            // A built panel is the whole answer: the old object rows under the
-            // summary mixed two styles and made the card scroll. The object
-            // under the pointer is still named in the status line.
-            if built {
-                return;
-            }
         }
         if self.editors.component_selection.is_some() {
             self.component_inspector(ui);
@@ -278,78 +270,6 @@ impl Shell {
                     }
                 }
             });
-    }
-
-    /// Panelization summary.
-    fn panel_inspector(&mut self, ui: &mut egui::Ui) {
-        if matches!(self.mode, Mode::Panelize)
-            && let Some(summary) = self.editors.panel_build.summary
-        {
-            self.inspector_hero(
-                ui,
-                &self.localizer.tr("stage-panel"),
-                &format!(
-                    "{} × {} · {:.1} × {:.1} mm",
-                    self.editors.panel_spec.columns,
-                    self.editors.panel_spec.rows,
-                    Nm::new(summary.width_nm).to_mm(),
-                    Nm::new(summary.height_nm).to_mm()
-                ),
-                &[(
-                    format!(
-                        "{} {}",
-                        summary.instances,
-                        self.localizer.tr("panel-instances")
-                    ),
-                    self.theme.ok(),
-                )],
-            );
-            egui::Grid::new("panel-summary")
-                .num_columns(2)
-                .spacing([8.0, 2.0])
-                .show(ui, |ui| {
-                    ui.label(self.localizer.tr("panel-instances"));
-                    ui.label(format!("{}", summary.instances));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-fiducial"));
-                    ui.label(format!("{}", summary.fiducials));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-fiducial-pads"));
-                    ui.label(format!("{}", summary.fiducial_pads));
-                    ui.end_row();
-                    match self.editors.panel_spec.attachment {
-                        etcharion_ops::FrameAttachment::VCut => {
-                            ui.label(self.localizer.tr("panel-vcut"));
-                            ui.label(format!("{}", summary.seams));
-                        }
-                        etcharion_ops::FrameAttachment::Tabs => {
-                            ui.label(self.localizer.tr("panel-tabs"));
-                            ui.label(format!("{}", summary.tabs));
-                        }
-                        etcharion_ops::FrameAttachment::Mixed => {
-                            ui.label(self.localizer.tr("panel-vcut-tabs"));
-                            ui.label(format!("{} · {}", summary.seams, summary.tabs));
-                        }
-                    }
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-size"));
-                    ui.label(format!(
-                        "{:.2} × {:.2} mm",
-                        Nm::new(summary.width_nm).to_mm(),
-                        Nm::new(summary.height_nm).to_mm()
-                    ));
-                    ui.end_row();
-                    if summary.boxed > 0 {
-                        ui.label(self.localizer.tr("panel-boxed"));
-                        ui.label(format!(
-                            "{} · {}",
-                            summary.boxed,
-                            self.localizer.tr("panel-boxed-hint")
-                        ));
-                        ui.end_row();
-                    }
-                });
-        }
     }
 
     /// One DFM finding.
