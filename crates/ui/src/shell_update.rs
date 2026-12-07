@@ -714,6 +714,10 @@ impl Shell {
             self.reports_window(ctx);
         }
 
+        if self.ui.reports.print_preview {
+            self.report_print_preview_window(ctx);
+        }
+
         if self.ui.frames.open {
             self.frame_library_window(ctx);
         }

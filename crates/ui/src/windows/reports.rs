@@ -18,6 +18,10 @@ use crate::*;
 pub(crate) const REPORTS_WINDOW: WindowSize =
     WindowSize::new([760.0, 520.0], [600.0, 380.0], [1100.0, 780.0]);
 
+/// The print preview: a page of monospaced table, not the window's grid.
+pub(crate) const REPORT_PRINT_WINDOW: WindowSize =
+    WindowSize::new([760.0, 600.0], [520.0, 380.0], [1100.0, 850.0]);
+
 /// The Reports window and the table it last built.
 #[derive(Default)]
 pub(crate) struct ReportsUi {
@@ -44,6 +48,8 @@ pub(crate) struct ReportsUi {
     pub(crate) filter: String,
     /// Forces the computed rect while the frame egui remembers differs.
     pub(crate) rect_force: RectForce,
+    /// The print preview is open.
+    pub(crate) print_preview: bool,
 }
 
 /// The tabs, in the reference's order.
@@ -203,19 +209,10 @@ impl Shell {
     /// board plot has its own dialog. Without CUPS the button stays disabled
     /// with the reason on hover.
     pub(crate) fn print_report(&mut self) {
-        let report = &self.ui.reports.report;
-        if report.headers.is_empty() {
+        let Some((text, rows)) = self.report_print_text() else {
             self.saved = Some(self.localizer.tr("reports-empty"));
             return;
-        }
-        let mut text = String::new();
-        text.push_str(&report.headers.join("\t"));
-        text.push('\n');
-        for row in &report.rows {
-            text.push_str(&row.join("\t"));
-            text.push('\n');
-        }
-        let rows = report.rows.len();
+        };
         let title = self.localizer.tr(TABS[self.ui.reports.tab]);
         let path =
             std::env::temp_dir().join(format!("etcharion-report-{}.txt", std::process::id()));
@@ -229,6 +226,110 @@ impl Shell {
             IoStart::Busy => self.saved = Some(self.localizer.tr("status-busy")),
             IoStart::Failed(error) => self.saved = Some(format!("print: {error}")),
         }
+    }
+
+    /// The table as the printer will read it: fixed-width columns, not tabs.
+    ///
+    /// The preview and the spooled file are the same string, so what the
+    /// operator sees is what `lp` receives.
+    fn report_print_text(&self) -> Option<(String, usize)> {
+        let report = &self.ui.reports.report;
+        if report.headers.is_empty() {
+            return None;
+        }
+        let title = self.localizer.tr(TABS[self.ui.reports.tab]);
+        Some((
+            report_table_text(&title, &report.headers, &report.rows),
+            report.rows.len(),
+        ))
+    }
+
+    /// What the printer will receive, before it receives it.
+    pub(crate) fn report_print_preview_window(&mut self, ctx: &egui::Context) {
+        let mut open = self.ui.reports.print_preview;
+        let screen = ctx.content_rect();
+        let target =
+            REPORT_PRINT_WINDOW.open_rect(self.layout.windows.get("report-print").copied(), screen);
+        let forcing = self.ui.reports.rect_force.step(open, target);
+        let mut print = false;
+        let mut close = false;
+        let quiet = self.theme.text_tertiary();
+        let window = sized_window(
+            self.localizer.tr("reports-print-preview"),
+            "report-print",
+            REPORT_PRINT_WINDOW,
+            target,
+            forcing,
+        )
+        .open(&mut open);
+        let shown = window.show(ctx, |ui| {
+            bound_content(ui, target);
+            let Some((text, rows)) = self.report_print_text() else {
+                close = true;
+                return;
+            };
+            ui.label(
+                egui::RichText::new(format!(
+                    "{rows} {}",
+                    self.localizer.tr_count("unit-row", rows as i64)
+                ))
+                .size(10.0)
+                .color(quiet),
+            );
+            egui::Panel::bottom("report-print-actions")
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| {
+                    ui.separator();
+                    ui.horizontal(|ui| {
+                        let available = printer_available();
+                        if ui
+                            .add_enabled(
+                                available,
+                                egui::Button::new(self.localizer.tr("reports-print")),
+                            )
+                            .on_disabled_hover_text(self.localizer.tr("reports-print-later"))
+                            .clicked()
+                        {
+                            print = true;
+                        }
+                        if ui.button(self.localizer.tr("cancel")).clicked() {
+                            close = true;
+                        }
+                    });
+                });
+            let mut preview = text;
+            egui::ScrollArea::both()
+                .id_salt("report-print-preview")
+                .max_height(ui.available_height())
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.add(
+                        egui::TextEdit::multiline(&mut preview)
+                            .font(egui::TextStyle::Monospace)
+                            .desired_width(f32::INFINITY)
+                            .interactive(false),
+                    );
+                });
+        });
+        let keep = keep_window_rect(
+            &mut self.ui.reports.rect_force,
+            REPORT_PRINT_WINDOW,
+            window_rect(&shown),
+            target,
+            forcing,
+            screen,
+        );
+        if self.layout.windows.get("report-print") != Some(&keep) {
+            self.layout.windows.insert("report-print".to_owned(), keep);
+        }
+        if print {
+            self.print_report();
+            close = true;
+        }
+        if close {
+            open = false;
+        }
+        self.ui.reports.print_preview = open;
     }
 
     /// Writes the current table as CSV to the chosen path.
@@ -438,20 +539,12 @@ impl Shell {
                 // Save asks where to put the file, like the project does.
                 self.start_dialog(FileDialog::SaveReport);
             }
-            let available = printer_available();
             if ui
-                .add_enabled(
-                    available,
-                    egui::Button::new(self.localizer.tr("reports-print")),
-                )
-                .on_disabled_hover_text(self.localizer.tr(if available {
-                    "reports-print-hint"
-                } else {
-                    "reports-print-later"
-                }))
+                .button(self.localizer.tr("reports-print"))
+                .on_hover_text(self.localizer.tr("reports-print-hint"))
                 .clicked()
             {
-                self.print_report();
+                self.ui.reports.print_preview = true;
             }
         });
     }
@@ -643,6 +736,45 @@ fn write_sheet(path: &std::path::Path, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| error.to_string())
 }
 
+/// The report as fixed-width columns, which is what the preview and `lp` see.
+fn report_table_text(title: &str, headers: &[String], rows: &[Vec<String>]) -> String {
+    let columns = headers.len();
+    let mut widths = headers
+        .iter()
+        .map(|cell| cell.chars().count())
+        .collect::<Vec<_>>();
+    for row in rows {
+        for (index, cell) in row.iter().enumerate().take(columns) {
+            widths[index] = widths[index].max(cell.chars().count());
+        }
+    }
+    let line = |cells: &[String]| {
+        let mut out = String::new();
+        for (index, cell) in cells.iter().enumerate().take(columns) {
+            if index > 0 {
+                out.push(' ');
+                out.push(' ');
+            }
+            out.push_str(cell);
+            for _ in cell.chars().count()..widths[index] {
+                out.push(' ');
+            }
+        }
+        out.trim_end().to_owned()
+    };
+    let mut text = String::new();
+    text.push_str(title);
+    text.push('\n');
+    text.push('\n');
+    text.push_str(&line(headers));
+    text.push('\n');
+    for row in rows {
+        text.push_str(&line(row));
+        text.push('\n');
+    }
+    text
+}
+
 /// Sends one sheet to the default printer, returning `lp`'s complaint.
 fn print_sheet(path: &std::path::Path, title: &str, text: &str) -> Result<(), String> {
     std::fs::write(path, text).map_err(|error| error.to_string())?;
@@ -662,6 +794,22 @@ fn print_sheet(path: &std::path::Path, title: &str, text: &str) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_printed_table_has_fixed_width_columns() {
+        let headers = vec!["LAYER".to_owned(), "D-CODE".to_owned()];
+        let rows = vec![
+            vec!["Top".to_owned(), "10".to_owned()],
+            vec!["Bottom".to_owned(), "9".to_owned()],
+        ];
+        let text = report_table_text("D-codes", &headers, &rows);
+        let lines = text.lines().collect::<Vec<_>>();
+        assert_eq!(lines[0], "D-codes");
+        assert_eq!(lines[1], "");
+        assert_eq!(lines[2], "LAYER   D-CODE");
+        assert_eq!(lines[3], "Top     10");
+        assert_eq!(lines[4], "Bottom  9");
+    }
 
     #[test]
     fn keyboard_rows_clamp_to_the_table() {
