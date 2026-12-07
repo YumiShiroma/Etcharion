@@ -57,18 +57,13 @@ board:
   `Other`, drawn above copper: one line down the centre of every inter-instance
   gap in each direction, plus the four field-boundary lines, all running from
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
-  when there is no profile. A non-rectangular board is boxed
-  first, so a scored edge meets material: only a V-cut frame scores the array
-  border, so only it boxes every cell on all four sides. A box side on a panel
-  edge without a rail is omitted: the instance outlines are the edge there, and
-  a second frame would cross the air between them. The scribe is then kept only
-  where the source outline has material on both sides of the line: a top-edge
-  notch or an internal cutout leaves air, and that span is not scored, so the
-  line is split at the cutout instead of crossing it. A mixed or tabs array
-  is routed instead, and its inner border is left out entirely, because a box
-  side on the field edge would draw a second line on the board edge across
-  every tab that bridges the moat. A 1 × 1 panel has no seam and gets no box
-  under any attachment. A routed attachment reserves
+  when there is no profile. A rectangular inner border is not added: a box
+  side over an inset or a cutout was a line through air, and it duplicated the
+  score where material exists. The scribe is kept only where the source outline
+  has material on both sides of the line: a top-edge notch or an internal
+  cutout leaves air, and that span is not scored, so the line is split at the
+  cutout instead of crossing it. A mixed or tabs array is routed instead, so
+  its seams are the route rather than a scribe. A 1 × 1 panel has no seam. A routed attachment reserves
   `rail_gap_mm` (2.0 by default) between the board field and each rail, so the
   rail stays a whole process field and the bridge crosses only the channel. Tabs
   draw the bridge body as a closed contour on a `Mouse-bite` layer of kind

@@ -587,11 +587,9 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
     } else {
         0
     };
-    // A V-cut frame scores the array border, so every cell needs material on
-    // its edges; a routed frame sits on its own outline and gets no border.
-    let boxed = spec.attachment == FrameAttachment::VCut
-        && spec.columns * spec.rows > 1
-        && !source_is_rectangular(board);
+    // The scribe follows the source material; a rectangular inner border is no
+    // longer added, because a side over a cutout was a line through air.
+    let boxed = false;
     Ok(PanelMetrics {
         instances,
         cell_w_nm: geometry.cell_w,
@@ -713,9 +711,7 @@ pub fn panel_warnings(
 pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary), PanelError> {
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
-    // A V-cut seam wants material along the whole cell edge; a board with a
-    // curved or notched outline has none, so a scored array is boxed first.
-    let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
+    let boxed = 0;
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let generated = tabs::generated_from(spec, &geometry);
     let (tabs, auto_holes) = add_tabs(&mut panel, &generated);

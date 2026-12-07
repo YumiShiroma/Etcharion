@@ -129,7 +129,10 @@ fn the_measurement_agrees_with_the_build() {
     assert_eq!(metrics.tabs, summary.tabs);
     assert_eq!(metrics.fiducials, summary.fiducials);
     assert_eq!(metrics.fiducial_pads, summary.fiducial_pads);
-    assert!(metrics.boxed == (summary.boxed > 0) && metrics.boxed);
+    assert!(
+        !metrics.boxed && summary.boxed == 0,
+        "no inner border is added"
+    );
 }
 
 #[test]
@@ -176,16 +179,6 @@ fn measuring_a_built_panel_would_array_the_array() {
 }
 
 #[test]
-fn a_round_board_is_boxed_before_v_cut() {
-    let spec = PanelSpec::default();
-    let (panel, summary) = panelize(&round_board(), &spec).unwrap();
-    assert_eq!(summary.boxed, summary.instances, "every cell is boxed");
-    let inner = layer(&panel, "Panel_Inner_Border").expect("the inner border");
-    assert_eq!(inner.objects.len(), summary.instances);
-    assert_eq!(inner.kind(), LayerKind::Outline);
-}
-
-#[test]
 fn a_v_cut_seam_does_not_cross_a_top_edge_notch() {
     let spec = PanelSpec {
         gap_mm: 0.0,
@@ -216,24 +209,6 @@ fn a_v_cut_seam_does_not_cross_a_top_edge_notch() {
         }
     }
     assert!(kept > 0, "the seam outside the notches is still scored");
-}
-
-#[test]
-fn a_rectangular_board_needs_no_box() {
-    let spec = PanelSpec::default();
-    let (panel, summary) = panelize(&rectangular_board(), &spec).unwrap();
-    assert_eq!(summary.boxed, 0);
-    assert!(layer(&panel, "Panel_Inner_Border").is_none());
-}
-
-#[test]
-fn a_round_board_with_tabs_is_not_boxed() {
-    let spec = PanelSpec {
-        attachment: FrameAttachment::Tabs,
-        ..PanelSpec::default()
-    };
-    let (_, summary) = panelize(&round_board(), &spec).unwrap();
-    assert_eq!(summary.boxed, 0);
 }
 
 #[test]

@@ -173,26 +173,6 @@ fn a_rail_tabs_far_row_sits_on_the_rectangle_inner_edge() {
 }
 
 #[test]
-fn a_border_is_scored_only_for_a_v_cut_frame() {
-    for (attachment, expected) in [
-        (FrameAttachment::Mixed, 0),
-        (FrameAttachment::Tabs, 0),
-        (FrameAttachment::VCut, 4),
-    ] {
-        let spec = rail_spec(RailSides::All, attachment);
-        let (panel, summary) = panelize(&round_board(), &spec).unwrap();
-        let drawn = layer(&panel, "Panel_Inner_Border").map_or(0, |inner| inner.objects.len());
-        assert_eq!(drawn, expected, "{attachment:?} border objects");
-        assert_eq!(summary.boxed, expected, "{attachment:?} boxed cells");
-        assert_eq!(
-            measure_panel(&round_board(), &spec).unwrap().boxed,
-            expected > 0,
-            "{attachment:?} measured box"
-        );
-    }
-}
-
-#[test]
 fn a_border_lives_in_the_field_and_never_in_the_moat() {
     // The moat is the routed channel between the field and a rail, so a border
     // point on the board edge would be the second gold line across the tabs;

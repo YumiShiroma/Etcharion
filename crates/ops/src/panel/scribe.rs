@@ -112,9 +112,7 @@ fn push_seam(out: &mut Vec<Seam>, line: Edge, from: f64, to: f64) {
 fn source_outline_segments(panel: &Board) -> Vec<Edge> {
     let mut edges = Vec::new();
     for layer in &panel.layers {
-        if layer.kind() != LayerKind::Outline
-            || matches!(layer.name.as_str(), "Panel_Outline" | "Panel_Inner_Border")
-        {
+        if layer.kind() != LayerKind::Outline || layer.name == "Panel_Outline" {
             continue;
         }
         for object in &layer.objects {
