@@ -1254,3 +1254,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1194 | **done** — rails and route use the outline colour, like the panel edge |
 \n| 0.0.1195 | **done** — `serde_json` 1.0.157 for the two new advisories |\n
 | 0.0.1196 | **done** — ODB++ `OB ... H` contours cut holes instead of painting them |\n
+| 0.0.1197 | **done** — ODB++ holes join their island by containment, not position |\n

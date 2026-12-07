@@ -163,12 +163,18 @@ struct Island {
     holes: Vec<Vec<Point>>,
 }
 
-/// The open surface: its polarity and the islands read so far.
+/// The open surface: its polarity, the islands read so far and its holes.
+///
+/// A hole can arrive as `IB` after the island it cuts, or as an `OB ... H`
+/// contour collected at the end of the surface. The second form names no
+/// island, so the holes wait here until `SE` and are placed by containment.
 #[derive(Default)]
 struct Surface {
     open: Option<(bool, Vec<Island>)>,
-    /// Outer island or inner boundary of the last island.
+    /// A hole contour is being read: `IB` or `OB ... H`.
     inner: bool,
+    /// Hole contours that are not yet attached to an island.
+    holes: Vec<Vec<Point>>,
     /// The feature ordinal of the `S` record that opened the surface.
     ordinal: Option<u32>,
 }
@@ -191,6 +197,7 @@ impl Surface {
                 let polarity = fields.next().unwrap_or("P");
                 self.open = Some((polarity == "N", Vec::new()));
                 self.inner = false;
+                self.holes.clear();
                 self.ordinal = Some(ordinal);
                 true
             }
@@ -204,9 +211,7 @@ impl Surface {
                 let contour = fields.next().unwrap_or("I");
                 if let Some((_, islands)) = self.open.as_mut() {
                     if contour == "H" {
-                        if let Some(island) = islands.last_mut() {
-                            island.holes.push(vec![first]);
-                        }
+                        self.holes.push(vec![first]);
                         self.inner = true;
                     } else {
                         islands.push(Island {
@@ -223,7 +228,7 @@ impl Surface {
                     && let Some(island) = islands.last_mut()
                 {
                     let contour = if self.inner {
-                        island.holes.last_mut()
+                        self.holes.last_mut()
                     } else {
                         Some(&mut island.outer)
                     };
@@ -238,11 +243,8 @@ impl Surface {
                 true
             }
             "IB" => {
-                if let Some((_, islands)) = self.open.as_mut()
-                    && let Some(island) = islands.last_mut()
-                {
-                    island
-                        .holes
+                if self.open.is_some() {
+                    self.holes
                         .push(vec![point(fields.next(), fields.next(), scale)]);
                     self.inner = true;
                 }
@@ -252,9 +254,11 @@ impl Surface {
                 if self.inner
                     && let Some((_, islands)) = self.open.as_mut()
                     && let Some(island) = islands.last_mut()
-                    && let Some(hole) = island.holes.last_mut()
                 {
-                    hole.push(point(fields.next(), fields.next(), scale));
+                    let hole = self.holes.last_mut().or_else(|| island.holes.last_mut());
+                    if let Some(hole) = hole {
+                        hole.push(point(fields.next(), fields.next(), scale));
+                    }
                 }
                 true
             }
@@ -263,9 +267,21 @@ impl Surface {
                 true
             }
             "SE" => {
-                if let Some((clear, islands)) = self.open.take()
+                if let Some((clear, mut islands)) = self.open.take()
                     && let Some(ordinal) = self.ordinal.take()
                 {
+                    for hole in self.holes.drain(..) {
+                        if hole.len() < 3 {
+                            continue;
+                        }
+                        let at = hole[0];
+                        if let Some(island) = islands
+                            .iter_mut()
+                            .find(|island| ring_contains(&island.outer, at))
+                        {
+                            island.holes.push(hole);
+                        }
+                    }
                     for object in close(clear, islands, layer, stats) {
                         features.push((ordinal, object));
                     }
@@ -275,6 +291,31 @@ impl Surface {
             _ => false,
         }
     }
+}
+
+/// Whether a point lies inside a ring, edges aside.
+///
+/// A hole named by `OB ... H` carries no island, so its owning island is the
+/// one whose outer ring contains it. Even-odd crossing is enough: the rings are
+/// simple and never touch their island's boundary.
+fn ring_contains(ring: &[Point], at: Point) -> bool {
+    if ring.len() < 3 {
+        return false;
+    }
+    let mut inside = false;
+    let mut previous = ring[ring.len() - 1];
+    for current in ring {
+        if (current.y > at.y) != (previous.y > at.y) {
+            let dy = (previous.y.get() - current.y.get()) as f64;
+            let t = (at.y.get() - current.y.get()) as f64 / dy;
+            let x = current.x.get() as f64 + t * (previous.x.get() - current.x.get()) as f64;
+            if (at.x.get() as f64) < x {
+                inside = !inside;
+            }
+        }
+        previous = *current;
+    }
+    inside
 }
 
 /// Turns each outer island into one region with its own inner boundaries.
