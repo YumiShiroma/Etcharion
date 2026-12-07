@@ -124,8 +124,8 @@ impl Theme {
     pub fn background(self) -> egui::Color32 {
         match self {
             Self::Dark => egui::Color32::from_rgb(0x07, 0x0b, 0x10),
-            Self::Midnight => egui::Color32::from_rgb(0x07, 0x0d, 0x13),
-            Self::Light => egui::Color32::from_rgb(0xe7, 0xeb, 0xea),
+            Self::Midnight => egui::Color32::from_rgb(0x04, 0x08, 0x0e),
+            Self::Light => egui::Color32::from_rgb(0xe3, 0xe9, 0xea),
         }
     }
 
@@ -134,8 +134,8 @@ impl Theme {
     pub fn panel(self) -> egui::Color32 {
         match self {
             Self::Dark => egui::Color32::from_rgb(0x11, 0x17, 0x1f),
-            Self::Midnight => egui::Color32::from_rgb(0x0f, 0x14, 0x1b),
-            Self::Light => egui::Color32::from_rgb(0xf7, 0xf9, 0xfa),
+            Self::Midnight => egui::Color32::from_rgb(0x0b, 0x12, 0x20),
+            Self::Light => egui::Color32::from_rgb(0xff, 0xff, 0xff),
         }
     }
 
@@ -144,8 +144,8 @@ impl Theme {
     pub fn panel_stroke(self) -> egui::Color32 {
         match self {
             Self::Dark => egui::Color32::from_rgb(0x2a, 0x30, 0x39),
-            Self::Midnight => egui::Color32::from_rgb(0x25, 0x2c, 0x36),
-            Self::Light => egui::Color32::from_rgb(0xd5, 0xdb, 0xd8),
+            Self::Midnight => egui::Color32::from_rgb(0x1e, 0x2b, 0x3f),
+            Self::Light => egui::Color32::from_rgb(0xc6, 0xd0, 0xcf),
         }
     }
 
@@ -153,8 +153,9 @@ impl Theme {
     #[must_use]
     pub fn text(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xe9, 0xee, 0xf6),
-            Self::Light => egui::Color32::from_rgb(0x14, 0x1b, 0x24),
+            Self::Dark => egui::Color32::from_rgb(0xe9, 0xee, 0xf6),
+            Self::Midnight => egui::Color32::from_rgb(0xe4, 0xec, 0xf8),
+            Self::Light => egui::Color32::from_rgb(0x10, 0x16, 0x1d),
         }
     }
 
@@ -162,8 +163,9 @@ impl Theme {
     #[must_use]
     pub fn text_secondary(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xaa, 0xb6, 0xc6),
-            Self::Light => egui::Color32::from_rgb(0x4d, 0x58, 0x66),
+            Self::Dark => egui::Color32::from_rgb(0xaa, 0xb6, 0xc6),
+            Self::Midnight => egui::Color32::from_rgb(0xa7, 0xb8, 0xd0),
+            Self::Light => egui::Color32::from_rgb(0x46, 0x52, 0x5f),
         }
     }
 
@@ -171,8 +173,9 @@ impl Theme {
     #[must_use]
     pub fn text_tertiary(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x75, 0x82, 0x94),
-            Self::Light => egui::Color32::from_rgb(0x5f, 0x6a, 0x78),
+            Self::Dark => egui::Color32::from_rgb(0x75, 0x82, 0x94),
+            Self::Midnight => egui::Color32::from_rgb(0x70, 0x86, 0xa3),
+            Self::Light => egui::Color32::from_rgb(0x5b, 0x68, 0x76),
         }
     }
 
@@ -180,8 +183,9 @@ impl Theme {
     #[must_use]
     pub fn accent(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0xfb, 0xbf, 0x24),
-            Self::Light => egui::Color32::from_rgb(0xac, 0x4e, 0x07),
+            Self::Dark => egui::Color32::from_rgb(0xfb, 0xbf, 0x24),
+            Self::Midnight => egui::Color32::from_rgb(0xff, 0xc8, 0x3a),
+            Self::Light => egui::Color32::from_rgb(0xa8, 0x48, 0x06),
         }
     }
 
@@ -221,8 +225,8 @@ impl Theme {
     pub fn field(self) -> egui::Color32 {
         match self {
             Self::Dark => egui::Color32::from_rgb(0x0c, 0x12, 0x19),
-            Self::Midnight => egui::Color32::from_rgb(0x0a, 0x10, 0x16),
-            Self::Light => egui::Color32::from_rgb(0xee, 0xf2, 0xf2),
+            Self::Midnight => egui::Color32::from_rgb(0x07, 0x0d, 0x18),
+            Self::Light => egui::Color32::from_rgb(0xf2, 0xf6, 0xf6),
         }
     }
 
@@ -231,8 +235,8 @@ impl Theme {
     pub fn hover(self) -> egui::Color32 {
         match self {
             Self::Dark => egui::Color32::from_rgb(0x1a, 0x22, 0x2c),
-            Self::Midnight => egui::Color32::from_rgb(0x17, 0x1e, 0x27),
-            Self::Light => egui::Color32::from_rgb(0xe6, 0xec, 0xeb),
+            Self::Midnight => egui::Color32::from_rgb(0x15, 0x22, 0x38),
+            Self::Light => egui::Color32::from_rgb(0xe8, 0xef, 0xee),
         }
     }
 
@@ -241,8 +245,8 @@ impl Theme {
     pub fn press(self) -> egui::Color32 {
         match self {
             Self::Dark => egui::Color32::from_rgb(0x20, 0x2a, 0x35),
-            Self::Midnight => egui::Color32::from_rgb(0x1c, 0x24, 0x2e),
-            Self::Light => egui::Color32::from_rgb(0xdd, 0xe5, 0xe3),
+            Self::Midnight => egui::Color32::from_rgb(0x1c, 0x2c, 0x46),
+            Self::Light => egui::Color32::from_rgb(0xdf, 0xe7, 0xe6),
         }
     }
 
@@ -250,8 +254,9 @@ impl Theme {
     #[must_use]
     pub fn row_alt(self) -> egui::Color32 {
         match self {
-            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x15, 0x1c, 0x25),
-            Self::Light => egui::Color32::from_rgb(0xf0, 0xf4, 0xf3),
+            Self::Dark => egui::Color32::from_rgb(0x15, 0x1c, 0x25),
+            Self::Midnight => egui::Color32::from_rgb(0x10, 0x1a, 0x2b),
+            Self::Light => egui::Color32::from_rgb(0xf4, 0xf8, 0xf7),
         }
     }
 
