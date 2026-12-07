@@ -13,7 +13,7 @@ pub(super) fn quiet_label(
     );
 }
 
-pub(super) fn units_group(
+pub(crate) fn units_group(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     quiet: egui::Color32,
@@ -24,7 +24,7 @@ pub(super) fn units_group(
     ui.selectable_value(value, ExportUnits::Mil, localizer.tr("unit-mil"));
 }
 
-pub(super) fn precision_group(
+pub(crate) fn precision_group(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     quiet: egui::Color32,
@@ -48,7 +48,7 @@ pub(super) fn precision_group(
     );
 }
 
-pub(super) fn names_group(
+pub(crate) fn names_group(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     quiet: egui::Color32,

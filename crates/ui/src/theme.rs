@@ -73,6 +73,12 @@ impl Theme {
         // field fill and the panel stroke are enough to read it at rest.
         visuals.widgets.inactive.weak_bg_fill = self.field();
         visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, border);
+        // Sliders paint their rail from `bg_fill`. Left at the field colour it
+        // vanished into the panel: the handle floated without a track. The
+        // button surface is `weak_bg_fill`, so this does not box every control.
+        visuals.widgets.inactive.bg_fill = self.panel_stroke();
+        visuals.widgets.hovered.bg_fill = self.text_tertiary();
+        visuals.widgets.active.bg_fill = accent;
         visuals.widgets.hovered.weak_bg_fill = self.hover();
         visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, border);
         visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, text);

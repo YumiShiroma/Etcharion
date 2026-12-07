@@ -3,6 +3,7 @@
 //! Both settings are about the file side of the work, not about the stage or
 //! the tools, so they share the Files page.
 
+use crate::windows::{names_group, precision_group, units_group};
 use crate::*;
 
 fn files_card<R>(
@@ -267,33 +268,21 @@ impl Shell {
 
     fn files_export_card(&mut self, ui: &mut egui::Ui) {
         let title = self.localizer.tr("prefs-export-defaults").to_owned();
-        let options = self.layout.export_options;
-        let names = match options.gerber_names {
-            crate::GerberNames::AsIs => "as-is",
-            crate::GerberNames::Protel => "Protel",
-            crate::GerberNames::Kicad => "KiCad",
-        };
-        let units = match options.gerber_units {
-            crate::ExportUnits::Mm => "mm",
-            crate::ExportUnits::Mil => "mil",
-        };
-        let precision = match options.gerber_precision {
-            crate::GerberPrecision::Four => "4:4",
-            crate::GerberPrecision::Five => "4:5",
-            crate::GerberPrecision::Six => "4:6",
-        };
+        let mut options = self.layout.export_options;
+        let quiet = self.theme.text_tertiary();
         files_card(ui, &title, self.theme, |ui| {
-            ui.label(
-                egui::RichText::new(format!("Gerber: {names} · {units} · {precision}"))
-                    .size(10.0)
-                    .monospace()
-                    .color(self.theme.text_secondary()),
-            );
+            units_group(ui, &self.localizer, quiet, &mut options.gerber_units);
+            ui.add_space(2.0);
+            precision_group(ui, &self.localizer, quiet, &mut options.gerber_precision);
+            ui.add_space(2.0);
+            names_group(ui, &self.localizer, quiet, &mut options.gerber_names);
+            ui.add_space(2.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-export-defaults-hint"))
-                    .size(9.0)
-                    .color(self.theme.text_tertiary()),
+                    .size(8.5)
+                    .color(quiet),
             );
         });
+        self.layout.export_options = options;
     }
 }

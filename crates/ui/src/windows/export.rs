@@ -12,7 +12,7 @@ use super::export_paths::{
     Fault, default_file_name, export_path_for, fault_text, next_export_path, typed_fault,
 };
 mod cards;
-mod options;
+pub(crate) mod options;
 
 use cards::{
     FORMATS, GROUPS, Tri, export_selection, file_count, fit_selection, folder_destination,

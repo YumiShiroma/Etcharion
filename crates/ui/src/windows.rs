@@ -40,6 +40,7 @@ pub(crate) use connect::ConnectUi;
 pub(crate) use cut::TrimObjectUi;
 pub(crate) use dfm::{DfmFilter, DfmUi, rule_chip, severity_buttons};
 pub(crate) use export::ExportUi;
+pub(crate) use export::options::{names_group, precision_group, units_group};
 pub(crate) use frames::FrameUi;
 pub(crate) use help::{HelpTopic, HelpUi};
 pub(crate) use measure::{MeasureUi, available as measure_available};

@@ -1271,3 +1271,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1211 | **done** — Editing/Files/Performance use the chosen page layouts |
 | 0.0.1212 | **done** — the shortcut heading stays above its list |
 | 0.0.1213 | **done** — pages fit the window; autosave and GPU choice |
+| 0.0.1214 | **done** — editable export defaults and visible slider rails |
