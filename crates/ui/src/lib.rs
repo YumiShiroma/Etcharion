@@ -563,7 +563,7 @@ pub fn run(
     if let egui_wgpu::WgpuSetup::CreateNew(setup) = &mut wgpu_options.wgpu_setup {
         setup.instance_descriptor.backends = etcharion_render::backends();
         setup.power_preference = wgpu::PowerPreference::HighPerformance;
-        let preference = options.preference;
+        let preference = Layout::load().gpu.parse().unwrap_or(options.preference);
         setup.native_adapter_selector =
             Some(Arc::new(move |adapters: &[wgpu::Adapter], _surface| {
                 adapters

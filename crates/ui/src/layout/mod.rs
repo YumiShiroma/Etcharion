@@ -190,12 +190,21 @@ pub struct Layout {
     /// Folders the import browser showed recently, newest first.
     #[serde(default)]
     pub import_folders: Vec<String>,
+    /// The GPU preference the next launch asks for.
+    #[serde(default = "default_gpu")]
+    pub gpu: String,
     /// Recently opened paths, newest first.
     #[serde(default)]
     pub recent: Vec<String>,
     /// How many recent paths the File menu keeps.
     #[serde(default = "default_recent_count")]
     pub recent_count: usize,
+    /// Minutes between automatic recovery copies; zero disables them.
+    #[serde(default = "default_autosave_minutes")]
+    pub autosave_minutes: u32,
+    /// How many automatic recovery copies to keep.
+    #[serde(default = "default_autosave_keep")]
+    pub autosave_keep: u32,
     /// Default project folder; empty uses the built-in path.
     #[serde(default)]
     pub project_folder: String,
@@ -433,6 +442,11 @@ impl Layout {
         let left = layout.left.width.clamp(SIDE_MIN, SIDE_MAX);
         let right = layout.right.width.clamp(SIDE_MIN, SIDE_MAX);
         let recent = layout.recent_count.clamp(3, 20);
+        if !matches!(layout.gpu.as_str(), "discrete" | "integrated" | "software") {
+            layout.gpu = default_gpu();
+        }
+        layout.autosave_minutes = layout.autosave_minutes.min(120);
+        layout.autosave_keep = layout.autosave_keep.clamp(1, 20);
         let scale = layout.ui_scale.clamp(0.8, 1.4);
         let ratio = layout.panel_ratio_tolerance.clamp(0.0, 100.0);
         let topic = layout
@@ -599,7 +613,11 @@ pub(crate) fn merge_fiducial(layout: &mut Layout) -> bool {
     true
 }
 
-pub(crate) fn default_theme() -> String {
+pub(crate) fn default_gpu() -> String {
+    "discrete".to_owned()
+}
+
+fn default_theme() -> String {
     "dark".to_owned()
 }
 
@@ -675,6 +693,16 @@ pub(crate) fn config_path() -> Option<PathBuf> {
 /// Serde default for a switch that is on for a fresh and an old layout.
 fn default_selection_px() -> f32 {
     1.5
+}
+
+/// Serde default for the autosave interval, in minutes.
+fn default_autosave_minutes() -> u32 {
+    5
+}
+
+/// Serde default for the number of autosave copies.
+fn default_autosave_keep() -> u32 {
+    5
 }
 
 fn default_recent_count() -> usize {

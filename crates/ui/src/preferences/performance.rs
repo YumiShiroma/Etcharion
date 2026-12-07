@@ -10,7 +10,16 @@ impl Shell {
     /// Rendering switches, the adapter, the caches and the measured frame.
     pub(super) fn preferences_performance(&mut self, ui: &mut egui::Ui) {
         let gap = 18.0;
-        let width = ((ui.available_width() - gap) * 0.5).max(240.0);
+        let available = ui.available_width();
+        if available < 720.0 {
+            self.performance_rendering(ui);
+            ui.add_space(10.0);
+            self.performance_frame(ui);
+            ui.add_space(10.0);
+            self.frame_graph(ui);
+            return;
+        }
+        let width = ((available - gap) * 0.5).max(240.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(width);
@@ -42,6 +51,21 @@ impl Shell {
             );
         });
         self.prefs_hint(ui, "prefs-panel-cache-hint");
+        let (gpu, marker) = self.pref_label("prefs-gpu");
+        row(ui, &gpu, marker, |ui| {
+            for (value, key) in [
+                ("discrete", "prefs-gpu-discrete"),
+                ("integrated", "prefs-gpu-integrated"),
+                ("software", "prefs-gpu-software"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.gpu == value, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.gpu = value.to_owned();
+                }
+            }
+        });
         let (adapter, marker) = self.pref_label("prefs-adapter");
         row(ui, &adapter, marker, |ui| {
             ui.label(
@@ -51,6 +75,7 @@ impl Shell {
                     .color(self.theme.text_secondary()),
             );
         });
+        self.prefs_hint(ui, "prefs-gpu-restart");
         self.prefs_hint(ui, "prefs-adapter-hint");
     }
 

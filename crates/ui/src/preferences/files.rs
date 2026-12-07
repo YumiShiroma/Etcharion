@@ -34,13 +34,24 @@ impl Shell {
     /// Recent projects, the three folders, the recent count and export defaults.
     pub(super) fn preferences_common(&mut self, ui: &mut egui::Ui) {
         let gap = 12.0;
-        let width = ((ui.available_width() - gap) * 0.5).max(240.0);
+        let available = ui.available_width();
+        if available < 720.0 {
+            self.files_recent_card(ui);
+            ui.add_space(gap);
+            self.files_autosave_card(ui);
+            ui.add_space(gap);
+            self.files_folders_card(ui);
+            ui.add_space(gap);
+            self.files_export_card(ui);
+            return;
+        }
+        let width = ((available - gap) * 0.5).max(240.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(width);
                 self.files_recent_card(ui);
                 ui.add_space(gap);
-                self.files_count_card(ui);
+                self.files_autosave_card(ui);
             });
             ui.add_space(gap);
             ui.vertical(|ui| {
@@ -109,6 +120,21 @@ impl Shell {
             {
                 self.layout.recent.clear();
             }
+            ui.add_space(4.0);
+            ui.separator();
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("prefs-recent-count"))
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.add(egui::DragValue::new(&mut self.layout.recent_count).range(3..=20));
+            });
+            ui.label(
+                egui::RichText::new(self.localizer.tr("prefs-recent-count-hint"))
+                    .size(8.5)
+                    .color(self.theme.text_tertiary()),
+            );
         });
         if let Some(index) = remove {
             if index < self.layout.recent.len() {
@@ -119,16 +145,69 @@ impl Shell {
         }
     }
 
-    fn files_count_card(&mut self, ui: &mut egui::Ui) {
-        let title = self.localizer.tr("prefs-recent-count").to_owned();
+    fn files_autosave_card(&mut self, ui: &mut egui::Ui) {
+        let title = self.localizer.tr("prefs-autosave").to_owned();
+        let latest = self.latest_autosave();
+        let mut restore = false;
         files_card(ui, &title, self.theme, |ui| {
-            ui.add(egui::DragValue::new(&mut self.layout.recent_count).range(3..=20));
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("prefs-autosave-every"))
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.add(
+                    egui::DragValue::new(&mut self.layout.autosave_minutes)
+                        .range(0..=120)
+                        .suffix(" min"),
+                );
+            });
+            ui.horizontal(|ui| {
+                ui.label(
+                    egui::RichText::new(self.localizer.tr("prefs-autosave-keep"))
+                        .size(9.5)
+                        .color(self.theme.text_tertiary()),
+                );
+                ui.add(egui::DragValue::new(&mut self.layout.autosave_keep).range(1..=20));
+            });
             ui.label(
-                egui::RichText::new(self.localizer.tr("prefs-recent-count-hint"))
-                    .size(9.0)
+                egui::RichText::new(self.localizer.tr("prefs-autosave-hint"))
+                    .size(8.5)
                     .color(self.theme.text_tertiary()),
             );
+            match &latest {
+                Some(path) => {
+                    let name = path
+                        .file_name()
+                        .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+                    ui.add_space(4.0);
+                    ui.label(
+                        egui::RichText::new(self.localizer.tr("prefs-autosave-latest"))
+                            .size(9.0)
+                            .color(self.theme.text_tertiary()),
+                    );
+                    ui.label(
+                        egui::RichText::new(name)
+                            .size(9.0)
+                            .monospace()
+                            .color(self.theme.text_secondary()),
+                    );
+                    if ui
+                        .button(self.localizer.tr("prefs-autosave-restore"))
+                        .clicked()
+                    {
+                        restore = true;
+                    }
+                }
+                None => {
+                    ui.add_space(4.0);
+                    ui.weak(self.localizer.tr("prefs-autosave-none"));
+                }
+            }
         });
+        if restore && let Some(path) = latest {
+            self.open_board(path);
+        }
     }
 
     fn files_folders_card(&mut self, ui: &mut egui::Ui) {

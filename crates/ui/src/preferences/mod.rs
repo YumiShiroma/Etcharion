@@ -203,6 +203,13 @@ impl PrefTopic {
         "prefs-no-import-folder",
         "prefs-export-defaults",
         "prefs-export-defaults-hint",
+        "prefs-autosave",
+        "prefs-autosave-every",
+        "prefs-autosave-keep",
+        "prefs-autosave-hint",
+        "prefs-autosave-latest",
+        "prefs-autosave-none",
+        "prefs-autosave-restore",
     ];
 
     const PERFORMANCE_KEYS: &'static [&'static str] = &[
@@ -214,6 +221,11 @@ impl PrefTopic {
         "prefs-panel-cache-hint",
         "prefs-adapter",
         "prefs-adapter-hint",
+        "prefs-gpu",
+        "prefs-gpu-discrete",
+        "prefs-gpu-integrated",
+        "prefs-gpu-software",
+        "prefs-gpu-restart",
         "prefs-frame",
         "prefs-frame-time",
         "prefs-frame-none",

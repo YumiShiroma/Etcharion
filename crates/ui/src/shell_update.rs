@@ -22,6 +22,7 @@ impl eframe::App for Shell {
             return;
         }
         self.poll_io(ui.ctx());
+        self.poll_autosave();
         self.poll_refresh(ui.ctx());
         // A warp has to be asked for: the first button or wheel after a load is
         // what arms one, never the window opening.

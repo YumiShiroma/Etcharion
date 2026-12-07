@@ -135,6 +135,7 @@ fn save_name(title: &str) -> String {
     format!("{stem}.{PROJECT_EXTENSION}")
 }
 
+mod autosave;
 mod write;
 
 pub(crate) use write::{WriteDone, Writer};
@@ -168,6 +169,8 @@ pub(crate) struct Files {
     pub(crate) writer: Writer,
     /// A report, a print or a Gerber read that left the render thread.
     pub(crate) io: crate::jobs::Io,
+    /// The automatic recovery copies and their timer.
+    pub(crate) autosave: autosave::Autosave,
 }
 
 impl Files {

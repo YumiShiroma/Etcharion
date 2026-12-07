@@ -16,16 +16,29 @@ impl Shell {
     /// table on the right, so neither has to be scrolled past the other.
     pub(super) fn preferences_editing(&mut self, ui: &mut egui::Ui) {
         let gap = 18.0;
-        let column = ((ui.available_width() - gap) * 0.5).max(220.0);
+        let available = ui.available_width();
+        if available < 720.0 {
+            // A narrow window stacks the two halves: a 220-point column cannot
+            // hold a label and a 170-point key button, and the overflow used to
+            // widen the window past its frame.
+            self.editing_inputs(ui);
+            self.editing_snapping(ui);
+            ui.add_space(10.0);
+            self.preferences_shortcuts(ui);
+            return;
+        }
+        let column = ((available - gap) * 0.5).max(220.0);
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
+                ui.set_max_width(column);
                 ui.set_width(column);
                 self.editing_inputs(ui);
                 self.editing_snapping(ui);
             });
             ui.add_space(gap);
             ui.vertical(|ui| {
-                ui.set_width(ui.available_width().max(220.0));
+                ui.set_max_width(ui.available_width());
+                ui.set_width(ui.available_width());
                 self.preferences_shortcuts(ui);
             });
         });
@@ -48,13 +61,9 @@ impl Shell {
             }
         });
         let (helper, marker) = self.pref_label("prefs-pointer-helper");
-        row(ui, &helper, marker, |ui| {
-            ui.checkbox(
-                &mut self.layout.pointer_helper,
-                self.localizer.tr("prefs-pointer-helper-enable"),
-            )
+        check_row(ui, &helper, marker, &mut self.layout.pointer_helper)
             .on_hover_text(self.localizer.tr("prefs-pointer-helper-hint"));
-        });
+        self.prefs_hint(ui, "prefs-pointer-helper-enable");
         self.prefs_hint(ui, "prefs-pointer-helper-hint");
         let (anchor, marker) = self.pref_label("zoom-anchor");
         row(ui, &anchor, marker, |ui| {
@@ -245,8 +254,9 @@ impl Shell {
                 } else {
                     egui::RichText::new(&text)
                 };
+                let key_width = ui.available_width().clamp(70.0, 170.0);
                 if ui
-                    .add_sized([170.0, 18.0], egui::Button::new(label))
+                    .add_sized([key_width, 18.0], egui::Button::new(label))
                     .on_hover_text(format!(
                         "{}: {default}",
                         localizer.tr("prefs-shortcuts-default")
