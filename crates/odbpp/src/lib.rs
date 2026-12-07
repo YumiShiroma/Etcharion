@@ -741,19 +741,26 @@ fn parse_matrix(text: &str) -> (String, Vec<MatrixLayer>) {
 }
 
 fn classify(type_name: &str, name: &str) -> (LayerKind, LayerSide) {
-    let kind = match type_name {
-        "SIGNAL" | "POWER_GROUND" | "MIXED" => LayerKind::Copper,
-        "SOLDER_MASK" => LayerKind::SolderMask,
-        "SILK_SCREEN" => LayerKind::Silkscreen,
-        "SOLDER_PASTE" => LayerKind::Paste,
-        "DRILL" => LayerKind::Drill,
-        "ROUT" => LayerKind::Outline,
-        "COMPONENT" | "DOCUMENT" => LayerKind::Mechanical,
-        // `OTHER` is the writer's word for a layer that is not fabrication
-        // data; any type this reader does not know lands in the same bucket.
-        _ => LayerKind::Other,
-    };
     let lower = name.to_ascii_lowercase();
+    // Altium writes the board shape on a DOCUMENT layer named
+    // `keep-out_layer__board`. It is the cut outline, not a mechanical note, and
+    // the panel and every rule that reads a border need it typed as one.
+    let kind = if lower.contains("keep-out") && lower.ends_with("__board") {
+        LayerKind::Outline
+    } else {
+        match type_name {
+            "SIGNAL" | "POWER_GROUND" | "MIXED" => LayerKind::Copper,
+            "SOLDER_MASK" => LayerKind::SolderMask,
+            "SILK_SCREEN" => LayerKind::Silkscreen,
+            "SOLDER_PASTE" => LayerKind::Paste,
+            "DRILL" => LayerKind::Drill,
+            "ROUT" => LayerKind::Outline,
+            "COMPONENT" | "DOCUMENT" => LayerKind::Mechanical,
+            // `OTHER` is the writer's word for a layer that is not fabrication
+            // data; any type this reader does not know lands in the same bucket.
+            _ => LayerKind::Other,
+        }
+    };
     let side = if lower.starts_with("f.") || lower.contains("top") {
         LayerSide::Top
     } else if lower.starts_with("b.") || lower.contains("bot") {

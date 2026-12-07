@@ -1255,3 +1255,4 @@ they map onto; the stages themselves are in Status above.
 \n| 0.0.1195 | **done** — `serde_json` 1.0.157 for the two new advisories |\n
 | 0.0.1196 | **done** — ODB++ `OB ... H` contours cut holes instead of painting them |\n
 | 0.0.1197 | **done** — ODB++ holes join their island by containment, not position |\n
+| 0.0.1198 | **done** — a panel cell is the board outline, and artwork past it is not copied |\n

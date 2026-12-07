@@ -30,9 +30,15 @@ It carries:
 sides carry a rail, fiducial diameter, attachment — and returns an ordinary
 board:
 
+- the cell is the board outline, not the drawing: a legend or marker that
+  reaches past the cut edge no longer widens every instance and the panel. A
+  board with no outline keeps its drawing bounds as the cell;
 - every source layer stays one layer: its objects are copied once per instance
   and translated inside it, so the panel has the board's own layer set plus the
-  features it adds;
+  features it adds. An object that is not wholly inside the outline is not
+  part of the board and is not copied: a line crossing the edge is dropped
+  rather than left hanging over the rail. A flash is placed by its centre, so a
+  castellated pad at the edge still survives;
 - a `Panel_Outline` is added where a rail gives the panel an edge: a full
   rectangle when rails surround the field, a U per rail when only one axis has
   rails. A side without a rail is left to the instance outlines, which already

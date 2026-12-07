@@ -13,7 +13,9 @@ use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::shapes::{ObjectScratch, append_object};
+use cell::{cell_bounds, inside_cell};
 
+mod cell;
 mod features;
 mod scribe;
 mod tabs;
@@ -752,7 +754,7 @@ fn measure(source: &Board, spec: &PanelSpec) -> Result<Geometry, PanelError> {
             max: MAX_PANEL_CELLS,
         });
     }
-    let bounds = source.bounds().ok_or(PanelError::EmptySource)?;
+    let bounds = cell_bounds(source).ok_or(PanelError::EmptySource)?;
     let quarter = quarter_turns(spec.rotation_deg)?;
     let (cell_w, cell_h) = if quarter % 2 == 0 {
         (bounds.width().get(), bounds.height().get())
@@ -771,9 +773,8 @@ fn quarter_turns(degrees: f64) -> Result<i32, PanelError> {
 }
 
 fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Board {
-    let pivot = source
-        .bounds()
-        .map_or(Point::ORIGIN, |bounds| bounds.centre());
+    let cell = cell_bounds(source);
+    let pivot = cell.map_or(Point::ORIGIN, |bounds| bounds.centre());
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
 
@@ -809,7 +810,7 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
         .collect();
 
     // The rotated shape's own min, so every instance lands where the grid says.
-    let placed = source.bounds().map_or(Point::ORIGIN, |bounds| {
+    let placed = cell.map_or(Point::ORIGIN, |bounds| {
         placed_min(&bounds, pivot, geometry.quarter)
     });
 
@@ -822,7 +823,16 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
             );
             let (dx, dy) = (origin.x - placed.x, origin.y - placed.y);
             for (target, layer) in merged.iter_mut().zip(&source.layers) {
-                copy_objects(layer, target, pivot, geometry.quarter, dx, dy, &mut scratch);
+                copy_objects(
+                    layer,
+                    target,
+                    pivot,
+                    geometry.quarter,
+                    dx,
+                    dy,
+                    cell.as_ref(),
+                    &mut scratch,
+                );
             }
         }
     }
@@ -869,7 +879,7 @@ fn placed_min(bounds: &BBox, pivot: Point, quarter: i32) -> Point {
 #[must_use]
 pub fn panel_to_source(source: &Board, spec: &PanelSpec, point: Point) -> Option<Point> {
     let geometry = measure(source, spec).ok()?;
-    let bounds = source.bounds()?;
+    let bounds = cell_bounds(source)?;
     let pivot = bounds.centre();
     let placed = placed_min(&bounds, pivot, geometry.quarter);
     let cells = panel_cells(source, spec).ok()?;
@@ -897,6 +907,7 @@ pub fn panel_aperture_to_source(spec: &PanelSpec, shape: &ApertureShape) -> Opti
 ///
 /// Attributes are indices into the layer's pool, which the target inherited, so
 /// the same id still names the same set.
+#[allow(clippy::too_many_arguments)]
 fn copy_objects(
     source: &Layer,
     target: &mut Layer,
@@ -904,6 +915,7 @@ fn copy_objects(
     quarter: i32,
     dx: Nm,
     dy: Nm,
+    cell: Option<&BBox>,
     scratch: &mut ObjectScratch,
 ) {
     let place = |point: Point| {
@@ -911,6 +923,16 @@ fn copy_objects(
         Point::new(rotated.x + dx, rotated.y + dy)
     };
     for object in &source.objects {
+        // An object outside the cut outline is not part of the board: a silk
+        // marker past the edge must not be copied into the array, and a line
+        // that crosses the edge is dropped rather than left hanging over the
+        // rail. A board with no outline has the drawing as its cell, so every
+        // object passes here.
+        if let Some(cell) = cell
+            && !inside_cell(source, object, cell)
+        {
+            continue;
+        }
         append_object(source, target, object, place, scratch);
     }
 }

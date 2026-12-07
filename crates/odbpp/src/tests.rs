@@ -410,6 +410,15 @@ fn a_miscellaneous_layer_belongs_to_the_job() {
 }
 
 #[test]
+fn altiums_board_keep_out_is_the_outline() {
+    let text = "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=MISC\n    TYPE=DOCUMENT\n    NAME=KEEP-OUT_LAYER__BOARD\n    POLARITY=POSITIVE\n}\n";
+    let (_, layers) = parse_matrix(text);
+    assert_eq!(layers.len(), 1);
+    assert_eq!(layers[0].kind, LayerKind::Outline);
+    assert_eq!(layers[0].side, LayerSide::None);
+}
+
+#[test]
 fn pads_and_lines_become_objects() {
     let text = "UNITS=MM\n\
 $0 r100.0\n\
