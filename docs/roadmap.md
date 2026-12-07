@@ -1260,3 +1260,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1200 | **done** — the Reports footer no longer overlaps the table |
 | 0.0.1201 | **done** — Parts sort by column, three states on a double click |
 | 0.0.1202 | **done** — the colour set is called Border, not Outline |
+| 0.0.1203 | **done** — resting controls stay visible in every theme |

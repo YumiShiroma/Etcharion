@@ -68,9 +68,11 @@ impl Theme {
             widget.fg_stroke = egui::Stroke::new(1.0, text2);
             widget.expansion = 0.0;
         }
-        // Resting controls are flat; only hover and press paint a surface.
-        visuals.widgets.inactive.weak_bg_fill = egui::Color32::TRANSPARENT;
-        visuals.widgets.inactive.bg_stroke = egui::Stroke::NONE;
+        // A resting control keeps a surface and an edge. Flat-until-hover made
+        // a button disappear into the panel until the pointer found it; the
+        // field fill and the panel stroke are enough to read it at rest.
+        visuals.widgets.inactive.weak_bg_fill = self.field();
+        visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, border);
         visuals.widgets.hovered.weak_bg_fill = self.hover();
         visuals.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, border);
         visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.0, text);
@@ -331,6 +333,25 @@ mod tests {
     fn contrast(left: egui::Color32, right: egui::Color32) -> f64 {
         let (left, right) = (luminance(left), luminance(right));
         (left.max(right) + 0.05) / (left.min(right) + 0.05)
+    }
+
+    #[test]
+    fn a_resting_control_has_a_surface_and_an_edge() {
+        for theme in [Theme::Dark, Theme::Midnight, Theme::Light] {
+            let ctx = egui::Context::default();
+            theme.apply(&ctx);
+            let inactive = ctx.style_of(ctx.theme()).visuals.widgets.inactive;
+            assert_ne!(
+                inactive.weak_bg_fill,
+                egui::Color32::TRANSPARENT,
+                "{theme:?} hides a resting control"
+            );
+            assert_ne!(
+                inactive.bg_stroke,
+                egui::Stroke::NONE,
+                "{theme:?} gives a resting control no edge"
+            );
+        }
     }
 
     #[test]
