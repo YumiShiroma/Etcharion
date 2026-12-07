@@ -133,11 +133,6 @@ pub(crate) fn child_stuck(recovered: Option<u64>, saw_focus: bool, elapsed: Dura
 /// carried: a measurement run must not turn into a window that outlives it.
 #[derive(Clone, Debug)]
 pub(crate) struct LaunchOptions {
-    pub(crate) preference: etcharion_render::GpuPreference,
-    pub(crate) language: String,
-    pub(crate) vsync: bool,
-    pub(crate) zoom: f32,
-    pub(crate) labels: bool,
     pub(crate) no_recent: bool,
     /// The path this process was launched with, for a manual restart of an
     /// empty window.
@@ -147,11 +142,6 @@ pub(crate) struct LaunchOptions {
 impl From<&ViewOptions> for LaunchOptions {
     fn from(options: &ViewOptions) -> Self {
         Self {
-            preference: options.preference,
-            language: options.language.clone(),
-            vsync: options.vsync,
-            zoom: options.zoom,
-            labels: options.labels,
             no_recent: options.no_recent,
             original_path: options.path.clone(),
         }
@@ -221,10 +211,11 @@ impl Launch {
 pub(crate) fn command(path: Option<&Path>, options: &LaunchOptions, marker: u64) -> Command {
     let executable = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("etcharion"));
     let mut command = Command::new(executable);
+    // The child reads the layout this process has just saved. Repeating the
+    // launch flags here would override a setting the operator changed since:
+    // language, GPU, V-Sync, labels and zoom all live in the layout now.
     command
         .arg("view")
-        .arg("--lang")
-        .arg(&options.language)
         .env(RECOVERED_ENV, marker.to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -232,20 +223,8 @@ pub(crate) fn command(path: Option<&Path>, options: &LaunchOptions, marker: u64)
     if let Some(path) = path {
         command.arg(path);
     }
-    if options.preference != etcharion_render::GpuPreference::default() {
-        command.arg("--gpu").arg(options.preference.to_string());
-    }
-    if !options.vsync {
-        command.arg("--no-vsync");
-    }
-    if options.labels {
-        command.arg("--labels");
-    }
     if options.no_recent {
         command.arg("--no-recent");
-    }
-    if (options.zoom - 1.0).abs() > f32::EPSILON {
-        command.arg("--zoom").arg(options.zoom.to_string());
     }
     command
 }
@@ -528,7 +507,13 @@ mod tests {
             args.iter().any(|arg| arg == "/tmp/job/board.etchio"),
             "the path is one argument: {args:?}"
         );
-        assert!(args.iter().any(|arg| arg == "--lang"));
+        assert!(
+            !args.iter().any(|arg| matches!(
+                arg.as_str(),
+                "--lang" | "--gpu" | "--zoom" | "--labels" | "--no-vsync"
+            )),
+            "the relaunch must not override a saved setting: {args:?}"
+        );
         assert!(
             command
                 .get_envs()
