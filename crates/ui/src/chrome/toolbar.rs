@@ -376,13 +376,23 @@ pub(crate) fn band_span(
     pad: f32,
     cap: f32,
     margin: f32,
+    placement: ToolbarWidth,
 ) -> (f32, f32) {
     if content <= 0.0 {
-        return (screen.center().x, 0.0);
+        return (screen.min.x + margin, 0.0);
     }
     let available = (screen.width() - margin * 2.0).max(1.0);
-    let width = (content + pad).min(cap).clamp(1.0, available);
-    (screen.center().x - width * 0.5, width)
+    let width = match placement {
+        // Full is the whole run between the margins; the row starts at the
+        // left edge instead of floating in the middle.
+        ToolbarWidth::Full => available,
+        _ => (content + pad).min(cap).clamp(1.0, available),
+    };
+    let x = match placement {
+        ToolbarWidth::Full | ToolbarWidth::Left => screen.min.x + margin,
+        ToolbarWidth::Centered | ToolbarWidth::Strip => screen.center().x - width * 0.5,
+    };
+    (x, width)
 }
 
 /// Draws the stored entries in order, a separator for each one the list holds.
@@ -593,8 +603,14 @@ mod tests {
             let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, 900.0));
             let centre = screen.center().x;
             for content in [188.0, 284.0, 420.0] {
-                let (x, band) =
-                    band_span(screen, content, 16.0, f32::INFINITY, layout::CHROME_MARGIN);
+                let (x, band) = band_span(
+                    screen,
+                    content,
+                    16.0,
+                    f32::INFINITY,
+                    layout::CHROME_MARGIN,
+                    ToolbarWidth::Centered,
+                );
                 assert!(
                     (band - (content + 16.0)).abs() <= 0.5,
                     "a {content}-point row drew a {band}-point band at {width}"
@@ -610,15 +626,66 @@ mod tests {
                 16.0,
                 f32::INFINITY,
                 layout::CHROME_MARGIN,
+                ToolbarWidth::Centered,
             );
             assert!((band - (width - 2.0 * layout::CHROME_MARGIN)).abs() <= 0.5);
             assert!(((x + band * 0.5) - centre).abs() <= 1.0);
             assert_eq!(
-                band_span(screen, 0.0, 16.0, f32::INFINITY, layout::CHROME_MARGIN).1,
+                band_span(
+                    screen,
+                    0.0,
+                    16.0,
+                    f32::INFINITY,
+                    layout::CHROME_MARGIN,
+                    ToolbarWidth::Centered,
+                )
+                .1,
                 0.0,
                 "an empty mode draws no band"
             );
         }
+    }
+
+    #[test]
+    fn the_band_follows_its_placement() {
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1424.0, 900.0));
+        let margin = layout::CHROME_MARGIN;
+        let available = screen.width() - margin * 2.0;
+
+        let (x, width) = band_span(
+            screen,
+            188.0,
+            16.0,
+            f32::INFINITY,
+            margin,
+            ToolbarWidth::Full,
+        );
+        assert!((width - available).abs() <= 0.5, "Full spans the window");
+        assert!((x - margin).abs() <= 0.5, "Full starts at the left margin");
+
+        let (x, width) = band_span(
+            screen,
+            188.0,
+            16.0,
+            f32::INFINITY,
+            margin,
+            ToolbarWidth::Left,
+        );
+        assert!((width - 204.0).abs() <= 0.5, "Left hugs the row");
+        assert!((x - margin).abs() <= 0.5, "Left sits at the left margin");
+
+        let (x, width) = band_span(
+            screen,
+            188.0,
+            16.0,
+            f32::INFINITY,
+            margin,
+            ToolbarWidth::Centered,
+        );
+        assert!(
+            ((x + width * 0.5) - screen.center().x).abs() <= 1.0,
+            "Centered keeps the row in the middle"
+        );
     }
 
     #[test]

@@ -346,8 +346,14 @@ impl Shell {
             ToolbarWidth::Full | ToolbarWidth::Strip => f32::INFINITY,
             ToolbarWidth::Left | ToolbarWidth::Centered => 980.0,
         };
-        let (toolbar_x, toolbar_width) =
-            crate::chrome::toolbar::band_span(screen, content, padding, cap, outer);
+        let (toolbar_x, toolbar_width) = crate::chrome::toolbar::band_span(
+            screen,
+            content,
+            padding,
+            cap,
+            outer,
+            layout.toolbar_width,
+        );
         self.ui.toolbar_w = toolbar_width;
         if toolbar_width <= 0.0 {
             return;
