@@ -469,6 +469,7 @@ pub(super) fn add_rail_outlines(panel: &mut Board, spec: &PanelSpec, geometry: &
         return 0;
     }
     let mut layer = Layer::new("Panel_Rails", LayerKind::Mechanical, LayerSide::None);
+    layer.colors = LayerColors::PANEL;
     for (x0, x1, y0, y1) in &rails {
         layer.add_object(
             ObjectKind::Trace,
@@ -510,6 +511,7 @@ pub(super) fn add_route(
         return 0;
     }
     let mut layer = Layer::new("Panel_Route", LayerKind::Mechanical, LayerSide::None);
+    layer.colors = LayerColors::PANEL;
     let mut cuts = 0;
 
     let left = geometry.field_x;
