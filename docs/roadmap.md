@@ -1250,3 +1250,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1190 | **done** — Panel Info uses the same field table as CAM and Stencil |
 | 0.0.1191 | **done** — the inner border is back on the rail sides only |
 | 0.0.1192 | **done** — Delete keeps the tab selection instead of starting over |
+| 0.0.1193 | **done** — Delete arms first, and every picked tab is outlined |

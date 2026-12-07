@@ -111,6 +111,21 @@ fn a_point_pick_and_a_box_pick_add_the_right_tabs() {
 }
 
 #[test]
+fn point_picks_add_several_derived_bridges() {
+    let generated = generated();
+    assert!(generated.len() >= 2, "the fixture has bridges");
+    let mut tool = TabTool::default();
+    tool.arm_tool(PanelTool::Delete);
+    for bridge in generated.iter().take(2) {
+        assert!(
+            tool.pick_toggle(&spec(), &generated, bridge.tab.at),
+            "the bridge is under its own centre"
+        );
+    }
+    assert_eq!(tool.pick_count(), 2);
+}
+
+#[test]
 fn a_box_pick_reaches_derived_bridges_by_their_key() {
     let generated = generated();
     let bridge = &generated[0];
@@ -125,23 +140,6 @@ fn a_box_pick_reaches_derived_bridges_by_their_key() {
     );
     assert_eq!(added, 1);
     assert_eq!(tool.selected, Some(TabSelection::Generated(bridge.key)));
-}
-
-#[test]
-fn a_selection_carries_into_delete() {
-    let generated = generated();
-    let mut tool = TabTool::default();
-    tool.arm_tool(PanelTool::Select);
-    let added = tool.pick_box(&spec(), &generated, [-1.0, -1.0], [100.0, 100.0]);
-    assert!(added >= 2, "the box picked several bridges");
-    let (picked, selected) = tool.take_picks();
-    tool.arm_tool_with_picks(PanelTool::Delete, picked, selected);
-    assert_eq!(tool.pick_count(), added);
-    let mut spec = spec();
-    let mut history = History::new(8);
-    assert!(tool.confirm(&mut spec, &mut history));
-    assert_eq!(spec.suppressed_tabs.len(), added);
-    assert_eq!(history.depth(), 1);
 }
 
 #[test]

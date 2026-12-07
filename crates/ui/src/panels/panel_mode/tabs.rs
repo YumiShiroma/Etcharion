@@ -109,29 +109,10 @@ impl TabTool {
         self.tool
     }
 
-    /// Takes the current picks out, so a tool can be armed over them.
-    pub(crate) fn take_picks(&mut self) -> (Vec<TabSelection>, Option<TabSelection>) {
-        (std::mem::take(&mut self.picked), self.selected)
-    }
-
-    /// Arms `tool` over a selection that already exists.
-    ///
-    /// A Delete pressed after a Select keeps every picked tab, including the
-    /// last one when it reached the set through a plain click.
-    pub(crate) fn arm_tool_with_picks(
-        &mut self,
-        tool: PanelTool,
-        mut picked: Vec<TabSelection>,
-        selected: Option<TabSelection>,
-    ) {
-        self.arm_tool(tool);
-        if let Some(selected) = selected
-            && !picked.contains(&selected)
-        {
-            picked.push(selected);
-        }
-        self.picked = picked;
-        self.selected = selected;
+    /// Every tab the armed tool has picked, for the overlay.
+    #[must_use]
+    pub(crate) fn picked(&self) -> &[TabSelection] {
+        &self.picked
     }
 
     /// How many tabs the armed tool has picked or staged.

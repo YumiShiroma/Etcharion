@@ -322,27 +322,9 @@ impl Shell {
         self.arm_panel_tool(super::PanelTool::Rotate);
     }
 
-    /// Arms Delete over the tabs already selected, or clears a stale set.
-    ///
-    /// Selecting several tabs and then pressing Delete used to throw the
-    /// selection away and start over. The picks are taken first, the other
-    /// owners are dropped, and Delete is armed over the same set.
+    /// Arms Delete over a cleared pick set, as every panel tool does.
     pub(crate) fn delete_selected_tab(&mut self) {
-        if !self.tab_tools_in_front() {
-            self.saved = Some(self.localizer.tr("tab-needs-panel"));
-            return;
-        }
-        let (picked, selected) = self.ui.tab.take_picks();
-        if picked.is_empty() && selected.is_none() {
-            self.arm_panel_tool(super::PanelTool::Delete);
-            return;
-        }
-        self.disarm_all();
-        self.clear_selection();
-        self.ui
-            .tab
-            .arm_tool_with_picks(super::PanelTool::Delete, picked, selected);
-        self.refresh_overlay();
+        self.arm_panel_tool(super::PanelTool::Delete);
     }
 
     /// Applies a drag frame to the selected hand-placed tab.
@@ -430,6 +412,28 @@ impl Shell {
             push_tab(lines, tab, true, self.camera.scale);
         }
         if self.ui.tab.armed_tool() == Some(super::PanelTool::Place) {
+            return;
+        }
+        // Every picked tab is outlined, not only the last one: a Delete or
+        // Rotate set of several bridges must read as a set before the right
+        // button confirms it.
+        let mut highlighted = false;
+        for selection in self.ui.tab.picked() {
+            let tab = match selection {
+                super::TabSelection::Placed(index) => {
+                    self.editors.panel_spec.placed_tabs.get(*index)
+                }
+                super::TabSelection::Generated(key) => generated
+                    .iter()
+                    .find(|generated| generated.key == *key)
+                    .map(|generated| &generated.tab),
+            };
+            if let Some(tab) = tab {
+                push_tab(lines, tab, false, self.camera.scale);
+                highlighted = true;
+            }
+        }
+        if highlighted {
             return;
         }
         let tab = match self.ui.tab.selected {
