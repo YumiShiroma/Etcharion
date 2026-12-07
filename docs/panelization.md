@@ -57,7 +57,10 @@ board:
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
   when there is no profile. A non-rectangular board is boxed
   first, so a scored edge meets material: only a V-cut frame scores the array
-  border, so only it boxes every cell on all four sides. A mixed or tabs array
+  border, so only it boxes every cell on all four sides. The scribe is then
+  kept only where the source outline has material on both sides of the line: a
+  top-edge notch or an internal cutout leaves air, and that span is not scored,
+  so the line is split at the cutout instead of crossing it. A mixed or tabs array
   is routed instead, and its inner border is left out entirely, because a box
   side on the field edge would draw a second line on the board edge across
   every tab that bridges the moat. A 1 × 1 panel has no seam and gets no box

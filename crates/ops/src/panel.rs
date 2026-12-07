@@ -15,6 +15,7 @@ use thiserror::Error;
 use crate::shapes::{ObjectScratch, append_object};
 
 mod features;
+mod scribe;
 mod tabs;
 
 use features::*;

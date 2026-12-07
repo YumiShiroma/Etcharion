@@ -44,6 +44,26 @@ fn round_board() -> Board {
     board
 }
 
+/// A 20 x 10 board with a rectangular notch cut into its top edge.
+fn notched_board() -> Board {
+    let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    let points = [
+        Point::new(Nm::ZERO, Nm::ZERO),
+        Point::new(mm(20.0), Nm::ZERO),
+        Point::new(mm(20.0), mm(10.0)),
+        Point::new(mm(12.0), mm(10.0)),
+        Point::new(mm(12.0), mm(7.0)),
+        Point::new(mm(8.0), mm(7.0)),
+        Point::new(mm(8.0), mm(10.0)),
+        Point::new(Nm::ZERO, mm(10.0)),
+        Point::new(Nm::ZERO, Nm::ZERO),
+    ];
+    border.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &points, &[]);
+    let mut board = Board::new();
+    board.push(border);
+    board
+}
+
 /// A board whose border is exactly its box.
 fn rectangular_board() -> Board {
     let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
@@ -162,6 +182,39 @@ fn a_round_board_is_boxed_before_v_cut() {
     let inner = layer(&panel, "Panel_Inner_Border").expect("the inner border");
     assert_eq!(inner.objects.len(), summary.instances);
     assert_eq!(inner.kind(), LayerKind::Outline);
+}
+
+#[test]
+fn a_v_cut_seam_does_not_cross_a_top_edge_notch() {
+    let spec = PanelSpec {
+        gap_mm: 0.0,
+        ..PanelSpec::default()
+    };
+    let (panel, _) = panelize(&notched_board(), &spec).unwrap();
+    let scribe = layer(&panel, "V-Cut").expect("the scribe layer");
+    // The row seam sits at y = 5 rail + 10 cell; the notches of the bottom row
+    // open onto it at 13..17 and 33..37 mm.
+    let seam = mm(15.0).get();
+    let mut kept = 0;
+    for object in &scribe.objects {
+        let points = scribe.object_points(object);
+        let [a, b] = [points[0], points[1]];
+        if a.y.get().abs_diff(seam) > 1_000 || b.y.get().abs_diff(seam) > 1_000 {
+            continue;
+        }
+        kept += 1;
+        let (low, high) = (a.x.get().min(b.x.get()), a.x.get().max(b.x.get()));
+        for (from, to) in [
+            (mm(13.0).get(), mm(17.0).get()),
+            (mm(33.0).get(), mm(37.0).get()),
+        ] {
+            assert!(
+                high <= from || low >= to,
+                "a seam {low}..{high} crosses the notch {from}..{to}"
+            );
+        }
+    }
+    assert!(kept > 0, "the seam outside the notches is still scored");
 }
 
 #[test]

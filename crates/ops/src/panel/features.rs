@@ -128,6 +128,8 @@ fn add_scribe_layer(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry, st
         geometry.cell_w,
         geometry.cell_h,
     );
+    let seams = lines.len();
+    let lines = super::scribe::clip(panel, geometry, spec, lines);
     let mut layer = Layer::new("V-Cut", LayerKind::Other, LayerSide::None);
     layer.colors = LayerColors::PANEL;
     for ((x0, y0), (x1, y1)) in &lines {
@@ -148,7 +150,7 @@ fn add_scribe_layer(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry, st
         .position(|layer| layer.kind() == LayerKind::Copper)
         .unwrap_or(0);
     panel.layers.insert(above_copper, layer);
-    lines.len()
+    seams
 }
 
 /// The mixed attachment still scores the board border and routes the frame.
