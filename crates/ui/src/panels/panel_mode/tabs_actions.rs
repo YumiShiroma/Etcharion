@@ -322,9 +322,27 @@ impl Shell {
         self.arm_panel_tool(super::PanelTool::Rotate);
     }
 
-    /// Arms Delete over a cleared pick set instead of removing a stale tab.
+    /// Arms Delete over the tabs already selected, or clears a stale set.
+    ///
+    /// Selecting several tabs and then pressing Delete used to throw the
+    /// selection away and start over. The picks are taken first, the other
+    /// owners are dropped, and Delete is armed over the same set.
     pub(crate) fn delete_selected_tab(&mut self) {
-        self.arm_panel_tool(super::PanelTool::Delete);
+        if !self.tab_tools_in_front() {
+            self.saved = Some(self.localizer.tr("tab-needs-panel"));
+            return;
+        }
+        let (picked, selected) = self.ui.tab.take_picks();
+        if picked.is_empty() && selected.is_none() {
+            self.arm_panel_tool(super::PanelTool::Delete);
+            return;
+        }
+        self.disarm_all();
+        self.clear_selection();
+        self.ui
+            .tab
+            .arm_tool_with_picks(super::PanelTool::Delete, picked, selected);
+        self.refresh_overlay();
     }
 
     /// Applies a drag frame to the selected hand-placed tab.
