@@ -91,7 +91,11 @@ impl Shell {
         self.field_grid(ui, pairs);
 
         let open = self.editors.pins_open == Some(index);
-        let marker = if open { "▾" } else { "▸" };
+        let marker = if open {
+            crate::fonts::ICON_CHEVRON_DOWN
+        } else {
+            crate::fonts::ICON_CHEVRON_RIGHT
+        };
         let label = pins_row.label(&self.localizer);
         let value = format!("{} {marker}", pins_row.value);
         if self

@@ -467,7 +467,11 @@ impl Shell {
                                 self.ui.export.selected[*index] = turn_on;
                             }
                         }
-                        let arrow = if expanded { "▾" } else { "▸" };
+                        let arrow = if expanded {
+                            crate::fonts::ICON_CHEVRON_DOWN
+                        } else {
+                            crate::fonts::ICON_CHEVRON_RIGHT
+                        };
                         if ui
                             .selectable_label(
                                 false,

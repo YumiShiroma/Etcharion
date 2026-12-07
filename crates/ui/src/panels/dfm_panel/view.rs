@@ -684,12 +684,18 @@ fn setup_section(
     });
 }
 
-/// The expanding marker of the Setup field: `›` closed, `⌄` open.
+/// The expanding marker of the Setup field, from the bundled icon face.
+///
+/// `⌄` is not in the text faces and drew as an empty box once Setup opened.
 fn chevron(ui: &mut egui::Ui, theme: Theme, open: bool) {
     ui.label(
-        egui::RichText::new(if open { "⌄" } else { "›" })
-            .size(12.0)
-            .color(theme.text_tertiary()),
+        egui::RichText::new(if open {
+            crate::fonts::ICON_CHEVRON_DOWN
+        } else {
+            crate::fonts::ICON_CHEVRON_RIGHT
+        })
+        .size(11.0)
+        .color(theme.text_tertiary()),
     );
 }
 
