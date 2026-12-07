@@ -1265,3 +1265,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1205 | **done** — Report a problem carries 200 log lines and fills its window |
 | 0.0.1206 | **done** — Reports Print shows a preview before printing |
 | 0.0.1207 | **done** — Midnight is navy, Light gains contrast |
+| 0.0.1208 | **done** — the Reports footer covers the table rules |

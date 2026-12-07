@@ -15,8 +15,15 @@ use crate::*;
 /// The stable size of the Reports window: the tab strip, the scope row, the
 /// table and the footer open at 760 by 520; a drag may reach 1100 by 780 and
 /// never below 600 by 380, where the scope row still fits on one line.
+///
+/// The footer is reserved below the table rather than taken from a panel: the
+/// table's column rules paint to its parent's full height, so a panel's fill
+/// has to come after the table to cover them.
 pub(crate) const REPORTS_WINDOW: WindowSize =
     WindowSize::new([760.0, 520.0], [600.0, 380.0], [1100.0, 780.0]);
+
+/// Height the detail line and the Save/Print row need below the table.
+const REPORTS_FOOTER_RESERVE: f32 = 84.0;
 
 /// The print preview: a page of monospaced table, not the window's grid.
 pub(crate) const REPORT_PRINT_WINDOW: WindowSize =
@@ -436,23 +443,17 @@ impl Shell {
             );
             ui.label(egui::RichText::new(count).size(10.0).color(quiet));
             ui.add_space(6.0);
-            // The footer is a bottom panel, not the next row after the table:
-            // the table's column dividers used to run through the Save/Print
-            // area because the table was given a fixed slice and the footer
-            // landed on top of what it had already painted. A panel takes its
-            // height out of the window first, so the table gets exactly the
-            // room that is left and the detail line grows the panel if a row is
-            // selected.
-            egui::Panel::bottom("reports-footer")
-                .frame(egui::Frame::NONE)
-                .show(ui, |ui| self.reports_footer(ui));
-            // The table takes the whole width: a table inside a narrow
-            // `allocate_ui` next to a side panel loses its header alignment, and
-            // the alignment is the point of a table. Its height is what the
-            // footer left, so a tab with more rows scrolls inside the frame
-            // instead of opening a taller one.
-            let table = ui.available_height().max(120.0);
+            // The footer is drawn after the table and over a filled frame: the
+            // table's column rules paint to its parent's full height, so a
+            // panel drawn first would still have them running through it. The
+            // table is given the height above the footer and the frame then
+            // covers the rest of the window.
+            let table = (ui.available_height() - REPORTS_FOOTER_RESERVE).max(120.0);
             self.reports_table(ui, table);
+            egui::Frame::NONE.fill(self.theme.panel()).show(ui, |ui| {
+                ui.set_min_height(ui.available_height());
+                self.reports_footer(ui);
+            });
         });
         let keep = keep_window_rect(
             &mut self.ui.reports.rect_force,
@@ -554,6 +555,8 @@ impl Shell {
         let report = &self.ui.reports.report;
         if report.headers.is_empty() {
             ui.weak(self.localizer.tr("reports-empty"));
+            let used = ui.min_rect().height();
+            ui.allocate_space(egui::vec2(0.0, (height - used).max(0.0)));
             return;
         }
         let theme = self.theme;
