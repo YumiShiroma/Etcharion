@@ -17,8 +17,6 @@ use crate::*;
 /// never below 600 by 380, where the scope row still fits on one line.
 pub(crate) const REPORTS_WINDOW: WindowSize =
     WindowSize::new([760.0, 520.0], [600.0, 380.0], [1100.0, 780.0]);
-/// Height the tabs, scope row, count, detail line and footer need above the table.
-const REPORTS_TABLE_RESERVE: f32 = 180.0;
 
 /// The Reports window and the table it last built.
 #[derive(Default)]
@@ -282,7 +280,7 @@ impl Shell {
         )
         .open(&mut open);
         let shown = window.show(ctx, |ui| {
-            let content = bound_content(ui, target);
+            bound_content(ui, target);
             self.reports_tabs(ui);
             ui.separator();
             ui.horizontal(|ui| {
@@ -337,36 +335,23 @@ impl Shell {
             );
             ui.label(egui::RichText::new(count).size(10.0).color(quiet));
             ui.add_space(6.0);
+            // The footer is a bottom panel, not the next row after the table:
+            // the table's column dividers used to run through the Save/Print
+            // area because the table was given a fixed slice and the footer
+            // landed on top of what it had already painted. A panel takes its
+            // height out of the window first, so the table gets exactly the
+            // room that is left and the detail line grows the panel if a row is
+            // selected.
+            egui::Panel::bottom("reports-footer")
+                .frame(egui::Frame::NONE)
+                .show(ui, |ui| self.reports_footer(ui));
             // The table takes the whole width: a table inside a narrow
             // `allocate_ui` next to a side panel loses its header alignment, and
-            // the alignment is the point of a table. Its height comes from the
-            // window's target, not the screen, so a tab with more rows scrolls
-            // inside the frame instead of opening a taller one.
-            let table = (content - REPORTS_TABLE_RESERVE).max(120.0);
+            // the alignment is the point of a table. Its height is what the
+            // footer left, so a tab with more rows scrolls inside the frame
+            // instead of opening a taller one.
+            let table = ui.available_height().max(120.0);
             self.reports_table(ui, table);
-            self.reports_detail(ui);
-            ui.separator();
-            ui.horizontal(|ui| {
-                if ui.button(self.localizer.tr("reports-save")).clicked() {
-                    // Save asks where to put the file, like the project does.
-                    self.start_dialog(FileDialog::SaveReport);
-                }
-                let available = printer_available();
-                if ui
-                    .add_enabled(
-                        available,
-                        egui::Button::new(self.localizer.tr("reports-print")),
-                    )
-                    .on_disabled_hover_text(self.localizer.tr(if available {
-                        "reports-print-hint"
-                    } else {
-                        "reports-print-later"
-                    }))
-                    .clicked()
-                {
-                    self.print_report();
-                }
-            });
         });
         let keep = keep_window_rect(
             &mut self.ui.reports.rect_force,
@@ -440,6 +425,33 @@ impl Shell {
                 );
                 ui.label(egui::RichText::new(cell).size(10.0).monospace());
                 ui.add_space(6.0);
+            }
+        });
+    }
+
+    /// The selected row's fields and the two file actions, below the table.
+    fn reports_footer(&mut self, ui: &mut egui::Ui) {
+        self.reports_detail(ui);
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button(self.localizer.tr("reports-save")).clicked() {
+                // Save asks where to put the file, like the project does.
+                self.start_dialog(FileDialog::SaveReport);
+            }
+            let available = printer_available();
+            if ui
+                .add_enabled(
+                    available,
+                    egui::Button::new(self.localizer.tr("reports-print")),
+                )
+                .on_disabled_hover_text(self.localizer.tr(if available {
+                    "reports-print-hint"
+                } else {
+                    "reports-print-later"
+                }))
+                .clicked()
+            {
+                self.print_report();
             }
         });
     }

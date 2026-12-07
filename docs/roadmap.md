@@ -1257,3 +1257,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1197 | **done** — ODB++ holes join their island by containment, not position |
 | 0.0.1198 | **done** — a panel cell is the board outline, and artwork past it is not copied |
 | 0.0.1199 | **done** — disclosure markers use the icon font |
+| 0.0.1200 | **done** — the Reports footer no longer overlaps the table |
