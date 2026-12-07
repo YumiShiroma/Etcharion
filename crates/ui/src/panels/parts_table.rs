@@ -38,14 +38,25 @@ const PART_COLUMNS: [(&str, f32); 6] = [
 /// rebuild it — and the lowercased needle. A frame with the same board and the
 /// same search reuses the rows; the spellings are still built when the board
 /// moves even if the needle is empty.
+/// The column and direction the table is ordered by; `None` is board order.
+pub(crate) type PartOrder = Option<(usize, bool)>;
+
+/// The search, the order and the rows the last [`PartSearch::rows`] produced.
+type PartRows = (String, PartOrder, Arc<Vec<usize>>);
+
 #[derive(Default)]
 pub(crate) struct PartSearch {
     /// Board identity, revision and component epoch the spellings describe.
     board_key: Option<(usize, u64, u64)>,
     /// One lowercased `reference value footprint` per component, in board order.
     spellings: Vec<String>,
-    /// The needle and the rows that matched it, in board order.
-    matched: Option<(String, Arc<Vec<usize>>)>,
+    /// The needle, the chosen order and the rows they produced.
+    matched: Option<PartRows>,
+    /// The column the operator chose and whether it runs down.
+    ///
+    /// `None` is the order the board arrived in; a double click on a caption
+    /// walks default, up, down and back.
+    pub(crate) sort: PartOrder,
     /// Components the last [`rows`](Self::rows) formatted.
     pub(crate) built: usize,
 }
@@ -64,17 +75,20 @@ impl PartSearch {
             self.board_key = Some(key);
             self.matched = None;
         }
-        if let Some((cached, rows)) = &self.matched
+        if let Some((cached, sort, rows)) = &self.matched
             && cached == needle
+            && *sort == self.sort
         {
             return Arc::clone(rows);
         }
-        let rows = Arc::new(
-            (0..self.spellings.len())
-                .filter(|index| needle.is_empty() || self.spellings[*index].contains(needle))
-                .collect::<Vec<_>>(),
-        );
-        self.matched = Some((needle.to_owned(), Arc::clone(&rows)));
+        let mut rows = (0..self.spellings.len())
+            .filter(|index| needle.is_empty() || self.spellings[*index].contains(needle))
+            .collect::<Vec<usize>>();
+        if let Some((column, descending)) = self.sort {
+            rows.sort_by(|&left, &right| compare_parts(board, left, right, column, descending));
+        }
+        let rows = Arc::new(rows);
+        self.matched = Some((needle.to_owned(), self.sort, Arc::clone(&rows)));
         rows
     }
 }
@@ -86,6 +100,96 @@ fn spelling(component: &etcharion_model::Component) -> String {
         component.reference, component.value, component.footprint
     )
     .to_lowercase()
+}
+
+/// The next state of a caption's sort: default, up, down, default.
+fn next_sort(current: PartOrder, column: usize) -> PartOrder {
+    match current {
+        Some((chosen, false)) if chosen == column => Some((column, true)),
+        Some((chosen, true)) if chosen == column => None,
+        _ => Some((column, false)),
+    }
+}
+
+/// Orders two components by one of the table's columns.
+///
+/// The reference and the name compare naturally, so `C2` comes before `C10`
+/// and `1k` before `10k`; the positions and the angle compare as numbers. A
+/// tie keeps the board order, because the sort is stable and the caller only
+/// asks for the primary key.
+fn compare_parts(
+    board: &SharedBoard,
+    left: usize,
+    right: usize,
+    column: usize,
+    descending: bool,
+) -> std::cmp::Ordering {
+    let (left, right) = (&board.components[left], &board.components[right]);
+    let order = match column {
+        0 => natural_cmp(&left.reference, &right.reference),
+        1 => left.centroid().x.get().cmp(&right.centroid().x.get()),
+        2 => left.centroid().y.get().cmp(&right.centroid().y.get()),
+        3 => left.rotation.get().total_cmp(&right.rotation.get()),
+        4 => side_rank(left.side).cmp(&side_rank(right.side)),
+        5 => natural_cmp(&left.value, &right.value),
+        _ => std::cmp::Ordering::Equal,
+    };
+    if descending { order.reverse() } else { order }
+}
+
+/// The order the side column shows: Bottom, Inner, None, Top.
+fn side_rank(side: etcharion_model::LayerSide) -> u8 {
+    match side {
+        etcharion_model::LayerSide::Bottom => 0,
+        etcharion_model::LayerSide::Inner => 1,
+        etcharion_model::LayerSide::None => 2,
+        etcharion_model::LayerSide::Top => 3,
+    }
+}
+
+/// Compares two strings with their digit runs as numbers.
+fn natural_cmp(left: &str, right: &str) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    use std::iter::Peekable;
+    use std::str::Chars;
+
+    fn number(chars: &mut Peekable<Chars<'_>>) -> u128 {
+        let mut value = 0_u128;
+        while let Some(character) = chars.peek().copied() {
+            if !character.is_ascii_digit() {
+                break;
+            }
+            value = value
+                .saturating_mul(10)
+                .saturating_add(u128::from(character as u8 - b'0'));
+            chars.next();
+        }
+        value
+    }
+
+    let mut left = left.chars().peekable();
+    let mut right = right.chars().peekable();
+    loop {
+        match (left.peek().copied(), right.peek().copied()) {
+            (None, None) => return Ordering::Equal,
+            (None, Some(_)) => return Ordering::Less,
+            (Some(_), None) => return Ordering::Greater,
+            (Some(a), Some(b)) if a.is_ascii_digit() && b.is_ascii_digit() => {
+                match number(&mut left).cmp(&number(&mut right)) {
+                    Ordering::Equal => {}
+                    other => return other,
+                }
+            }
+            (Some(_), Some(_)) => {
+                let a = left.next().unwrap_or_default().to_ascii_lowercase();
+                let b = right.next().unwrap_or_default().to_ascii_lowercase();
+                match a.cmp(&b) {
+                    Ordering::Equal => {}
+                    other => return other,
+                }
+            }
+        }
+    }
 }
 
 impl Shell {
@@ -122,16 +226,29 @@ impl Shell {
         let tertiary = self.theme.text_tertiary();
         let header = header_height(ui);
         row(ui, header, |ui| {
-            for (key, width) in PART_COLUMNS {
+            let sort = self.part_search.sort;
+            for (column, (key, width)) in PART_COLUMNS.into_iter().enumerate() {
+                let marker = match sort {
+                    Some((chosen, false)) if chosen == column => " ↑",
+                    Some((chosen, true)) if chosen == column => " ↓",
+                    _ => "",
+                };
                 let mut cell = cell(ui, width, header);
-                cell.add(
+                let response = cell.add(
                     egui::Label::new(
-                        egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                            .size(9.0)
-                            .color(tertiary),
+                        egui::RichText::new(format!(
+                            "{}{marker}",
+                            self.localizer.tr(key).to_uppercase()
+                        ))
+                        .size(9.0)
+                        .color(tertiary),
                     )
+                    .sense(egui::Sense::click())
                     .truncate(),
                 );
+                if response.double_clicked() {
+                    self.part_search.sort = next_sort(sort, column);
+                }
             }
         });
     }
@@ -513,6 +630,48 @@ mod tests {
         let again = search.rows(&board, "r9");
         assert!(Arc::ptr_eq(&none, &again), "a redraw reuses the rows");
         assert_eq!(*search.rows(&board, ""), vec![0, 1, 2], "empty shows all");
+    }
+
+    #[test]
+    fn a_caption_walks_default_up_down_and_back() {
+        assert_eq!(next_sort(None, 0), Some((0, false)));
+        assert_eq!(next_sort(Some((0, false)), 0), Some((0, true)));
+        assert_eq!(next_sort(Some((0, true)), 0), None);
+        assert_eq!(next_sort(Some((0, true)), 2), Some((2, false)));
+        assert_eq!(next_sort(Some((2, false)), 2), Some((2, true)));
+    }
+
+    #[test]
+    fn natural_order_reads_digit_runs_as_numbers() {
+        use std::cmp::Ordering;
+        assert_eq!(natural_cmp("C2", "C10"), Ordering::Less);
+        assert_eq!(natural_cmp("C10", "C2"), Ordering::Greater);
+        assert_eq!(natural_cmp("R1", "R01"), Ordering::Equal);
+        assert_eq!(natural_cmp("10k", "2k"), Ordering::Greater);
+    }
+
+    #[test]
+    fn a_column_orders_the_parts_and_default_restores_board_order() {
+        let mut board = Board::new();
+        for (reference, value) in [("C10", "b"), ("C2", "a"), ("C1", "c")] {
+            board.components.push(Component::new(
+                reference,
+                value,
+                "0603_R",
+                LayerSide::Top,
+                Point::ORIGIN,
+                Deg::ZERO,
+            ));
+        }
+        let board = SharedBoard::new(board);
+        let mut search = PartSearch::default();
+        assert_eq!(*search.rows(&board, ""), vec![0, 1, 2]);
+        search.sort = Some((0, false));
+        assert_eq!(*search.rows(&board, ""), vec![2, 1, 0], "C1, C2, C10");
+        search.sort = Some((0, true));
+        assert_eq!(*search.rows(&board, ""), vec![0, 1, 2], "C10, C2, C1");
+        search.sort = None;
+        assert_eq!(*search.rows(&board, ""), vec![0, 1, 2], "board order again");
     }
 
     #[test]
