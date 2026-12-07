@@ -26,11 +26,7 @@ impl Shell {
             ui.add_space(gap);
             ui.vertical(|ui| {
                 ui.set_width(ui.available_width().max(220.0));
-                egui::ScrollArea::vertical()
-                    .id_salt("prefs-shortcuts-scroll")
-                    .max_height(ui.available_height())
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| self.preferences_shortcuts(ui));
+                self.preferences_shortcuts(ui);
             });
         });
     }
@@ -176,13 +172,19 @@ impl Shell {
 
         let mut start = None;
         let count = crate::shortcuts::BINDINGS.len();
-        egui::CollapsingHeader::new(format!(
-            "{} ({count})",
-            self.localizer.tr("prefs-shortcuts-list")
-        ))
-        .id_salt("prefs-shortcuts-list")
-        .default_open(true)
-        .show(ui, |ui| self.shortcut_rows(ui, &mut capture, &mut start));
+        egui::ScrollArea::vertical()
+            .id_salt("prefs-shortcut-list")
+            .max_height(ui.available_height().max(160.0))
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                egui::CollapsingHeader::new(format!(
+                    "{} ({count})",
+                    self.localizer.tr("prefs-shortcuts-list")
+                ))
+                .id_salt("prefs-shortcuts-list")
+                .default_open(true)
+                .show(ui, |ui| self.shortcut_rows(ui, &mut capture, &mut start));
+            });
 
         if let Some(index) = start {
             capture = Some(index);

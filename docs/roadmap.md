@@ -1269,3 +1269,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1209 | **done** — the problem report lists recent actions |
 | 0.0.1210 | **done** — Full spreads ribbon groups across the window |
 | 0.0.1211 | **done** — Editing/Files/Performance use the chosen page layouts |
+| 0.0.1212 | **done** — the shortcut heading stays above its list |
