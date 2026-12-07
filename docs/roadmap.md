@@ -1252,7 +1252,7 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1192 | **done** — Delete keeps the tab selection instead of starting over |
 | 0.0.1193 | **done** — Delete arms first, and every picked tab is outlined |
 | 0.0.1194 | **done** — rails and route use the outline colour, like the panel edge |
-\n| 0.0.1195 | **done** — `serde_json` 1.0.157 for the two new advisories |\n
-| 0.0.1196 | **done** — ODB++ `OB ... H` contours cut holes instead of painting them |\n
-| 0.0.1197 | **done** — ODB++ holes join their island by containment, not position |\n
-| 0.0.1198 | **done** — a panel cell is the board outline, and artwork past it is not copied |\n
+| 0.0.1195 | **done** — `serde_json` 1.0.157 for the two new advisories |
+| 0.0.1196 | **done** — ODB++ `OB ... H` contours cut holes instead of painting them |
+| 0.0.1197 | **done** — ODB++ holes join their island by containment, not position |
+| 0.0.1198 | **done** — a panel cell is the board outline, and artwork past it is not copied |
