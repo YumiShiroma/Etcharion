@@ -1259,3 +1259,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1199 | **done** — disclosure markers use the icon font |
 | 0.0.1200 | **done** — the Reports footer no longer overlaps the table |
 | 0.0.1201 | **done** — Parts sort by column, three states on a double click |
+| 0.0.1202 | **done** — the colour set is called Border, not Outline |
