@@ -200,6 +200,19 @@ impl Shell {
         self.arm_pending(command.pending());
     }
 
+    /// Remembers one finished action for the problem report.
+    ///
+    /// The report needs the shape of the session, not its contents: "a command
+    /// ran" or "a project was saved" is enough to see what preceded a failure.
+    pub(crate) fn note_action(&mut self, action: impl Into<String>) {
+        const KEEP: usize = 20;
+        let actions = &mut self.ui.report.actions;
+        if actions.len() == KEEP {
+            actions.remove(0);
+        }
+        actions.push(action.into());
+    }
+
     /// Arms the move tool: its objects are picked or boxed after the tool.
     pub(crate) fn arm_move(&mut self) {
         if self.panel_read_only() {

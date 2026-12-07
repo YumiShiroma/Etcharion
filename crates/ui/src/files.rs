@@ -448,6 +448,9 @@ impl Shell {
                 self.saved = Some(self.privacy.redact(&message));
             }
             Some(IoResult::ReportPrinted { rows, result }) => {
+                if result.is_ok() {
+                    self.note_action("printed a report");
+                }
                 self.saved = Some(match result {
                     Ok(()) => format!("{}: {rows}", self.localizer.tr("status-printed")),
                     Err(error) => error,
@@ -742,6 +745,7 @@ impl Shell {
         match result {
             Ok(Ok((opened, scene, gpu))) => {
                 self.install_loaded(opened, scene, gpu);
+                self.note_action("opened a document");
                 let first = self.files.loader.paths.first().cloned();
                 if let Some(first) = first {
                     let shown = self.status_path(&first);

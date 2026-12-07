@@ -53,6 +53,7 @@ impl Shell {
             self.saved = Some(self.localizer.tr(key));
             return;
         }
+        self.note_action(format!("command: {command:?}"));
         self.pending = None;
         match command {
             Pending::Copy => self.copy_selected(),

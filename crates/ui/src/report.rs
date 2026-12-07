@@ -14,6 +14,8 @@ use crate::privacy::Privacy;
 
 /// The line that introduces the log block.
 const LOG_HEADER: &str = "Log, last ";
+/// The line that introduces the recent actions.
+const ACTIONS_HEADER: &str = "Recent actions:\n";
 /// The line that introduces the user's text.
 const PROBLEM_HEADER: &str = "Problem:\n";
 
@@ -81,6 +83,8 @@ pub(crate) struct ReportFacts {
     pub(crate) hud_on: bool,
     /// The tool-options strip under the ribbon.
     pub(crate) panel_strip_on: bool,
+    /// The last finished actions, newest last.
+    pub(crate) actions: Vec<String>,
     /// The startup log's last lines, newest last.
     pub(crate) log: Vec<String>,
     /// The user's free text.
@@ -138,6 +142,23 @@ pub(crate) fn report_text(facts: &ReportFacts) -> String {
         state(facts.panel_strip_on)
     );
 
+    let _ = writeln!(text, "Recent actions:");
+    let actions = facts
+        .actions
+        .iter()
+        .rev()
+        .take(20)
+        .map(|action| facts.privacy.redact(action))
+        .filter(|action| !carries_path(action))
+        .collect::<Vec<_>>();
+    if actions.is_empty() {
+        let _ = writeln!(text, "none");
+    } else {
+        for action in actions.into_iter().rev() {
+            let _ = writeln!(text, "- {}", action.trim());
+        }
+    }
+
     let lines = kept_log(facts);
     let _ = writeln!(text, "{LOG_HEADER}{} lines:", lines.len());
     for line in &lines {
@@ -161,8 +182,14 @@ pub(crate) fn issue_url(title: &str, body: &str, limit: usize) -> String {
     if encode(body).len() <= budget {
         return format!("{prefix}{}", encode(body));
     }
+    // The actions are the first thing to lose: the log and the person's own
+    // words say more about a failure than "a command ran".
+    let body = without_actions(body);
+    if encode(&body).len() <= budget {
+        return format!("{prefix}{}", encode(&body));
+    }
 
-    if let Some((head, lines, tail)) = split_log(body) {
+    if let Some((head, lines, tail)) = split_log(&body) {
         let mut kept = lines;
         while !kept.is_empty() {
             kept.pop();
@@ -183,7 +210,7 @@ pub(crate) fn issue_url(title: &str, body: &str, limit: usize) -> String {
 
     // The structure is not the one the builder writes: keep the URL usable
     // and valid UTF-8 even for a caller that handed us arbitrary text.
-    let fitted = truncate_encoded(body, budget);
+    let fitted = truncate_encoded(&body, budget);
     format!("{prefix}{}", encode(&fitted))
 }
 
@@ -252,6 +279,18 @@ const fn state(on: bool) -> &'static str {
 }
 
 /// Splits the builder's body into the log header, the log lines and the tail.
+/// The body with the recent-actions block removed.
+fn without_actions(body: &str) -> String {
+    let Some(start) = body.find(ACTIONS_HEADER) else {
+        return body.to_owned();
+    };
+    let line_start = body[..start].rfind('\n').map_or(0, |index| index + 1);
+    let Some(end) = body[start..].find(LOG_HEADER).map(|offset| start + offset) else {
+        return body.to_owned();
+    };
+    format!("{}{}", &body[..line_start], &body[end..])
+}
+
 fn split_log(body: &str) -> Option<(String, Vec<String>, String)> {
     let start = body.find(LOG_HEADER)?;
     let line_start = body[..start].rfind('\n').map_or(0, |index| index + 1);
@@ -377,6 +416,7 @@ mod tests {
             net_names_on: false,
             hud_on: true,
             panel_strip_on: false,
+            actions: vec!["opened a document".to_owned(), "command: Delete".to_owned()],
             log: vec!["gpu: adapter ready".to_owned()],
             description: "The preview flickers when I zoom.".to_owned(),
             privacy: Privacy::default(),
@@ -392,6 +432,7 @@ mod tests {
             "Board: 11 layers · 368 nets · 212 parts · 1 234 objects · 5 findings (2 waived)"
         ));
         assert!(text.contains("View: labels on · net names off · HUD on · panel strip off"));
+        assert!(text.contains("Recent actions:\n- opened a document\n- command: Delete\n"));
         assert!(text.contains("Log, last 1 lines:"));
         assert!(text.contains("The preview flickers when I zoom."));
         assert!(text.contains("GPU: Vulkan · NVIDIA GeForce 940M"));

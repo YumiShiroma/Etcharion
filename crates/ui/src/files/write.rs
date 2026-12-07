@@ -237,6 +237,11 @@ impl Shell {
                     saved_history,
                 } = done;
                 self.files.writer.clear();
+                self.note_action(if save_path.is_some() {
+                    "saved the project"
+                } else {
+                    "exported a package"
+                });
                 self.saved = Some(note);
                 if let Some(path) = recent
                     && self.privacy.may_remember(&path)

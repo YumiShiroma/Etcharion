@@ -26,6 +26,8 @@ pub(crate) struct ReportUi {
     include_name: bool,
     /// Forces the computed rect while egui's remembered one differs.
     rect_force: RectForce,
+    /// The last finished actions, newest last, for the report text.
+    pub(crate) actions: Vec<String>,
 }
 
 impl Shell {
@@ -76,6 +78,7 @@ impl Shell {
             net_names_on: self.layout.show_net_names,
             hud_on: self.layout.show_hud,
             panel_strip_on: self.strip_visible(),
+            actions: self.ui.report.actions.clone(),
             log: startup::last_lines(LOG_LINES).unwrap_or_default(),
             description: self.ui.report.description.clone(),
             privacy: self.privacy.clone(),
