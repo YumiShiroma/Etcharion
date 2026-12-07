@@ -622,6 +622,65 @@ pub(super) fn cut_segment(layer: &mut Layer, fixed: i64, start: i64, end: i64, h
     layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[a, b], &[]);
 }
 
+/// Adds the panel edge where a rail actually exists.
+///
+/// A full rectangle is right when every side has a rail. With rails on only
+/// one axis, the other sides are the board field itself: its own outlines say
+/// where each board ends, and a straight frame there would run through air.
+/// The rail ends still get their caps, so a top rail is a U open toward the
+/// field and a side rail is the matching turned U.
+pub(super) fn panel_outline(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) {
+    let mut layer = Layer::new("Panel_Outline", LayerKind::Outline, LayerSide::None);
+    let w = geometry.panel_w;
+    let h = geometry.panel_h;
+    let point = |x: i64, y: i64| Point::new(Nm::new(x), Nm::new(y));
+    let mut add = |points: &[Point]| {
+        layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), points, &[]);
+    };
+    let full =
+        spec.attachment != FrameAttachment::VCut || (geometry.rail_x > 0 && geometry.rail_y > 0);
+    if full {
+        add(&[
+            point(0, 0),
+            point(w, 0),
+            point(w, h),
+            point(0, h),
+            point(0, 0),
+        ]);
+    } else if geometry.rail_y > 0 {
+        // Bottom and top rails: outer edge and end caps; the field side is the
+        // V-cut seam, not a second outline.
+        add(&[
+            point(0, geometry.rail_y),
+            point(0, 0),
+            point(w, 0),
+            point(w, geometry.rail_y),
+        ]);
+        add(&[
+            point(0, h - geometry.rail_y),
+            point(0, h),
+            point(w, h),
+            point(w, h - geometry.rail_y),
+        ]);
+    } else if geometry.rail_x > 0 {
+        add(&[
+            point(geometry.rail_x, 0),
+            point(0, 0),
+            point(0, h),
+            point(geometry.rail_x, h),
+        ]);
+        add(&[
+            point(w - geometry.rail_x, 0),
+            point(w, 0),
+            point(w, h),
+            point(w - geometry.rail_x, h),
+        ]);
+    } else {
+        return;
+    }
+    panel.push(layer);
+}
+
 /// Adds a rectangular inner border around every instance when the source board
 /// is not rectangular, so a V-cut seam meets material on the whole cell edge.
 ///
@@ -658,13 +717,32 @@ pub(super) fn add_inner_borders(
             let point = |px: i64, py: i64| Point::new(Nm::new(px), Nm::new(py));
             let (p0, p1) = (point(x, y), point(x1, y));
             let (p2, p3) = (point(x1, y1), point(x, y1));
-            layer.add_object(
-                ObjectKind::Trace,
-                0,
-                Nm::new(100_000),
-                &[p0, p1, p2, p3, p0],
-                &[],
-            );
+            // A side on the panel edge with no rail is the board field's own
+            // outline; a box there would draw a second frame through air.
+            let left = column > 0 || geometry.rail_x > 0;
+            let right = column < columns - 1 || geometry.rail_x > 0;
+            let bottom = row > 0 || geometry.rail_y > 0;
+            let top = row < rows - 1 || geometry.rail_y > 0;
+            if left && right && bottom && top {
+                layer.add_object(
+                    ObjectKind::Trace,
+                    0,
+                    Nm::new(100_000),
+                    &[p0, p1, p2, p3, p0],
+                    &[],
+                );
+            } else {
+                for (keep, from, to) in [
+                    (bottom, p0, p1),
+                    (top, p3, p2),
+                    (left, p0, p3),
+                    (right, p1, p2),
+                ] {
+                    if keep {
+                        layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[from, to], &[]);
+                    }
+                }
+            }
             boxed += 1;
         }
     }

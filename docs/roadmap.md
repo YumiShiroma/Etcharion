@@ -1245,3 +1245,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1185 | **done** — Trim picks the object under the raw pointer, not a snapped edge nearby |
 | 0.0.1186 | **done** — Trim is bounded by region cutouts, not only the outer ring |
 | 0.0.1187 | **done** — V-cut seams stop at cutouts instead of scoring air |
+| 0.0.1188 | **done** — a panel edge without a rail is left to the board outlines, not framed |

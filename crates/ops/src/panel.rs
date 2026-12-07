@@ -837,21 +837,7 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     for layer in merged {
         panel.push(layer);
     }
-    let mut outline = Layer::new("Panel_Outline", LayerKind::Outline, LayerSide::None);
-    outline.add_object(
-        ObjectKind::Trace,
-        0,
-        Nm::new(100_000),
-        &[
-            Point::new(Nm::ZERO, Nm::ZERO),
-            Point::new(Nm::new(geometry.panel_w), Nm::ZERO),
-            Point::new(Nm::new(geometry.panel_w), Nm::new(geometry.panel_h)),
-            Point::new(Nm::ZERO, Nm::new(geometry.panel_h)),
-            Point::new(Nm::ZERO, Nm::ZERO),
-        ],
-        &[],
-    );
-    panel.push(outline);
+    features::panel_outline(&mut panel, spec, geometry);
     panel
 }
 

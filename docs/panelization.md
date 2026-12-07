@@ -33,8 +33,10 @@ board:
 - every source layer stays one layer: its objects are copied once per instance
   and translated inside it, so the panel has the board's own layer set plus the
   features it adds;
-- a `Panel_Outline` rectangle is added, because the instance outlines say where
-  each board is, not where the panel ends;
+- a `Panel_Outline` is added where a rail gives the panel an edge: a full
+  rectangle when rails surround the field, a U per rail when only one axis has
+  rails. A side without a rail is left to the instance outlines, which already
+  say where the boards end; a straight frame there would run through air;
 - fiducials are circle flashes on a `Fiducials` copper layer, 2.5 mm from the
   field's inner edge, with the distance from the field's sides set by
   `fiducial_margin_mm` (2.5 mm by default) and a `Fiducials_Mask` opening of
@@ -57,10 +59,12 @@ board:
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
   when there is no profile. A non-rectangular board is boxed
   first, so a scored edge meets material: only a V-cut frame scores the array
-  border, so only it boxes every cell on all four sides. The scribe is then
-  kept only where the source outline has material on both sides of the line: a
-  top-edge notch or an internal cutout leaves air, and that span is not scored,
-  so the line is split at the cutout instead of crossing it. A mixed or tabs array
+  border, so only it boxes every cell on all four sides. A box side on a panel
+  edge without a rail is omitted: the instance outlines are the edge there, and
+  a second frame would cross the air between them. The scribe is then kept only
+  where the source outline has material on both sides of the line: a top-edge
+  notch or an internal cutout leaves air, and that span is not scored, so the
+  line is split at the cutout instead of crossing it. A mixed or tabs array
   is routed instead, and its inner border is left out entirely, because a box
   side on the field edge would draw a second line on the board edge across
   every tab that bridges the moat. A 1 × 1 panel has no seam and gets no box
