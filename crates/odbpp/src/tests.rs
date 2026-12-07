@@ -274,6 +274,38 @@ SE\n";
 }
 
 #[test]
+fn a_hole_outer_boundary_is_cut_from_the_island() {
+    // Some writers give a hole as `OB ... H` rather than `IB ... I`. Reading
+    // it as a second island painted the counter of a letter instead of
+    // cutting it out.
+    let text = "UNITS=MM\n\
+S P 0\n\
+OB 0.0 0.0 I\n\
+OS 1.0 0.0\n\
+OS 1.0 1.0\n\
+OS 0.0 1.0\n\
+OE\n\
+OB 0.2 0.2 H\n\
+OS 0.4 0.2\n\
+OS 0.4 0.4\n\
+OS 0.2 0.4\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+
+    assert_eq!(stats.surfaces, 1);
+    assert_eq!(layer.objects.len(), 1, "the hole is not a second region");
+    let object = &layer.objects[0];
+    assert_eq!(layer.object_points(object).len(), 4);
+    let holes = layer.object_holes(object).collect::<Vec<_>>();
+    assert_eq!(holes.len(), 1, "the outer hole boundary");
+    assert_eq!(holes[0].len(), 4);
+    assert_eq!(holes[0][0].x.get(), 200_000);
+    assert_eq!(holes[0][0].y.get(), 200_000);
+}
+
+#[test]
 fn two_outer_islands_stay_two_regions() {
     let text = "UNITS=MM\n\
 S P 2\n\

@@ -195,27 +195,48 @@ impl Surface {
                 true
             }
             "OB" => {
+                // The contour type is `I` for an island and `H` for a hole.
+                // Writers are free to give a hole as an outer boundary instead
+                // of an `IB` inner one: a letter's counter or a pad opening then
+                // arrives as `OB x y H`, and reading it as an island would paint
+                // the hole over the shape instead of cutting it out.
+                let first = point(fields.next(), fields.next(), scale);
+                let contour = fields.next().unwrap_or("I");
                 if let Some((_, islands)) = self.open.as_mut() {
-                    islands.push(Island {
-                        outer: vec![point(fields.next(), fields.next(), scale)],
-                        holes: Vec::new(),
-                    });
-                    self.inner = false;
+                    if contour == "H" {
+                        if let Some(island) = islands.last_mut() {
+                            island.holes.push(vec![first]);
+                        }
+                        self.inner = true;
+                    } else {
+                        islands.push(Island {
+                            outer: vec![first],
+                            holes: Vec::new(),
+                        });
+                        self.inner = false;
+                    }
                 }
                 true
             }
             "OS" => {
-                if !self.inner
-                    && let Some((_, islands)) = self.open.as_mut()
+                if let Some((_, islands)) = self.open.as_mut()
                     && let Some(island) = islands.last_mut()
                 {
-                    island
-                        .outer
-                        .push(point(fields.next(), fields.next(), scale));
+                    let contour = if self.inner {
+                        island.holes.last_mut()
+                    } else {
+                        Some(&mut island.outer)
+                    };
+                    if let Some(contour) = contour {
+                        contour.push(point(fields.next(), fields.next(), scale));
+                    }
                 }
                 true
             }
-            "OE" => true,
+            "OE" => {
+                self.inner = false;
+                true
+            }
             "IB" => {
                 if let Some((_, islands)) = self.open.as_mut()
                     && let Some(island) = islands.last_mut()
