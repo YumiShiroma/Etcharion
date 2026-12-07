@@ -57,13 +57,15 @@ board:
   `Other`, drawn above copper: one line down the centre of every inter-instance
   gap in each direction, plus the four field-boundary lines, all running from
   panel edge to edge. The stroke is the source profile's line width, or 0.1 mm
-  when there is no profile. A rectangular inner border is not added: a box
-  side over an inset or a cutout was a line through air, and it duplicated the
-  score where material exists. The scribe is kept only where the source outline
-  has material on both sides of the line: a top-edge notch or an internal
-  cutout leaves air, and that span is not scored, so the line is split at the
-  cutout instead of crossing it. A mixed or tabs array is routed instead, so
-  its seams are the route rather than a scribe. A 1 × 1 panel has no seam. A routed attachment reserves
+  when there is no profile. The inner border is only the rail's inner edge: a
+  side against a rail is drawn even where the board below has a notch, because
+  the rail is material there. Internal sides and sides on a no-rail panel edge
+  are not drawn: over air they were extra lines, and on a no-rail edge the
+  instance outlines are the edge. The scribe is kept only where the source
+  outline has material on both sides of the line: a top-edge notch or an
+  internal cutout leaves air, and that span is not scored, so the line is split
+  at the cutout instead of crossing it. A mixed or tabs array is routed instead,
+  so its seams are the route rather than a scribe. A 1 × 1 panel has no seam. A routed attachment reserves
   `rail_gap_mm` (2.0 by default) between the board field and each rail, so the
   rail stays a whole process field and the bridge crosses only the channel. Tabs
   draw the bridge body as a closed contour on a `Mouse-bite` layer of kind

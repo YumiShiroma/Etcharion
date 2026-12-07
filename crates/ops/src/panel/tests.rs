@@ -129,10 +129,7 @@ fn the_measurement_agrees_with_the_build() {
     assert_eq!(metrics.tabs, summary.tabs);
     assert_eq!(metrics.fiducials, summary.fiducials);
     assert_eq!(metrics.fiducial_pads, summary.fiducial_pads);
-    assert!(
-        !metrics.boxed && summary.boxed == 0,
-        "no inner border is added"
-    );
+    assert!(metrics.boxed == (summary.boxed > 0) && metrics.boxed);
 }
 
 #[test]

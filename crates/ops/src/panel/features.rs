@@ -681,6 +681,92 @@ pub(super) fn panel_outline(panel: &mut Board, spec: &PanelSpec, geometry: &Geom
     panel.push(layer);
 }
 
+/// Adds the rail's inner edge where the source outline does not provide it.
+///
+/// A rail is material outside the board field, and its inner edge is a straight
+/// line even where the board below has a notch. The V-cut scribe is clipped to
+/// material, so it leaves gaps there; this side fills exactly those gaps. Only
+/// sides against a rail are added: an internal box side over air was the extra
+/// line, and a side on a no-rail panel edge is the board's own outline.
+///
+/// Returns how many instances the border belongs to, or zero when there is no
+/// rail side to draw.
+pub(super) fn add_inner_borders(
+    panel: &mut Board,
+    source: &Board,
+    spec: &PanelSpec,
+    geometry: &Geometry,
+) -> usize {
+    if spec.attachment != FrameAttachment::VCut
+        || spec.columns * spec.rows <= 1
+        || source_is_rectangular(source)
+        || (geometry.rail_x <= 0 && geometry.rail_y <= 0)
+    {
+        return 0;
+    }
+    let columns = i64::from(spec.columns);
+    let rows = i64::from(spec.rows);
+    let mut layer = Layer::new("Panel_Inner_Border", LayerKind::Outline, LayerSide::None);
+    let point = |px: i64, py: i64| Point::new(Nm::new(px), Nm::new(py));
+    let mut drawn = false;
+    for column in 0..columns {
+        for row in 0..rows {
+            let x = geometry.field_x + column * (geometry.cell_w + geometry.gap);
+            let y = geometry.field_y + row * (geometry.cell_h + geometry.gap);
+            let (x1, y1) = (x + geometry.cell_w, y + geometry.cell_h);
+            let (p0, p1) = (point(x, y), point(x1, y));
+            let (p2, p3) = (point(x1, y1), point(x, y1));
+            for (keep, from, to) in [
+                (row == 0 && geometry.rail_y > 0, p0, p1),
+                (row == rows - 1 && geometry.rail_y > 0, p3, p2),
+                (column == 0 && geometry.rail_x > 0, p0, p3),
+                (column == columns - 1 && geometry.rail_x > 0, p1, p2),
+            ] {
+                if keep {
+                    layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &[from, to], &[]);
+                    drawn = true;
+                }
+            }
+        }
+    }
+    if !drawn {
+        return 0;
+    }
+    panel.push(layer);
+    (columns * rows) as usize
+}
+
+/// True when every border point lies on the edge of the border's own box.
+///
+/// A circle, an L or any other outline has points inside that box, and a
+/// V-cut seam would cut through air there. A board with no border layer has
+/// nothing to cut, so it is treated as fine.
+pub(super) fn source_is_rectangular(source: &Board) -> bool {
+    let Some(border) = source
+        .layers
+        .iter()
+        .find(|layer| layer.kind() == LayerKind::Outline)
+    else {
+        return true;
+    };
+    let Some(bounds) = border.bounds() else {
+        return true;
+    };
+    let tolerance = 1_000;
+    for object in &border.objects {
+        for point in border.object_points(object) {
+            let on_x = (point.x.get() - bounds.min().x.get()).abs() <= tolerance
+                || (point.x.get() - bounds.max().x.get()).abs() <= tolerance;
+            let on_y = (point.y.get() - bounds.min().y.get()).abs() <= tolerance
+                || (point.y.get() - bounds.max().y.get()).abs() <= tolerance;
+            if !on_x && !on_y {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 pub(super) fn add_vents(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
     let diameter = mm(spec.vent_mm);
     if diameter.get() <= 0
