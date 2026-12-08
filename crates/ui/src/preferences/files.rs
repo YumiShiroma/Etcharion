@@ -10,6 +10,7 @@ fn files_card<R>(
     ui: &mut egui::Ui,
     title: &str,
     theme: Theme,
+    height: f32,
     body: impl FnOnce(&mut egui::Ui) -> R,
 ) -> R {
     let frame = egui::Frame::NONE
@@ -19,6 +20,7 @@ fn files_card<R>(
         .inner_margin(egui::Margin::same(12));
     frame
         .show(ui, |ui| {
+            ui.set_min_height(height);
             ui.label(
                 egui::RichText::new(title)
                     .size(11.0)
@@ -37,39 +39,31 @@ impl Shell {
         let gap = 12.0;
         let available = ui.available_width();
         if available < 720.0 {
-            self.files_recent_card(ui);
+            self.files_recent_card(ui, 260.0);
             ui.add_space(gap);
-            self.files_autosave_card(ui);
+            self.files_autosave_card(ui, 190.0);
             ui.add_space(gap);
-            self.files_folders_card(ui);
+            self.files_folders_card(ui, 260.0);
             ui.add_space(gap);
-            self.files_export_card(ui);
+            self.files_export_card(ui, 190.0);
             return;
         }
-        let width = ((available - gap) * 0.5).max(240.0);
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(width);
-                self.files_recent_card(ui);
-                ui.add_space(gap);
-                self.files_autosave_card(ui);
-            });
-            ui.add_space(gap);
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width().max(240.0));
-                self.files_folders_card(ui);
-                ui.add_space(gap);
-                self.files_export_card(ui);
-            });
+        ui.columns(2, |columns| {
+            self.files_recent_card(&mut columns[0], 260.0);
+            columns[0].add_space(gap);
+            self.files_autosave_card(&mut columns[0], 190.0);
+            self.files_folders_card(&mut columns[1], 260.0);
+            columns[1].add_space(gap);
+            self.files_export_card(&mut columns[1], 190.0);
         });
     }
 
-    fn files_recent_card(&mut self, ui: &mut egui::Ui) {
+    fn files_recent_card(&mut self, ui: &mut egui::Ui, height: f32) {
         let recent = self.layout.recent.clone();
         let mut open = None;
         let mut remove = None;
         let title = self.localizer.tr("prefs-recent-projects").to_owned();
-        files_card(ui, &title, self.theme, |ui| {
+        files_card(ui, &title, self.theme, height, |ui| {
             if recent.is_empty() {
                 ui.weak(self.localizer.tr("prefs-no-recent"));
             }
@@ -146,11 +140,11 @@ impl Shell {
         }
     }
 
-    fn files_autosave_card(&mut self, ui: &mut egui::Ui) {
+    fn files_autosave_card(&mut self, ui: &mut egui::Ui, height: f32) {
         let title = self.localizer.tr("prefs-autosave").to_owned();
         let latest = self.latest_autosave();
         let mut restore = false;
-        files_card(ui, &title, self.theme, |ui| {
+        files_card(ui, &title, self.theme, height, |ui| {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("prefs-autosave-every"))
@@ -211,7 +205,7 @@ impl Shell {
         }
     }
 
-    fn files_folders_card(&mut self, ui: &mut egui::Ui) {
+    fn files_folders_card(&mut self, ui: &mut egui::Ui, height: f32) {
         let title = self.localizer.tr("prefs-folders").to_owned();
         let imports = self
             .layout
@@ -219,7 +213,7 @@ impl Shell {
             .first()
             .cloned()
             .unwrap_or_default();
-        files_card(ui, &title, self.theme, |ui| {
+        files_card(ui, &title, self.theme, height, |ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-project-folder"))
                     .size(9.0)
@@ -266,17 +260,23 @@ impl Shell {
         });
     }
 
-    fn files_export_card(&mut self, ui: &mut egui::Ui) {
+    fn files_export_card(&mut self, ui: &mut egui::Ui, height: f32) {
         let title = self.localizer.tr("prefs-export-defaults").to_owned();
         let mut options = self.layout.export_options;
         let quiet = self.theme.text_tertiary();
-        files_card(ui, &title, self.theme, |ui| {
-            units_group(ui, &self.localizer, quiet, &mut options.gerber_units);
+        files_card(ui, &title, self.theme, height, |ui| {
+            ui.horizontal(|ui| {
+                units_group(ui, &self.localizer, quiet, &mut options.gerber_units);
+            });
             ui.add_space(2.0);
-            precision_group(ui, &self.localizer, quiet, &mut options.gerber_precision);
+            ui.horizontal(|ui| {
+                precision_group(ui, &self.localizer, quiet, &mut options.gerber_precision);
+            });
             ui.add_space(2.0);
-            names_group(ui, &self.localizer, quiet, &mut options.gerber_names);
-            ui.add_space(2.0);
+            ui.horizontal(|ui| {
+                names_group(ui, &self.localizer, quiet, &mut options.gerber_names);
+            });
+            ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-export-defaults-hint"))
                     .size(8.5)
