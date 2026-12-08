@@ -295,6 +295,54 @@ impl Theme {
         }
     }
 
+    /// Informational blue, for a format or a state that is not amber.
+    #[must_use]
+    pub fn info(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(0x7f, 0xb2, 0xff),
+            Self::Light => egui::Color32::from_rgb(0x2f, 0x5f, 0x9e),
+        }
+    }
+
+    /// Soft informational fill.
+    #[must_use]
+    pub fn info_soft(self) -> egui::Color32 {
+        with_alpha(self.info(), 30)
+    }
+
+    /// Soft success fill.
+    #[must_use]
+    pub fn ok_soft(self) -> egui::Color32 {
+        with_alpha(self.ok(), 36)
+    }
+
+    /// Soft warning fill.
+    #[must_use]
+    pub fn warn_soft(self) -> egui::Color32 {
+        with_alpha(self.warn(), 24)
+    }
+
+    /// Soft error fill.
+    #[must_use]
+    pub fn danger_soft(self) -> egui::Color32 {
+        with_alpha(self.danger(), 26)
+    }
+
+    /// The dashed ghost's colour: a violet no layer or accent uses.
+    #[must_use]
+    pub fn ghost(self) -> egui::Color32 {
+        match self {
+            Self::Dark | Self::Midnight => egui::Color32::from_rgb(198, 132, 255),
+            Self::Light => egui::Color32::from_rgb(122, 63, 176),
+        }
+    }
+
+    /// The scrim behind a floating card.
+    #[must_use]
+    pub fn scrim(self) -> egui::Color32 {
+        egui::Color32::from_black_alpha(200)
+    }
+
     /// Stable name used in the layout file.
     #[must_use]
     pub fn name(self) -> &'static str {
@@ -326,6 +374,11 @@ impl Theme {
     }
 }
 
+/// A theme colour at a chosen alpha.
+pub(crate) fn with_alpha(colour: egui::Color32, alpha: u8) -> egui::Color32 {
+    egui::Color32::from_rgba_unmultiplied(colour.r(), colour.g(), colour.b(), alpha)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -346,6 +399,29 @@ mod tests {
     fn contrast(left: egui::Color32, right: egui::Color32) -> f64 {
         let (left, right) = (luminance(left), luminance(right));
         (left.max(right) + 0.05) / (left.min(right) + 0.05)
+    }
+
+    #[test]
+    fn a_selected_label_paints_the_soft_accent() {
+        let ctx = egui::Context::default();
+        Theme::Dark.apply(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            let _ = ui.selectable_label(true, "selected");
+        });
+        out.textures_delta.clear();
+        let fills = out
+            .shapes
+            .iter()
+            .filter_map(|clipped| match &clipped.shape {
+                egui::Shape::Rect(rect) => Some(rect.fill),
+                _ => None,
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            fills.contains(&Theme::Dark.accent_soft()),
+            "selected label fills: {fills:?}, soft: {:?}",
+            Theme::Dark.accent_soft()
+        );
     }
 
     #[test]

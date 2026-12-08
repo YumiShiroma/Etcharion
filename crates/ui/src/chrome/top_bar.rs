@@ -86,15 +86,15 @@ impl Shell {
                     (
                         format!("DFM · {errors} ERR"),
                         self.theme.danger(),
-                        egui::Color32::from_rgba_unmultiplied(0xfb, 0x7d, 0x8e, 26),
-                        egui::Color32::from_rgba_unmultiplied(0xfb, 0x7d, 0x8e, 90),
+                        self.theme.danger_soft(),
+                        crate::theme::with_alpha(self.theme.danger(), 90),
                     )
                 } else if warnings > 0 {
                     (
                         format!("DFM · {warnings} WARN"),
                         self.theme.warn(),
-                        egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 24),
-                        egui::Color32::from_rgba_unmultiplied(0xf6, 0xc4, 0x53, 86),
+                        self.theme.warn_soft(),
+                        crate::theme::with_alpha(self.theme.warn(), 86),
                     )
                 } else {
                     (

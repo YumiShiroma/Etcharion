@@ -55,8 +55,8 @@ impl Shell {
             .anchor(egui::Align2::CENTER_TOP, anchor)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style())
-                    .fill(egui::Color32::from_rgb(17, 23, 31))
-                    .stroke(egui::Stroke::new(1.0, egui::Color32::from_rgb(45, 53, 65)))
+                    .fill(self.theme.panel())
+                    .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
                     .corner_radius(egui::CornerRadius::same(8))
                     .inner_margin(egui::Margin::same(10))
                     .show(ui, |ui| {
@@ -108,7 +108,7 @@ impl Shell {
                         ui.label(
                             egui::RichText::new(self.localizer.tr("palette-footer"))
                                 .size(9.5)
-                                .color(egui::Color32::from_rgb(117, 130, 148)),
+                                .color(self.theme.text_tertiary()),
                         );
 
                         if ui.input(|input| input.key_pressed(egui::Key::Enter))

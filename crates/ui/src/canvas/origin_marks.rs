@@ -14,6 +14,7 @@
 //! not a separate point, and it gets no marker of its own.
 
 use crate::Mode;
+use crate::Theme;
 use crate::view::View;
 use eframe::egui;
 use etcharion_model::{OriginKind, Origins, Point};
@@ -162,29 +163,21 @@ pub(crate) fn glyph(view: View, point: Point) -> Glyph {
 }
 
 /// The halo and the core colours of a marker.
-fn colours(solid: bool) -> (egui::Color32, egui::Color32) {
-    if solid {
-        (
-            egui::Color32::from_rgba_unmultiplied(5, 8, 13, 184),
-            egui::Color32::from_rgba_unmultiplied(250, 191, 36, 255),
-        )
-    } else {
-        (
-            egui::Color32::from_rgba_unmultiplied(5, 8, 13, 104),
-            egui::Color32::from_rgba_unmultiplied(250, 191, 36, 148),
-        )
-    }
+fn colours(solid: bool, theme: Theme) -> (egui::Color32, egui::Color32) {
+    let halo = crate::theme::with_alpha(theme.background(), if solid { 184 } else { 104 });
+    let core = crate::theme::with_alpha(theme.accent(), if solid { 255 } else { 148 });
+    (halo, core)
 }
 
 /// Paints every marker over the board.
 ///
 /// The dim origins are drawn first so the solid active datum stays on top when
 /// two origins share a point.
-pub(crate) fn paint(painter: &egui::Painter, view: View, marks: &[OriginMark]) {
+pub(crate) fn paint(painter: &egui::Painter, view: View, marks: &[OriginMark], theme: Theme) {
     for solid in [false, true] {
         for mark in marks.iter().filter(|mark| mark.solid == solid) {
             let glyph = glyph(view, mark.point);
-            let (halo, core) = colours(mark.solid);
+            let (halo, core) = colours(mark.solid, theme);
             outline(
                 painter,
                 glyph,

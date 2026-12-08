@@ -298,10 +298,7 @@ pub(super) fn format_card(
     let (foreground, background) = if info.folder {
         (theme.accent(), theme.accent_soft())
     } else {
-        (
-            egui::Color32::from_rgb(0x7f, 0xb2, 0xff),
-            egui::Color32::from_rgba_unmultiplied(0x7f, 0xb2, 0xff, 30),
-        )
+        (theme.info(), theme.info_soft())
     };
     let badge = localizer.tr(if info.folder {
         "export-badge-folder"

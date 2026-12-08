@@ -193,7 +193,7 @@ impl Shell {
         painter.rect_filled(
             egui::Rect::from_center_size(middle, egui::vec2(width, 18.0)),
             4.0,
-            egui::Color32::from_black_alpha(200),
+            self.theme.scrim(),
         );
         painter.text(
             middle,

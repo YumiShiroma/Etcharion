@@ -5,7 +5,6 @@
 //! fills an empty square. The shape as loaded stays visible as a violet dashed
 //! ghost so an edit is compared with something.
 
-use super::aperture_state::GHOST;
 use crate::*;
 
 impl Shell {
@@ -64,7 +63,7 @@ impl Shell {
         for ring in &originals {
             let points = ring.iter().map(to_screen).collect::<Vec<_>>();
             for segment in dashed(&points, 6.0, 4.0) {
-                painter.line_segment(segment, egui::Stroke::new(1.4, GHOST));
+                painter.line_segment(segment, egui::Stroke::new(1.4, self.theme.ghost()));
             }
         }
         let fill = self.theme.accent_soft();
@@ -640,18 +639,18 @@ mod tests {
         (points, diagonal)
     }
 
-    fn fill_shapes(points: &[egui::Pos2]) -> Vec<egui::Shape> {
+    fn fill_shapes(points: &[egui::Pos2], theme: Theme) -> Vec<egui::Shape> {
         filled_ring(
             points,
-            egui::Color32::from_rgba_unmultiplied(251, 191, 36, 34),
-            egui::Stroke::new(1.5, egui::Color32::from_rgb(251, 191, 36)),
+            theme.accent_soft(),
+            egui::Stroke::new(1.5, theme.accent()),
         )
     }
 
     #[test]
     fn a_rotated_home_plate_outline_has_no_edge_longer_than_its_diagonal() {
         let (points, diagonal) = rotated_plate();
-        let shapes = fill_shapes(&points);
+        let shapes = fill_shapes(&points, Theme::Dark);
         let outline = shapes
             .iter()
             .find_map(|shape| match shape {
@@ -681,7 +680,7 @@ mod tests {
         let (points, _) = rotated_plate();
         // Room for the outline's half stroke and its one-pixel feather.
         let bounds = bounds_of(&points).expand(4.0);
-        let clipped = fill_shapes(&points)
+        let clipped = fill_shapes(&points, Theme::Dark)
             .into_iter()
             .map(|shape| ClippedShape {
                 clip_rect: egui::Rect::EVERYTHING,

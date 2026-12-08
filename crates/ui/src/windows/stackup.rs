@@ -675,13 +675,10 @@ fn actions(ui: &mut egui::Ui, view: &StackupView, board: &mut SharedBoard, local
 /// Validation messages.
 fn issues(ui: &mut egui::Ui, view: &StackupView) {
     if view.issues.is_empty() {
-        ui.colored_label(
-            egui::Color32::from_rgb(0x48, 0xd5, 0x97),
-            view.clean_label.as_str(),
-        );
+        ui.colored_label(Theme::Dark.ok(), view.clean_label.as_str());
     } else {
         for line in &view.issues {
-            ui.colored_label(egui::Color32::from_rgb(0xf6, 0xc4, 0x53), line.as_str());
+            ui.colored_label(Theme::Dark.warn(), line.as_str());
         }
     }
 }

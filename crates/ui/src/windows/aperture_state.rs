@@ -4,11 +4,7 @@
 //! was opened with. Kept apart from the window drawing so a file stays a screen
 //! long.
 
-use crate::*;
 use etcharion_model::{ApertureShape, Nm};
-
-/// The dashed ghost's colour: a violet no layer or accent uses.
-pub(crate) const GHOST: egui::Color32 = egui::Color32::from_rgb(198, 132, 255);
 
 /// Which rows of the editor differ from the shape that was loaded.
 #[derive(Copy, Clone, Default)]

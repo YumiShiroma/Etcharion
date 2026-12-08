@@ -103,7 +103,15 @@ impl Shell {
         if let Some(site) = site
             && stage.contains(to_point(site.position_nm))
         {
-            paint_site(painter, &view, rect, pixels_per_point, colour, site);
+            paint_site(
+                painter,
+                &view,
+                rect,
+                pixels_per_point,
+                colour,
+                site,
+                self.theme,
+            );
         }
 
         // The rule's other spots: small dots, or an arrow on the border when
@@ -141,6 +149,7 @@ fn paint_site(
     pixels_per_point: f32,
     colour: egui::Color32,
     site: &etcharion_dfm::Site,
+    theme: Theme,
 ) {
     let to_point = |world: [i64; 2]| {
         let [x, y] = view.pixels([world[0] as f32 / 1e6, world[1] as f32 / 1e6]);
@@ -189,7 +198,7 @@ fn paint_site(
         let text = format!("{:.3} mm", Nm::new(site.measured_nm).to_mm());
         let width = text.len() as f32 * 6.6 + 10.0;
         let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 18.0));
-        painter.rect_filled(box_rect, 4.0, egui::Color32::from_black_alpha(200));
+        painter.rect_filled(box_rect, 4.0, theme.scrim());
         painter.text(
             middle,
             egui::Align2::CENTER_CENTER,

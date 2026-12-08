@@ -216,6 +216,7 @@ impl Shell {
                 label.text,
                 self.theme.text(),
                 if pin { 12.0 } else { 9.5 },
+                self.theme,
             );
         }
     }
@@ -246,7 +247,7 @@ impl Shell {
             if !rect.contains(at) {
                 continue;
             }
-            plate(painter, at, label.text, self.theme.text(), 12.0);
+            plate(painter, at, label.text, self.theme.text(), 12.0, self.theme);
         }
     }
 
@@ -342,14 +343,11 @@ fn plate(
     text: &str,
     colour: egui::Color32,
     size: f32,
+    theme: Theme,
 ) {
     let galley = painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(size), colour);
     let rect = egui::Rect::from_center_size(centre, galley.size() + egui::vec2(6.0, 2.0));
-    painter.rect_filled(
-        rect,
-        egui::CornerRadius::same(2),
-        egui::Color32::from_black_alpha(190),
-    );
+    painter.rect_filled(rect, egui::CornerRadius::same(2), theme.scrim());
     painter.galley(rect.min + egui::vec2(3.0, 1.0), galley, colour);
 }
 

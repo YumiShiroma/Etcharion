@@ -73,7 +73,7 @@ impl Shell {
 
     fn badge_fill(&self, done: bool) -> egui::Color32 {
         if done {
-            egui::Color32::from_rgba_unmultiplied(0x48, 0xd5, 0x97, 36)
+            self.theme.ok_soft()
         } else {
             self.theme.accent_soft()
         }

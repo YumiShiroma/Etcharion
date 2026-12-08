@@ -3,7 +3,6 @@
 use super::aperture_preview::{
     Extent, bounds_of, dashed, dimension_height, dimension_width, preview_grid,
 };
-use super::aperture_state::GHOST;
 use super::stencil_paste::PasteShape;
 use super::stencil_widgets::preview_fill;
 use crate::*;
@@ -244,7 +243,7 @@ pub(super) fn paint_preview(
         for ring in source {
             let points = ring.iter().map(to_screen).collect::<Vec<_>>();
             for segment in dashed(&points, 6.0, 4.0) {
-                painter.line_segment(segment, egui::Stroke::new(1.4, GHOST));
+                painter.line_segment(segment, egui::Stroke::new(1.4, theme.ghost()));
             }
         }
     }

@@ -28,19 +28,13 @@ pub(super) const CHIP_SIZE: f32 = 10.5;
 /// The darker card surface inside the dialog.
 #[must_use]
 pub(super) fn card_fill(theme: Theme) -> egui::Color32 {
-    match theme {
-        Theme::Light => egui::Color32::from_rgb(0xf2, 0xf5, 0xf5),
-        Theme::Dark | Theme::Midnight => egui::Color32::from_rgb(0x0d, 0x13, 0x1a),
-    }
+    theme.field()
 }
 
 /// The preview well inside the centre card.
 #[must_use]
 pub(super) fn preview_fill(theme: Theme) -> egui::Color32 {
-    match theme {
-        Theme::Light => egui::Color32::from_rgb(0xea, 0xee, 0xed),
-        Theme::Dark | Theme::Midnight => egui::Color32::from_rgb(0x08, 0x0d, 0x13),
-    }
+    theme.background()
 }
 
 /// A muted rule under a field row.
@@ -65,10 +59,7 @@ pub(super) fn dialog_surface(ui: &egui::Ui, theme: Theme, rect: egui::Rect) {
         egui::Stroke::NONE,
         egui::StrokeKind::Inside,
     );
-    let outline = match theme {
-        Theme::Light => theme.panel_stroke(),
-        Theme::Dark | Theme::Midnight => egui::Color32::from_rgb(0x3b, 0x45, 0x52),
-    };
+    let outline = theme.panel_stroke();
     ui.painter().rect_stroke(
         rect,
         10.0,
@@ -468,13 +459,7 @@ pub(super) fn button(ui: &mut egui::Ui, theme: Theme, label: &str, primary: bool
     let size = egui::vec2(galley.size().x + 28.0, 30.0);
     let (rect, response) = ui.allocate_exact_size(size, egui::Sense::click());
     let (fill, stroke) = if primary {
-        (
-            egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 41),
-            egui::Stroke::new(
-                1.0,
-                egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 128),
-            ),
-        )
+        (theme.accent_soft(), egui::Stroke::new(1.0, theme.accent()))
     } else {
         (
             if response.hovered() {

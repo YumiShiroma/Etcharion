@@ -105,7 +105,7 @@ pub(crate) fn topic_group_label(ui: &mut egui::Ui, text: &str) {
     ui.label(
         egui::RichText::new(text.to_uppercase())
             .size(8.5)
-            .color(egui::Color32::from_gray(120)),
+            .color(ui.visuals().weak_text_color()),
     );
 }
 

@@ -224,7 +224,7 @@ impl Shell {
         let grid = self.board.origins.grid();
         let hud =
             crate::layout::hud_rect(stage, crate::layout::HUD_SIZE, crate::layout::CHROME_GAP);
-        painter.rect_filled(hud, 4.0, egui::Color32::from_black_alpha(200));
+        painter.rect_filled(hud, 4.0, self.theme.scrim());
         painter.rect_stroke(
             hud,
             4.0,
@@ -275,7 +275,7 @@ viewport {:.0} x {:.0}
     pub(super) fn paint_origins(&self, painter: &egui::Painter, rect: egui::Rect) {
         let view = View::new(*self.camera, rect, self.editors.ppp);
         let marks = super::origin_marks::marks(self.mode, self.board.origins);
-        super::origin_marks::paint(painter, view, &marks);
+        super::origin_marks::paint(painter, view, &marks, self.theme);
     }
 
     /// Records the board callback for this canvas rectangle.

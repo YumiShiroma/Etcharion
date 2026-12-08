@@ -211,7 +211,7 @@ impl Shell {
                 ui.painter().rect_filled(
                     screen,
                     0.0,
-                    egui::Color32::from_rgba_unmultiplied(3, 6, 10, 158),
+                    crate::theme::with_alpha(self.theme.background(), 158),
                 );
             });
         egui::Area::new(egui::Id::new("stencil-paste-dialog"))

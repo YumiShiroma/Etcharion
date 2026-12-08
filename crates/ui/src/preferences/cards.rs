@@ -407,6 +407,12 @@ impl Shell {
             );
             ui.separator();
             ui.add_space(4.0);
+            // The page's selected chips must read exactly like the open card
+            // above them, whatever style the window inherited. Set the one
+            // selection pair here rather than trusting a context default.
+            let visuals = ui.visuals_mut();
+            visuals.selection.bg_fill = theme.accent_soft();
+            visuals.selection.stroke = egui::Stroke::new(1.0, theme.accent());
             self.preferences_page(ui, topic);
         });
     }

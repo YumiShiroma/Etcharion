@@ -179,7 +179,7 @@ impl Shell {
         };
         let field_x = rail_x + if rail_x > 0.0 { moat } else { 0.0 };
         let field_y = rail_y + if rail_y > 0.0 { moat } else { 0.0 };
-        let fill = egui::Color32::from_rgba_unmultiplied(0xfb, 0xbf, 0x24, 34);
+        let fill = self.theme.accent_soft();
         let line = egui::Stroke::new(1.0, self.theme.accent_line());
         for column in 0..self.editors.panel_spec.columns {
             for row in 0..self.editors.panel_spec.rows {
