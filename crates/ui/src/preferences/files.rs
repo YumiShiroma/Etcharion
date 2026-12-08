@@ -39,22 +39,22 @@ impl Shell {
         let gap = 12.0;
         let available = ui.available_width();
         if available < 720.0 {
-            self.files_recent_card(ui, 260.0);
+            self.files_recent_card(ui, 300.0);
             ui.add_space(gap);
-            self.files_autosave_card(ui, 190.0);
+            self.files_autosave_card(ui, 210.0);
             ui.add_space(gap);
-            self.files_folders_card(ui, 260.0);
+            self.files_folders_card(ui, 300.0);
             ui.add_space(gap);
-            self.files_export_card(ui, 190.0);
+            self.files_export_card(ui, 210.0);
             return;
         }
         ui.columns(2, |columns| {
-            self.files_recent_card(&mut columns[0], 260.0);
+            self.files_recent_card(&mut columns[0], 300.0);
             columns[0].add_space(gap);
-            self.files_autosave_card(&mut columns[0], 190.0);
-            self.files_folders_card(&mut columns[1], 260.0);
+            self.files_autosave_card(&mut columns[0], 210.0);
+            self.files_folders_card(&mut columns[1], 300.0);
             columns[1].add_space(gap);
-            self.files_export_card(&mut columns[1], 190.0);
+            self.files_export_card(&mut columns[1], 210.0);
         });
     }
 
