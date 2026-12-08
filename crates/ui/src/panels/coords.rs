@@ -321,14 +321,19 @@ impl Shell {
             let reserved = 38.0;
             ui.spacing_mut().slider_width = (ui.available_width() - reserved).max(60.0);
             let mut log = self.camera.scale.max(1e-5).log10();
-            if ui
+            // The filled part is the primary control reading, so it takes the
+            // accent itself, not the soft selection surface used behind text.
+            let previous = ui.visuals().selection.bg_fill;
+            ui.visuals_mut().selection.bg_fill = theme.accent();
+            let changed = ui
                 .add(
                     egui::Slider::new(&mut log, -3.0..=4.0)
                         .show_value(false)
                         .trailing_fill(true),
                 )
-                .changed()
-            {
+                .changed();
+            ui.visuals_mut().selection.bg_fill = previous;
+            if changed {
                 self.set_zoom(10.0_f32.powf(log));
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
