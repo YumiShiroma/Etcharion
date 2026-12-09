@@ -323,10 +323,14 @@ impl Shell {
                 ui.add(egui::Label::new(name).truncate().selectable(false));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(action_inset);
-                    // The plus glyph is in the bundled subset (the layer dock
-                    // draws it); ICON_ARROW_RIGHT is the one that came out as
-                    // an empty box here.
-                    let arrow = if listed { "✓" } else { fonts::ICON_PLUS };
+                    // Both glyphs are in the bundled subset, the ones the
+                    // layer dock draws: a tick (U+2713) and the arrow that was
+                    // here before are not, and fall back to an empty box.
+                    let arrow = if listed {
+                        fonts::ICON_MINUS
+                    } else {
+                        fonts::ICON_PLUS
+                    };
                     if ui
                         .add(
                             egui::Button::new(egui::RichText::new(arrow).size(10.0))
