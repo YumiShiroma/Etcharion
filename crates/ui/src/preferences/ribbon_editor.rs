@@ -293,15 +293,22 @@ impl Shell {
             egui::Layout::left_to_right(egui::Align::Center),
             |ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
+                // A bare Image drawn under the row's interact rect came out as
+                // a placeholder square; the same image inside a frame-less
+                // button is the path the ribbon and the menus already use.
                 ui.add(
-                    self.icons
-                        .image(ui.ctx(), action.icon())
-                        .fit_to_exact_size(egui::vec2(12.0, 12.0))
-                        .tint(if listed {
-                            self.theme.accent()
-                        } else {
-                            self.theme.text_tertiary()
-                        }),
+                    egui::Button::image(
+                        self.icons
+                            .image(ui.ctx(), action.icon())
+                            .fit_to_exact_size(egui::vec2(12.0, 12.0))
+                            .tint(if listed {
+                                self.theme.accent()
+                            } else {
+                                self.theme.text_tertiary()
+                            }),
+                    )
+                    .frame(false)
+                    .min_size(egui::vec2(12.0, 12.0)),
                 );
                 let mut name = egui::RichText::new(self.localizer.tr(action.label_key()))
                     .size(11.0)
@@ -316,11 +323,10 @@ impl Shell {
                 ui.add(egui::Label::new(name).truncate().selectable(false));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.add_space(action_inset);
-                    let arrow = if listed {
-                        "✓"
-                    } else {
-                        fonts::ICON_ARROW_RIGHT
-                    };
+                    // The plus glyph is in the bundled subset (the layer dock
+                    // draws it); ICON_ARROW_RIGHT is the one that came out as
+                    // an empty box here.
+                    let arrow = if listed { "✓" } else { fonts::ICON_PLUS };
                     if ui
                         .add(
                             egui::Button::new(egui::RichText::new(arrow).size(10.0))
