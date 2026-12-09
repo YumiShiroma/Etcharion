@@ -68,24 +68,30 @@ impl Shell {
             .default_width(470.0)
             .resizable(true)
             .show(ctx, |ui| {
+                // Three chips instead of a combo: a popup list shares this
+                // window's foreground order and is drawn under it, so the
+                // choice was invisible and unclickable.
                 ui.horizontal(|ui| {
                     ui.label(self.localizer.tr("recognise-scope"));
-                    egui::ComboBox::from_id_salt("recognise-scope")
-                        .selected_text(self.localizer.tr(self.ui.recognition.scope.key()))
-                        .width(170.0)
-                        .show_ui(ui, |ui| {
-                            for scope in [
-                                RecognitionScope::ActiveLayer,
-                                RecognitionScope::VisibleLayers,
-                                RecognitionScope::AllLayers,
-                            ] {
-                                ui.selectable_value(
-                                    &mut self.ui.recognition.scope,
-                                    scope,
-                                    self.localizer.tr(scope.key()),
-                                );
-                            }
-                        });
+                    for scope in [
+                        RecognitionScope::ActiveLayer,
+                        RecognitionScope::VisibleLayers,
+                        RecognitionScope::AllLayers,
+                    ] {
+                        let on = self.ui.recognition.scope == scope;
+                        if crate::widgets::toggle_chip(
+                            ui,
+                            self.theme,
+                            on,
+                            self.localizer.tr(scope.key()),
+                        )
+                        .clicked()
+                        {
+                            self.ui.recognition.scope = scope;
+                        }
+                    }
+                });
+                ui.horizontal(|ui| {
                     ui.label(self.localizer.tr("recognise-tolerance"));
                     ui.add(
                         egui::DragValue::new(&mut self.ui.recognition.tolerance_um)
