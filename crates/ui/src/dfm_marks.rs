@@ -99,19 +99,23 @@ impl Shell {
         };
 
         // The focused spot: a 45-degree arrow, and the measured line when the
-        // rule compared a pair.
-        if let Some(site) = site
-            && stage.contains(to_point(site.position_nm))
-        {
-            paint_site(
-                painter,
-                &view,
-                rect,
-                pixels_per_point,
-                colour,
-                site,
-                self.theme,
-            );
+        // rule compared a pair. A spot outside the view gets the same edge
+        // marker its siblings do, so the finding is never silently lost.
+        if let Some(site) = site {
+            let point = to_point(site.position_nm);
+            if stage.contains(point) {
+                paint_site(
+                    painter,
+                    &view,
+                    rect,
+                    pixels_per_point,
+                    colour,
+                    site,
+                    self.theme,
+                );
+            } else if let Some(at) = edge_point(edge_rect, point) {
+                edge_marker(painter, at, point, colour);
+            }
         }
 
         // The rule's other spots: small dots, or an arrow on the border when
@@ -124,18 +128,7 @@ impl Shell {
             if stage.contains(point) {
                 painter.circle_filled(point, 3.2, colour.gamma_multiply(0.85));
             } else if let Some(at) = edge_point(edge_rect, point) {
-                let angle = (point - edge_rect.center()).angle();
-                let triangle = [
-                    egui::vec2(8.0, 0.0),
-                    egui::vec2(-5.0, 5.0),
-                    egui::vec2(-5.0, -5.0),
-                ]
-                .map(|offset| at + rotate(offset, angle));
-                painter.add(egui::Shape::convex_polygon(
-                    triangle.to_vec(),
-                    colour.gamma_multiply(0.8),
-                    egui::Stroke::NONE,
-                ));
+                edge_marker(painter, at, point, colour);
             }
         }
     }
@@ -195,7 +188,7 @@ fn paint_site(
             );
         }
         let middle = from + (to - from) * 0.5 + across * 24.0;
-        let text = format!("{:.3} mm", Nm::new(site.measured_nm).to_mm());
+        let text = format!("{:.4} mm", Nm::new(site.measured_nm).to_mm());
         let width = text.len() as f32 * 6.6 + 10.0;
         let box_rect = egui::Rect::from_center_size(middle, egui::vec2(width, 18.0));
         painter.rect_filled(box_rect, 4.0, theme.scrim());
@@ -207,6 +200,22 @@ fn paint_site(
             colour,
         );
     }
+}
+
+/// A triangle on the edge, pointing towards a spot outside the view.
+fn edge_marker(painter: &egui::Painter, at: egui::Pos2, target: egui::Pos2, colour: egui::Color32) {
+    let angle = (target - at).angle();
+    let triangle = [
+        egui::vec2(8.0, 0.0),
+        egui::vec2(-5.0, 5.0),
+        egui::vec2(-5.0, -5.0),
+    ]
+    .map(|offset| at + rotate(offset, angle));
+    painter.add(egui::Shape::convex_polygon(
+        triangle.to_vec(),
+        colour.gamma_multiply(0.8),
+        egui::Stroke::NONE,
+    ));
 }
 
 /// Where the ray from the centre towards `target` leaves `rect`.
