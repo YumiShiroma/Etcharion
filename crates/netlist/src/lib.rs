@@ -130,6 +130,14 @@ pub const CONNECTIVITY_TOLERANCE_NM: i64 = 2_000;
 pub fn extract(board: &Board) -> Netlist {
     let mut entries: Vec<(usize, usize)> = Vec::new();
     let mut parent: Vec<usize> = Vec::new();
+    // Where each object sits in `entries`. The groups arrive in group order,
+    // not file order, so a drill that names an object has to be translated
+    // before it can union anything.
+    let mut positions: Vec<Vec<usize>> = board
+        .layers
+        .iter()
+        .map(|layer| vec![usize::MAX; layer.objects.len()])
+        .collect();
 
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if layer.kind() != LayerKind::Copper {
@@ -138,6 +146,9 @@ pub fn extract(board: &Board) -> Netlist {
         for group in groups_on_layer(layer) {
             let base = entries.len();
             for object in &group {
+                if let Some(slot) = positions[layer_index].get_mut(*object) {
+                    *slot = entries.len();
+                }
                 entries.push((layer_index, *object));
                 parent.push(entries.len() - 1);
             }
@@ -148,7 +159,7 @@ pub fn extract(board: &Board) -> Netlist {
     }
 
     let landings = Landings::new(board);
-    join_drills(&landings, &mut parent);
+    join_drills(&landings, &positions, &mut parent);
     group_nets(entries, &mut parent)
 }
 
@@ -374,6 +385,19 @@ impl<'a> Landings<'a> {
         layers
     }
 
+    /// The copper objects `(layer, object)` every part of a hole lands in.
+    #[must_use]
+    pub fn objects_for(
+        &self,
+        layer: &etcharion_model::Layer,
+        object: &etcharion_model::GraphicObject,
+    ) -> Vec<(usize, usize)> {
+        self.slots_for(layer, object)
+            .into_iter()
+            .filter_map(|slot| self.entries.get(slot).copied())
+            .collect()
+    }
+
     /// The candidate slots every part of a hole lands in.
     fn slots_for(
         &self,
@@ -427,7 +451,7 @@ impl<'a> Landings<'a> {
 }
 
 /// Joins copper through plated drill hits, across layers.
-fn join_drills(landings: &Landings<'_>, parent: &mut [usize]) {
+fn join_drills(landings: &Landings<'_>, positions: &[Vec<usize>], parent: &mut [usize]) {
     for layer in &landings.board.layers {
         if layer.kind() != LayerKind::Drill {
             continue;
@@ -447,11 +471,19 @@ fn join_drills(landings: &Landings<'_>, parent: &mut [usize]) {
                 continue;
             }
             let mut joined: Option<usize> = None;
-            for slot in landings.slots_for(layer, object) {
+            for (layer_index, object_index) in landings.objects_for(layer, object) {
+                let position = positions
+                    .get(layer_index)
+                    .and_then(|layer_positions| layer_positions.get(object_index))
+                    .copied()
+                    .unwrap_or(usize::MAX);
+                if position == usize::MAX {
+                    continue;
+                }
                 if let Some(first) = joined {
-                    union(parent, first, slot);
+                    union(parent, first, position);
                 } else {
-                    joined = Some(slot);
+                    joined = Some(position);
                 }
             }
         }
@@ -649,6 +681,38 @@ mod connectivity_tests {
     use super::*;
     use etcharion_model::{Aperture, ApertureShape, DrillTool, HoleKind, LayerSide};
 
+    fn point(x: f64, y: f64) -> Point {
+        Point::new(Nm::new((x * 1e6) as i64), Nm::new((y * 1e6) as i64))
+    }
+
+    #[test]
+    fn a_trace_ending_in_a_pad_is_one_net() {
+        let mut layer = copper("F.Cu", LayerSide::Top);
+        layer.apertures.insert(
+            1,
+            Aperture {
+                code: 1,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(600_000),
+                },
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(5.0, 0.0)], &[]);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(5.0, 0.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+
+        let netlist = extract(&board);
+        assert_eq!(netlist.nets.len(), 1, "a trace ends at the pad centre");
+        assert_eq!(netlist.nets[0].objects.len(), 2);
+    }
+
     fn copper(name: &str, side: LayerSide) -> etcharion_model::Layer {
         etcharion_model::Layer::new(name, LayerKind::Copper, side)
     }
@@ -680,6 +744,54 @@ mod connectivity_tests {
             Point::new(Nm::new(0), Nm::new(0)),
             Point::new(Nm::new(10_000_000), Nm::new(0)),
         ]
+    }
+
+    #[test]
+    fn a_drill_joins_the_object_it_actually_lands_in() {
+        let mut top = copper("F.Cu", LayerSide::Top);
+        // Two traces meeting at x = 5 are one group, and file order puts an
+        // unrelated trace between them: the group list is not file order.
+        top.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(5.0, 0.0)],
+            &[],
+        );
+        top.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 10.0), point(1.0, 10.0)],
+            &[],
+        );
+        top.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(5.0, 0.0), point(9.0, 0.0)],
+            &[],
+        );
+        let mut bottom = copper("B.Cu", LayerSide::Bottom);
+        bottom.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(200_000),
+            &[point(0.0, 0.0), point(9.0, 0.0)],
+            &[],
+        );
+        let mut holes = drill(Plating::Plated);
+        // Lands in the second top trace and in the bottom one, not in the
+        // isolated trace above them.
+        holes.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(7.0, 0.0)], &[]);
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        board.push(holes);
+
+        let nets = extract(&board);
+        assert_eq!(nets.nets.len(), 1, "the drill joins the copper under it");
+        assert_eq!(nets.nets[0].objects.len(), 3);
     }
 
     #[test]
