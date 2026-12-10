@@ -143,11 +143,15 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     let eda = parse_eda_nets(&step_root.join("eda/data"));
     let mut board = etcharion_model::Board::new();
     let mut stats = OdbStats::default();
+    let user_symbols = read_user_symbols(&job_root);
     read_layers(
         &job_root,
         &step_root,
         layers,
-        stroke_font.as_ref(),
+        Text {
+            font: stroke_font.as_ref(),
+            user: &user_symbols,
+        },
         &eda,
         &mut board,
         &mut stats,
@@ -162,6 +166,34 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
     etcharion_model::order_for_render(&mut board);
 
     Ok(Parsed { board, stats })
+}
+
+/// What a layer needs to read text and user-defined symbols.
+struct Text<'a> {
+    /// The job's stroke font, when it has one.
+    font: Option<&'a font::Font>,
+    /// Symbols the job defines in `symbols/`, by the name the records use.
+    user: &'a std::collections::BTreeMap<String, etcharion_model::ApertureShape>,
+}
+
+/// The symbols the job defines itself, by the folder name the records use.
+fn read_user_symbols(
+    job_root: &Path,
+) -> std::collections::BTreeMap<String, etcharion_model::ApertureShape> {
+    let mut symbols = std::collections::BTreeMap::new();
+    let Ok(entries) = std::fs::read_dir(job_root.join("symbols")) else {
+        return symbols;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Ok(text) = std::fs::read_to_string(entry.path().join("features")) else {
+            continue;
+        };
+        if let Some(shape) = symbols::parse_user_symbol(&text) {
+            symbols.insert(format!("uds_{name}"), shape);
+        }
+    }
+    symbols
 }
 
 /// The job's stroke font draws any text feature; a job without one falls back
@@ -184,7 +216,7 @@ fn read_layers(
     job_root: &Path,
     step_root: &Path,
     layers: Vec<MatrixLayer>,
-    stroke_font: Option<&font::Font>,
+    layer_text: Text<'_>,
     eda: &EdaNets,
     board: &mut etcharion_model::Board,
     stats: &mut OdbStats,
@@ -216,7 +248,7 @@ fn read_layers(
         }
         layer.polarity = entry.polarity;
         if let Some(text) = &text {
-            let read = features::read_features(text, &mut layer, stroke_font);
+            let read = features::read_features(text, &mut layer, layer_text.font, layer_text.user);
             stats.pads += read.stats.pads;
             stats.lines += read.stats.lines;
             stats.surfaces += read.stats.surfaces;

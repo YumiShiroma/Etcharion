@@ -44,7 +44,7 @@ pub(crate) fn parse_features_with_font(
     layer: &mut Layer,
     font: Option<&crate::font::Font>,
 ) -> FeatureStats {
-    read_features(text, layer, font).stats
+    read_features(text, layer, font, &BTreeMap::new()).stats
 }
 
 /// Reads a features file and keeps the object each feature became.
@@ -52,6 +52,7 @@ pub(crate) fn read_features(
     text: &str,
     layer: &mut Layer,
     font: Option<&crate::font::Font>,
+    user_symbols: &BTreeMap<String, ApertureShape>,
 ) -> FeatureRead {
     let mut stats = FeatureStats::default();
     let mut features = Vec::new();
@@ -79,7 +80,9 @@ pub(crate) fn read_features(
             let mut parts = symbol.splitn(2, char::is_whitespace);
             let index = parts.next().and_then(|index| index.parse::<u32>().ok());
             let rest = parts.next();
-            let shape = rest.and_then(crate::symbols::parse_symbol);
+            // A symbol the job defines itself lives in `symbols/<name>/features`;
+            // the record names it `uds_<name>`.
+            let shape = rest.and_then(|text| user_symbol(text, user_symbols));
             if shape.is_none()
                 && std::env::var_os("ETCHARION_DEBUG_ODB").is_some()
                 && let Some(text) = rest
@@ -824,6 +827,13 @@ fn rotate_points(points: &[Point], degrees: f64) -> Vec<Point> {
             )
         })
         .collect()
+}
+
+fn user_symbol(text: &str, user: &BTreeMap<String, ApertureShape>) -> Option<ApertureShape> {
+    match text.starts_with("uds_") {
+        true => user.get(text).cloned(),
+        false => crate::symbols::parse_symbol(text),
+    }
 }
 
 #[cfg(test)]

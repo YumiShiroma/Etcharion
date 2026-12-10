@@ -477,6 +477,31 @@ fn the_pad_angle_is_measured_from_the_y_axis() {
 }
 
 #[test]
+fn a_symbol_the_job_defines_is_read_from_its_folder() {
+    // `$0 uds_rotatedRect_45` names `symbols/uds_rotatedRect_45/features`.
+    let text = "UNITS=MM\n$0 uds_diamond_45\nP 10.0 20.0 0 P 0 0\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let mut user = std::collections::BTreeMap::new();
+    user.insert(
+        "uds_diamond_45".to_owned(),
+        symbols::parse_user_symbol(
+            "UNITS=MM\nS P 0\nOB 0.0 1.0 I\nOS 1.0 0.0\nOS 0.0 -1.0\nOS -1.0 0.0\nOE\nSE\n",
+        )
+        .expect("a symbol"),
+    );
+    let stats = features::read_features(text, &mut layer, None, &user).stats;
+    assert_eq!(stats.pads, 1);
+    assert_eq!(stats.unknown, 0);
+    let rings = layer.object_rings(&layer.objects[0]);
+    let points = rings.first().expect("a ring");
+    assert_eq!(points.len(), 4);
+    assert_eq!(
+        points[0],
+        Point::new(Nm::new(10_000_000), Nm::new(21_000_000))
+    );
+}
+
+#[test]
 fn unknown_symbols_are_counted_not_guessed() {
     let text = "UNITS=MM\n$0 trap900.0x500.0x100.0\nP 0 0 0 P 0 8 0.0\n";
     let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);

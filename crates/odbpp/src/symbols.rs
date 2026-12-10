@@ -5,7 +5,7 @@
 //! Every family the format defines is read here; a symbol this code does not
 //! know stays `None` and the reader counts it rather than guessing a shape.
 
-use etcharion_model::{ApertureShape, MAX_APERTURE_VERTICES, Nm};
+use etcharion_model::{ApertureShape, MAX_APERTURE_VERTICES, Nm, Point};
 
 /// Converts a symbol dimension to nanometres.
 ///
@@ -223,6 +223,52 @@ fn triangle(rest: &str) -> Option<ApertureShape> {
         vertices: 3,
         rotation: etcharion_model::Deg::ZERO,
     })
+}
+
+/// The outline of a symbol the job defines in `symbols/<name>/features`.
+///
+/// A user symbol is a surface, so its outer island is the pad outline. The
+/// record names it by the folder; more than one island is not a shape this
+/// build models, so the first island wins.
+pub(crate) fn parse_user_symbol(text: &str) -> Option<ApertureShape> {
+    let mut scale = crate::NM_PER_MM;
+    let mut points: Vec<Point> = Vec::new();
+    let mut reading = false;
+    for line in text.lines() {
+        let line = line.trim();
+        if let Some(units) = line.strip_prefix("UNITS=") {
+            scale = if units.starts_with("INCH") {
+                crate::NM_PER_INCH
+            } else {
+                crate::NM_PER_MM
+            };
+            continue;
+        }
+        let mut fields = line.split_whitespace();
+        match fields.next() {
+            Some("OB") => {
+                if reading && !points.is_empty() {
+                    break;
+                }
+                reading = true;
+                points.push(user_point(fields.next(), fields.next(), scale));
+            }
+            Some("OS") if reading => {
+                points.push(user_point(fields.next(), fields.next(), scale));
+            }
+            Some("OE") => reading = false,
+            _ => {}
+        }
+    }
+    (points.len() >= 3).then_some(ApertureShape::Outline { points })
+}
+
+/// One coordinate of a user symbol, in the units its file declared.
+fn user_point(x: Option<&str>, y: Option<&str>, scale: i64) -> Point {
+    let nm = |value: Option<&str>| {
+        Nm::new((value.and_then(|text| text.parse().ok()).unwrap_or(0.0) * scale as f64) as i64)
+    };
+    Point::new(nm(x), nm(y))
 }
 
 #[cfg(test)]
