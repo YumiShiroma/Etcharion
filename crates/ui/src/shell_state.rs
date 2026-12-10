@@ -61,6 +61,12 @@ pub(crate) struct FrameState {
     pub(crate) last_frame: Option<Instant>,
     /// The adapter's name, backend and driver, for About.
     pub(crate) adapter: String,
+    /// The canvas sample counts the adapter offers for the format.
+    ///
+    /// The preference may ask for four; the offscreen target walks down this
+    /// set when the format supports less, and the pipeline set follows the
+    /// count the target actually got.
+    pub(crate) samples: etcharion_render::SampleSupport,
     /// Objects in the board and the instances the GPU drew for them.
     pub(crate) objects: usize,
     pub(crate) drawn_instances: usize,
@@ -168,6 +174,7 @@ impl Default for FrameState {
         Self {
             last_frame: None,
             adapter: String::new(),
+            samples: etcharion_render::SampleSupport::single(),
             objects: 0,
             drawn_instances: 0,
             lit_pixels: (0, 0),

@@ -51,6 +51,33 @@ impl Shell {
             );
         });
         self.prefs_hint(ui, "prefs-panel-cache-hint");
+        let (scale, marker) = self.pref_label("prefs-render-scale");
+        row(ui, &scale, marker, |ui| {
+            for value in [1.0, 1.5, 2.0] {
+                let chosen = (self.layout.render_scale - value).abs() < 0.01;
+                let label = format!("{value:.1}x");
+                if ui.selectable_label(chosen, label).clicked() {
+                    self.layout.render_scale = value;
+                }
+            }
+        });
+        self.prefs_hint(ui, "prefs-render-scale-hint");
+        let (msaa, marker) = self.pref_label("prefs-msaa");
+        row(ui, &msaa, marker, |ui| {
+            for (value, key) in [
+                (0, "prefs-msaa-off"),
+                (2, "prefs-msaa-2x"),
+                (4, "prefs-msaa-4x"),
+            ] {
+                if ui
+                    .selectable_label(self.layout.msaa_samples == value, self.localizer.tr(key))
+                    .clicked()
+                {
+                    self.layout.msaa_samples = value;
+                }
+            }
+        });
+        self.prefs_hint(ui, "prefs-msaa-hint");
         let (gpu, marker) = self.pref_label("prefs-gpu");
         row(ui, &gpu, marker, |ui| {
             for (value, key) in [

@@ -1279,3 +1279,4 @@ they map onto; the stages themselves are in Status above.
 | 0.0.1219 | **done** — the Files page is a 2 × 2 card grid |
 | 0.0.1220 | **done** — equal card heights on the Files page |
 | 0.0.1221 | **done** — the zoom slider fills with the accent |
+| 0.0.1222 | **done** — the canvas renders through a multisampled offscreen target: `CanvasTarget` draws into a 4x/2x/1x colour attachment with a resolve pass and blits the result over the callback rectangle; the pipeline sets exist for 1, 2 and 4 samples; Preferences → Performance offers **Render scale** (1.0/1.5/2.0) and **Multisampling** (Off/2x/4x, default 4x), persisted in the layout; the target falls back down the sample ladder and clamps to the adapter texture limit, reporting the achieved factor so picking and the screen-space overlays keep the screen camera |

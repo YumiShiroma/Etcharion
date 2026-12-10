@@ -75,6 +75,8 @@ impl Default for Layout {
             export_options: crate::ExportOptions::default(),
             project_folder: String::new(),
             ui_scale: default_ui_scale(),
+            render_scale: default_render_scale(),
+            msaa_samples: default_msaa_samples(),
             shortcut_overrides: std::collections::BTreeMap::new(),
             layer_defaults: std::collections::BTreeMap::new(),
             stencil_target: crate::documents::StencilTarget::default(),

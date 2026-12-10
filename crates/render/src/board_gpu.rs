@@ -13,7 +13,7 @@ use etcharion_model::LayerKind;
 use crate::grid::{CursorMark, GridSpec};
 use crate::regions::RegionChunk;
 use crate::scene::{GatedRange, LayerRange, Scene};
-use buffers::{PipelineSet, SAMPLE_COUNTS, TriangleChunks, build_pipelines, upload_scene};
+use buffers::{PipelineSet, ShaderModules, TriangleChunks, build_pipeline_set, upload_scene};
 
 pub use buffers::BoardBuffers;
 pub(crate) use buffers::upload;
@@ -148,8 +148,13 @@ struct DrawList {
 
 /// The board, ready to draw into any render pass.
 pub struct BoardGpu {
-    /// One pipeline set per offered sample count, in [`SAMPLE_COUNTS`] order.
-    pipelines: [PipelineSet; SAMPLE_COUNTS.len()],
+    /// The pipeline sets built so far, one per sample count the target used.
+    ///
+    /// A format may support four samples but not two, so a set is built when a
+    /// target first asks for its count instead of assuming the whole ladder.
+    pipelines: Vec<PipelineSet>,
+    layout: wgpu::PipelineLayout,
+    modules: ShaderModules,
     bind_group: wgpu::BindGroup,
     camera_buffer: wgpu::Buffer,
     segment_buffer: Option<wgpu::Buffer>,
@@ -198,10 +203,13 @@ impl BoardGpu {
             bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
-        let pipelines = build_pipelines(device, &layout, format);
+        let modules = ShaderModules::new(device);
+        let pipelines = vec![build_pipeline_set(device, &layout, &modules, format, 1)];
         let (segment_buffer, shape_buffer, triangle_chunks) = upload_scene(device, queue, scene);
         Self {
             pipelines,
+            layout,
+            modules,
             bind_group,
             camera_buffer,
             segment_buffer,
@@ -305,13 +313,32 @@ impl BoardGpu {
         self.draw_with_samples(pass, visible, under, 1);
     }
 
-    /// The pipeline set for a sample count, or the single-sample set.
-    fn pipelines_for(&self, samples: u32) -> &PipelineSet {
-        let index = SAMPLE_COUNTS
+    /// Builds the pipeline set for `samples` if this board pass lacks it.
+    ///
+    /// Called from the paint callback with the count the offscreen target
+    /// actually got. Building here rather than in [`Self::new`] avoids asking
+    /// for a sample count the format does not offer: four samples does not
+    /// imply two.
+    pub fn ensure_samples(&mut self, device: &wgpu::Device, samples: u32) {
+        if self.pipelines.iter().any(|set| set.samples == samples) {
+            return;
+        }
+        let set = build_pipeline_set(
+            device,
+            &self.layout,
+            &self.modules,
+            self.format,
+            samples.max(1),
+        );
+        self.pipelines.push(set);
+    }
+
+    /// The pipeline set for a sample count, falling back to the first set.
+    fn pipelines_for(&self, samples: u32) -> Option<&PipelineSet> {
+        self.pipelines
             .iter()
-            .position(|count| *count == samples)
-            .unwrap_or(0);
-        &self.pipelines[index]
+            .find(|set| set.samples == samples)
+            .or_else(|| self.pipelines.first())
     }
 
     /// Records the board draw calls against a target with `samples` samples.
@@ -319,14 +346,16 @@ impl BoardGpu {
     /// The multisample count is pipeline state, so an offscreen target has to
     /// ask for the set built for its own count. A count with no set falls back
     /// to a single sample instead of failing validation.
-    pub(crate) fn draw_with_samples(
+    pub fn draw_with_samples(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
         visible: &[bool],
         under: bool,
         samples: u32,
     ) {
-        let pipelines = self.pipelines_for(samples);
+        let Some(pipelines) = self.pipelines_for(samples) else {
+            return;
+        };
         pass.set_bind_group(0, &self.bind_group, &[]);
 
         if let Some(buffer) = self.grid_buffer.as_ref()

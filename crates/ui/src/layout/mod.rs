@@ -284,6 +284,19 @@ pub struct Layout {
     /// Interface scale, applied as the egui zoom factor.
     #[serde(default = "default_ui_scale")]
     pub ui_scale: f32,
+    /// How many pixels the canvas target has per screen pixel.
+    ///
+    /// The offscreen target is the canvas multiplied by this, so 1.0 is
+    /// native; 1.5 and 2.0 trade fill rate for a sharper board at the same
+    /// camera. Picking stays on the screen rectangle.
+    #[serde(default = "default_render_scale")]
+    pub render_scale: f32,
+    /// Samples per pixel of the canvas target: 1, 2 or 4.
+    ///
+    /// The adapter may offer less; the target falls back down the ladder
+    /// instead of failing to start. Four is the default the owner approved.
+    #[serde(default = "default_msaa_samples")]
+    pub msaa_samples: u32,
     /// Per-shortcut key overrides, keyed by the binding's stable name.
     #[serde(default)]
     pub shortcut_overrides: std::collections::BTreeMap<String, String>,
@@ -720,6 +733,16 @@ fn default_panel_scene_limit() -> usize {
 
 fn default_ui_scale() -> f32 {
     1.0
+}
+
+/// Serde default for the canvas render scale: native pixels.
+fn default_render_scale() -> f32 {
+    1.0
+}
+
+/// Serde default for canvas multisampling: four samples where the GPU allows.
+fn default_msaa_samples() -> u32 {
+    4
 }
 
 /// The colours a part overlay starts with: the neutral mechanical set.

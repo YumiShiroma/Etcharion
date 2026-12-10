@@ -101,6 +101,33 @@ A parsed board becomes three buffers:
 A macro aperture is evaluated once at `ADD` time, not per flash: KiCad emits one
 D-code per pad size, so the expansion is shared.
 
+### Offscreen canvas, multisampling and render scale
+
+The egui paint callback no longer draws the board straight into the interface
+pass. In `prepare` it renders into a `CanvasTarget` in `etcharion-render`, and in
+`paint` it covers the callback rectangle with the resolved texture. The extra
+pass buys two things the shared pass cannot give:
+
+- a multisampled colour attachment with a single-sample resolve target. The
+  sample count is pipeline state, so `BoardGpu` builds one segment/shape/region
+  set for each of 1, 2 and 4 samples and picks the set that matches the target;
+- a render scale. The target is the canvas in physical pixels multiplied by the
+  preference (1.0, 1.5 or 2.0), and the camera handed to the board pass is
+  scaled by the factor the target actually reached. The blit stretches the
+  larger target back onto the same rectangle.
+
+Picking is unchanged: `View` and the camera still use the screen rectangle and
+screen pixels. Only the offscreen camera, viewport, label size, cursor glyph and
+overlay stroke are multiplied by the achieved factor, so a hit test, the
+selection frame and origin markers stay in screen points.
+
+The adapter decides what is available. `CanvasTarget` asks the format features
+for the supported sample counts, walks 4 → 2 → 1, and clamps the target size to
+`max_texture_dimension_2d` while keeping the aspect. A device that offers no
+multisampling therefore renders at one sample instead of failing; a target
+reduced by the texture limit reports its real factor back to the camera, so the
+view stays the same.
+
 ### Documentation layers
 
 `Fab`, `Courtyard`, `User` and `overlay` artwork duplicates the copper at four

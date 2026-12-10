@@ -42,6 +42,6 @@ pub use scene::{
 };
 pub use snapshot::{SnapshotOptions, run_snapshot};
 pub use target::{
-    CanvasTarget, MAX_RENDER_SCALE, MAX_SAMPLES, MIN_RENDER_SCALE, achieved_scale, choose_samples,
-    target_size,
+    CanvasTarget, MAX_RENDER_SCALE, MAX_SAMPLES, MIN_RENDER_SCALE, SampleSupport, achieved_scale,
+    choose_samples, target_size,
 };

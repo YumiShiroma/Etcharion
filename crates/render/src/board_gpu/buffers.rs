@@ -108,17 +108,28 @@ const REGION_ATTRIBUTES: [wgpu::VertexAttribute; 2] = [
 
 /// The three pipelines for one sample count.
 pub(super) struct PipelineSet {
+    pub(super) samples: u32,
     pub(super) segments: RenderPipeline,
     pub(super) shapes: RenderPipeline,
     pub(super) regions: RenderPipeline,
 }
 
-/// The sample counts a target may ask for, ascending.
-///
-/// A multisampled offscreen target needs a pipeline built for exactly its
-/// sample count, so every offered count has its own set. The count is part of
-/// the pipeline state, not a pass override.
-pub(super) const SAMPLE_COUNTS: [u32; 3] = [1, 2, 4];
+/// The shader modules, compiled once and shared by every sample-count set.
+pub(super) struct ShaderModules {
+    segment: wgpu::ShaderModule,
+    shape: wgpu::ShaderModule,
+    region: wgpu::ShaderModule,
+}
+
+impl ShaderModules {
+    pub(super) fn new(device: &wgpu::Device) -> Self {
+        Self {
+            segment: shader_module(device, "segment", SEGMENT_SHADER),
+            shape: shader_module(device, "shape", SHAPE_SHADER),
+            region: shader_module(device, "region", REGION_SHADER),
+        }
+    }
+}
 
 /// What a pipeline is built for: the target format and its shape.
 struct PipelineTarget {
@@ -128,73 +139,72 @@ struct PipelineTarget {
     samples: u32,
 }
 
-/// The segment, shape and region pipelines at each sample count.
+/// Builds the segment, shape and region pipelines for one sample count.
 ///
-/// The shader modules are compiled once and shared: only the multisample state
-/// differs between the sets.
-pub(super) fn build_pipelines(
+/// The set is built on demand for the sample count the offscreen target
+/// actually got: a format may support four samples but not two, so no count
+/// may be assumed from the highest one.
+pub(super) fn build_pipeline_set(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
+    modules: &ShaderModules,
     format: wgpu::TextureFormat,
-) -> [PipelineSet; SAMPLE_COUNTS.len()] {
-    let segment_module = shader_module(device, "segment", SEGMENT_SHADER);
-    let shape_module = shader_module(device, "shape", SHAPE_SHADER);
-    let region_module = shader_module(device, "region", REGION_SHADER);
-    SAMPLE_COUNTS.map(|samples| {
-        let segments = build_pipeline(
-            device,
-            layout,
-            &segment_module,
-            "segment",
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: SegmentInstance::SIZE,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &SEGMENT_ATTRIBUTES,
-            })],
-            PipelineTarget {
-                format,
-                quad: true,
-                samples,
-            },
-        );
-        let shapes = build_pipeline(
-            device,
-            layout,
-            &shape_module,
-            "shape",
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: ShapeInstance::SIZE,
-                step_mode: wgpu::VertexStepMode::Instance,
-                attributes: &SHAPE_ATTRIBUTES,
-            })],
-            PipelineTarget {
-                format,
-                quad: true,
-                samples,
-            },
-        );
-        let regions = build_pipeline(
-            device,
-            layout,
-            &region_module,
-            "region",
-            &[Some(wgpu::VertexBufferLayout {
-                array_stride: RegionVertex::SIZE,
-                step_mode: wgpu::VertexStepMode::Vertex,
-                attributes: &REGION_ATTRIBUTES,
-            })],
-            PipelineTarget {
-                format,
-                quad: false,
-                samples,
-            },
-        );
-        PipelineSet {
-            segments,
-            shapes,
-            regions,
-        }
-    })
+    samples: u32,
+) -> PipelineSet {
+    let segments = build_pipeline(
+        device,
+        layout,
+        &modules.segment,
+        "segment",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: SegmentInstance::SIZE,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &SEGMENT_ATTRIBUTES,
+        })],
+        PipelineTarget {
+            format,
+            quad: true,
+            samples,
+        },
+    );
+    let shapes = build_pipeline(
+        device,
+        layout,
+        &modules.shape,
+        "shape",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: ShapeInstance::SIZE,
+            step_mode: wgpu::VertexStepMode::Instance,
+            attributes: &SHAPE_ATTRIBUTES,
+        })],
+        PipelineTarget {
+            format,
+            quad: true,
+            samples,
+        },
+    );
+    let regions = build_pipeline(
+        device,
+        layout,
+        &modules.region,
+        "region",
+        &[Some(wgpu::VertexBufferLayout {
+            array_stride: RegionVertex::SIZE,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &REGION_ATTRIBUTES,
+        })],
+        PipelineTarget {
+            format,
+            quad: false,
+            samples,
+        },
+    );
+    PipelineSet {
+        samples,
+        segments,
+        shapes,
+        regions,
+    }
 }
 
 fn shader_module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {

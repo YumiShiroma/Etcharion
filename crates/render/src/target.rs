@@ -22,17 +22,63 @@ pub const MIN_RENDER_SCALE: f32 = 1.0;
 /// Largest render scale the preferences offer.
 pub const MAX_RENDER_SCALE: f32 = 2.0;
 
+/// The sample counts a format offers on the chosen adapter.
+///
+/// A format may support four samples but not two, so the exact set matters:
+/// the highest count alone cannot say whether the one below it exists.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SampleSupport {
+    /// Bit 0 is one sample, bit 1 two and bit 2 four.
+    mask: u8,
+}
+
+impl SampleSupport {
+    /// A single sample only: the safe value before an adapter is queried.
+    #[must_use]
+    pub const fn single() -> Self {
+        Self { mask: 1 }
+    }
+
+    /// Reads the counts an adapter reports, ignoring anything above four.
+    #[must_use]
+    pub fn from_counts(counts: &[u32]) -> Self {
+        let mut mask = 0;
+        for count in counts {
+            mask |= match count {
+                1 => 0b001,
+                2 => 0b010,
+                4 => 0b100,
+                _ => 0,
+            };
+        }
+        Self {
+            mask: if mask == 0 { 1 } else { mask },
+        }
+    }
+
+    /// Whether a count is offered.
+    #[must_use]
+    pub fn supports(self, count: u32) -> bool {
+        let bit = match count {
+            1 => 0b001,
+            2 => 0b010,
+            4 => 0b100,
+            _ => 0,
+        };
+        bit != 0 && self.mask & bit != 0
+    }
+}
+
 /// The highest sample count at or below `wanted` that `supported` allows.
 ///
 /// Zero is "off" and asks for a single sample. An unsupported request falls
 /// back down the ladder instead of failing texture creation.
 #[must_use]
-pub fn choose_samples(wanted: u32, supported: u32) -> u32 {
+pub fn choose_samples(wanted: u32, supported: SampleSupport) -> u32 {
     let wanted = wanted.clamp(1, MAX_SAMPLES);
-    let supported = supported.clamp(1, MAX_SAMPLES);
     SAMPLE_LADDER
         .into_iter()
-        .find(|count| *count <= wanted && *count <= supported)
+        .find(|count| *count <= wanted && supported.supports(*count))
         .unwrap_or(1)
 }
 
@@ -112,14 +158,14 @@ impl CanvasTarget {
     ///
     /// `screen` is the callback rectangle in physical pixels, `render_scale`
     /// the preference, `wanted` the chosen sample count and `supported` the
-    /// highest count the adapter reports for the format.
+    /// counts the adapter reports for the format.
     pub fn fit(
         &mut self,
         device: &wgpu::Device,
         screen: [f32; 2],
         render_scale: f32,
         wanted: u32,
-        supported: u32,
+        supported: SampleSupport,
     ) {
         self.screen = [screen[0].max(1.0), screen[1].max(1.0)];
         let size = target_size(
@@ -317,16 +363,20 @@ mod tests {
 
     #[test]
     fn a_supported_request_keeps_its_sample_count() {
-        assert_eq!(choose_samples(4, 4), 4);
-        assert_eq!(choose_samples(2, 4), 2);
-        assert_eq!(choose_samples(0, 4), 1);
+        let all = SampleSupport::from_counts(&[1, 2, 4]);
+        assert_eq!(choose_samples(4, all), 4);
+        assert_eq!(choose_samples(2, all), 2);
+        assert_eq!(choose_samples(0, all), 1);
     }
 
     #[test]
     fn an_unsupported_request_falls_back_down_the_ladder() {
-        assert_eq!(choose_samples(4, 2), 2);
-        assert_eq!(choose_samples(4, 1), 1);
-        assert_eq!(choose_samples(2, 0), 1);
+        // Four is offered but two is not: the exact set, not the highest count.
+        let four = SampleSupport::from_counts(&[1, 4]);
+        assert_eq!(choose_samples(4, four), 4);
+        assert_eq!(choose_samples(2, four), 1);
+        assert_eq!(choose_samples(4, SampleSupport::from_counts(&[1, 2])), 2);
+        assert_eq!(choose_samples(4, SampleSupport::single()), 1);
     }
 
     #[test]

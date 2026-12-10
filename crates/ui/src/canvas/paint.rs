@@ -332,6 +332,10 @@ viewport {:.0} x {:.0}
                 labels_key,
                 under: self.layout.compositing == crate::layout::Compositing::Under,
                 pending_gpu: std::sync::Arc::clone(&self.pending_gpu),
+                target_format: self.render_state.target_format,
+                render_scale: self.layout.render_scale,
+                msaa_samples: self.layout.msaa_samples,
+                supported_samples: self.frame.samples,
             },
         ));
         // The stencil frame is tooling, not board data: it is painted over the

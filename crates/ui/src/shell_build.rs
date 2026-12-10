@@ -33,7 +33,42 @@ fn attach_window(cc: &eframe::CreationContext<'_>, watch: &Arc<gpu_watch::GpuWat
     input::disable_scroll_zoom(&cc.egui_ctx);
 }
 
+/// The sample counts the canvas format offers on this adapter.
+///
+/// The preference may ask for four; the target walks down this exact set
+/// instead of assuming that a format with four samples also has two.
+fn canvas_samples(render_state: &egui_wgpu::RenderState) -> etcharion_render::SampleSupport {
+    let counts = render_state
+        .adapter
+        .get_texture_format_features(render_state.target_format)
+        .flags
+        .supported_sample_counts();
+    // The adapter reports its own capabilities, but wgpu validates against the
+    // WebGPU minimum set ([1, 4] for a renderable format) unless the device
+    // enabled adapter-specific features. The Vulkan adapter reports two
+    // samples and texture creation then rejects it, so the list is narrowed to
+    // what the device will actually accept.
+    let specific = render_state
+        .device
+        .features()
+        .contains(wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES);
+    let counts = counts
+        .into_iter()
+        .filter(|count| specific || matches!(count, 1 | 4))
+        .collect::<Vec<_>>();
+    etcharion_render::SampleSupport::from_counts(&counts)
+}
+
 impl Shell {
+    /// Adopts the saved tool defaults, sets the mode and records the adapter's
+    /// canvas sample ceiling before the first frame.
+    fn finish(&mut self, samples: etcharion_render::SampleSupport) {
+        self.frame.samples = samples;
+        self.adopt_tool_defaults();
+        self.set_mode(self.mode);
+        self.report_load_note();
+    }
+
     /// Builds the board pass for the opened file and reports what it produced.
     fn build_gpu(
         render_state: &egui_wgpu::RenderState,
@@ -132,6 +167,7 @@ impl Shell {
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         let (saved, buffers) = (saved_status(options, &localizer), Some(gpu.buffers()));
         let filter = fitted_filter(&layout, layers.len());
+        let max_samples = canvas_samples(render_state);
         let render_state = Self::install_gpu(render_state, gpu);
         let mut shell = Self {
             localizer,
@@ -222,9 +258,7 @@ impl Shell {
                 ..EditorState::default()
             },
         };
-        shell.adopt_tool_defaults();
-        shell.set_mode(shell.mode);
-        shell.report_load_note();
+        shell.finish(max_samples);
         Ok(shell)
     }
 }

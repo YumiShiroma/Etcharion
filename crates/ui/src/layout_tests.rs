@@ -606,6 +606,8 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "polygon_mode",
     "export_folder",
     "ui_scale",
+    "render_scale",
+    "msaa_samples",
     "shortcut_overrides",
     "layer_defaults",
     "stencil_target",

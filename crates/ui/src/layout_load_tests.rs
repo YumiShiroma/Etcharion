@@ -291,3 +291,15 @@ fn export_options_survive_a_restart_and_a_file_without_them_opens_on_the_pinned_
     assert_eq!(stored["drill_slots"], "routed");
     assert_eq!(stored["dxf_units"], "mm");
 }
+
+#[test]
+fn a_layout_without_canvas_quality_opens_native_and_multisampled() {
+    let layout = Layout::default();
+    let mut json = serde_json::to_value(&layout).unwrap();
+    let object = json.as_object_mut().unwrap();
+    object.remove("render_scale");
+    object.remove("msaa_samples");
+    let back: Layout = serde_json::from_value(json).unwrap();
+    assert!((back.render_scale - 1.0).abs() < f32::EPSILON);
+    assert_eq!(back.msaa_samples, 4);
+}
