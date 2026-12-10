@@ -160,6 +160,110 @@ pub(super) fn preview(
     }
 }
 
+/// The capability table as the fabricator printed it: one column per level,
+/// with a header that takes that column into the draft.
+///
+/// The editor used to show only the chosen level, so the operator could not
+/// see that the sheet publishes three, or what the neighbouring column would
+/// give.
+pub(super) fn columns_table(
+    ui: &mut egui::Ui,
+    localizer: &etcharion_i18n::Localizer,
+    theme: Theme,
+    template: &Template,
+    foil_um: u16,
+    level: &mut Level,
+) {
+    let levels = Template::levels(template);
+    if levels.len() < 2 {
+        return;
+    }
+    ui.label(
+        egui::RichText::new(localizer.tr("dfm-table-heading"))
+            .size(12.0)
+            .strong()
+            .color(theme.text()),
+    );
+    ui.add_space(2.0);
+    egui::Grid::new("dfm-table-columns")
+        .num_columns(1 + levels.len())
+        .spacing([8.0, 2.0])
+        .striped(false)
+        .show(ui, |ui| {
+            ui.label(
+                egui::RichText::new(localizer.tr("dfm-table-parameter"))
+                    .size(9.0)
+                    .color(theme.text_tertiary()),
+            );
+            for option in &levels {
+                // The down arrow keeps the header distinct from the level
+                // chip in the identity column, and says it takes the column.
+                let label = format!("{} \u{25BE}", super::level_label(localizer, option.id()));
+                let response = ui.add(
+                    egui::Button::new(egui::RichText::new(label).size(9.0).color(
+                        if *option == *level {
+                            theme.text()
+                        } else {
+                            theme.text_secondary()
+                        },
+                    ))
+                    .small()
+                    .fill(if *option == *level {
+                        theme.accent_soft()
+                    } else {
+                        theme.field()
+                    }),
+                );
+                if response
+                    .on_hover_text(localizer.tr("dfm-table-take"))
+                    .clicked()
+                {
+                    *level = *option;
+                }
+            }
+            ui.end_row();
+
+            for row in &template.rows {
+                let values = levels
+                    .iter()
+                    .map(|option| template.value(&row.parameter, *option, foil_um))
+                    .collect::<Vec<_>>();
+                if values.iter().all(Option::is_none) {
+                    continue;
+                }
+                ui.label(
+                    egui::RichText::new(&row.label)
+                        .size(9.0)
+                        .color(theme.text_secondary()),
+                );
+                for (option, value) in levels.iter().zip(&values) {
+                    let text =
+                        value.map_or_else(|| "—".to_owned(), |value| table_value(value, &row.unit));
+                    ui.label(
+                        egui::RichText::new(text)
+                            .size(9.0)
+                            .color(if *option == *level {
+                                theme.text()
+                            } else {
+                                theme.text_tertiary()
+                            }),
+                    );
+                }
+                ui.end_row();
+            }
+        });
+    ui.add_space(4.0);
+}
+
+/// A table cell in the row's own unit.
+fn table_value(value: f64, unit: &str) -> String {
+    match unit {
+        "µm" => format!("{value:.0}"),
+        "ratio" => format!("{value:.2}"),
+        _ => format!("{value:.3}"),
+    }
+}
+
 /// Draws the summary column over `profile`; `editable` gives every row its
 /// drag field, as the editing window wants.
 pub(super) fn effect(

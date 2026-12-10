@@ -244,6 +244,16 @@ fn effect_column(
     form: &mut Form,
 ) {
     if form.creating {
+        if let Some(template) = form
+            .templates
+            .iter()
+            .find(|item| item.id == *form.template_id)
+            .cloned()
+        {
+            summary::columns_table(ui, localizer, theme, &template, *form.foil_um, form.level);
+            ui.separator();
+            ui.add_space(2.0);
+        }
         let mut preview = summary::preview(
             form.draft,
             form.templates,
