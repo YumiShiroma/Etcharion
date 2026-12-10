@@ -442,8 +442,17 @@ fn voltage_editors(
             .insert("voltage_v".to_owned(), ValueSource::Manual);
     }
     let mut condition = profile.conductor_condition;
+    // The closed combo names the class alone; the three-word label would set
+    // the width and push the row past a narrow column. The full wording is a
+    // tooltip and the items themselves.
+    let short = match condition {
+        ConductorCondition::B1 => "B1",
+        ConductorCondition::B2 => "B2",
+        ConductorCondition::B4 => "B4",
+    };
     egui::ComboBox::from_id_salt("dfm-conductor-condition")
-        .selected_text(condition_label(localizer, condition))
+        .selected_text(short)
+        .width(64.0)
         .show_ui(ui, |ui| {
             for value in [
                 ConductorCondition::B1,
