@@ -923,8 +923,11 @@ fn netlist_section(
         }
         if view.attachment.is_some() {
             let more = ui.add(
+                // The horizontal-ellipsis glyph U+22EF is not in the bundled
+                // face and draws as a box; U+2026 is, and is what the
+                // "Replace…" button beside it already uses.
                 egui::Button::new(
-                    egui::RichText::new("⋯")
+                    egui::RichText::new("…")
                         .size(10.5)
                         .color(theme.text_secondary()),
                 )
