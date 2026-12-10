@@ -117,7 +117,7 @@ fn the_hero_meta_lists_only_the_parts_that_are_known() {
     assert_eq!(
         hero_meta_text(&attached.view(), &localizer),
         format!(
-            "Custom 1 · {} Advanced · 35 µm · IPC class 2 · 17 template · 11 not checked · 634 nets imported",
+            "Custom 1 · {} Advanced · 35 µm · IPC class 2 · 17 template · 12 not checked · 634 nets imported",
             chips()[0]
         )
     );
@@ -127,7 +127,7 @@ fn the_hero_meta_lists_only_the_parts_that_are_known() {
     assert_eq!(
         hero_meta_text(&extracted.view(), &localizer),
         format!(
-            "Custom 1 · {} Advanced · 35 µm · IPC class 2 · 17 template · 11 not checked · 368 nets extracted",
+            "Custom 1 · {} Advanced · 35 µm · IPC class 2 · 17 template · 12 not checked · 368 nets extracted",
             chips()[0]
         )
     );
@@ -342,7 +342,7 @@ fn before_a_run_the_only_primary_action_is_run_and_setup_is_closed() {
     );
     assert!(
         harness
-            .query_by_label_contains("17 template · 1 IPC · 11 not checked · 634 imported")
+            .query_by_label_contains("17 template · 1 IPC · 12 not checked · 634 imported")
             .is_some(),
         "the closed row still names the limit sources and the netlist"
     );

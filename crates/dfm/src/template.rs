@@ -164,7 +164,7 @@ pub struct Template {
 
 /// The editor's fields a template row fills, with the multilayer mirror the
 /// board rule reads for a multilayer job.
-const MAPPINGS: [(&str, &str, Option<&str>); 19] = [
+const MAPPINGS: [(&str, &str, Option<&str>); 20] = [
     (
         "trace_width_nm",
         "trace_width",
@@ -177,6 +177,7 @@ const MAPPINGS: [(&str, &str, Option<&str>); 19] = [
     // half-hole maximum, which is only a proxy for it.
     ("drill_max_nm", "drill_max", None),
     ("annular_nm", "annular_pad", Some("annular_multilayer_nm")),
+    ("annular_via_nm", "annular_via", None),
     ("copper_to_edge_nm", "routed_clearance", None),
     ("scored_edge_clearance_nm", "vscore_clearance", None),
     ("hole_spacing_nm", "hole_spacing", None),

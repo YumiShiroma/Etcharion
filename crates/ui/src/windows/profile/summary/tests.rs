@@ -19,8 +19,8 @@ fn a_template_profile_counts_its_rows_by_source() {
     assert_eq!(counts.template, 17, "template rows");
     assert_eq!(counts.ipc, 1, "the IPC dielectric floor");
     assert_eq!(counts.manual, 0);
-    assert_eq!(counts.unset, 11);
-    assert_eq!(counts.total(), 29, "the editor's rows");
+    assert_eq!(counts.unset, 12);
+    assert_eq!(counts.total(), 30, "the editor's rows");
 }
 
 #[test]
@@ -31,7 +31,7 @@ fn an_empty_profile_counts_only_the_ipc_floor() {
     let counts = counts(&empty);
     assert_eq!(counts.template, 0);
     assert_eq!(counts.ipc, 1, "class 2 gets 0.065 mm from IPC-6012F");
-    assert_eq!(counts.unset, 28);
+    assert_eq!(counts.unset, 29);
     assert_eq!(counts.checked(), 1);
 }
 

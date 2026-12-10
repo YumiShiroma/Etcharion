@@ -239,7 +239,7 @@ fn an_unset_limit_is_listed_as_not_checked() {
     let mut harness = harness([1000.0, 900.0], probe());
     harness.run();
     let shown = harness.query_all_by_label("not checked").count();
-    assert_eq!(shown, 28, "an empty class-2 profile has 28 unset rows");
+    assert_eq!(shown, 29, "an empty class-2 profile has 29 unset rows");
 }
 
 #[test]

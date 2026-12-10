@@ -759,7 +759,12 @@ pub(crate) fn check_annular(board: &Board, profile: &Profile, findings: &mut Vec
             let Some(pad_radius) = pad_radius(&aperture.shape) else {
                 continue;
             };
-            let limit = if copper.side == LayerSide::Inner {
+            // The sheet quotes a via ring separately: a via is not held to
+            // the wider pad ring a component hole needs.
+            let via = hole.hole == etcharion_model::HoleKind::Via;
+            let limit = if via && profile.annular_via_nm > 0 {
+                profile.annular_via_nm
+            } else if copper.side == LayerSide::Inner {
                 inner_limit
             } else {
                 external_limit

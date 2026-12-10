@@ -4,6 +4,7 @@ use super::*;
 
 use etcharion_model::{Aperture, ApertureShape, Layer, LayerSide};
 
+mod annular;
 mod assembly;
 mod board;
 mod clearance_tolerance;

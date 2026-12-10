@@ -132,6 +132,13 @@ pub(super) const FIELDS: &[Field] = &[
         max: 2.0,
     },
     Field {
+        key: "annular_via_nm",
+        label: "dfm-annular-via",
+        kind: Kind::Length,
+        min: 0.0,
+        max: 2.0,
+    },
+    Field {
         key: "pth_clearance_inner_nm",
         label: "dfm-pth-inner",
         kind: Kind::Length,

@@ -17,7 +17,7 @@ fn the_limits_table_counts_match_the_profile_window() {
     let rows = crate::windows::limit_rows(&profile, &localizer());
     let counts = crate::windows::limit_counts(&profile);
     assert_eq!(rows.len(), counts.total(), "every editor row is listed");
-    assert_eq!(rows.len(), 29);
+    assert_eq!(rows.len(), 30);
     let sources = |source: LimitSource| rows.iter().filter(|row| row.source == source).count();
     assert_eq!(sources(LimitSource::Template), counts.template);
     assert_eq!(sources(LimitSource::Ipc), counts.ipc);
@@ -25,7 +25,7 @@ fn the_limits_table_counts_match_the_profile_window() {
     assert_eq!(sources(LimitSource::Unchecked), counts.unset);
     assert_eq!(
         limits_total(counts, &localizer()),
-        "17 template · 1 IPC · 0 manual · 11 not checked"
+        "17 template · 1 IPC · 0 manual · 12 not checked"
     );
     let ipc = rows
         .iter()

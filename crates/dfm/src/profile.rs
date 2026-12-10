@@ -168,6 +168,9 @@ pub struct Profile {
     /// Minimum annular ring on a one- or two-layer board.
     #[serde(default)]
     pub annular_nm: i64,
+    /// Minimum annular ring around a via; zero uses `annular_nm`.
+    #[serde(default)]
+    pub annular_via_nm: i64,
     /// Minimum annular ring on a multilayer board.
     #[serde(default)]
     pub annular_multilayer_nm: Option<i64>,
@@ -287,6 +290,8 @@ struct ProfileWire {
     #[serde(default)]
     annular_nm: i64,
     #[serde(default)]
+    annular_via_nm: i64,
+    #[serde(default)]
     annular_multilayer_nm: Option<i64>,
     #[serde(default)]
     aspect_max: f32,
@@ -363,6 +368,7 @@ impl From<ProfileWire> for Profile {
             board_min_nm: wire.board_min_nm,
             board_max_nm: wire.board_max_nm,
             annular_nm: wire.annular_nm,
+            annular_via_nm: wire.annular_via_nm,
             annular_multilayer_nm: wire.annular_multilayer_nm,
             aspect_max: wire.aspect_max,
             mask_expansion_min_nm: wire.mask_expansion_min_nm,
@@ -435,6 +441,7 @@ impl Profile {
             board_min_nm: [0, 0],
             board_max_nm: [0, 0],
             annular_nm: 0,
+            annular_via_nm: 0,
             annular_multilayer_nm: None,
             aspect_max: 0.0,
             mask_expansion_min_nm: 0,
@@ -501,6 +508,7 @@ impl Profile {
             self.board_max_nm[0],
             self.board_max_nm[1],
             self.annular_nm,
+            self.annular_via_nm,
             self.annular_multilayer_nm.unwrap_or(0),
             self.mask_expansion_min_nm,
             self.mask_expansion_max_nm,
@@ -625,6 +633,7 @@ impl Profile {
             "board_min_nm" => self.board_min_nm.iter().any(|value| *value != 0),
             "board_max_nm" => self.board_max_nm.iter().any(|value| *value != 0),
             "annular_nm" => self.annular_nm != 0,
+            "annular_via_nm" => self.annular_via_nm != 0,
             "annular_multilayer_nm" => self.annular_multilayer_nm.unwrap_or(0) != 0,
             "aspect_max" => self.aspect_max > 0.0,
             "mask_expansion_min_nm" => self.mask_expansion_min_nm != 0,
@@ -677,7 +686,7 @@ impl Profile {
     /// Every parameter without a check, with the reason.
     #[must_use]
     pub fn not_checked(&self) -> Vec<(&'static str, NotChecked)> {
-        const FIELDS: [&str; 38] = [
+        const FIELDS: [&str; 39] = [
             "trace_width_nm",
             "trace_width_multilayer_nm",
             "spacing_nm",
@@ -696,6 +705,7 @@ impl Profile {
             "board_min_nm",
             "board_max_nm",
             "annular_nm",
+            "annular_via_nm",
             "annular_multilayer_nm",
             "aspect_max",
             "mask_expansion_min_nm",
