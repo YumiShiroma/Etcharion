@@ -373,13 +373,16 @@ fn voltage_bar(
         .corner_radius(4)
         .inner_margin(egui::Margin::symmetric(6, 3))
         .show(ui, |ui| {
-            ui.horizontal_wrapped(|ui| {
-                ui.label(
+            ui.add(
+                egui::Label::new(
                     egui::RichText::new(localizer.tr("dfm-profile-voltage-group"))
                         .size(8.5)
                         .color(theme.text_tertiary()),
                 )
-                .on_hover_text(localizer.tr("dfm-voltage-hint"));
+                .truncate(),
+            )
+            .on_hover_text(localizer.tr("dfm-voltage-hint"));
+            ui.horizontal_wrapped(|ui| {
                 if editable {
                     voltage_editors(ui, localizer, profile);
                 } else {
