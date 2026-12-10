@@ -57,6 +57,8 @@ pub(crate) fn read_features(
     let mut features = Vec::new();
     let mut ordinal = 0u32;
     let mut symbols: BTreeMap<u32, Option<ApertureShape>> = BTreeMap::new();
+    // Rotated variants of the file's symbols, by (symbol code, angle).
+    let mut rotated: BTreeMap<(u32, i64), u32> = BTreeMap::new();
     let mut scale = NM_PER_MM;
     let mut surface = Surface::default();
 
@@ -131,7 +133,14 @@ pub(crate) fn read_features(
             continue;
         };
         let object = match kind {
-            "P" => pad(&mut fields, scale, &symbols, layer, &mut stats),
+            "P" => pad(
+                &mut fields,
+                scale,
+                &symbols,
+                &mut rotated,
+                layer,
+                &mut stats,
+            ),
             "L" => line_feature(&mut fields, scale, &symbols, layer, &mut stats),
             "A" => arc_feature(&mut fields, scale, &symbols, layer, &mut stats),
             "T" => {
@@ -359,6 +368,7 @@ fn pad<'a>(
     fields: &mut impl Iterator<Item = &'a str>,
     scale: i64,
     symbols: &BTreeMap<u32, Option<ApertureShape>>,
+    rotated: &mut BTreeMap<(u32, i64), u32>,
     layer: &mut Layer,
     stats: &mut FeatureStats,
 ) -> Option<usize> {
@@ -370,15 +380,48 @@ fn pad<'a>(
         return None;
     };
     let clear = fields.next() == Some("N");
+    // The record ends with orientation and rotation: `P x y apt P 0 8 315`.
+    // An unrotated pad writes `P 0 0`, so the last number that parses is the
+    // angle and the ones before it are flags this reader does not need.
+    let mut rotation = 0.0;
+    for field in fields.by_ref() {
+        match field.parse::<f64>() {
+            Ok(value) => rotation = value,
+            Err(_) => break,
+        }
+    }
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
         return None;
     };
     // A symbol index a whole `u32` away from the reader's base would wrap the
     // D-code in a debug build; the feature is skipped and counted instead.
-    let Some(code) = aperture.checked_add(10) else {
+    let Some(base) = aperture.checked_add(10) else {
         stats.skipped += 1;
         return None;
+    };
+    // A rotated pad is the same symbol at another angle. Each distinct angle
+    // gets its own aperture code, so geometry, hit testing and export all read
+    // one shape per code and nothing has to carry a per-object angle.
+    let angle = rotation.rem_euclid(360.0);
+    let key = (base, (angle * 10.0).round() as i64);
+    let code = if angle.abs() < 1e-6 {
+        base
+    } else if let Some(code) = rotated.get(&key) {
+        *code
+    } else if let Some(rotated_shape) = with_rotation(shape, angle - 90.0) {
+        let code = 1_000_000 + rotated.len() as u32;
+        layer.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: rotated_shape,
+            },
+        );
+        rotated.insert(key, code);
+        code
+    } else {
+        base
     };
     layer.apertures.entry(code).or_insert_with(|| Aperture {
         code,
@@ -657,6 +700,130 @@ fn point(x: Option<&str>, y: Option<&str>, scale: i64) -> Point {
         Nm::new((value.and_then(parse_mm).unwrap_or(0.0) * scale as f64) as i64)
     };
     Point::new(nm(x), nm(y))
+}
+
+/// The same symbol at another angle, for a pad record that carries a rotation.
+///
+/// A circle has no angle; a shape the reader cannot rotate is drawn as the
+/// symbol wrote it rather than dropped.
+///
+/// ODB++ states the pad's angle from the symbol's own frame, and the exports
+/// checked against the Gerbers put a record angle of 135° on a pad whose long
+/// side runs to the upper right: the model's counter-clockwise rotation is
+/// `angle − 90°`. The symbols that carry an angle in their name agree —
+/// `uds_rect..._45` is a rectangle whose long side runs to the lower right,
+/// which is −45° in a y-up frame.
+fn with_rotation(shape: &ApertureShape, degrees: f64) -> Option<ApertureShape> {
+    let add = |rotation: etcharion_model::Deg| etcharion_model::Deg::new(rotation.get() + degrees);
+    Some(match shape {
+        ApertureShape::Circle { .. } => return None,
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            corner,
+            mirror,
+            corner_size,
+        } => ApertureShape::Rectangle {
+            width: *width,
+            height: *height,
+            rotation: add(*rotation),
+            corner: *corner,
+            mirror: *mirror,
+            corner_size: *corner_size,
+        },
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } => ApertureShape::RoundedRectangle {
+            width: *width,
+            height: *height,
+            radius: *radius,
+            rotation: add(*rotation),
+        },
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } => ApertureShape::Obround {
+            width: *width,
+            height: *height,
+            rotation: add(*rotation),
+        },
+        ApertureShape::Polygon {
+            diameter,
+            vertices,
+            rotation,
+        } => ApertureShape::Polygon {
+            diameter: *diameter,
+            vertices: *vertices,
+            rotation: add(*rotation),
+        },
+        ApertureShape::Donut {
+            width,
+            height,
+            thickness,
+            rotation,
+        } => ApertureShape::Donut {
+            width: *width,
+            height: *height,
+            thickness: *thickness,
+            rotation: add(*rotation),
+        },
+        ApertureShape::Thermal {
+            outer,
+            inner,
+            spokes,
+            spoke_angle,
+            gap,
+            rotation,
+        } => ApertureShape::Thermal {
+            outer: *outer,
+            inner: *inner,
+            spokes: *spokes,
+            spoke_angle: *spoke_angle,
+            gap: *gap,
+            rotation: add(*rotation),
+        },
+        ApertureShape::Outline { points } => ApertureShape::Outline {
+            points: rotate_points(points, degrees),
+        },
+        ApertureShape::HomePlate {
+            width,
+            height,
+            cut,
+            corner_radius,
+            rotation,
+            variant,
+        } => ApertureShape::HomePlate {
+            width: *width,
+            height: *height,
+            cut: *cut,
+            corner_radius: *corner_radius,
+            rotation: add(*rotation),
+            variant: *variant,
+        },
+        ApertureShape::Macro { .. } | ApertureShape::DPack { .. } | ApertureShape::Unsupported => {
+            return None;
+        }
+    })
+}
+
+fn rotate_points(points: &[Point], degrees: f64) -> Vec<Point> {
+    let (sin, cos) = degrees.to_radians().sin_cos();
+    points
+        .iter()
+        .map(|point| {
+            let x = point.x.get() as f64;
+            let y = point.y.get() as f64;
+            Point::new(
+                Nm::new((x * cos - y * sin).round() as i64),
+                Nm::new((x * sin + y * cos).round() as i64),
+            )
+        })
+        .collect()
 }
 
 #[cfg(test)]

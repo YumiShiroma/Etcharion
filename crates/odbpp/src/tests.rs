@@ -438,6 +438,45 @@ L 0.0 0.0 5.0 0.0 0 P 0\n";
 }
 
 #[test]
+fn a_rotated_pad_is_drawn_at_its_angle() {
+    // `P x y apt P 0 8 <angle>`: Altium writes the angle last, clockwise.
+    let text = "UNITS=MM\n$0 rect200.0x100.0\nP 10.0 20.0 0 P 0 8 45.0\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    let stats = features::parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 1);
+    let rings = layer.object_rings(&layer.objects[0]);
+    let points = rings.first().expect("a ring");
+    // A record angle of 45° turns the pad clockwise a quarter less a right
+    // angle: the corner at (+0.1, +0.05) mm lands at (+0.106, −0.035) mm from
+    // the centre at (10, 20) mm.
+    assert!(
+        points
+            .iter()
+            .any(|point| (point.x.get() - 10_106_066).abs() <= 200
+                && (point.y.get() - 19_964_645).abs() <= 200),
+        "the corner must land clockwise, not mirrored"
+    );
+}
+
+#[test]
+fn the_pad_angle_is_measured_from_the_y_axis() {
+    // The Gerbers put a record angle of 135° on a pad whose long side runs to
+    // the upper right, i.e. +45° from the horizontal.
+    let text = "UNITS=MM\n$0 rect200.0x100.0\nP 10.0 20.0 0 P 0 8 135.0\n";
+    let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
+    features::parse_features_with_font(text, &mut layer, None);
+    let rings = layer.object_rings(&layer.objects[0]);
+    let points = rings.first().expect("a ring");
+    assert!(
+        points
+            .iter()
+            .any(|point| (point.x.get() - 10_035_355).abs() <= 200
+                && (point.y.get() - 20_106_066).abs() <= 200),
+        "135° must land at +45°, the angle the Gerber macro draws"
+    );
+}
+
+#[test]
 fn unknown_symbols_are_counted_not_guessed() {
     let text = "UNITS=MM\n$0 trap900.0x500.0x100.0\nP 0 0 0 P 0 8 0.0\n";
     let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
