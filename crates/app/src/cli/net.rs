@@ -99,6 +99,9 @@ pub(crate) fn netlist_compare(args: &[String]) -> i32 {
     for name in comparison.split.iter().take(10) {
         println!("  split net: {name}");
     }
+    for names in comparison.merged.iter().take(10) {
+        println!("  merged nets: {names}");
+    }
     println!(
         "{} in {:.0} ms",
         if comparison.is_consistent() {

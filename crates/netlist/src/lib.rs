@@ -511,7 +511,7 @@ fn union(parent: &mut [usize], left: usize, right: usize) {
 /// A bounding box says yes for a hole in the corner of a bent trace or inside a
 /// pour cutout, and joining there invents a connection that the copper does not
 /// have.
-fn hole_lands_in(
+pub(crate) fn hole_lands_in(
     layer: &etcharion_model::Layer,
     object: &etcharion_model::GraphicObject,
     hit: Point,
