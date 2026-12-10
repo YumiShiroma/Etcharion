@@ -185,6 +185,11 @@ pub(super) fn columns_table(
             .color(theme.text()),
     );
     ui.add_space(2.0);
+    // The third column used to run past the window: the cells are sized to
+    // the width the column actually has, and the label takes what is left.
+    let available = ui.available_width();
+    let column = ((available - 72.0) / 3.0).clamp(34.0, 58.0);
+    let label = (available - column * 3.0 - 18.0).max(60.0);
     egui::Grid::new("dfm-table-columns")
         .num_columns(1 + levels.len())
         .spacing([6.0, 2.0])
@@ -233,15 +238,17 @@ pub(super) fn columns_table(
                 }
                 // The sheet's own wording is long; the cell keeps one line
                 // and the tooltip carries the rest, so three columns fit.
-                ui.add(
+                let name = parameter_label(localizer, &row.parameter, &row.label);
+                ui.add_sized(
+                    [label, 12.0],
                     egui::Label::new(
-                        egui::RichText::new(&row.label)
+                        egui::RichText::new(&name)
                             .size(9.0)
                             .color(theme.text_secondary()),
                     )
                     .truncate(),
                 )
-                .on_hover_text(&row.label);
+                .on_hover_text(&name);
                 for (option, value) in levels.iter().zip(&values) {
                     let text =
                         value.map_or_else(|| "—".to_owned(), |value| table_value(value, &row.unit));
@@ -259,6 +266,34 @@ pub(super) fn columns_table(
             }
         });
     ui.add_space(4.0);
+}
+
+/// The interface's own name for a template row, with the sheet's wording as
+/// the fallback for a parameter this build has no field for.
+fn parameter_label(localizer: &etcharion_i18n::Localizer, parameter: &str, sheet: &str) -> String {
+    let key = match parameter {
+        "trace_width" => "dfm-trace-width",
+        "spacing" => "dfm-spacing",
+        "pth_min" | "half_hole_min" => "dfm-drill-min",
+        "half_hole_max" | "drill_max" => "dfm-drill-max",
+        "annular_pad" => "dfm-annular",
+        "annular_via" => "dfm-annular-via",
+        "routed_clearance" => "dfm-copper-edge",
+        "hole_spacing" => "dfm-hole-spacing",
+        "mask_expansion" => "dfm-mask-expansion",
+        "mask_web" => "dfm-mask-web",
+        "mask_trace_clearance" => "dfm-mask-trace",
+        "mark_line" => "dfm-silk-width",
+        "silkscreen_clearance" => "dfm-silk-clearance",
+        "via_diameter_min" => "dfm-via-min",
+        "via_diameter_max" => "dfm-via-max",
+        "pth_inner_clearance" => "dfm-pth-inner",
+        "npth_clearance" => "dfm-npth",
+        "text_mask_fr4" => "dfm-mask-text-laminate",
+        "text_mask_metal" => "dfm-mask-text-copper",
+        _ => return sheet.to_owned(),
+    };
+    localizer.tr(key)
 }
 
 /// A table cell in the row's own unit.
