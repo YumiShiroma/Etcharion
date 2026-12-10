@@ -174,6 +174,9 @@ fn wide_body(
             .max_rect(left_rect.shrink2(egui::vec2(14.0, 10.0)))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
+    // A column never paints into its neighbour: a long template name or a
+    // source line stays inside the rectangle it owns.
+    left.set_clip_rect(left_rect);
     egui::ScrollArea::vertical()
         .id_salt("dfm-profile-identity")
         .max_height(height - 20.0)
@@ -187,6 +190,7 @@ fn wide_body(
             .max_rect(right_rect.shrink2(egui::vec2(12.0, 8.0)))
             .layout(egui::Layout::top_down(egui::Align::Min)),
     );
+    right.set_clip_rect(right_rect);
     egui::ScrollArea::vertical()
         .id_salt("dfm-profile-checks")
         .max_height(height - 16.0)
