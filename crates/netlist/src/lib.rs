@@ -9,6 +9,7 @@
 #![warn(missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
+mod contact;
 pub mod ipc356;
 pub mod spans;
 pub mod testpoints;
@@ -19,6 +20,8 @@ use std::collections::BTreeMap;
 
 use etcharion_model::{Board, LayerKind, NetSource, Nm, ObjectKind, Plating, Point};
 use rstar::{AABB, RTree, RTreeObject};
+
+use contact::{Shape, objects_touch, point_in_polygon, point_segment, rings};
 
 /// One extracted net.
 #[derive(Clone, Debug, PartialEq)]
@@ -196,6 +199,19 @@ pub fn groups_on_layer(layer: &etcharion_model::Layer) -> Vec<Vec<usize>> {
         .collect::<Vec<_>>();
     let tree = RTree::bulk_load(query);
     let mut parent: Vec<usize> = (0..candidates.len()).collect();
+    // Each outline is prepared once: rings, boxes and segments used to be
+    // rebuilt for every candidate pair, which dominated the pass on a dense
+    // board.
+    let shapes: Vec<Shape> = candidates
+        .iter()
+        .map(|candidate| {
+            layer
+                .objects
+                .get(candidate.object as usize)
+                .map(|object| Shape::of(layer, object))
+                .unwrap_or_default()
+        })
+        .collect();
 
     for (slot, candidate) in candidates.iter().enumerate() {
         let Some(left) = layer.objects.get(candidate.object as usize) else {
@@ -211,7 +227,7 @@ pub fn groups_on_layer(layer: &etcharion_model::Layer) -> Vec<Vec<usize>> {
             else {
                 continue;
             };
-            if objects_touch(layer, left, right) {
+            if objects_touch(layer, left, right, &shapes[slot], &shapes[other.slot]) {
                 union(&mut parent, slot, other.slot);
             }
         }
@@ -237,113 +253,6 @@ fn grown(envelope: AABB<[f64; 2]>, margin: f64) -> AABB<[f64; 2]> {
         [envelope.lower()[0] - margin, envelope.lower()[1] - margin],
         [envelope.upper()[0] + margin, envelope.upper()[1] + margin],
     )
-}
-
-/// Whether the copper of two objects is one conductor.
-///
-/// A closed ring contains its inside unless it is a hole; an open trace is
-/// stroked by half its width. Outlines within the tolerance meet.
-fn objects_touch(
-    layer: &etcharion_model::Layer,
-    left: &etcharion_model::GraphicObject,
-    right: &etcharion_model::GraphicObject,
-) -> bool {
-    let left_rings = rings(layer, left);
-    let right_rings = rings(layer, right);
-    if left_rings.is_empty() || right_rings.is_empty() {
-        return false;
-    }
-    if is_closed(left.kind) && inside_copper(layer, left, &left_rings[0], &right_rings) {
-        return true;
-    }
-    if is_closed(right.kind) && inside_copper(layer, right, &right_rings[0], &left_rings) {
-        return true;
-    }
-    let reach = left.width.get() / 2 + right.width.get() / 2;
-    let allowed = CONNECTIVITY_TOLERANCE_NM.saturating_add(reach);
-    for left_ring in &left_rings {
-        for right_ring in &right_rings {
-            if let Some(distance) = outline_distance(
-                left_ring,
-                is_closed(left.kind),
-                right_ring,
-                is_closed(right.kind),
-            ) && distance <= allowed
-            {
-                return true;
-            }
-        }
-    }
-    false
-}
-
-/// Whether every point of `contained` lies in the copper of `container`.
-fn inside_copper(
-    layer: &etcharion_model::Layer,
-    container: &etcharion_model::GraphicObject,
-    outer: &[Point],
-    contained: &[Vec<Point>],
-) -> bool {
-    if outer.len() < 3
-        || contained
-            .iter()
-            .any(|ring| ring.iter().any(|point| !point_in_polygon(*point, outer)))
-    {
-        return false;
-    }
-    let rings = rings(layer, container);
-    layer
-        .object_holes(container)
-        .chain(rings.iter().skip(1).map(Vec::as_slice))
-        .all(|hole| {
-            !contained
-                .iter()
-                .all(|ring| ring.iter().all(|point| point_in_polygon(*point, hole)))
-        })
-}
-
-/// Closed outlines: a region and a flash have an inside, a trace and an arc do
-/// not.
-fn is_closed(kind: ObjectKind) -> bool {
-    matches!(kind, ObjectKind::Region | ObjectKind::Flash)
-}
-
-/// Smallest distance between two rings, in nanometres.
-fn outline_distance(
-    left: &[Point],
-    left_closed: bool,
-    right: &[Point],
-    right_closed: bool,
-) -> Option<i64> {
-    let left = ring_segments(left, left_closed);
-    let right = ring_segments(right, right_closed);
-    if left.is_empty() || right.is_empty() {
-        return None;
-    }
-    let mut best = i64::MAX;
-    for (a, b) in &left {
-        for (c, d) in &right {
-            best = best.min(segment_distance(*a, *b, *c, *d));
-            if best == 0 {
-                return Some(0);
-            }
-        }
-    }
-    Some(best)
-}
-
-/// The edges of one ring, including the closing edge when it is closed.
-fn ring_segments(ring: &[Point], closed: bool) -> Vec<(Point, Point)> {
-    let mut segments = ring
-        .windows(2)
-        .map(|pair| (pair[0], pair[1]))
-        .collect::<Vec<_>>();
-    if closed && ring.len() > 1 {
-        segments.push((ring[ring.len() - 1], ring[0]));
-    } else if ring.len() == 1 {
-        segments.push((ring[0], ring[0]));
-    }
-    segments
 }
 
 /// Groups the union roots into nets, largest first, numbered by that order.
@@ -565,27 +474,6 @@ fn union(parent: &mut [usize], left: usize, right: usize) {
     }
 }
 
-fn point_in_polygon(point: Point, ring: &[Point]) -> bool {
-    if ring.len() < 3 {
-        return false;
-    }
-    let x = point.x.get() as f64;
-    let y = point.y.get() as f64;
-    let mut inside = false;
-    let mut previous = ring[ring.len() - 1];
-    for current in ring {
-        let xi = current.x.get() as f64;
-        let yi = current.y.get() as f64;
-        let xj = previous.x.get() as f64;
-        let yj = previous.y.get() as f64;
-        if (yi > y) != (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi {
-            inside = !inside;
-        }
-        previous = *current;
-    }
-    inside
-}
-
 /// Whether a drill hit really lands in copper, not merely inside its box.
 ///
 /// A bounding box says yes for a hole in the corner of a bent trace or inside a
@@ -622,55 +510,6 @@ fn hole_lands_in(
         }
         _ => false,
     }
-}
-
-fn rings(
-    layer: &etcharion_model::Layer,
-    object: &etcharion_model::GraphicObject,
-) -> Vec<Vec<Point>> {
-    let rings = layer.object_rings(object);
-    if object.kind == ObjectKind::Flash {
-        return rings;
-    }
-    rings.into_iter().filter(|ring| ring.len() >= 2).collect()
-}
-
-fn segment_distance(a: Point, b: Point, c: Point, d: Point) -> i64 {
-    if intersects(a, b, c, d) {
-        return 0;
-    }
-    let mut best = i64::MAX;
-    for (start, end, point) in [(a, b, c), (a, b, d), (c, d, a), (c, d, b)] {
-        best = best.min(point_segment(point, start, end));
-    }
-    best
-}
-
-fn point_segment(point: Point, start: Point, end: Point) -> i64 {
-    let px = point.x.get() as f64;
-    let py = point.y.get() as f64;
-    let ax = start.x.get() as f64;
-    let ay = start.y.get() as f64;
-    let bx = end.x.get() as f64;
-    let by = end.y.get() as f64;
-    let dx = bx - ax;
-    let dy = by - ay;
-    let length_squared = dx * dx + dy * dy;
-    if length_squared <= f64::EPSILON {
-        return (px - ax).hypot(py - ay) as i64;
-    }
-    let t = (((px - ax) * dx + (py - ay) * dy) / length_squared).clamp(0.0, 1.0);
-    ((px - (ax + t * dx)).hypot(py - (ay + t * dy))) as i64
-}
-
-fn intersects(a: Point, b: Point, c: Point, d: Point) -> bool {
-    let orient = |p: Point, q: Point, r: Point| -> i128 {
-        (i128::from(q.x.get()) - i128::from(p.x.get()))
-            * (i128::from(r.y.get()) - i128::from(p.y.get()))
-            - (i128::from(q.y.get()) - i128::from(p.y.get()))
-                * (i128::from(r.x.get()) - i128::from(p.x.get()))
-    };
-    orient(a, b, c) * orient(a, b, d) < 0 && orient(c, d, a) * orient(c, d, b) < 0
 }
 
 #[cfg(test)]
