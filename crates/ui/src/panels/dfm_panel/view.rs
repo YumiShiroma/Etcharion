@@ -449,8 +449,7 @@ fn top_rules_list(
     }
 }
 
-/// `Open checklist` is the wide primary step; the waiver and a repeat run
-/// sit beside it, so checking again after an edit is one click away.
+/// `Open checklist` and the waiver share a row; Check Again sits under them.
 fn result_actions(
     ui: &mut egui::Ui,
     theme: Theme,
@@ -481,16 +480,21 @@ fn result_actions(
                 PanelAction::ReviewWaivers,
                 actions,
             );
-            if xs_button(ui, theme, &localizer.tr("action-run-dfm")) {
-                actions.push(PanelAction::Run);
-            }
         });
+        primary_action(
+            ui,
+            theme,
+            localizer,
+            "dfm-panel-check-again",
+            true,
+            PanelAction::Run,
+            actions,
+        );
         return;
     }
     ui.horizontal(|ui| {
         let waive = 82.0;
-        let run = 74.0;
-        let primary = (ui.available_width() - waive - run - 12.0).max(80.0);
+        let primary = (ui.available_width() - waive - 6.0).max(80.0);
         primary_action_sized(
             ui,
             theme,
@@ -509,10 +513,16 @@ fn result_actions(
             PanelAction::ReviewWaivers,
             actions,
         );
-        if xs_button(ui, theme, &localizer.tr("action-run-dfm")) {
-            actions.push(PanelAction::Run);
-        }
     });
+    primary_action(
+        ui,
+        theme,
+        localizer,
+        "dfm-panel-check-again",
+        true,
+        PanelAction::Run,
+        actions,
+    );
     if view.dfm_running {
         ui.add_space(3.0);
         ui.horizontal(|ui| {
@@ -803,14 +813,6 @@ fn profile_section(
         .clicked()
     {
         actions.push(PanelAction::OpenProfile);
-    }
-    if view.report.is_some() {
-        ui.add_space(5.0);
-        ui.horizontal(|ui| {
-            if xs_button(ui, theme, &localizer.tr("action-run-dfm")) {
-                actions.push(PanelAction::Run);
-            }
-        });
     }
     section_end(ui);
 }

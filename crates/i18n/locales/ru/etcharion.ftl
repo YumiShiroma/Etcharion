@@ -875,6 +875,7 @@ dfm-panel-last-run = Последний запуск · { $age }
 dfm-panel-setup = Настройка
 dfm-panel-by-count = по количеству
 dfm-panel-waive = Принять…
+dfm-panel-check-again = Проверить снова
 dfm-panel-open-checklist = Открыть чек-лист
 dfm-panel-result-meta = { $profile } · пределов: { $limits } · { $netlist } · объектов: { $objects }
 dfm-panel-kicker = Проектирование под производство

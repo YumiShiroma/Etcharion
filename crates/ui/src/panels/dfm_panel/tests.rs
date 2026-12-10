@@ -453,8 +453,8 @@ fn the_result_state_shows_the_cards_the_rules_and_two_actions() {
         );
     }
     assert!(
-        harness.query_by_label("Run DFM").is_some(),
-        "the result carries a repeat run beside the waiver"
+        harness.query_by_label("Check Again").is_some(),
+        "the result carries a repeat run under the checklist"
     );
     assert!(
         harness.query_by_label("Limits").is_none(),
@@ -632,10 +632,10 @@ fn a_rerun_lives_in_setup_after_a_report() {
     );
     frames(&mut harness);
     assert!(
-        harness.query_by_label("Run DFM").is_some(),
-        "re-running sits beside the result"
+        harness.query_by_label("Check Again").is_some(),
+        "re-running sits under the checklist"
     );
-    harness.get_by_label("Run DFM").click();
+    harness.get_by_label("Check Again").click();
     frames(&mut harness);
     assert!(
         harness.state().actions.contains(&PanelAction::Run),

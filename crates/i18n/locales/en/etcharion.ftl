@@ -875,6 +875,7 @@ dfm-panel-last-run = Last run · { $age }
 dfm-panel-setup = Setup
 dfm-panel-by-count = by count
 dfm-panel-waive = Waive…
+dfm-panel-check-again = Check Again
 dfm-panel-open-checklist = Open checklist
 dfm-panel-result-meta = { $profile } · { $limits } limits · { $netlist } · { $objects } objects
 dfm-panel-kicker = Design for manufacturing
