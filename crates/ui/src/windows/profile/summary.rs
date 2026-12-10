@@ -187,7 +187,7 @@ pub(super) fn columns_table(
     ui.add_space(2.0);
     egui::Grid::new("dfm-table-columns")
         .num_columns(1 + levels.len())
-        .spacing([8.0, 2.0])
+        .spacing([6.0, 2.0])
         .striped(false)
         .show(ui, |ui| {
             ui.label(
@@ -231,11 +231,17 @@ pub(super) fn columns_table(
                 if values.iter().all(Option::is_none) {
                     continue;
                 }
-                ui.label(
-                    egui::RichText::new(&row.label)
-                        .size(9.0)
-                        .color(theme.text_secondary()),
-                );
+                // The sheet's own wording is long; the cell keeps one line
+                // and the tooltip carries the rest, so three columns fit.
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(&row.label)
+                            .size(9.0)
+                            .color(theme.text_secondary()),
+                    )
+                    .truncate(),
+                )
+                .on_hover_text(&row.label);
                 for (option, value) in levels.iter().zip(&values) {
                     let text =
                         value.map_or_else(|| "—".to_owned(), |value| table_value(value, &row.unit));
