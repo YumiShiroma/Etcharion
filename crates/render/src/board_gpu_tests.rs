@@ -11,6 +11,26 @@ fn a_rebuilt_board_uploaded_its_labels_once_even_at_the_same_fingerprint() {
 }
 
 #[test]
+fn a_scaled_camera_lands_a_world_point_on_the_same_fraction_of_the_target() {
+    // The render-scale target is the screen multiplied by the factor, and the
+    // camera is scaled with it. The same world point must land at twice the
+    // pixel, so the picture is the same view at more samples; picking keeps the
+    // screen camera and is therefore untouched.
+    let camera = Camera {
+        centre: [10.0, -4.0],
+        scale: 7.0,
+    };
+    let screen = [800.0, 600.0];
+    let screen_point = [210.0, 480.0];
+    let target = [1600.0, 1200.0];
+    let target_point = [420.0, 960.0];
+    let on_screen = camera.screen_to_world(screen_point, screen);
+    let on_target = camera.scaled(2.0).screen_to_world(target_point, target);
+    assert!((on_screen[0] - on_target[0]).abs() < 1e-4);
+    assert!((on_screen[1] - on_target[1]).abs() < 1e-4);
+}
+
+#[test]
 fn the_stack_follows_the_default_rendering_order() {
     use etcharion_model::LayerType;
     // Rank 1 is the top of the template stack: silkscreen over paste over

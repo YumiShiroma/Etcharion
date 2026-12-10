@@ -23,6 +23,7 @@ mod probe;
 mod regions;
 mod scene;
 mod snapshot;
+mod target;
 
 pub use adapter::{
     AdapterChoice, GpuPreference, adapter_pairs, backend_rank, backends, describe,
@@ -40,3 +41,7 @@ pub use scene::{
     linear,
 };
 pub use snapshot::{SnapshotOptions, run_snapshot};
+pub use target::{
+    CanvasTarget, MAX_RENDER_SCALE, MAX_SAMPLES, MIN_RENDER_SCALE, achieved_scale, choose_samples,
+    target_size,
+};

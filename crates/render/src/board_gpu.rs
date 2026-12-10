@@ -9,12 +9,11 @@ mod buffers;
 mod frame;
 
 use etcharion_model::LayerKind;
-use wgpu::RenderPipeline;
 
 use crate::grid::{CursorMark, GridSpec};
 use crate::regions::RegionChunk;
 use crate::scene::{GatedRange, LayerRange, Scene};
-use buffers::{TriangleChunks, build_pipelines, upload_scene};
+use buffers::{PipelineSet, SAMPLE_COUNTS, TriangleChunks, build_pipelines, upload_scene};
 
 pub use buffers::BoardBuffers;
 pub(crate) use buffers::upload;
@@ -54,6 +53,19 @@ impl Camera {
         Self {
             centre: [(bounds[0] + bounds[2]) * 0.5, (bounds[1] + bounds[3]) * 0.5],
             scale: scale.max(0.000_5),
+        }
+    }
+
+    /// The same view on a target `factor` times the screen size.
+    ///
+    /// A render-scale target carries more pixels for the same world view, so
+    /// the camera's pixels per millimetre grow with it. Picking keeps the
+    /// screen camera; this is only what the offscreen pass is handed.
+    #[must_use]
+    pub fn scaled(self, factor: f32) -> Self {
+        Self {
+            centre: self.centre,
+            scale: self.scale * factor,
         }
     }
 
@@ -136,9 +148,8 @@ struct DrawList {
 
 /// The board, ready to draw into any render pass.
 pub struct BoardGpu {
-    segments: RenderPipeline,
-    shapes: RenderPipeline,
-    regions: RenderPipeline,
+    /// One pipeline set per offered sample count, in [`SAMPLE_COUNTS`] order.
+    pipelines: [PipelineSet; SAMPLE_COUNTS.len()],
     bind_group: wgpu::BindGroup,
     camera_buffer: wgpu::Buffer,
     segment_buffer: Option<wgpu::Buffer>,
@@ -187,12 +198,10 @@ impl BoardGpu {
             bind_group_layouts: &[Some(&bind_group_layout)],
             immediate_size: 0,
         });
-        let (segments, shapes, regions) = build_pipelines(device, &layout, format);
+        let pipelines = build_pipelines(device, &layout, format);
         let (segment_buffer, shape_buffer, triangle_chunks) = upload_scene(device, queue, scene);
         Self {
-            segments,
-            shapes,
-            regions,
+            pipelines,
             bind_group,
             camera_buffer,
             segment_buffer,
@@ -293,12 +302,37 @@ impl BoardGpu {
     /// paint after, so the bottom of the board wins the overlaps. It is the
     /// compositing switch — the same geometry, read from the other side.
     pub fn draw(&self, pass: &mut wgpu::RenderPass<'_>, visible: &[bool], under: bool) {
+        self.draw_with_samples(pass, visible, under, 1);
+    }
+
+    /// The pipeline set for a sample count, or the single-sample set.
+    fn pipelines_for(&self, samples: u32) -> &PipelineSet {
+        let index = SAMPLE_COUNTS
+            .iter()
+            .position(|count| *count == samples)
+            .unwrap_or(0);
+        &self.pipelines[index]
+    }
+
+    /// Records the board draw calls against a target with `samples` samples.
+    ///
+    /// The multisample count is pipeline state, so an offscreen target has to
+    /// ask for the set built for its own count. A count with no set falls back
+    /// to a single sample instead of failing validation.
+    pub(crate) fn draw_with_samples(
+        &self,
+        pass: &mut wgpu::RenderPass<'_>,
+        visible: &[bool],
+        under: bool,
+        samples: u32,
+    ) {
+        let pipelines = self.pipelines_for(samples);
         pass.set_bind_group(0, &self.bind_group, &[]);
 
         if let Some(buffer) = self.grid_buffer.as_ref()
             && self.grid_count > 0
         {
-            pass.set_pipeline(&self.segments);
+            pass.set_pipeline(&pipelines.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..4, 0..self.grid_count);
         }
@@ -310,19 +344,25 @@ impl BoardGpu {
             if !visible.get(index).copied().unwrap_or(true) {
                 continue;
             }
-            self.draw_regions(pass, &self.triangle_chunks.regions, layer.triangles.clone());
+            self.draw_regions(
+                pass,
+                pipelines,
+                &self.triangle_chunks.regions,
+                layer.triangles.clone(),
+            );
             // Traces go under the pads, as they do in the files: a pad is the
             // copper a trace reaches, not a window the trace shows through.
             if let Some(buffer) = self.segment_buffer.as_ref()
                 && !layer.segments.is_empty()
             {
-                pass.set_pipeline(&self.segments);
+                pass.set_pipeline(&pipelines.segments);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..4, layer.segments.clone());
             }
             for gated in &layer.gated {
                 self.draw_regions(
                     pass,
+                    pipelines,
                     &self.triangle_chunks.gated,
                     gated_range(gated, visible).clone(),
                 );
@@ -331,13 +371,14 @@ impl BoardGpu {
             // used to sit under the traces and read as an unfinished picture.
             self.draw_regions(
                 pass,
+                pipelines,
                 &self.triangle_chunks.flashes,
                 layer.flash_triangles.clone(),
             );
             if let Some(buffer) = self.shape_buffer.as_ref()
                 && !layer.shapes.is_empty()
             {
-                pass.set_pipeline(&self.shapes);
+                pass.set_pipeline(&pipelines.shapes);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..4, layer.shapes.clone());
             }
@@ -346,7 +387,7 @@ impl BoardGpu {
         if let Some(buffer) = self.labels.buffer.as_ref()
             && self.labels.count > 0
         {
-            pass.set_pipeline(&self.segments);
+            pass.set_pipeline(&pipelines.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..4, 0..self.labels.count);
         }
@@ -354,7 +395,7 @@ impl BoardGpu {
         if let Some(buffer) = self.overlay_buffer.as_ref()
             && self.overlay_count > 0
         {
-            pass.set_pipeline(&self.segments);
+            pass.set_pipeline(&pipelines.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..4, 0..self.overlay_count);
         }
@@ -362,7 +403,7 @@ impl BoardGpu {
         if let Some(buffer) = self.cursor_buffer.as_ref()
             && self.cursor_count > 0
         {
-            pass.set_pipeline(&self.segments);
+            pass.set_pipeline(&pipelines.segments);
             pass.set_vertex_buffer(0, buffer.slice(..));
             pass.draw(0..4, 0..self.cursor_count);
         }
@@ -372,13 +413,14 @@ impl BoardGpu {
     fn draw_regions(
         &self,
         pass: &mut wgpu::RenderPass<'_>,
+        pipelines: &PipelineSet,
         chunks: &[RegionChunk],
         range: std::ops::Range<u32>,
     ) {
         if range.is_empty() {
             return;
         }
-        pass.set_pipeline(&self.regions);
+        pass.set_pipeline(&pipelines.regions);
         for chunk in chunks {
             let Some(local) = crate::regions::chunk_range(&range, chunk.start, chunk.end) else {
                 continue;

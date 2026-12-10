@@ -106,52 +106,102 @@ const REGION_ATTRIBUTES: [wgpu::VertexAttribute; 2] = [
     },
 ];
 
-/// The segment, shape and region pipelines, sharing one layout.
+/// The three pipelines for one sample count.
+pub(super) struct PipelineSet {
+    pub(super) segments: RenderPipeline,
+    pub(super) shapes: RenderPipeline,
+    pub(super) regions: RenderPipeline,
+}
+
+/// The sample counts a target may ask for, ascending.
+///
+/// A multisampled offscreen target needs a pipeline built for exactly its
+/// sample count, so every offered count has its own set. The count is part of
+/// the pipeline state, not a pass override.
+pub(super) const SAMPLE_COUNTS: [u32; 3] = [1, 2, 4];
+
+/// What a pipeline is built for: the target format and its shape.
+struct PipelineTarget {
+    format: wgpu::TextureFormat,
+    /// A four-vertex strip rather than a triangle list.
+    quad: bool,
+    samples: u32,
+}
+
+/// The segment, shape and region pipelines at each sample count.
+///
+/// The shader modules are compiled once and shared: only the multisample state
+/// differs between the sets.
 pub(super) fn build_pipelines(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
     format: wgpu::TextureFormat,
-) -> (RenderPipeline, RenderPipeline, RenderPipeline) {
-    let segments = build_pipeline(
-        device,
-        layout,
-        SEGMENT_SHADER,
-        "segment",
-        &[Some(wgpu::VertexBufferLayout {
-            array_stride: SegmentInstance::SIZE,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &SEGMENT_ATTRIBUTES,
-        })],
-        format,
-        true,
-    );
-    let shapes = build_pipeline(
-        device,
-        layout,
-        SHAPE_SHADER,
-        "shape",
-        &[Some(wgpu::VertexBufferLayout {
-            array_stride: ShapeInstance::SIZE,
-            step_mode: wgpu::VertexStepMode::Instance,
-            attributes: &SHAPE_ATTRIBUTES,
-        })],
-        format,
-        true,
-    );
-    let regions = build_pipeline(
-        device,
-        layout,
-        REGION_SHADER,
-        "region",
-        &[Some(wgpu::VertexBufferLayout {
-            array_stride: RegionVertex::SIZE,
-            step_mode: wgpu::VertexStepMode::Vertex,
-            attributes: &REGION_ATTRIBUTES,
-        })],
-        format,
-        false,
-    );
-    (segments, shapes, regions)
+) -> [PipelineSet; SAMPLE_COUNTS.len()] {
+    let segment_module = shader_module(device, "segment", SEGMENT_SHADER);
+    let shape_module = shader_module(device, "shape", SHAPE_SHADER);
+    let region_module = shader_module(device, "region", REGION_SHADER);
+    SAMPLE_COUNTS.map(|samples| {
+        let segments = build_pipeline(
+            device,
+            layout,
+            &segment_module,
+            "segment",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: SegmentInstance::SIZE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &SEGMENT_ATTRIBUTES,
+            })],
+            PipelineTarget {
+                format,
+                quad: true,
+                samples,
+            },
+        );
+        let shapes = build_pipeline(
+            device,
+            layout,
+            &shape_module,
+            "shape",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: ShapeInstance::SIZE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &SHAPE_ATTRIBUTES,
+            })],
+            PipelineTarget {
+                format,
+                quad: true,
+                samples,
+            },
+        );
+        let regions = build_pipeline(
+            device,
+            layout,
+            &region_module,
+            "region",
+            &[Some(wgpu::VertexBufferLayout {
+                array_stride: RegionVertex::SIZE,
+                step_mode: wgpu::VertexStepMode::Vertex,
+                attributes: &REGION_ATTRIBUTES,
+            })],
+            PipelineTarget {
+                format,
+                quad: false,
+                samples,
+            },
+        );
+        PipelineSet {
+            segments,
+            shapes,
+            regions,
+        }
+    })
+}
+
+fn shader_module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::ShaderModule {
+    device.create_shader_module(wgpu::ShaderModuleDescriptor {
+        label: Some(label),
+        source: wgpu::ShaderSource::Wgsl(source.into()),
+    })
 }
 
 /// The three vertex buffers a scene needs.
@@ -299,32 +349,26 @@ fn write_regions(
 fn build_pipeline(
     device: &wgpu::Device,
     layout: &wgpu::PipelineLayout,
-    source: &str,
+    module: &wgpu::ShaderModule,
     label: &str,
     buffers: &[Option<wgpu::VertexBufferLayout<'_>>],
-    format: wgpu::TextureFormat,
-    quad: bool,
+    target: PipelineTarget,
 ) -> RenderPipeline {
-    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
-        label: Some(label),
-        source: wgpu::ShaderSource::Wgsl(source.into()),
-    });
-
     device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
         label: Some(label),
         layout: Some(layout),
         vertex: wgpu::VertexState {
-            module: &module,
+            module,
             entry_point: Some("vs_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             buffers,
         },
         fragment: Some(wgpu::FragmentState {
-            module: &module,
+            module,
             entry_point: Some("fs_main"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             targets: &[Some(wgpu::ColorTargetState {
-                format,
+                format: target.format,
                 blend: Some(wgpu::BlendState::ALPHA_BLENDING),
                 write_mask: wgpu::ColorWrites::ALL,
             })],
@@ -333,7 +377,7 @@ fn build_pipeline(
             // An instanced quad is a four-vertex strip: two triangles with four
             // vertex shader runs instead of six. On the heavy board that is a
             // sixth of the frame.
-            topology: if quad {
+            topology: if target.quad {
                 wgpu::PrimitiveTopology::TriangleStrip
             } else {
                 wgpu::PrimitiveTopology::TriangleList
@@ -341,7 +385,10 @@ fn build_pipeline(
             ..Default::default()
         },
         depth_stencil: None,
-        multisample: wgpu::MultisampleState::default(),
+        multisample: wgpu::MultisampleState {
+            count: target.samples,
+            ..Default::default()
+        },
         multiview_mask: None,
         cache: None,
     })
