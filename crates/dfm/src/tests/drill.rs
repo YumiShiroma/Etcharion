@@ -472,6 +472,38 @@ fn inner_layer_copper_too_close_to_a_plated_hole_is_reported() {
 }
 
 #[test]
+fn the_pad_of_a_plated_hole_is_not_a_clearance_violation() {
+    let mut board = hole_of(
+        200_000,
+        etcharion_model::Plating::Plated,
+        etcharion_model::HoleKind::Through,
+    );
+    let mut layer = Layer::new("inner", LayerKind::Copper, LayerSide::Inner);
+    layer.apertures.insert(
+        1,
+        Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(600_000),
+            },
+        },
+    );
+    // The via pad surrounds the hole: its copper is the hole's own.
+    layer.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(1.0, 1.0)], &[]);
+    board.push(layer);
+    let mut profile = profile();
+    profile.pth_clearance_inner_nm = 250_000;
+    let report = run(&board, &profile);
+    assert!(
+        !report
+            .findings
+            .iter()
+            .any(|finding| finding.rule == "copper.pth_clearance"),
+        "a pad centred on the hole is not a clearance fault"
+    );
+}
+
+#[test]
 fn inner_layer_copper_with_enough_room_stays_silent() {
     let mut board = hole_of(
         200_000,

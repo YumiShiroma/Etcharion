@@ -446,42 +446,68 @@ fn check_guideline_drill(
 }
 
 /// Copper too close to an inner-layer plated hole.
-pub(crate) fn check_pth_clearance(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+pub(crate) fn check_pth_clearance(
+    board: &Board,
+    profile: &Profile,
+    connectivity: Option<&Connectivity>,
+    findings: &mut Vec<Finding>,
+) {
     check_hole_clearance(
         board,
         profile,
-        etcharion_model::Plating::Plated,
-        true,
-        "copper.pth_clearance",
-        "pth_clearance_inner_nm",
+        HoleRule {
+            plating: etcharion_model::Plating::Plated,
+            inner_only: true,
+            rule: "copper.pth_clearance",
+            field: "pth_clearance_inner_nm",
+        },
+        connectivity,
         findings,
     );
 }
 
 /// Copper too close to a non-plated hole, on every copper layer.
-pub(crate) fn check_npth_clearance(board: &Board, profile: &Profile, findings: &mut Vec<Finding>) {
+pub(crate) fn check_npth_clearance(
+    board: &Board,
+    profile: &Profile,
+    connectivity: Option<&Connectivity>,
+    findings: &mut Vec<Finding>,
+) {
     check_hole_clearance(
         board,
         profile,
-        etcharion_model::Plating::NonPlated,
-        false,
-        "copper.npth_clearance",
-        "npth_clearance_nm",
+        HoleRule {
+            plating: etcharion_model::Plating::NonPlated,
+            inner_only: false,
+            rule: "copper.npth_clearance",
+            field: "npth_clearance_nm",
+        },
+        connectivity,
         findings,
     );
+}
+
+/// What separates the two hole-clearance rules.
+struct HoleRule<'a> {
+    /// Plating the rule judges.
+    plating: etcharion_model::Plating,
+    /// Whether only inner copper layers are checked.
+    inner_only: bool,
+    /// Rule id a finding carries.
+    rule: &'a str,
+    /// Profile field that holds the limit.
+    field: &'a str,
 }
 
 /// Shared body of the two hole-clearance rules.
 fn check_hole_clearance(
     board: &Board,
     profile: &Profile,
-    plating: etcharion_model::Plating,
-    inner_only: bool,
-    rule: &str,
-    field: &str,
+    spec: HoleRule<'_>,
+    connectivity: Option<&Connectivity>,
     findings: &mut Vec<Finding>,
 ) {
-    let limit_nm = match field {
+    let limit_nm = match spec.field {
         "pth_clearance_inner_nm" => profile.pth_clearance_inner_nm,
         _ => profile.npth_clearance_nm,
     };
@@ -489,14 +515,17 @@ fn check_hole_clearance(
         return;
     }
     let holes: Vec<DrillHole<'_>> = drill_holes(board)
-        .filter(|hole| hole.plating == plating)
+        .filter(|hole| hole.plating == spec.plating)
         .collect();
-    if holes.is_empty() {
-        return;
-    }
+    let kind = if spec.inner_only {
+        "plated"
+    } else {
+        "non-plated"
+    };
     let margin = Nm::new(limit_nm).to_mm();
     for (layer_index, layer) in board.layers.iter().enumerate() {
-        if layer.kind() != LayerKind::Copper || (inner_only && layer.side != LayerSide::Inner) {
+        let inner = spec.inner_only && layer.side != LayerSide::Inner;
+        if layer.kind() != LayerKind::Copper || inner {
             continue;
         }
         let tree = rstar::RTree::bulk_load(index_layer(
@@ -520,8 +549,42 @@ fn check_hole_clearance(
                 [hole.point.x.to_mm() - reach, hole.point.y.to_mm() - reach],
                 [hole.point.x.to_mm() + reach, hole.point.y.to_mm() + reach],
             );
+            let hits = tree
+                .locate_in_envelope_intersecting(query)
+                .collect::<Vec<_>>();
+            // The pad the hole belongs to: a plated hole is surrounded by its
+            // own copper, and that copper is not a clearance violation. The
+            // smallest flash holding the centre is the pad; its net, when the
+            // run knows nets, is the hole's net.
+            let pad = hits
+                .iter()
+                .filter(|item| {
+                    item.object.kind == ObjectKind::Flash && point_in_ring(hole.point, &item.ring)
+                })
+                .min_by_key(|item| {
+                    u128::from(item.bounds.width().get().unsigned_abs())
+                        * u128::from(item.bounds.height().get().unsigned_abs())
+                });
+            let hole_nets = match (connectivity, pad) {
+                (Some(connectivity), Some(pad)) => connectivity
+                    .group(layer_index, pad.index)
+                    .map(|group| group.nets.clone())
+                    .unwrap_or_default(),
+                _ => std::collections::BTreeSet::new(),
+            };
+            let pad_index = pad.map(|pad| pad.index);
             let mut worst: Option<i64> = None;
-            for item in tree.locate_in_envelope_intersecting(query) {
+            for item in hits {
+                if pad_index == Some(item.index) {
+                    continue;
+                }
+                if !hole_nets.is_empty()
+                    && connectivity
+                        .and_then(|connectivity| connectivity.group(layer_index, item.index))
+                        .is_some_and(|group| group.nets.iter().any(|net| hole_nets.contains(net)))
+                {
+                    continue;
+                }
                 let Some(gap) = ring_to_hole(&item.ring, item.object, hole.point, radius) else {
                     continue;
                 };
@@ -535,9 +598,8 @@ fn check_hole_clearance(
             if !below_minimum(gap, limit_nm) {
                 continue;
             }
-            let kind = if inner_only { "plated" } else { "non-plated" };
             findings.push(Finding {
-                rule: rule.to_owned(),
+                rule: spec.rule.to_owned(),
                 severity: Severity::Error,
                 count: 1,
                 layer: layer.name.clone(),
@@ -549,7 +611,7 @@ fn check_hole_clearance(
                     "copper is {} mm from a {kind} hole; the profile requires {} mm ({})",
                     mm(gap),
                     mm(limit_nm),
-                    profile.source_text(field)
+                    profile.source_text(spec.field)
                 ),
                 sites: Vec::new(),
             });

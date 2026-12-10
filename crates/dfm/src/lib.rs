@@ -460,8 +460,8 @@ pub fn run_with_netlist(
     check_via_diameter(board, profile, &mut findings);
     check_microvia_aspect(board, profile, &mut findings);
     check_microvia_land(board, profile, &mut findings);
-    check_pth_clearance(board, profile, &mut findings);
-    check_npth_clearance(board, profile, &mut findings);
+    check_pth_clearance(board, profile, connectivity.as_ref(), &mut findings);
+    check_npth_clearance(board, profile, connectivity.as_ref(), &mut findings);
     check_aspect(board, profile, &mut findings);
     check_annular(board, profile, &mut findings);
     check_mask_expansion(board, profile, &mut findings);
