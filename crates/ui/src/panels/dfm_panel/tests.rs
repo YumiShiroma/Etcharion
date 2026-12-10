@@ -453,8 +453,8 @@ fn the_result_state_shows_the_cards_the_rules_and_two_actions() {
         );
     }
     assert!(
-        harness.query_by_label("Run DFM").is_none(),
-        "the run no longer competes with the result while Setup is closed"
+        harness.query_by_label("Run DFM").is_some(),
+        "the result carries a repeat run beside the waiver"
     );
     assert!(
         harness.query_by_label("Limits").is_none(),
@@ -632,11 +632,9 @@ fn a_rerun_lives_in_setup_after_a_report() {
     );
     frames(&mut harness);
     assert!(
-        harness.query_by_label("Run DFM").is_none(),
-        "re-running is not one of the result actions"
+        harness.query_by_label("Run DFM").is_some(),
+        "re-running sits beside the result"
     );
-    harness.get_by_label("Setup").click();
-    frames(&mut harness);
     harness.get_by_label("Run DFM").click();
     frames(&mut harness);
     assert!(

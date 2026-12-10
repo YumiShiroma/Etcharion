@@ -449,9 +449,8 @@ fn top_rules_list(
     }
 }
 
-/// `Open checklist` is the wide primary step; only the waiver sits beside it.
-/// Re-running moved into the Setup section, so the run never competes with the
-/// result it produced.
+/// `Open checklist` is the wide primary step; the waiver and a repeat run
+/// sit beside it, so checking again after an edit is one click away.
 fn result_actions(
     ui: &mut egui::Ui,
     theme: Theme,
@@ -482,12 +481,16 @@ fn result_actions(
                 PanelAction::ReviewWaivers,
                 actions,
             );
+            if xs_button(ui, theme, &localizer.tr("action-run-dfm")) {
+                actions.push(PanelAction::Run);
+            }
         });
         return;
     }
     ui.horizontal(|ui| {
         let waive = 82.0;
-        let primary = (ui.available_width() - waive - 6.0).max(80.0);
+        let run = 74.0;
+        let primary = (ui.available_width() - waive - run - 12.0).max(80.0);
         primary_action_sized(
             ui,
             theme,
@@ -506,6 +509,9 @@ fn result_actions(
             PanelAction::ReviewWaivers,
             actions,
         );
+        if xs_button(ui, theme, &localizer.tr("action-run-dfm")) {
+            actions.push(PanelAction::Run);
+        }
     });
     if view.dfm_running {
         ui.add_space(3.0);
