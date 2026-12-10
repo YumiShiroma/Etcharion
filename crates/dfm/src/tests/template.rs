@@ -22,9 +22,9 @@ fn the_example_imports_as_user_data_with_its_rows() {
     assert!(template.row("trace_width").is_some());
     assert_eq!(
         template.source,
-        "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/"
+        "https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/?active_tab=capabilities&type[]=urgent"
     );
-    assert_eq!(template.retrieved, "2026-11-26");
+    assert_eq!(template.retrieved, "2026-12-10");
 }
 
 #[test]
