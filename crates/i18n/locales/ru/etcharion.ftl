@@ -436,6 +436,7 @@ panel-no-drill = Слоёв сверловки нет
 panel-no-match = Поиск ничего не нашёл
 panel-hits = Отверстия
 panel-slots = Слоты
+status-save-failed = Не удалось сохранить проект; работа осталась здесь
 status-saved = Сохранено
 status-autosaved = Автосохранено
 status-private-job = приватная работа

@@ -102,6 +102,7 @@ impl Shell {
             .board_of(crate::documents::DocumentId::Stencil)
             .map(shared::SharedBoard::snapshot);
         let note = self.localizer.tr("status-saved");
+        let failed = self.localizer.tr("status-save-failed");
         let shown = self.status_path(&path);
         // The board snapshot and the undo depth travel together: an edit made
         // while the worker runs is deeper than this number and must stay dirty.
@@ -133,7 +134,7 @@ impl Shell {
                 panel_write,
                 stencil.as_deref(),
             )
-            .map_err(|error| format!("save failed: {error}"))?;
+            .map_err(|error| format!("{failed} ({error})"))?;
             Ok(WriteDone {
                 note: format!("{note}: {shown}"),
                 recent: Some(path.clone()),

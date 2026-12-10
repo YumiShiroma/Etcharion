@@ -436,6 +436,7 @@ panel-no-drill = No drill layers
 panel-no-match = Nothing matches the search
 panel-hits = Hits
 panel-slots = Slots
+status-save-failed = Could not save the project; your work is still here
 status-saved = Saved
 status-autosaved = Autosaved
 status-private-job = a private job
