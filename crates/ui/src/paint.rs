@@ -72,6 +72,9 @@ impl BoardPaint {
         ];
         // The mutable borrow of the resource map ends with this block; the
         // frame only needs the numbers and asks for the views again below.
+        let previous = resources
+            .get::<CanvasTarget>()
+            .map(|target| target.samples());
         let (scale, samples, viewport) = {
             let target = resources
                 .entry::<CanvasTarget>()
@@ -90,6 +93,13 @@ impl BoardPaint {
                 [size[0] as f32, size[1] as f32],
             )
         };
+        if previous != Some(samples) {
+            crate::startup::note(&format!(
+                "canvas: {samples} sample(s), scale {scale:.2}, target {}x{}",
+                viewport[0].round() as u32,
+                viewport[1].round() as u32
+            ));
+        }
         let camera = self.camera.scaled(scale);
         let ppp = ppp * scale;
         {

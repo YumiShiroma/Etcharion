@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use eframe::egui;
-use eframe::egui_wgpu::{RenderState, SurfaceErrorAction, wgpu};
+use eframe::egui_wgpu::{self, RenderState, SurfaceErrorAction, wgpu};
 
 use crate::startup;
 
@@ -462,6 +462,25 @@ fn action_name(action: &SurfaceErrorAction) -> &'static str {
         SurfaceErrorAction::Reconfigure => "reconfigure",
         SurfaceErrorAction::RecreateSurface => "recreate surface",
     }
+}
+
+/// Asks the device for the adapter's exact texture-format capabilities.
+///
+/// wgpu validates multisample counts against the WebGPU minimum set unless
+/// this feature is enabled. The Vulkan adapter reports two samples for a
+/// renderable format and the device then rejects a two-sample texture, so the
+/// feature is requested whenever the adapter offers it; the canvas sample
+/// ladder can then trust the reported set.
+pub(crate) fn enable_adapter_formats(setup: &mut egui_wgpu::WgpuSetupCreateNew) {
+    let base_descriptor = Arc::clone(&setup.device_descriptor);
+    setup.device_descriptor = Arc::new(move |adapter: &wgpu::Adapter| {
+        let mut descriptor = base_descriptor(adapter);
+        let specific = wgpu::Features::TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES;
+        if adapter.features().contains(specific) {
+            descriptor.required_features |= specific;
+        }
+        descriptor
+    });
 }
 
 #[cfg(test)]

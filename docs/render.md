@@ -121,8 +121,11 @@ screen pixels. Only the offscreen camera, viewport, label size, cursor glyph and
 overlay stroke are multiplied by the achieved factor, so a hit test, the
 selection frame and origin markers stay in screen points.
 
-The adapter decides what is available. `CanvasTarget` asks the format features
-for the supported sample counts, walks 4 → 2 → 1, and clamps the target size to
+The adapter decides what is available. The device enables
+`TEXTURE_ADAPTER_SPECIFIC_FORMAT_FEATURES` when the adapter offers it, so the
+counts the format reports are the counts wgpu will accept; without the feature
+a Vulkan format that offers two samples is rejected for asking for exactly that.
+`CanvasTarget` reads those counts, walks 4 → 2 → 1, and clamps the target size to
 `max_texture_dimension_2d` while keeping the aspect. A device that offers no
 multisampling therefore renders at one sample instead of failing; a target
 reduced by the texture limit reports its real factor back to the camera, so the

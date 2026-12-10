@@ -1,9 +1,8 @@
 //! The egui shell.
 //!
 //! The board is drawn by a wgpu paint callback into the same render pass as the
-//! interface, so there is no widget compositing between the viewport and the
-//! panels. Everything the shell needs from the renderer is a [`BoardGpu`] in the
-//! callback resources and a [`Camera`] per frame.
+//! interface, so there is no widget compositing. Everything the shell needs from
+//! the renderer is a [`BoardGpu`] in the callback resources and a [`Camera`].
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -591,6 +590,7 @@ pub fn run(
                         )
                     })
             }));
+        gpu_watch::enable_adapter_formats(setup);
     }
 
     let mut viewport = egui::ViewportBuilder::default()
