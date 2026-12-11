@@ -104,6 +104,11 @@ pub(crate) fn cell(
 }
 
 /// A label wrapped to the cell and elided after [`LABEL_ROWS`] rows.
+///
+/// The break is a space, never a letter: `Extract netlist` reads as
+/// `Extract` / `netlist` rather than `Extract netli` / `st`. A single word
+/// wider than the cell is truncated with `…` on the second row instead of
+/// running past the cell, which is why the overflow character is set.
 fn label_job(text: &str, size: f32, colour: egui::Color32, width: f32) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.append(
@@ -118,7 +123,7 @@ fn label_job(text: &str, size: f32, colour: egui::Color32, width: f32) -> egui::
     job.wrap = egui::text::TextWrapping {
         max_width: width.max(1.0),
         max_rows: LABEL_ROWS,
-        break_anywhere: true,
+        break_anywhere: false,
         overflow_character: Some('…'),
     };
     job.halign = egui::Align::Center;
@@ -129,20 +134,72 @@ fn label_job(text: &str, size: f32, colour: egui::Color32, width: f32) -> egui::
 mod tests {
     use super::*;
 
+    /// Lays a label out with the real font face, which the bare test context
+    /// leaves empty to save time.
+    fn laid_out(text: &str, width: f32) -> std::sync::Arc<egui::Galley> {
+        let ctx = egui::Context::default();
+        let mut galley = None;
+        let output = ctx.run_ui(egui::RawInput::default(), |ui| {
+            galley =
+                Some(
+                    ui.painter()
+                        .layout_job(label_job(text, 10.0, egui::Color32::WHITE, width)),
+                );
+        });
+        output.drop_without_applying_deltas();
+        galley.expect("the label was laid out")
+    }
+
+    /// The characters of every row, trailing whitespace removed.
+    fn rows(galley: &egui::Galley) -> Vec<String> {
+        galley
+            .rows
+            .iter()
+            .map(|row| {
+                row.row
+                    .glyphs
+                    .iter()
+                    .map(|glyph| glyph.chr)
+                    .collect::<String>()
+                    .trim_end()
+                    .to_owned()
+            })
+            .collect()
+    }
+
+    fn widest_row(galley: &egui::Galley) -> f32 {
+        galley
+            .rows
+            .iter()
+            .map(|row| row.rect().width())
+            .fold(0.0, f32::max)
+    }
+
     #[test]
-    fn a_label_wraps_to_two_rows_and_elides_the_rest() {
-        let job = label_job(
-            "Начало координат сборочной единицы",
-            10.0,
-            egui::Color32::WHITE,
-            56.0,
+    fn a_label_wraps_at_spaces_and_elides_a_word_that_cannot_fit() {
+        let width = 56.0;
+        let wrapped = laid_out("Extract netlist", width);
+        assert_eq!(rows(&wrapped), ["Extract", "netlist"], "a word was split");
+        assert!(!wrapped.elided, "a label that fits two rows was elided");
+        assert!(
+            widest_row(&wrapped) <= width + 0.5,
+            "the wrapped label ran past its cell"
         );
-        assert_eq!(job.text, "Начало координат сборочной единицы");
-        assert_eq!(job.wrap.max_width, 56.0);
-        assert_eq!(job.wrap.max_rows, 2);
-        assert_eq!(job.wrap.overflow_character, Some('…'));
-        assert!(job.wrap.break_anywhere);
-        assert_eq!(job.halign, egui::Align::Center);
-        assert_eq!(job.sections.len(), 1, "the label is one run of text");
+
+        let long = laid_out("Supercalifragilisticexpialidocious", width);
+        assert!(long.elided, "an unbreakable word was not elided");
+        assert!(
+            rows(&long).len() <= LABEL_ROWS,
+            "an unbreakable word took more than two rows"
+        );
+        assert!(
+            widest_row(&long) <= width + 0.5,
+            "an unbreakable word overflowed its cell"
+        );
+        assert!(
+            rows(&long).last().is_some_and(|row| row.ends_with('…')),
+            "the elided word does not end with an ellipsis: {:?}",
+            rows(&long)
+        );
     }
 }
