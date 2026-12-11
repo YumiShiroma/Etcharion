@@ -745,9 +745,9 @@ struct ShellUi {
     trim_object: windows::TrimObjectUi,
     /// The Trim tool's mode and the two ends of its line.
     trim: trim::TrimUi,
-    /// Width the mode's row needs, and the width every cell in it takes.
+    /// Width the current mode's row needs this frame, its own edge padding
+    /// included and the frame's left out. Zero when the mode draws nothing.
     ribbon_content_w: f32,
-    ribbon_cell_w: f32,
     /// Whether the row has to fold into a More menu at this window width.
     ribbon_narrow: bool,
     /// Width the ribbon drew this frame, so the options strip under it shares
