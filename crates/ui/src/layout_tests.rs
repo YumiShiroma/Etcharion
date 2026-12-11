@@ -10,7 +10,7 @@ fn the_visible_rect_excludes_the_chrome() {
     assert_eq!(visible.min.x, LEFT_WIDTH + 2.0 * CHROME_MARGIN);
     assert_eq!(
         visible.min.y,
-        CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_h + CHROME_GAP
+        CHROME_MARGIN + layout.topbar_h + CHROME_GAP + layout.toolbar_band_h() + CHROME_GAP
     );
     assert_eq!(visible.max.x, 1600.0 - (RIGHT_WIDTH + 2.0 * CHROME_MARGIN));
     assert_eq!(visible.max.y, 900.0 - 12.0);
@@ -24,7 +24,7 @@ fn a_mode_without_a_ribbon_gets_its_band_back() {
     assert_eq!(without.min.y, CHROME_MARGIN + layout.topbar_h + CHROME_GAP);
     assert_eq!(
         layout.visible_rect(screen).min.y - without.min.y,
-        layout.toolbar_h + CHROME_GAP
+        layout.toolbar_band_h() + CHROME_GAP
     );
 }
 

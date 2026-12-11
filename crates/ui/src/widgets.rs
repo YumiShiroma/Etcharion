@@ -98,14 +98,17 @@ const SIDE_MENU_SLACK: f32 = 4.0;
 /// the pointer is outside both the button and the list, with a few points of
 /// slack for the gap. Clicks inside land on the rows, which close it themselves.
 ///
+/// The caller draws the button and passes its response: a ribbon cell is
+/// painted rather than built as an [`egui::Button`], and the list has to open
+/// from the same response the click came from.
+///
 /// A list opened from the keyboard has no pointer to follow, so it waits for a
 /// click outside or Escape instead of closing under a parked mouse.
 pub(crate) fn side_menu(
     ui: &mut egui::Ui,
-    button: egui::Button<'static>,
+    response: egui::Response,
     content: impl FnOnce(&mut egui::Ui),
 ) -> egui::Response {
-    let response = ui.add(button);
     let ctx = ui.ctx().clone();
     let id = response.id.with("side-menu");
     let was_open = egui::Popup::is_id_open(&ctx, id);
@@ -834,7 +837,8 @@ mod tests {
     fn side_menu_probe(ui: &mut egui::Ui, picked: &mut bool) {
         let origin = "Space origin";
         let reset = "Reset origins";
-        side_menu(ui, egui::Button::new("Origins"), |ui| {
+        let response = ui.add(egui::Button::new("Origins"));
+        side_menu(ui, response, |ui| {
             if ui.button(origin).clicked() {
                 *picked = true;
                 ui.close();

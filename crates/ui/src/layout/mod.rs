@@ -27,8 +27,8 @@ mod modes;
 mod side;
 
 pub(crate) use geometry::{
-    CARD_MARGIN, HUD_SIZE, card_rect, hud_rect, left_stack, next_strip_width, status_band_height,
-    strip_span,
+    CARD_MARGIN, HUD_SIZE, RibbonMetrics, card_rect, hud_rect, left_stack, next_strip_width,
+    ribbon_metrics, status_band_height, strip_span,
 };
 #[cfg(test)]
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
@@ -78,7 +78,11 @@ pub struct Layout {
     /// Height of the top bar.
     #[serde(default = "default_topbar_h")]
     pub topbar_h: f32,
-    /// Height of the toolbar.
+    /// Height of the toolbar: the base band an icon-only row fills.
+    ///
+    /// The chosen density decides the band that is actually drawn; see
+    /// [`Self::toolbar_band_h`]. Kept in the file because a smaller or larger
+    /// base is a user's stored preference, not a build constant.
     #[serde(default = "default_toolbar_h")]
     pub toolbar_h: f32,
     /// Left stack.
@@ -546,6 +550,16 @@ impl Layout {
         self.visible_rect_with(screen, true, false)
     }
 
+    /// Height of the toolbar band the chosen density draws.
+    ///
+    /// The ribbon, the band that frames it, the stage top and
+    /// [`Self::visible_rect_with`] read this one answer, so the canvas always
+    /// starts under the row rather than under the height of another density.
+    #[must_use]
+    pub fn toolbar_band_h(&self) -> f32 {
+        ribbon_metrics(self.density, self.toolbar_h).band
+    }
+
     /// Height the tool-options strip adds under the ribbon, or nothing.
     ///
     /// The stage and [`Self::visible_rect_with`] read this one rule, so the
@@ -583,7 +597,7 @@ impl Layout {
             + self.topbar_h
             + CHROME_GAP
             + if toolbar {
-                self.toolbar_h + CHROME_GAP
+                self.toolbar_band_h() + CHROME_GAP
             } else {
                 0.0
             }

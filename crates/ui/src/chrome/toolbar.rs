@@ -3,7 +3,7 @@
 use crate::preferences::PrefTopic;
 use crate::*;
 
-use crate::icons::{self, Icon};
+use crate::icons::Icon;
 use crate::ribbon::{self, RibbonAction, RibbonEntry};
 
 /// Breathing room between the first or last icon and the panel frame.
@@ -156,9 +156,11 @@ impl Shell {
 
     /// Draws one entry and, on a click, runs it.
     fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
+        let metrics = layout::ribbon_metrics(self.layout.density, self.layout.toolbar_h);
         if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
             self.cam_menu(
                 ui,
+                metrics,
                 action.icon(),
                 action.label_key(),
                 "",
@@ -177,16 +179,21 @@ impl Shell {
             RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
             _ => self.shortcut_hint_or_blank(action.shortcut()),
         };
-        if !icon_button(
+        let clicked = super::ribbon_cell::cell(
             ui,
             theme,
             &self.icons,
             action.icon(),
             &label,
             &hint,
-            active,
-            enabled,
-        ) {
+            super::ribbon_cell::CellState {
+                active,
+                enabled,
+                metrics,
+            },
+        )
+        .clicked();
+        if !enabled || !clicked {
             return;
         }
         self.run_ribbon_action(action);
@@ -226,9 +233,13 @@ impl Shell {
     }
 
     /// An icon that opens a list, for the two entries that have one.
+    ///
+    /// It is the same cell as every other ribbon entry, so the density decides
+    /// whether the name sits under the picture; the list hangs from that cell.
     fn cam_menu(
         &mut self,
         ui: &mut egui::Ui,
+        metrics: layout::RibbonMetrics,
         icon: Icon,
         key: &str,
         hint: &str,
@@ -236,22 +247,20 @@ impl Shell {
     ) {
         let theme = self.theme;
         let label = self.localizer.tr(key);
-        let image = self
-            .icons
-            .image(ui.ctx(), icon)
-            .fit_to_exact_size(egui::vec2(17.0, 17.0))
-            .tint(theme.text_secondary());
-        let button = egui::Button::image(image)
-            .frame(false)
-            .corner_radius(egui::CornerRadius::same(5))
-            .min_size(egui::vec2(30.0, 28.0));
-        let response = widgets::side_menu(ui, button, |ui| items(self, ui));
-        let tip = if hint.is_empty() {
-            label
-        } else {
-            format!("{label}\n{hint}")
-        };
-        response.on_hover_text(tip);
+        let response = super::ribbon_cell::cell(
+            ui,
+            theme,
+            &self.icons,
+            icon,
+            &label,
+            hint,
+            super::ribbon_cell::CellState {
+                active: false,
+                enabled: true,
+                metrics,
+            },
+        );
+        widgets::side_menu(ui, response, |ui| items(self, ui));
     }
 
     /// The current mode's row width and the padding the band adds around it.
@@ -559,57 +568,6 @@ fn tool_hint(tool: Tool) -> &'static str {
     }
 }
 
-/// A tinted SVG icon with a filled accent state and a name/hint tooltip.
-#[allow(clippy::too_many_arguments)]
-fn icon_button(
-    ui: &mut egui::Ui,
-    theme: Theme,
-    icons: &icons::IconPack,
-    icon: Icon,
-    label: &str,
-    hint: &str,
-    active: bool,
-    enabled: bool,
-) -> bool {
-    let tint = if !enabled {
-        theme.text_tertiary()
-    } else if active {
-        theme.accent_strong()
-    } else {
-        theme.text_secondary()
-    };
-    let image = icons
-        .image(ui.ctx(), icon)
-        .fit_to_exact_size(egui::vec2(17.0, 17.0))
-        .tint(tint);
-    let button = egui::Button::image(image)
-        .frame(false)
-        .corner_radius(egui::CornerRadius::same(5))
-        .min_size(egui::vec2(30.0, 28.0));
-    // The border of a running tool is painted, not given to the button: a
-    // border in the frame widens it by two points and shifts its neighbours.
-    let response = ui
-        .add_enabled_ui(enabled, |ui| {
-            if active {
-                crate::widgets::bordered_button(
-                    ui,
-                    button,
-                    egui::Stroke::new(1.0, theme.accent_line()),
-                    5,
-                )
-            } else {
-                ui.add(button)
-            }
-        })
-        .inner;
-    let tip = if hint.is_empty() {
-        label.to_owned()
-    } else {
-        format!("{label}\n{hint}")
-    };
-    response.on_hover_text(tip).clicked()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -807,6 +765,30 @@ mod tests {
                 width < 1424.0,
                 "the row measured the window instead of its buttons"
             );
+        });
+    }
+
+    #[test]
+    fn the_densest_ribbon_fits_a_1920_band_at_every_density() {
+        egui::__run_test_ctx(|ctx| {
+            let layout = Layout::default();
+            let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
+            for mode in Mode::ALL {
+                let entries = ribbon::actions_for(&layout, mode);
+                for density in [Density::Labels, Density::Icons, Density::Compact] {
+                    let metrics = layout::ribbon_metrics(density, layout.toolbar_h);
+                    let width =
+                        measured_row(ctx, &format!("dense-{mode:?}-{density:?}"), 1920.0, |ui| {
+                            ribbon_row(ui, &entries, 0.0, |ui, _| {
+                                ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
+                            })
+                        });
+                    assert!(
+                        width + 2.0 * FRAME_PAD <= available,
+                        "{mode:?} at {density:?} measured {width}, past {available}"
+                    );
+                }
+            }
         });
     }
 

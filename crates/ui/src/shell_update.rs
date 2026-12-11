@@ -213,7 +213,7 @@ impl Shell {
                     + outer
                     + layout.topbar_h
                     + gap
-                    + layout.toolbar_h
+                    + layout.toolbar_band_h()
                     + gap
                     + layout.strip_band(strip),
             ),
@@ -367,7 +367,7 @@ impl Shell {
             .order(egui::Order::Middle)
             .show(ctx, |ui| {
                 ui.set_width(toolbar_width);
-                ui.set_height(layout.toolbar_h);
+                ui.set_height(layout.toolbar_band_h());
                 panel_frame.show(ui, |ui| {
                     ui.set_min_width((toolbar_width - 16.0).max(1.0));
                     self.toolbar(ui);
@@ -412,7 +412,7 @@ impl Shell {
             None => floor,
         };
         let (x, width) = layout::strip_span(screen, width, outer);
-        let y = screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_h + gap;
+        let y = screen.min.y + outer + layout.topbar_h + gap + layout.toolbar_band_h() + gap;
         let frame = self.strip_frame();
         let padding = crate::tool_strip::STRIP_PADDING;
         let mut row_w = 0.0_f32;

@@ -3,8 +3,64 @@
 
 use eframe::egui;
 
+use super::Density;
+
 /// Smallest height the layer list keeps in a short window.
 pub(crate) const MIN_LAYER_LIST: f32 = 140.0;
+
+/// The icon, cell and band a ribbon density draws.
+///
+/// The values are the band's own geometry, not a hint: the drawn cell uses
+/// `cell` and `icon`, [`crate::layout::Layout::toolbar_band_h`] uses `band`, and
+/// the stage starts under that band. Keeping the three in one place is what
+/// stops a density from drawing a cell taller than the band it reserved.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct RibbonMetrics {
+    /// Side of the square the icon is fitted to.
+    pub(crate) icon: f32,
+    /// Width and height of one click target.
+    pub(crate) cell: egui::Vec2,
+    /// Point size of the visible label; `None` keeps the label in the tooltip.
+    pub(crate) label: Option<f32>,
+    /// Height of the band that holds the row, frame padding included.
+    pub(crate) band: f32,
+}
+
+/// The frame's padding above and below a ribbon row.
+const RIBBON_FRAME_PAD: f32 = 16.0;
+
+/// The geometry one density gives the ribbon.
+///
+/// `toolbar_h` is the stored base height: `Icons` draws it as it is, `Labels`
+/// adds the two-line label row under the icon, and `Compact` trims the band to
+/// its smaller hit boxes. The band never drops below its own cell plus the
+/// frame, so no density can reserve less room than it draws into.
+pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32) -> RibbonMetrics {
+    let metrics = match density {
+        Density::Labels => RibbonMetrics {
+            icon: 16.0,
+            cell: egui::vec2(64.0, 46.0),
+            label: Some(10.0),
+            band: toolbar_h + RIBBON_FRAME_PAD,
+        },
+        Density::Icons => RibbonMetrics {
+            icon: 17.0,
+            cell: egui::vec2(30.0, 28.0),
+            label: None,
+            band: toolbar_h,
+        },
+        Density::Compact => RibbonMetrics {
+            icon: 13.0,
+            cell: egui::vec2(24.0, 22.0),
+            label: None,
+            band: (toolbar_h - 10.0).max(1.0),
+        },
+    };
+    RibbonMetrics {
+        band: metrics.band.max(metrics.cell.y + RIBBON_FRAME_PAD),
+        ..metrics
+    }
+}
 
 /// Where the left column puts its three panels.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -165,6 +221,65 @@ pub(crate) fn next_strip_width(
 mod tests {
     use super::*;
     use crate::layout::CHROME_GAP;
+
+    #[test]
+    fn the_three_densities_draw_three_bands_and_three_cells() {
+        let labels = ribbon_metrics(Density::Labels, 50.0);
+        let icons = ribbon_metrics(Density::Icons, 50.0);
+        let compact = ribbon_metrics(Density::Compact, 50.0);
+        assert_eq!(
+            (labels.band, icons.band, compact.band),
+            (66.0, 50.0, 40.0),
+            "the band does not follow the density"
+        );
+        assert!(
+            labels.cell.x > icons.cell.x && icons.cell.x > compact.cell.x,
+            "the hit boxes do not shrink with the density"
+        );
+        assert!(
+            labels.cell.y > icons.cell.y && icons.cell.y > compact.cell.y,
+            "the row height does not shrink with the density"
+        );
+        assert_eq!(icons.cell, egui::vec2(30.0, 28.0), "Icons moved its cell");
+        assert_eq!(icons.icon, 17.0, "Icons moved its icon");
+        assert!(
+            labels.label.is_some(),
+            "Labels keeps its label in a tooltip"
+        );
+        assert!(icons.label.is_none() && compact.label.is_none());
+    }
+
+    #[test]
+    fn no_density_reserves_a_band_shorter_than_its_cell() {
+        for base in [40.0, 50.0, 80.0] {
+            for density in [Density::Labels, Density::Icons, Density::Compact] {
+                let metrics = ribbon_metrics(density, base);
+                assert!(
+                    metrics.band >= metrics.cell.y + RIBBON_FRAME_PAD,
+                    "{density:?} at {base} draws a {} cell into a {} band",
+                    metrics.cell.y,
+                    metrics.band
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_stage_starts_below_whichever_band_the_density_draws() {
+        let screen = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1920.0, 1080.0));
+        let mut layout = super::super::Layout::default();
+        let mut tops = Vec::new();
+        for density in [Density::Labels, Density::Icons, Density::Compact] {
+            layout.density = density;
+            tops.push(layout.visible_rect(screen).min.y);
+        }
+        assert!(
+            tops[0] > tops[1] && tops[1] > tops[2],
+            "the canvas did not move with the band: {tops:?}"
+        );
+        assert_eq!(tops[0] - tops[1], 16.0, "Labels did not add its label row");
+        assert_eq!(tops[1] - tops[2], 10.0, "Compact did not trim its band");
+    }
 
     #[test]
     fn the_hint_band_grows_to_its_rows_and_takes_the_room_from_above() {
