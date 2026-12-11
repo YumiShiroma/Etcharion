@@ -29,18 +29,46 @@ pub(crate) struct RibbonMetrics {
 /// The frame's padding above and below a ribbon row.
 const RIBBON_FRAME_PAD: f32 = 16.0;
 
+/// Space either side of a caption inside its Labels cell.
+///
+/// The cell is the widest caption of the visible mode plus this pad twice: four
+/// points each side. A wider value reads as pale air around short captions, a
+/// narrower one lets the letters touch the neighbour's hover box.
+pub(crate) const RIBBON_LABEL_PAD: f32 = 4.0;
+
+impl RibbonMetrics {
+    /// The same geometry with every cell at the width the row measured.
+    ///
+    /// Only a density that paints a caption takes a measured width; `Icons` and
+    /// `Compact` keep their fixed hit boxes and hand the same metrics back.
+    pub(crate) fn with_cell_width(self, width: f32) -> Self {
+        if self.label.is_none() {
+            return self;
+        }
+        Self {
+            cell: egui::vec2(width.max(1.0), self.cell.y),
+            ..self
+        }
+    }
+}
+
 /// The geometry one density gives the ribbon.
 ///
 /// `toolbar_h` is the stored base height: `Icons` draws it as it is, `Labels`
 /// adds the two-line label row under the icon (six points over the base band),
 /// and `Compact` trims the band to its smaller hit boxes. The band never drops
 /// below its own cell plus the frame, so no density can reserve less room than
-/// it draws into.
+/// it draws into. `Labels` gives only the floor of its cell width here: the
+/// drawn width is the mode's widest caption plus [`RIBBON_LABEL_PAD`] twice,
+/// measured by the toolbar and applied with [`RibbonMetrics::with_cell_width`].
 pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32) -> RibbonMetrics {
     let metrics = match density {
         Density::Labels => RibbonMetrics {
             icon: 16.0,
-            cell: egui::vec2(64.0, 40.0),
+            // The floor the measured width never goes below: the icon and the
+            // caption pad. `ribbon_cell_width` widens it to the mode's widest
+            // caption, capped by the room the row actually has.
+            cell: egui::vec2(16.0 + 2.0 * RIBBON_LABEL_PAD, 40.0),
             label: Some(10.0),
             band: toolbar_h + 6.0,
         },
@@ -234,20 +262,47 @@ mod tests {
             "the band does not follow the density"
         );
         assert!(
-            labels.cell.x > icons.cell.x && icons.cell.x > compact.cell.x,
+            icons.cell.x > compact.cell.x,
             "the hit boxes do not shrink with the density"
         );
         assert!(
             labels.cell.y > icons.cell.y && icons.cell.y > compact.cell.y,
             "the row height does not shrink with the density"
         );
+        assert_eq!(
+            labels.cell.x,
+            labels.icon + 2.0 * RIBBON_LABEL_PAD,
+            "the Labels cell no longer starts at the icon plus its caption pad"
+        );
         assert_eq!(icons.cell, egui::vec2(30.0, 28.0), "Icons moved its cell");
         assert_eq!(icons.icon, 17.0, "Icons moved its icon");
+        assert_eq!(RIBBON_LABEL_PAD, 4.0, "the caption pad moved");
         assert!(
             labels.label.is_some(),
             "Labels keeps its label in a tooltip"
         );
         assert!(icons.label.is_none() && compact.label.is_none());
+    }
+
+    #[test]
+    fn only_the_labels_cell_takes_the_measured_caption_width() {
+        let labels = ribbon_metrics(Density::Labels, 50.0).with_cell_width(88.0);
+        assert_eq!(labels.cell, egui::vec2(88.0, 40.0));
+        assert_eq!(labels.band, 56.0, "the width moved the band");
+        assert_eq!(
+            ribbon_metrics(Density::Icons, 50.0)
+                .with_cell_width(88.0)
+                .cell,
+            egui::vec2(30.0, 28.0),
+            "Icons took a caption width it never draws"
+        );
+        assert_eq!(
+            ribbon_metrics(Density::Compact, 50.0)
+                .with_cell_width(88.0)
+                .cell,
+            egui::vec2(24.0, 22.0),
+            "Compact took a caption width it never draws"
+        );
     }
 
     #[test]

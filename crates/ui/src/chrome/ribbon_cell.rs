@@ -7,7 +7,7 @@
 //! a width the way a text-sized button could between languages.
 
 use crate::icons::{self, Icon};
-use crate::layout::RibbonMetrics;
+use crate::layout::{RIBBON_LABEL_PAD as LABEL_PAD, RibbonMetrics};
 use crate::*;
 
 /// Corner radius of a ribbon cell.
@@ -24,8 +24,6 @@ const ICON_PAD: f32 = 1.0;
 /// the ink gap is the two to three points a ribbon caption wants. A positive
 /// gap here read as five or six points on screen.
 const LABEL_GAP: f32 = -1.0;
-/// Space either side of a wrapped label.
-const LABEL_PAD: f32 = 4.0;
 /// Rows a label may take before it is elided.
 const LABEL_ROWS: usize = 2;
 /// The caption must tuck under the icon box, not float below it.
@@ -104,7 +102,10 @@ pub(crate) fn cell(
     if let Some(size) = metrics.label {
         let job = label_job(label, size, tint, metrics.cell.x - 2.0 * LABEL_PAD);
         let galley = painter.layout_job(job);
-        let pos = egui::pos2(rect.center().x, icon_rect.max.y + LABEL_GAP);
+        let pos = egui::pos2(
+            rect.center().x,
+            caption_top(rect, icon_rect.max.y, galley.size().y),
+        );
         painter.with_clip_rect(rect).galley(pos, galley, tint);
     }
     let tip = if hint.is_empty() {
@@ -113,6 +114,17 @@ pub(crate) fn cell(
         format!("{label}\n{hint}")
     };
     response.on_hover_text(tip)
+}
+
+/// The top of the caption block inside its cell.
+///
+/// The block is centred in the two rows the cell reserves for it, so a one-line
+/// name sits in the middle of the same space a two-line name fills: the row
+/// reads as buttons of one height, not tall and short ones.
+fn caption_top(rect: egui::Rect, icon_bottom: f32, height: f32) -> f32 {
+    let top = icon_bottom + LABEL_GAP;
+    let area = (rect.bottom() - top).max(0.0);
+    top + ((area - height) * 0.5).max(0.0)
 }
 
 /// A label wrapped to the cell and elided after [`LABEL_ROWS`] rows.
@@ -216,21 +228,56 @@ mod tests {
     }
 
     #[test]
-    fn the_labels_cell_is_the_icon_plus_two_caption_rows() {
-        let metrics = crate::layout::ribbon_metrics(crate::Density::Labels, 50.0);
-        let galley = laid_out("Extract netlist", metrics.cell.x - 2.0 * LABEL_PAD);
+    fn the_labels_cell_holds_two_caption_rows_at_the_measured_width() {
+        let metrics =
+            crate::layout::ribbon_metrics(crate::Density::Labels, 50.0).with_cell_width(88.0);
+        let galley = laid_out("Oversize / Undersize", metrics.cell.x - 2.0 * LABEL_PAD);
+        assert_eq!(rows(&galley).len(), 2, "the long caption did not wrap");
         let rows_height: f32 = galley.rows.iter().map(|row| row.rect().height()).sum();
-        let label_top = ICON_PAD + metrics.icon + LABEL_GAP;
-        let label_bottom = label_top + rows_height;
+        let icon_bottom = ICON_PAD + metrics.icon;
+        let top = caption_top(
+            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), metrics.cell),
+            icon_bottom,
+            galley.size().y,
+        );
+        let bottom = top + rows_height;
         assert!(
-            label_bottom <= metrics.cell.y,
-            "the caption runs past the cell: {label_bottom} > {}",
+            bottom <= metrics.cell.y,
+            "the caption runs past the cell: {bottom} > {}",
             metrics.cell.y
         );
         assert!(
-            label_bottom + 2.0 >= metrics.cell.y,
+            bottom + 2.0 >= metrics.cell.y,
             "the cell keeps {} points of empty air under the caption",
-            metrics.cell.y - label_bottom
+            metrics.cell.y - bottom
+        );
+    }
+
+    #[test]
+    fn a_one_line_caption_is_centred_in_the_two_line_block() {
+        let cell = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(88.0, 40.0));
+        let icon_bottom = ICON_PAD + 16.0;
+        let area = cell.bottom() - (icon_bottom + LABEL_GAP);
+        let one = caption_top(cell, icon_bottom, 11.0);
+        let two = caption_top(cell, icon_bottom, 22.0);
+        assert!(
+            (one - (icon_bottom + LABEL_GAP + (area - 11.0) * 0.5)).abs() <= 0.01,
+            "a one-line caption is not centred in the block"
+        );
+        assert!(
+            (two - (icon_bottom + LABEL_GAP + (area - 22.0) * 0.5)).abs() <= 0.01,
+            "a two-line caption is not centred in the block"
+        );
+        assert!(one > two, "the one-line caption did not move down");
+        assert!(
+            one + 11.0 <= cell.bottom() + 0.01 && two + 22.0 <= cell.bottom() + 0.01,
+            "a centred caption runs past its cell"
+        );
+        // A caption taller than the block starts at the block's top instead of
+        // climbing into the icon.
+        assert_eq!(
+            caption_top(cell, icon_bottom, area + 4.0),
+            icon_bottom + LABEL_GAP
         );
     }
 }

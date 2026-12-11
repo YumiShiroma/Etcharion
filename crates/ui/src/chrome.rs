@@ -6,6 +6,7 @@
 mod actions;
 mod menus;
 mod ribbon_cell;
+mod ribbon_layout;
 mod status;
 pub(crate) mod toolbar;
 mod top_bar;

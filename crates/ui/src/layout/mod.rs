@@ -27,8 +27,8 @@ mod modes;
 mod side;
 
 pub(crate) use geometry::{
-    CARD_MARGIN, HUD_SIZE, RibbonMetrics, card_rect, hud_rect, left_stack, next_strip_width,
-    ribbon_metrics, status_band_height, strip_span,
+    CARD_MARGIN, HUD_SIZE, RIBBON_LABEL_PAD, RibbonMetrics, card_rect, hud_rect, left_stack,
+    next_strip_width, ribbon_metrics, status_band_height, strip_span,
 };
 #[cfg(test)]
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};

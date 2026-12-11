@@ -270,13 +270,23 @@ bug, because it makes a set of several objects impossible.
 
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,
 icons, compact), both side widths and whether each is collapsed, and the bottom
-margin. Density is geometry, not a look: `Labels` draws a 64 × 40 cell with the
-icon at its top and a two-line label tucked under it in a 56 px band, `Icons`
-keeps the 30 × 28 cell and a 50 px band with the name in the tooltip, and
-`Compact` shrinks both to 24 × 22 in a 40 px band. The band that is drawn, the
-stage top and `Layout::visible_rect` all read the same height, so the canvas
-starts under whichever row the user chose. The console geometry follows V5 with
-a larger type scale: a 12 px outer margin,
+margin. Density is geometry, not a look: `Labels` draws a 40-point cell as wide
+as the widest caption of the mode being shown plus 4 points either side, one
+width for the whole row, narrowed to what the window can hold so a long row
+wraps its captions (two rows, then an ellipsis) instead of scrolling; the icon
+stays at the top and the caption block is centred in the two rows under it, so a
+one-line name sits in the middle of the same space a two-line name fills, in a
+56 px band. `Icons` keeps the 30 × 28 cell and a 50 px band with the name in the
+tooltip, and `Compact` shrinks both to 24 × 22 in a 40 px band. The band that is
+drawn, the stage top and `Layout::visible_rect` all read the same height, so the
+canvas starts under whichever row the user chose. `Centred` and `Strip` hug the
+row and only `Left` caps the band at 980 points. `Full` spans the window but
+keeps the row packed at the standard pitch and gives the spare width to the two
+equal margins, so widening the window never opens a gap between groups. A row
+that cannot fit scrolls horizontally, and DFM folds the tail into **More** when
+its full row cannot fit. A mode with no entries draws no band at all.
+
+The console geometry follows V5 with a larger type scale: a 12 px outer margin,
 12 px gutters, a 44 px top bar, a 50 px toolbar, 430 px on the left and 400 px on
 the right. Panels size to their content and stop at the gaps; an overflowing list
 scrolls instead of covering its neighbour. The left column has one anchor: the
