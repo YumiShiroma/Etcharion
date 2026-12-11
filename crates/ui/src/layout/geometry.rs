@@ -32,16 +32,17 @@ const RIBBON_FRAME_PAD: f32 = 16.0;
 /// The geometry one density gives the ribbon.
 ///
 /// `toolbar_h` is the stored base height: `Icons` draws it as it is, `Labels`
-/// adds the two-line label row under the icon, and `Compact` trims the band to
-/// its smaller hit boxes. The band never drops below its own cell plus the
-/// frame, so no density can reserve less room than it draws into.
+/// adds the two-line label row under the icon (six points over the base band),
+/// and `Compact` trims the band to its smaller hit boxes. The band never drops
+/// below its own cell plus the frame, so no density can reserve less room than
+/// it draws into.
 pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32) -> RibbonMetrics {
     let metrics = match density {
         Density::Labels => RibbonMetrics {
             icon: 16.0,
-            cell: egui::vec2(64.0, 46.0),
+            cell: egui::vec2(64.0, 40.0),
             label: Some(10.0),
-            band: toolbar_h + RIBBON_FRAME_PAD,
+            band: toolbar_h + 6.0,
         },
         Density::Icons => RibbonMetrics {
             icon: 17.0,
@@ -229,7 +230,7 @@ mod tests {
         let compact = ribbon_metrics(Density::Compact, 50.0);
         assert_eq!(
             (labels.band, icons.band, compact.band),
-            (66.0, 50.0, 40.0),
+            (56.0, 50.0, 40.0),
             "the band does not follow the density"
         );
         assert!(
@@ -277,7 +278,7 @@ mod tests {
             tops[0] > tops[1] && tops[1] > tops[2],
             "the canvas did not move with the band: {tops:?}"
         );
-        assert_eq!(tops[0] - tops[1], 16.0, "Labels did not add its label row");
+        assert_eq!(tops[0] - tops[1], 6.0, "Labels did not add its label row");
         assert_eq!(tops[1] - tops[2], 10.0, "Compact did not trim its band");
     }
 

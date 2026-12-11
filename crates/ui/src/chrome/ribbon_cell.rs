@@ -12,12 +12,24 @@ use crate::*;
 
 /// Corner radius of a ribbon cell.
 const CORNER: u8 = 5;
-/// Space between the cell edge and the icon.
-const ICON_PAD: f32 = 4.0;
+/// Space between the cell top and the icon box.
+///
+/// One point, not four: the icon's artwork already keeps about two points
+/// inside its square, so a larger pad reads as air above the picture.
+const ICON_PAD: f32 = 1.0;
+/// Where the label box starts relative to the icon box's bottom.
+///
+/// The artwork keeps about two points inside the icon square and the first text
+/// row carries an ascender, so the box starts one point inside the icon box:
+/// the ink gap is the two to three points a ribbon caption wants. A positive
+/// gap here read as five or six points on screen.
+const LABEL_GAP: f32 = -1.0;
 /// Space either side of a wrapped label.
 const LABEL_PAD: f32 = 4.0;
 /// Rows a label may take before it is elided.
 const LABEL_ROWS: usize = 2;
+/// The caption must tuck under the icon box, not float below it.
+const _: () = assert!(LABEL_GAP <= 1.0);
 
 /// The state a cell paints besides its icon and name.
 #[derive(Copy, Clone, Debug)]
@@ -92,7 +104,7 @@ pub(crate) fn cell(
     if let Some(size) = metrics.label {
         let job = label_job(label, size, tint, metrics.cell.x - 2.0 * LABEL_PAD);
         let galley = painter.layout_job(job);
-        let pos = egui::pos2(rect.center().x, icon_rect.max.y + 1.0);
+        let pos = egui::pos2(rect.center().x, icon_rect.max.y + LABEL_GAP);
         painter.with_clip_rect(rect).galley(pos, galley, tint);
     }
     let tip = if hint.is_empty() {
@@ -200,6 +212,25 @@ mod tests {
             rows(&long).last().is_some_and(|row| row.ends_with('…')),
             "the elided word does not end with an ellipsis: {:?}",
             rows(&long)
+        );
+    }
+
+    #[test]
+    fn the_labels_cell_is_the_icon_plus_two_caption_rows() {
+        let metrics = crate::layout::ribbon_metrics(crate::Density::Labels, 50.0);
+        let galley = laid_out("Extract netlist", metrics.cell.x - 2.0 * LABEL_PAD);
+        let rows_height: f32 = galley.rows.iter().map(|row| row.rect().height()).sum();
+        let label_top = ICON_PAD + metrics.icon + LABEL_GAP;
+        let label_bottom = label_top + rows_height;
+        assert!(
+            label_bottom <= metrics.cell.y,
+            "the caption runs past the cell: {label_bottom} > {}",
+            metrics.cell.y
+        );
+        assert!(
+            label_bottom + 2.0 >= metrics.cell.y,
+            "the cell keeps {} points of empty air under the caption",
+            metrics.cell.y - label_bottom
         );
     }
 }
