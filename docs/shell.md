@@ -66,12 +66,15 @@ pass by adding its buttons to an empty left-to-right child — never with
 `ui.horizontal`, which starts at the width it is offered and reports that back;
 that measurement made the band span the window with the buttons huddled at the
 left. The band is the measured row plus the panel frame's 8-point padding on
-each side, clamped to the window less its 12-point margin, and its left edge is
-`screen centre − width / 2`; only `Left` caps the band at 980 points. A short
-ribbon is therefore compact and centred; a long one still hugs its row and does
-not scroll while it fits. A row that still does not fit scrolls horizontally, and DFM folds the tail
-into **More** when its full row cannot fit. A mode with no entries draws no band
-at all.
+each side, clamped to the window less its 12-point margin; `Centred` and
+`Strip` put its left edge at `screen centre − width / 2` and only `Left` caps
+the band at 980 points. A short ribbon is therefore compact and centred; a long
+one still hugs its row and does not scroll while it fits. `Full` spans the
+window but keeps the row packed at the standard pitch and gives the spare width
+to the two equal margins, so widening the window never opens a gap between
+groups. A row that cannot fit scrolls horizontally, and DFM folds the tail into
+**More** when its full row cannot fit. A mode with no entries draws no band at
+all.
 
 ### The ribbon editor
 

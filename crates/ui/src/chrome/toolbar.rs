@@ -24,16 +24,13 @@ impl Shell {
     fn toolbar_body(&mut self, ui: &mut egui::Ui) {
         // A crowded row keeps its buttons on one line and scrolls rather than
         // running past the band; a row that fits is drawn as it is. A full band
-        // spreads its groups over the width instead of leaving the tail empty.
+        // keeps its row packed at the standard pitch and spends the spare width
+        // on the two margins instead of on the gaps between groups.
         let overflow = self.ui.ribbon_content_w > ui.available_width() + 0.5;
-        let spread = if overflow {
+        let leading = if overflow || self.layout.toolbar_width != ToolbarWidth::Full {
             0.0
         } else {
-            let groups = ribbon::actions_for(&self.layout, self.mode)
-                .iter()
-                .filter(|entry| matches!(entry, RibbonEntry::Separator))
-                .count();
-            ribbon_spread(ui.available_width(), self.ui.ribbon_content_w, groups)
+            full_row_leading(ui.available_width(), self.ui.ribbon_content_w)
         };
         let response = if overflow {
             egui::ScrollArea::horizontal()
@@ -43,7 +40,7 @@ impl Shell {
                 .show(ui, |ui| self.toolbar_row(ui, 0.0))
                 .inner
         } else {
-            self.toolbar_row(ui, spread)
+            self.toolbar_row(ui, leading)
         };
         response
             .response
@@ -51,16 +48,19 @@ impl Shell {
     }
 
     /// One row of the mode's entries, before the band is sized or scrolled.
-    fn toolbar_row(&mut self, ui: &mut egui::Ui, spread: f32) -> egui::InnerResponse<()> {
+    fn toolbar_row(&mut self, ui: &mut egui::Ui, leading: f32) -> egui::InnerResponse<()> {
         if self.mode == Mode::Dfm {
             let narrow = self.ui.ribbon_narrow;
             return ui.horizontal(|ui| {
-                ui.add_space(DFM_EDGE_PAD);
-                self.ribbon_icons(ui, narrow, spread);
+                ui.add_space(leading + DFM_EDGE_PAD);
+                self.ribbon_icons(ui, narrow);
                 ui.add_space(DFM_EDGE_PAD);
             });
         }
-        ui.horizontal_centered(|ui| self.ribbon_icons(ui, false, spread))
+        ui.horizontal_centered(|ui| {
+            ui.add_space(leading);
+            self.ribbon_icons(ui, false)
+        })
     }
 
     /// The edge padding the row itself adds, on both sides together.
@@ -74,7 +74,7 @@ impl Shell {
 
     /// The common arrangement, drawn in order with the separators it stores.
     /// A narrow DFM window folds the tail into a More menu.
-    fn ribbon_icons(&mut self, ui: &mut egui::Ui, narrow: bool, spread: f32) {
+    fn ribbon_icons(&mut self, ui: &mut egui::Ui, narrow: bool) {
         let entries = ribbon::actions_for(&self.layout, self.mode);
         if narrow {
             // A divider cannot end the folded part: the More button draws its
@@ -84,9 +84,7 @@ impl Shell {
                 split -= 1;
             }
             let (primary, rest) = entries.split_at(split);
-            ribbon_row(ui, primary, 0.0, |ui, action| {
-                self.ribbon_action(ui, action)
-            });
+            ribbon_row(ui, primary, |ui, action| self.ribbon_action(ui, action));
             let rest: Vec<RibbonAction> = rest.iter().filter_map(|entry| entry.action()).collect();
             if !rest.is_empty() {
                 ui.separator();
@@ -101,9 +99,7 @@ impl Shell {
             }
             return;
         }
-        ribbon_row(ui, &entries, spread, |ui, action| {
-            self.ribbon_action(ui, action)
-        });
+        ribbon_row(ui, &entries, |ui, action| self.ribbon_action(ui, action));
     }
 
     /// One row of the narrow ribbon's More menu.
@@ -280,7 +276,7 @@ impl Shell {
         let available = (screen.width() - 2.0 * layout::CHROME_MARGIN).max(1.0);
         let inset = self.ribbon_inset();
         let full = measured_row(ctx, "ribbon-measure", screen.width().max(1200.0), |ui| {
-            self.ribbon_icons(ui, false, 0.0)
+            self.ribbon_icons(ui, false)
         });
         let narrow = self.mode == Mode::Dfm && full + 2.0 * FRAME_PAD + inset > available;
         let content = if narrow {
@@ -288,7 +284,7 @@ impl Shell {
                 ctx,
                 "ribbon-measure-narrow",
                 screen.width().max(1200.0),
-                |ui| self.ribbon_icons(ui, true, 0.0),
+                |ui| self.ribbon_icons(ui, true),
             )
         } else {
             full
@@ -435,35 +431,26 @@ pub(crate) fn band_span(
 /// The ribbon is the list, not a grouping rule: moving a command across a
 /// separator in Preferences is what changes the row, and a separator the owner
 /// removed leaves no gap behind.
-/// The gap a full band puts before each group separator.
-fn ribbon_spread(available: f32, content: f32, groups: usize) -> f32 {
-    if groups == 0 || available <= content {
-        return 0.0;
-    }
-    (available - content) / groups as f32
+/// The space a full band puts before its packed row so both margins are equal.
+///
+/// A full band is not a reason to stretch the gaps between groups: the row
+/// keeps the standard item spacing, and the spare width lands here and in the
+/// matching tail.
+pub(crate) fn full_row_leading(available: f32, content: f32) -> f32 {
+    ((available - content) * 0.5).max(0.0)
 }
 
 pub(crate) fn ribbon_row(
     ui: &mut egui::Ui,
     entries: &[RibbonEntry],
-    spread: f32,
     mut action: impl FnMut(&mut egui::Ui, RibbonAction),
 ) {
-    let mut drawn = false;
     for entry in entries {
         match entry {
             RibbonEntry::Separator => {
-                // A full band puts the extra width between groups, not after
-                // the last one.
-                if drawn && spread > 0.0 {
-                    ui.add_space(spread);
-                }
                 ui.separator();
             }
-            RibbonEntry::Action(item) => {
-                action(ui, *item);
-                drawn = true;
-            }
+            RibbonEntry::Action(item) => action(ui, *item),
         }
     }
 }
@@ -594,7 +581,7 @@ mod tests {
     }
 
     fn row_width(ctx: &egui::Context, id: &str, entries: &[RibbonEntry]) -> f32 {
-        measured_row(ctx, id, 1424.0, |ui| ribbon_row(ui, entries, 0.0, stub))
+        measured_row(ctx, id, 1424.0, |ui| ribbon_row(ui, entries, stub))
     }
 
     #[test]
@@ -701,7 +688,7 @@ mod tests {
                         &format!("centred-{mode:?}-{density:?}"),
                         1920.0,
                         |ui| {
-                            ribbon_row(ui, &entries, 0.0, |ui, _| {
+                            ribbon_row(ui, &entries, |ui, _| {
                                 ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
                             })
                         },
@@ -734,11 +721,63 @@ mod tests {
     }
 
     #[test]
-    fn a_full_band_spreads_its_groups() {
-        assert!((ribbon_spread(1000.0, 600.0, 4) - 100.0).abs() < 0.01);
-        assert_eq!(ribbon_spread(600.0, 600.0, 4), 0.0);
-        assert_eq!(ribbon_spread(1000.0, 600.0, 0), 0.0);
-        assert_eq!(ribbon_spread(400.0, 600.0, 4), 0.0);
+    fn a_full_band_keeps_its_row_at_one_pitch() {
+        // The spare width belongs to the margins, not to the gaps.
+        assert!((full_row_leading(1000.0, 600.0) - 200.0).abs() < 0.01);
+        assert_eq!(full_row_leading(600.0, 600.0), 0.0);
+        assert_eq!(full_row_leading(400.0, 600.0), 0.0);
+
+        egui::__run_test_ctx(|ctx| {
+            let layout = Layout::default();
+            let entries = ribbon::actions_for(&layout, Mode::Cam);
+            let spacing = ctx.style_of(egui::Theme::Dark).spacing.item_spacing.x;
+            let separator = measured_row(ctx, "pitch-separator", 1920.0, |ui| {
+                ui.separator();
+            });
+            let metrics = layout::ribbon_metrics(layout.density, layout.toolbar_h);
+            let band = 1920.0 - 2.0 * layout::CHROME_MARGIN - 2.0 * FRAME_PAD;
+            let content = measured_row(ctx, "pitch-content", 1920.0, |ui| {
+                ribbon_row(ui, &entries, |ui, _| {
+                    ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
+                })
+            });
+            let leading = full_row_leading(band, content);
+            assert!(leading > 0.0, "the full band left no margin to spend");
+            let mut rects = Vec::new();
+            let mut ui = egui::Ui::new(
+                ctx.clone(),
+                egui::Id::new("pitch-row"),
+                egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(
+                    egui::pos2(0.0, 0.0),
+                    egui::vec2(band, metrics.band),
+                )),
+            );
+            ui.horizontal(|ui| {
+                ui.add_space(leading);
+                ribbon_row(ui, &entries, |ui, _| {
+                    let response =
+                        ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
+                    rects.push(response.rect);
+                });
+            });
+            let first = rects.first().map(|rect| rect.left()).unwrap_or(0.0);
+            let last = rects.last().map(|rect| rect.right()).unwrap_or(0.0);
+            let left_margin = first;
+            let right_margin = band - last;
+            assert!(
+                (left_margin - right_margin).abs() <= 0.5,
+                "the full band's row is not centred: {left_margin} vs {right_margin}"
+            );
+            let bound = 2.0 * spacing + separator + 0.5;
+            for pair in rects.windows(2) {
+                let gap = pair[1].left() - pair[0].right();
+                assert!(gap <= bound, "a {gap}-point gap appeared between commands");
+            }
+            assert!(
+                last <= band + 0.5,
+                "the full band's row ran past its own {band}-point span"
+            );
+        });
     }
 
     #[test]
@@ -876,7 +915,7 @@ mod tests {
                     let metrics = layout::ribbon_metrics(density, layout.toolbar_h);
                     let width =
                         measured_row(ctx, &format!("dense-{mode:?}-{density:?}"), 1920.0, |ui| {
-                            ribbon_row(ui, &entries, 0.0, |ui, _| {
+                            ribbon_row(ui, &entries, |ui, _| {
                                 ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
                             })
                         });
@@ -895,9 +934,7 @@ mod tests {
             let spacing = ctx.style_of(egui::Theme::Dark).spacing.item_spacing.x;
             let empty: Vec<RibbonEntry> = Vec::new();
             assert_eq!(
-                measured_row(ctx, "empty-row", 1424.0, |ui| ribbon_row(
-                    ui, &empty, 0.0, stub
-                )),
+                measured_row(ctx, "empty-row", 1424.0, |ui| ribbon_row(ui, &empty, stub)),
                 0.0,
                 "an empty mode measured a row"
             );
