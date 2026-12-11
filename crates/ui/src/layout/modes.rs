@@ -72,7 +72,7 @@ pub enum Compositing {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum ToolbarWidth {
-    /// Span the window, groups spread across it.
+    /// Span the window; the packed row sits centred inside it.
     #[default]
     Full,
     /// Huddled at the left edge.

@@ -27,8 +27,8 @@ mod modes;
 mod side;
 
 pub(crate) use geometry::{
-    CARD_MARGIN, HUD_SIZE, RibbonMetrics, card_rect, hud_rect, left_stack, next_strip_width,
-    ribbon_metrics, status_band_height, strip_span,
+    CARD_MARGIN, HUD_SIZE, RIBBON_LABEL_PAD, RibbonMetrics, card_rect, hud_rect, left_stack,
+    next_strip_width, ribbon_metrics, status_band_height, strip_span,
 };
 #[cfg(test)]
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
@@ -557,7 +557,7 @@ impl Layout {
     /// starts under the row rather than under the height of another density.
     #[must_use]
     pub fn toolbar_band_h(&self) -> f32 {
-        ribbon_metrics(self.density, self.toolbar_h).band
+        ribbon_metrics(self.density, self.toolbar_h, 0.0).band
     }
 
     /// Height the tool-options strip adds under the ribbon, or nothing.

@@ -26,8 +26,25 @@ pub(crate) struct RibbonMetrics {
     pub(crate) band: f32,
 }
 
+impl RibbonMetrics {
+    /// The same geometry with every cell at the width the row measured.
+    ///
+    /// The labels density derives that width from its widest caption; the
+    /// toolbar stores it for the frame and hands it back here so the measuring
+    /// pass and the drawn row use one number.
+    pub(crate) fn with_cell_width(self, width: f32) -> Self {
+        Self {
+            cell: egui::vec2(width.max(1.0), self.cell.y),
+            ..self
+        }
+    }
+}
+
 /// The frame's padding above and below a ribbon row.
 const RIBBON_FRAME_PAD: f32 = 16.0;
+
+/// Space either side of a ribbon caption inside its cell.
+pub(crate) const RIBBON_LABEL_PAD: f32 = 4.0;
 
 /// The geometry one density gives the ribbon.
 ///
@@ -36,11 +53,20 @@ const RIBBON_FRAME_PAD: f32 = 16.0;
 /// and `Compact` trims the band to its smaller hit boxes. The band never drops
 /// below its own cell plus the frame, so no density can reserve less room than
 /// it draws into.
-pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32) -> RibbonMetrics {
+///
+/// `widest_label` is the width of the widest caption in the mode being drawn,
+/// measured by the caller. `Labels` makes every cell that wide, so one long
+/// command does not squeeze its neighbours and a row of short names does not
+/// leave a pale strip inside each cell. `Icons` and `Compact` keep their fixed
+/// hit boxes and read the argument as zero.
+pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32, widest_label: f32) -> RibbonMetrics {
     let metrics = match density {
         Density::Labels => RibbonMetrics {
             icon: 16.0,
-            cell: egui::vec2(64.0, 40.0),
+            cell: egui::vec2(
+                (widest_label + 2.0 * RIBBON_LABEL_PAD).max(16.0 + 2.0 * RIBBON_LABEL_PAD),
+                40.0,
+            ),
             label: Some(10.0),
             band: toolbar_h + 6.0,
         },
@@ -225,9 +251,9 @@ mod tests {
 
     #[test]
     fn the_three_densities_draw_three_bands_and_three_cells() {
-        let labels = ribbon_metrics(Density::Labels, 50.0);
-        let icons = ribbon_metrics(Density::Icons, 50.0);
-        let compact = ribbon_metrics(Density::Compact, 50.0);
+        let labels = ribbon_metrics(Density::Labels, 50.0, 56.0);
+        let icons = ribbon_metrics(Density::Icons, 50.0, 0.0);
+        let compact = ribbon_metrics(Density::Compact, 50.0, 0.0);
         assert_eq!(
             (labels.band, icons.band, compact.band),
             (56.0, 50.0, 40.0),
@@ -251,10 +277,36 @@ mod tests {
     }
 
     #[test]
+    fn the_labels_cell_is_as_wide_as_its_widest_caption() {
+        let narrow = ribbon_metrics(Density::Labels, 50.0, 30.0);
+        let wide = ribbon_metrics(Density::Labels, 50.0, 90.0);
+        assert_eq!(
+            wide.cell.x - narrow.cell.x,
+            60.0,
+            "the cell width ignored the caption it has to hold"
+        );
+        assert_eq!(
+            narrow.cell.x,
+            30.0 + 2.0 * RIBBON_LABEL_PAD,
+            "the cell does not keep one label pad either side"
+        );
+        assert_eq!(
+            ribbon_metrics(Density::Icons, 50.0, 90.0).cell.x,
+            30.0,
+            "Icons took a caption width it never draws"
+        );
+        assert_eq!(
+            ribbon_metrics(Density::Compact, 50.0, 90.0).cell.x,
+            24.0,
+            "Compact took a caption width it never draws"
+        );
+    }
+
+    #[test]
     fn no_density_reserves_a_band_shorter_than_its_cell() {
         for base in [40.0, 50.0, 80.0] {
             for density in [Density::Labels, Density::Icons, Density::Compact] {
-                let metrics = ribbon_metrics(density, base);
+                let metrics = ribbon_metrics(density, base, 56.0);
                 assert!(
                     metrics.band >= metrics.cell.y + RIBBON_FRAME_PAD,
                     "{density:?} at {base} draws a {} cell into a {} band",

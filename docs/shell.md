@@ -267,13 +267,17 @@ bug, because it makes a set of several objects impossible.
 
 `Layout` is data: toolbar width (full, left, centred, strip), density (labels,
 icons, compact), both side widths and whether each is collapsed, and the bottom
-margin. Density is geometry, not a look: `Labels` draws a 64 × 40 cell with the
-icon at its top and a two-line label tucked under it in a 56 px band, `Icons`
-keeps the 30 × 28 cell and a 50 px band with the name in the tooltip, and
-`Compact` shrinks both to 24 × 22 in a 40 px band. The band that is drawn, the
-stage top and `Layout::visible_rect` all read the same height, so the canvas
-starts under whichever row the user chose. The console geometry follows V5 with
-a larger type scale: a 12 px outer margin,
+margin. Density is geometry, not a look: `Labels` draws 40-point cells as wide
+as the widest caption of the mode being shown, with the icon at the top and a
+two-line label tucked under it in a 56 px band; `Icons` keeps the 30 × 28 cell
+and a 50 px band with the name in the tooltip, and `Compact` shrinks both to
+24 × 22 in a 40 px band. The band that is drawn, the stage top and
+`Layout::visible_rect` all read the same height, so the canvas starts under
+whichever row the user chose. `Centred` hugs that row, `Full` spans the window
+but keeps the row packed at one pitch and gives the spare width to the two
+margins, and `Left` leaves it at the left margin; only a row wider than the
+window scrolls. The console geometry follows V5 with a larger type scale: a
+12 px outer margin,
 12 px gutters, a 44 px top bar, a 50 px toolbar, 430 px on the left and 400 px on
 the right. Panels size to their content and stop at the gaps; an overflowing list
 scrolls instead of covering its neighbour. The left column has one anchor: the

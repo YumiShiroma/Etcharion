@@ -343,15 +343,10 @@ impl Shell {
         // screen; the width preference only caps a long ribbon, and a row that
         // cannot fit is clamped to the window and scrolled by the row itself.
         let (content, padding) = self.ribbon_measurement(ctx, screen);
-        let cap = match layout.toolbar_width {
-            ToolbarWidth::Full | ToolbarWidth::Strip => f32::INFINITY,
-            ToolbarWidth::Left | ToolbarWidth::Centered => 980.0,
-        };
         let (toolbar_x, toolbar_width) = crate::chrome::toolbar::band_span(
             screen,
             content,
             padding,
-            cap,
             outer,
             layout.toolbar_width,
         );

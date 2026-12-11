@@ -7,7 +7,7 @@
 //! a width the way a text-sized button could between languages.
 
 use crate::icons::{self, Icon};
-use crate::layout::RibbonMetrics;
+use crate::layout::{RIBBON_LABEL_PAD as LABEL_PAD, RibbonMetrics};
 use crate::*;
 
 /// Corner radius of a ribbon cell.
@@ -24,8 +24,6 @@ const ICON_PAD: f32 = 1.0;
 /// the ink gap is the two to three points a ribbon caption wants. A positive
 /// gap here read as five or six points on screen.
 const LABEL_GAP: f32 = -1.0;
-/// Space either side of a wrapped label.
-const LABEL_PAD: f32 = 4.0;
 /// Rows a label may take before it is elided.
 const LABEL_ROWS: usize = 2;
 /// The caption must tuck under the icon box, not float below it.
@@ -217,7 +215,7 @@ mod tests {
 
     #[test]
     fn the_labels_cell_is_the_icon_plus_two_caption_rows() {
-        let metrics = crate::layout::ribbon_metrics(crate::Density::Labels, 50.0);
+        let metrics = crate::layout::ribbon_metrics(crate::Density::Labels, 50.0, 56.0);
         let galley = laid_out("Extract netlist", metrics.cell.x - 2.0 * LABEL_PAD);
         let rows_height: f32 = galley.rows.iter().map(|row| row.rect().height()).sum();
         let label_top = ICON_PAD + metrics.icon + LABEL_GAP;
