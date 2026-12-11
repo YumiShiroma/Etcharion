@@ -385,6 +385,18 @@ pub(crate) fn armed_action(action: RibbonAction, armed: Option<Armed>) -> bool {
     }
 }
 
+/// The width a placement allows a ribbon band to take.
+///
+/// Only `Left` has a cap: the band hugs the row wherever the row is, so a cap
+/// that bites makes the band narrower than what it draws and the row takes the
+/// scroll fallback for no reason. The 980-point cap is kept for `Left` alone.
+pub(crate) fn width_cap(placement: ToolbarWidth) -> f32 {
+    match placement {
+        ToolbarWidth::Left => 980.0,
+        _ => f32::INFINITY,
+    }
+}
+
 /// The left edge and width of a ribbon band that hugs `content`.
 ///
 /// `content` is the row the current mode measured, `pad` the frame's padding on
@@ -634,6 +646,91 @@ mod tests {
                 "an empty mode draws no band"
             );
         }
+    }
+
+    #[test]
+    fn only_the_left_placement_caps_a_long_band() {
+        assert_eq!(width_cap(ToolbarWidth::Left), 980.0);
+        for placement in [
+            ToolbarWidth::Full,
+            ToolbarWidth::Centered,
+            ToolbarWidth::Strip,
+        ] {
+            assert!(
+                width_cap(placement).is_infinite(),
+                "{placement:?} caps a band that hugs its row"
+            );
+        }
+        // A row past the old 980-point cap keeps a band of its own width
+        // instead of drawing a scrollbar at 1920.
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
+        let content = 1200.0;
+        let (x, band) = band_span(
+            screen,
+            content,
+            2.0 * FRAME_PAD,
+            width_cap(ToolbarWidth::Centered),
+            layout::CHROME_MARGIN,
+            ToolbarWidth::Centered,
+        );
+        assert!((band - (content + 2.0 * FRAME_PAD)).abs() <= 0.5);
+        assert!(
+            ((x + band * 0.5) - screen.center().x).abs() <= 1.0,
+            "the uncapped band left the middle"
+        );
+    }
+
+    #[test]
+    fn a_centred_band_is_the_row_it_draws_at_1920() {
+        egui::__run_test_ctx(|ctx| {
+            let layout = Layout::default();
+            let screen =
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
+            let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
+            for mode in Mode::ALL {
+                let entries = ribbon::actions_for(&layout, mode);
+                let inset = if mode == Mode::Dfm {
+                    2.0 * DFM_EDGE_PAD
+                } else {
+                    0.0
+                };
+                for density in [Density::Labels, Density::Icons, Density::Compact] {
+                    let metrics = layout::ribbon_metrics(density, layout.toolbar_h);
+                    let content = measured_row(
+                        ctx,
+                        &format!("centred-{mode:?}-{density:?}"),
+                        1920.0,
+                        |ui| {
+                            ribbon_row(ui, &entries, 0.0, |ui, _| {
+                                ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
+                            })
+                        },
+                    );
+                    let pad = 2.0 * FRAME_PAD + inset;
+                    let (_, band) = band_span(
+                        screen,
+                        content,
+                        pad,
+                        width_cap(ToolbarWidth::Centered),
+                        layout::CHROME_MARGIN,
+                        ToolbarWidth::Centered,
+                    );
+                    assert!(
+                        (band - (content + pad)).abs() <= 0.5,
+                        "{mode:?} at {density:?} drew {band}, not its {} content",
+                        content + pad
+                    );
+                    assert!(
+                        band <= available + 0.5,
+                        "{mode:?} at {density:?} does not fit 1920: {band} > {available}"
+                    );
+                    assert!(
+                        content <= band - 2.0 * FRAME_PAD + 0.5,
+                        "{mode:?} at {density:?} would scroll: {content} in {band}"
+                    );
+                }
+            }
+        });
     }
 
     #[test]

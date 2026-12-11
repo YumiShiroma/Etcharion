@@ -66,10 +66,10 @@ pass by adding its buttons to an empty left-to-right child — never with
 `ui.horizontal`, which starts at the width it is offered and reports that back;
 that measurement made the band span the window with the buttons huddled at the
 left. The band is the measured row plus the panel frame's 8-point padding on
-each side, capped by the placement preference and clamped to the window less its
-12-point margin, and its left edge is `screen centre − width / 2`. A short
-ribbon is therefore compact and centred; a crowded one fills the width and stops
-there. A row that still does not fit scrolls horizontally, and DFM folds the tail
+each side, clamped to the window less its 12-point margin, and its left edge is
+`screen centre − width / 2`; only `Left` caps the band at 980 points. A short
+ribbon is therefore compact and centred; a long one still hugs its row and does
+not scroll while it fits. A row that still does not fit scrolls horizontally, and DFM folds the tail
 into **More** when its full row cannot fit. A mode with no entries draws no band
 at all.
 
