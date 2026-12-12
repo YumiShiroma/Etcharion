@@ -7,11 +7,11 @@ reproduced after the table.
 
 | Component | Where it comes from | Licence | Copyright |
 |---|---|---|---|
-| Etcharion program and source | this repository | GPL-3.0-or-later | Copyright (C) 2026 Etcharion contributors |
+| Etcharion program and source | this repository | GPL-3.0-or-later | Copyright (C) 2026 Etcharion |
 | Symbols Nerd Font subset | `crates/ui/assets/SymbolsNerdFont-Regular.ttf` | MIT | Copyright (c) 2014 Ryan L McIntyre |
 | Noto Sans Mono subset (`SymbolsPlane`) | `crates/ui/assets/SymbolsPlane-Regular.ttf` | SIL Open Font License 1.1 | Copyright 2022 The Noto Project Authors |
-| Icon pack | `crates/ui/assets/icons/*.svg` | GPL-3.0-or-later | Copyright (C) 2026 Etcharion contributors |
-| Logo and wordmark | `design/logo/*.svg`, `design/logo/icons/*` | GPL-3.0-or-later | Copyright (C) 2026 Etcharion contributors |
+| Icon pack | `crates/ui/assets/icons/*.svg` | GPL-3.0-or-later | Copyright (C) 2026 Etcharion |
+| Logo and wordmark | `design/logo/*.svg`, `design/logo/icons/*` | GPL-3.0-or-later | Copyright (C) 2026 Etcharion |
 | Ubuntu Light | embedded by egui from `epaint_default_fonts` | Ubuntu Font Licence 1.0 | Copyright 2011 Canonical Ltd. |
 | Hack Regular | embedded by egui from `epaint_default_fonts` | MIT; Bitstream Vera Licence for the derived glyphs | Copyright (c) 2018 Source Foundry Authors; Copyright (c) 2003 Bitstream, Inc. |
 | Noto Emoji Regular | embedded by egui from `epaint_default_fonts` | SIL Open Font License 1.1 | Copyright 2013 Google Inc. All Rights Reserved. |

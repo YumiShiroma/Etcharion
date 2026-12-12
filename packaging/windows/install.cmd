@@ -24,7 +24,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$s=(New-Object -ComO
 
 reg add "%KEY%" /v DisplayName /t REG_SZ /d "Etcharion @VERSION@" /f >nul
 reg add "%KEY%" /v DisplayVersion /t REG_SZ /d "@VERSION@" /f >nul
-reg add "%KEY%" /v Publisher /t REG_SZ /d "Etcharion contributors" /f >nul
+reg add "%KEY%" /v Publisher /t REG_SZ /d "Etcharion" /f >nul
 reg add "%KEY%" /v InstallLocation /t REG_SZ /d "%DEST%" /f >nul
 reg add "%KEY%" /v DisplayIcon /t REG_SZ /d "%DEST%\Etcharion.exe,0" /f >nul
 reg add "%KEY%" /v UninstallString /t REG_SZ /d "\"%DEST%\uninstall.cmd\"" /f >nul

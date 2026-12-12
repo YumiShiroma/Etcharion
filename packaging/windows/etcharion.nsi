@@ -22,7 +22,7 @@ Unicode true
 !endif
 
 !define APP "Etcharion"
-!define PUBLISHER "Etcharion contributors"
+!define PUBLISHER "Etcharion"
 !define REGKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\Etcharion"
 !define REGAPP "Software\Etcharion"
 
@@ -42,7 +42,7 @@ VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} CAM/DFM workstation"
 VIAddVersionKey "FileVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Etcharion contributors. GPL-3.0-or-later."
+VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Etcharion. GPL-3.0-or-later."
 
 !define MUI_ABORTWARNING
 !insertmacro MUI_PAGE_WELCOME

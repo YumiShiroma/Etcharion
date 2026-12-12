@@ -21,14 +21,14 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName", "Etcharion contributors"
+            VALUE "CompanyName", "Etcharion"
             VALUE "FileDescription", "Etcharion CAM/DFM workstation"
             VALUE "FileVersion", "@VERSION@"
             VALUE "InternalName", "Etcharion"
             VALUE "OriginalFilename", "Etcharion.exe"
             VALUE "ProductName", "Etcharion"
             VALUE "ProductVersion", "@VERSION@"
-            VALUE "LegalCopyright", "Copyright (C) 2026 Etcharion contributors. GPL-3.0-or-later."
+            VALUE "LegalCopyright", "Copyright (C) 2026 Etcharion. GPL-3.0-or-later."
         END
     END
     BLOCK "VarFileInfo"
