@@ -29,6 +29,19 @@ pub(crate) fn width_cap(placement: ToolbarWidth) -> f32 {
     }
 }
 
+/// The width a placement lets the caption measurement use.
+///
+/// `Left` and `Centred` draw one row: the 980-point cap that bounds `Left` is
+/// also the room its cells are measured in, so `Centred` takes the same cell
+/// and the same row and differs only in where the band's left edge sits.
+/// `Full` measures against the whole window, and `Strip` follows it.
+pub(crate) fn cell_cap(placement: ToolbarWidth) -> f32 {
+    match placement {
+        ToolbarWidth::Left | ToolbarWidth::Centered => 980.0,
+        _ => f32::INFINITY,
+    }
+}
+
 /// The left edge and width of a ribbon band that hugs `content`.
 ///
 /// `content` is the row the current mode measured, `pad` the frame's padding on
@@ -336,27 +349,98 @@ mod tests {
     }
 
     #[test]
+    fn a_centred_row_is_the_left_row_moved_to_the_middle() {
+        with_fonts(|ctx| {
+            let layout = Layout::default();
+            let screen =
+                egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
+            let margin = layout::CHROME_MARGIN;
+            let available = 1920.0 - 2.0 * margin;
+            let left_room = available.min(cell_cap(ToolbarWidth::Left)) - 2.0 * FRAME_PAD;
+            let centred_room = available.min(cell_cap(ToolbarWidth::Centered)) - 2.0 * FRAME_PAD;
+            let full_room = available.min(cell_cap(ToolbarWidth::Full)) - 2.0 * FRAME_PAD;
+            for mode in Mode::ALL {
+                for density in [Density::Labels, Density::Icons, Density::Compact] {
+                    let left = cell_of(ctx, &layout, mode, density, left_room);
+                    let centred = cell_of(ctx, &layout, mode, density, centred_room);
+                    assert_eq!(
+                        left, centred,
+                        "{mode:?} at {density:?}: Centred {centred} is not the Left {left} cell"
+                    );
+                    assert!(
+                        cell_of(ctx, &layout, mode, density, full_room) >= centred,
+                        "{mode:?} at {density:?}: Full is narrower than Centred"
+                    );
+                }
+            }
+            // CAM in Labels is the crowded case: Full keeps the measured cell,
+            // Left and Centred share the 980-point one.
+            let left = cell_of(ctx, &layout, Mode::Cam, Density::Labels, left_room);
+            let centred = cell_of(ctx, &layout, Mode::Cam, Density::Labels, centred_room);
+            let full = cell_of(ctx, &layout, Mode::Cam, Density::Labels, full_room);
+            assert!(
+                full > centred,
+                "Full lost its measured cell: {full} vs {centred}"
+            );
+            assert_eq!(left, centred);
+
+            // The two placements share the row, so they share the band width;
+            // only the left edge moves to the middle.
+            let entries = ribbon::actions_for(&layout, Mode::Cam);
+            let metrics =
+                layout::ribbon_metrics(Density::Labels, layout.toolbar_h).with_cell_width(centred);
+            let content = measured_row(ctx, "centred-left-band", 1920.0, |ui| {
+                ribbon_row(ui, &entries, |ui, _| {
+                    ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
+                })
+            });
+            let pad = 2.0 * FRAME_PAD;
+            let (left_x, left_w) = band_span(
+                screen,
+                content,
+                pad,
+                width_cap(ToolbarWidth::Left),
+                margin,
+                ToolbarWidth::Left,
+            );
+            let (centred_x, centred_w) = band_span(
+                screen,
+                content,
+                pad,
+                width_cap(ToolbarWidth::Centered),
+                margin,
+                ToolbarWidth::Centered,
+            );
+            assert!(
+                (left_w - centred_w).abs() <= 0.5,
+                "the bands differ in width"
+            );
+            assert!((left_x - margin).abs() <= 0.5, "Left left its margin");
+            assert!(
+                ((centred_x + centred_w * 0.5) - screen.center().x).abs() <= 1.0,
+                "Centred is not in the middle"
+            );
+            assert!(
+                content + pad <= left_w + 0.5,
+                "the shared row scrolls: {} in {left_w}",
+                content + pad
+            );
+        });
+    }
+
+    #[test]
     fn a_centred_band_is_the_row_it_draws_at_1920() {
         with_fonts(|ctx| {
-            let localizer = Localizer::new("en").expect("the test locale loads");
             let layout = Layout::default();
             let screen =
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
             let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
-            let band_room = available - 2.0 * FRAME_PAD;
+            let band_room = available.min(cell_cap(ToolbarWidth::Centered)) - 2.0 * FRAME_PAD;
             for mode in Mode::ALL {
                 let entries = ribbon::actions_for(&layout, mode);
                 let inset = inset_of(mode);
                 for density in [Density::Labels, Density::Icons, Density::Compact] {
-                    let cell = ribbon_cell_width(
-                        ctx,
-                        &entries,
-                        &localizer,
-                        density,
-                        layout.toolbar_h,
-                        band_room,
-                        inset,
-                    );
+                    let cell = cell_of(ctx, &layout, mode, density, band_room);
                     let metrics =
                         layout::ribbon_metrics(density, layout.toolbar_h).with_cell_width(cell);
                     let content = measured_row(
@@ -602,8 +686,12 @@ mod tests {
         with_fonts(|ctx| {
             let layout = Layout::default();
             let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
-            for placement in [ToolbarWidth::Full, ToolbarWidth::Centered] {
-                let band_room = available.min(width_cap(placement)) - 2.0 * FRAME_PAD;
+            for placement in [
+                ToolbarWidth::Full,
+                ToolbarWidth::Centered,
+                ToolbarWidth::Left,
+            ] {
+                let band_room = available.min(cell_cap(placement)) - 2.0 * FRAME_PAD;
                 for mode in Mode::ALL {
                     let inset = inset_of(mode);
                     let entries = ribbon::actions_for(&layout, mode);
