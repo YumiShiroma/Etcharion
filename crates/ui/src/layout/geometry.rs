@@ -8,16 +8,27 @@ use super::Density;
 /// Smallest height the layer list keeps in a short window.
 pub(crate) const MIN_LAYER_LIST: f32 = 140.0;
 
+/// The three icon steps the interface offers, as a multiplier of the drawn icon
+/// and its cell: Small, Normal and Large.
+pub(crate) const ICON_SCALES: [f32; 3] = [0.8, 1.0, 1.25];
+
+/// The step a layout and a fresh install start on.
+pub(crate) const NORMAL_ICON_SCALE: f32 = ICON_SCALES[1];
+
 /// The icon, cell and band a ribbon density draws.
 ///
 /// The values are the band's own geometry, not a hint: the drawn cell uses
-/// `cell` and `icon`, [`crate::layout::Layout::toolbar_band_h`] uses `band`, and
-/// the stage starts under that band. Keeping the three in one place is what
-/// stops a density from drawing a cell taller than the band it reserved.
+/// `cell`, `icon_top` and `icon`, [`crate::layout::Layout::toolbar_band_h`] uses
+/// `band`, and the stage starts under that band. Keeping the three in one place
+/// is what stops a density from drawing a cell taller than the band it reserved.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub(crate) struct RibbonMetrics {
     /// Side of the square the icon is fitted to.
     pub(crate) icon: f32,
+    /// Top of the icon box, from the cell's top edge. Zero centres the icon.
+    pub(crate) icon_top: f32,
+    /// Top of the two-line caption area, from the cell's top edge.
+    pub(crate) caption_top: f32,
     /// Width and height of one click target.
     pub(crate) cell: egui::Vec2,
     /// Point size of the visible label; `None` keeps the label in the tooltip.
@@ -26,15 +37,41 @@ pub(crate) struct RibbonMetrics {
     pub(crate) band: f32,
 }
 
-/// The three icon steps the interface offers, as a multiplier of the drawn icon
-/// and its cell: Small, Normal and Large.
-pub(crate) const ICON_SCALES: [f32; 3] = [0.8, 1.0, 1.25];
-
-/// The step a layout and a fresh install start on.
-pub(crate) const NORMAL_ICON_SCALE: f32 = ICON_SCALES[1];
-
 /// The frame's padding above and below a ribbon row.
 const RIBBON_FRAME_PAD: f32 = 16.0;
+
+/// Space between a Labels cell's top edge and its icon box, at Normal.
+///
+/// One point, not four: the icon's artwork already keeps about two points
+/// inside its square, so a larger pad reads as air above the picture.
+const ICON_PAD: f32 = 1.0;
+
+/// Where the caption area starts relative to the icon box's bottom, at Normal.
+///
+/// The artwork keeps about two points inside the icon square and the first text
+/// row carries an ascender, so the box starts one point inside the icon box:
+/// the ink gap is the two to three points a ribbon caption wants. A positive
+/// gap here read as five or six points on screen.
+const LABEL_GAP: f32 = -1.0;
+
+/// Height the two ten-point caption rows take.
+///
+/// The label keeps its face and size at every icon step, so this part of a
+/// Labels cell is a floor the step cannot shrink: a smaller cell would clip the
+/// first or the second row.
+const LABEL_BLOCK: f32 = 23.0;
+
+/// A Labels cell's height at Normal.
+const LABEL_CELL_H: f32 = 40.0;
+
+/// Points a Labels band adds over the stored base toolbar height at Normal.
+const LABEL_BAND_EXTRA: f32 = 6.0;
+
+/// Compact trims this many points from the stored base band at Normal.
+const COMPACT_BAND_TRIM: f32 = 10.0;
+
+/// The caption must tuck under the icon box, not float below it.
+const _: () = assert!(LABEL_GAP <= 1.0);
 
 /// Space either side of a caption inside its Labels cell.
 ///
@@ -63,33 +100,56 @@ impl RibbonMetrics {
 ///
 /// `toolbar_h` is the stored base height: `Icons` draws it as it is, `Labels`
 /// adds the two-line label row under the icon (six points over the base band),
-/// and `Compact` trims the band to its smaller hit boxes. The band never drops
-/// below its own cell plus the frame, so no density can reserve less room than
-/// it draws into. `Labels` gives only the floor of its cell width here: the
-/// drawn width is the mode's widest caption plus [`RIBBON_LABEL_PAD`] twice,
-/// measured by the toolbar and applied with [`RibbonMetrics::with_cell_width`].
-pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32) -> RibbonMetrics {
+/// and `Compact` trims the band to its smaller hit boxes. `icon_scale` is one
+/// of [`ICON_SCALES`] and multiplies the icon, the cell, the caption's top
+/// offset and the band; the label's font size does not move, so a Labels cell
+/// keeps room for its two rows. The band never drops below its own cell plus
+/// the frame, so no density can reserve less room than it draws into. `Labels`
+/// gives only the floor of its cell width here: the drawn width is the mode's
+/// widest caption plus [`RIBBON_LABEL_PAD`] twice, measured by the toolbar and
+/// applied with [`RibbonMetrics::with_cell_width`].
+pub(crate) fn ribbon_metrics(density: Density, toolbar_h: f32, icon_scale: f32) -> RibbonMetrics {
+    let scale = if icon_scale.is_finite() {
+        icon_scale.clamp(ICON_SCALES[0], ICON_SCALES[2])
+    } else {
+        NORMAL_ICON_SCALE
+    };
     let metrics = match density {
-        Density::Labels => RibbonMetrics {
-            icon: 16.0,
-            // The floor the measured width never goes below: the icon and the
-            // caption pad. `ribbon_cell_width` widens it to the mode's widest
-            // caption, capped by the room the row actually has.
-            cell: egui::vec2(16.0 + 2.0 * RIBBON_LABEL_PAD, 40.0),
-            label: Some(10.0),
-            band: toolbar_h + 6.0,
-        },
+        Density::Labels => {
+            let icon = 16.0 * scale;
+            let icon_top = ICON_PAD * scale;
+            let caption_top = icon_top + icon + LABEL_GAP * scale;
+            RibbonMetrics {
+                icon,
+                icon_top,
+                caption_top,
+                // The floor the measured width never goes below: the icon and
+                // the caption pad. `ribbon_cell_width` widens it to the mode's
+                // widest caption, capped by the room the row actually has. The
+                // height is scaled, but never under the two caption rows.
+                cell: egui::vec2(
+                    icon + 2.0 * RIBBON_LABEL_PAD,
+                    (LABEL_CELL_H * scale).max(caption_top + LABEL_BLOCK),
+                ),
+                label: Some(10.0),
+                band: (toolbar_h + LABEL_BAND_EXTRA) * scale,
+            }
+        }
         Density::Icons => RibbonMetrics {
-            icon: 17.0,
-            cell: egui::vec2(30.0, 28.0),
+            icon: 17.0 * scale,
+            icon_top: 0.0,
+            caption_top: 0.0,
+            cell: egui::vec2(30.0 * scale, 28.0 * scale),
             label: None,
-            band: toolbar_h,
+            band: toolbar_h * scale,
         },
         Density::Compact => RibbonMetrics {
-            icon: 13.0,
-            cell: egui::vec2(24.0, 22.0),
+            icon: 13.0 * scale,
+            icon_top: 0.0,
+            caption_top: 0.0,
+            cell: egui::vec2(24.0 * scale, 22.0 * scale),
             label: None,
-            band: (toolbar_h - 10.0).max(1.0),
+            band: (toolbar_h - COMPACT_BAND_TRIM).max(1.0) * scale,
         },
     };
     RibbonMetrics {
@@ -260,9 +320,9 @@ mod tests {
 
     #[test]
     fn the_three_densities_draw_three_bands_and_three_cells() {
-        let labels = ribbon_metrics(Density::Labels, 50.0);
-        let icons = ribbon_metrics(Density::Icons, 50.0);
-        let compact = ribbon_metrics(Density::Compact, 50.0);
+        let labels = ribbon_metrics(Density::Labels, 50.0, NORMAL_ICON_SCALE);
+        let icons = ribbon_metrics(Density::Icons, 50.0, NORMAL_ICON_SCALE);
+        let compact = ribbon_metrics(Density::Compact, 50.0, NORMAL_ICON_SCALE);
         assert_eq!(
             (labels.band, icons.band, compact.band),
             (56.0, 50.0, 40.0),
@@ -293,18 +353,18 @@ mod tests {
 
     #[test]
     fn only_the_labels_cell_takes_the_measured_caption_width() {
-        let labels = ribbon_metrics(Density::Labels, 50.0).with_cell_width(88.0);
+        let labels = ribbon_metrics(Density::Labels, 50.0, NORMAL_ICON_SCALE).with_cell_width(88.0);
         assert_eq!(labels.cell, egui::vec2(88.0, 40.0));
         assert_eq!(labels.band, 56.0, "the width moved the band");
         assert_eq!(
-            ribbon_metrics(Density::Icons, 50.0)
+            ribbon_metrics(Density::Icons, 50.0, NORMAL_ICON_SCALE)
                 .with_cell_width(88.0)
                 .cell,
             egui::vec2(30.0, 28.0),
             "Icons took a caption width it never draws"
         );
         assert_eq!(
-            ribbon_metrics(Density::Compact, 50.0)
+            ribbon_metrics(Density::Compact, 50.0, NORMAL_ICON_SCALE)
                 .with_cell_width(88.0)
                 .cell,
             egui::vec2(24.0, 22.0),
@@ -316,14 +376,78 @@ mod tests {
     fn no_density_reserves_a_band_shorter_than_its_cell() {
         for base in [40.0, 50.0, 80.0] {
             for density in [Density::Labels, Density::Icons, Density::Compact] {
-                let metrics = ribbon_metrics(density, base);
-                assert!(
-                    metrics.band >= metrics.cell.y + RIBBON_FRAME_PAD,
-                    "{density:?} at {base} draws a {} cell into a {} band",
-                    metrics.cell.y,
-                    metrics.band
-                );
+                for scale in ICON_SCALES {
+                    let metrics = ribbon_metrics(density, base, scale);
+                    assert!(
+                        metrics.band >= metrics.cell.y + RIBBON_FRAME_PAD,
+                        "{density:?} at {base} x{scale} draws a {} cell into a {} band",
+                        metrics.cell.y,
+                        metrics.band
+                    );
+                }
             }
+        }
+    }
+
+    #[test]
+    fn the_icon_step_scales_the_cell_and_the_band() {
+        let at = |scale: f32| ribbon_metrics(Density::Labels, 50.0, scale);
+        let (small, normal, large) = (at(0.8), at(1.0), at(1.25));
+        // The icon, the caption's top offset and the band follow the step.
+        assert!(
+            (small.icon - 12.8).abs() < 0.01,
+            "Small icon {}",
+            small.icon
+        );
+        assert!((normal.icon - 16.0).abs() < 0.01);
+        assert!(
+            (large.icon - 20.0).abs() < 0.01,
+            "Large icon {}",
+            large.icon
+        );
+        assert!((small.caption_top - 12.8).abs() < 0.01);
+        assert!((normal.caption_top - 16.0).abs() < 0.01);
+        assert!((large.caption_top - 20.0).abs() < 0.01);
+        // The cell shrinks with the icon but keeps room for two 10-point rows,
+        // and the band is the scaled base or the cell plus its frame.
+        assert!(
+            (small.cell.y - 35.8).abs() < 0.01,
+            "Small cell {}",
+            small.cell.y
+        );
+        assert!((normal.cell.y - 40.0).abs() < 0.01);
+        assert!((large.cell.y - 50.0).abs() < 0.01);
+        assert!(
+            (small.band - (small.cell.y + RIBBON_FRAME_PAD)).abs() < 0.01,
+            "Small band {} does not hold its cell",
+            small.band
+        );
+        assert!(
+            (normal.band - 56.0).abs() < 0.01,
+            "Normal band {}",
+            normal.band
+        );
+        assert!(
+            (large.band - 70.0).abs() < 0.01,
+            "Large band {}",
+            large.band
+        );
+
+        // Icons and Compact multiply their cell and base band whole.
+        let icons_large = ribbon_metrics(Density::Icons, 50.0, 1.25);
+        assert_eq!(icons_large.icon, 21.25);
+        assert_eq!(icons_large.cell, egui::vec2(37.5, 35.0));
+        assert_eq!(icons_large.band, 62.5);
+        let compact_small = ribbon_metrics(Density::Compact, 50.0, 0.8);
+        assert!((compact_small.cell.y - 17.6).abs() < 0.01);
+        assert!(
+            (compact_small.band - (compact_small.cell.y + RIBBON_FRAME_PAD)).abs() < 0.01,
+            "Compact Small band {} does not hold its cell",
+            compact_small.band
+        );
+        // A label keeps its face and size at every step.
+        for metrics in [small, normal, large] {
+            assert_eq!(metrics.label, Some(10.0));
         }
     }
 
@@ -342,6 +466,25 @@ mod tests {
         );
         assert_eq!(tops[0] - tops[1], 6.0, "Labels did not add its label row");
         assert_eq!(tops[1] - tops[2], 10.0, "Compact did not trim its band");
+
+        // The icon step moves the same edge: a larger band starts the stage
+        // lower, and `visible_rect` reads the one band the ribbon draws.
+        layout.density = Density::Labels;
+        let normal = layout.visible_rect(screen).min.y;
+        layout.icon_scale = 0.8;
+        let small = layout.visible_rect(screen).min.y;
+        layout.icon_scale = 1.25;
+        let large = layout.visible_rect(screen).min.y;
+        assert!(
+            (normal - small - 4.2).abs() < 0.01,
+            "Small moved the stage by {}, not 4.2",
+            normal - small
+        );
+        assert!(
+            (large - normal - 14.0).abs() < 0.01,
+            "Large moved the stage by {}, not 14",
+            large - normal
+        );
     }
 
     #[test]

@@ -12,22 +12,8 @@ use crate::*;
 
 /// Corner radius of a ribbon cell.
 const CORNER: u8 = 5;
-/// Space between the cell top and the icon box.
-///
-/// One point, not four: the icon's artwork already keeps about two points
-/// inside its square, so a larger pad reads as air above the picture.
-const ICON_PAD: f32 = 1.0;
-/// Where the label box starts relative to the icon box's bottom.
-///
-/// The artwork keeps about two points inside the icon square and the first text
-/// row carries an ascender, so the box starts one point inside the icon box:
-/// the ink gap is the two to three points a ribbon caption wants. A positive
-/// gap here read as five or six points on screen.
-const LABEL_GAP: f32 = -1.0;
 /// Rows a label may take before it is elided.
 const LABEL_ROWS: usize = 2;
-/// The caption must tuck under the icon box, not float below it.
-const _: () = assert!(LABEL_GAP <= 1.0);
 
 /// The state a cell paints besides its icon and name.
 #[derive(Copy, Clone, Debug)]
@@ -90,7 +76,10 @@ pub(crate) fn cell(
     }
     let icon_size = egui::Vec2::splat(metrics.icon);
     let icon_centre = match metrics.label {
-        Some(_) => egui::pos2(rect.center().x, rect.top() + ICON_PAD + metrics.icon * 0.5),
+        Some(_) => egui::pos2(
+            rect.center().x,
+            rect.top() + metrics.icon_top + metrics.icon * 0.5,
+        ),
         None => rect.center(),
     };
     let icon_rect = egui::Rect::from_center_size(icon_centre, icon_size);
@@ -104,7 +93,7 @@ pub(crate) fn cell(
         let galley = painter.layout_job(job);
         let pos = egui::pos2(
             rect.center().x,
-            caption_top(rect, icon_rect.max.y, galley.size().y),
+            caption_top(rect, rect.top() + metrics.caption_top, galley.size().y),
         );
         painter.with_clip_rect(rect).galley(pos, galley, tint);
     }
@@ -121,10 +110,9 @@ pub(crate) fn cell(
 /// The block is centred in the two rows the cell reserves for it, so a one-line
 /// name sits in the middle of the same space a two-line name fills: the row
 /// reads as buttons of one height, not tall and short ones.
-fn caption_top(rect: egui::Rect, icon_bottom: f32, height: f32) -> f32 {
-    let top = icon_bottom + LABEL_GAP;
-    let area = (rect.bottom() - top).max(0.0);
-    top + ((area - height) * 0.5).max(0.0)
+fn caption_top(rect: egui::Rect, area_top: f32, height: f32) -> f32 {
+    let area = (rect.bottom() - area_top).max(0.0);
+    area_top + ((area - height) * 0.5).max(0.0)
 }
 
 /// A label wrapped to the cell and elided after [`LABEL_ROWS`] rows.
@@ -234,17 +222,17 @@ mod tests {
 
     #[test]
     fn the_labels_cell_holds_two_caption_rows_at_the_measured_width() {
-        let metrics =
-            crate::layout::ribbon_metrics(crate::Density::Labels, 50.0).with_cell_width(88.0);
+        let metrics = crate::layout::ribbon_metrics(
+            crate::Density::Labels,
+            50.0,
+            crate::layout::NORMAL_ICON_SCALE,
+        )
+        .with_cell_width(88.0);
         let galley = laid_out("Oversize / Undersize", metrics.cell.x - 2.0 * LABEL_PAD);
         assert_eq!(rows(&galley).len(), 2, "the long caption did not wrap");
         let rows_height: f32 = galley.rows.iter().map(|row| row.rect().height()).sum();
-        let icon_bottom = ICON_PAD + metrics.icon;
-        let top = caption_top(
-            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), metrics.cell),
-            icon_bottom,
-            galley.size().y,
-        );
+        let cell = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), metrics.cell);
+        let top = caption_top(cell, metrics.caption_top, galley.size().y);
         let bottom = top + rows_height;
         assert!(
             bottom <= metrics.cell.y,
@@ -261,16 +249,16 @@ mod tests {
     #[test]
     fn a_one_line_caption_is_centred_in_the_two_line_block() {
         let cell = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(88.0, 40.0));
-        let icon_bottom = ICON_PAD + 16.0;
-        let area = cell.bottom() - (icon_bottom + LABEL_GAP);
-        let one = caption_top(cell, icon_bottom, 11.0);
-        let two = caption_top(cell, icon_bottom, 22.0);
+        let area_top = 16.0;
+        let area = cell.bottom() - area_top;
+        let one = caption_top(cell, area_top, 11.0);
+        let two = caption_top(cell, area_top, 22.0);
         assert!(
-            (one - (icon_bottom + LABEL_GAP + (area - 11.0) * 0.5)).abs() <= 0.01,
+            (one - (area_top + (area - 11.0) * 0.5)).abs() <= 0.01,
             "a one-line caption is not centred in the block"
         );
         assert!(
-            (two - (icon_bottom + LABEL_GAP + (area - 22.0) * 0.5)).abs() <= 0.01,
+            (two - (area_top + (area - 22.0) * 0.5)).abs() <= 0.01,
             "a two-line caption is not centred in the block"
         );
         assert!(one > two, "the one-line caption did not move down");
@@ -280,9 +268,31 @@ mod tests {
         );
         // A caption taller than the block starts at the block's top instead of
         // climbing into the icon.
+        assert_eq!(caption_top(cell, area_top, area + 4.0), area_top);
+    }
+
+    #[test]
+    fn a_small_label_cell_still_holds_its_two_caption_rows() {
+        let metrics = crate::layout::ribbon_metrics(
+            crate::Density::Labels,
+            50.0,
+            crate::layout::ICON_SCALES[0],
+        );
+        let galley = laid_out("Oversize / Undersize", metrics.cell.x - 2.0 * LABEL_PAD);
+        assert_eq!(rows(&galley).len(), 2, "the long caption did not wrap");
+        let cell = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), metrics.cell);
+        let top = caption_top(cell, metrics.caption_top, galley.size().y);
+        assert!(
+            top + galley.size().y <= metrics.cell.y + 0.01,
+            "Small clips the caption: {} + {} > {}",
+            top,
+            galley.size().y,
+            metrics.cell.y
+        );
         assert_eq!(
-            caption_top(cell, icon_bottom, area + 4.0),
-            icon_bottom + LABEL_GAP
+            metrics.label,
+            Some(10.0),
+            "the caption's font size moved with the icon"
         );
     }
 }

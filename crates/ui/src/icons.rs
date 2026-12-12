@@ -34,10 +34,11 @@ const VERSION: u64 = 1;
 
 /// Side of the square each pack drawing is rasterised to.
 ///
-/// The largest use is a 24-point toolbar glyph at one-and-a-half scale; 96
-/// leaves room for a high-DPI screen while keeping the whole pack to a few
-/// hundred kilobytes of texture.
-const RASTER: u32 = 96;
+/// The largest use is the ribbon's Large icon step: a 17-point glyph times 1.25
+/// is 21.25 points, and at a 4x display with the interface at its 1.4 ceiling
+/// that is 119 device pixels. 128 leaves the Large picture native at that
+/// extreme while keeping one packed texture per icon small.
+const RASTER: u32 = 128;
 
 /// Declares the pack: one line per icon, and the four lists that have to agree
 /// about it - the enum, the order, the file name and the bundled bytes - are

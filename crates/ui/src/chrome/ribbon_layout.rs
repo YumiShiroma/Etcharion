@@ -256,7 +256,7 @@ mod tests {
             ctx,
             &entries,
             &localizer,
-            layout::ribbon_metrics(density, layout.toolbar_h),
+            layout::ribbon_metrics(density, layout.toolbar_h, layout.icon_scale),
             band_room,
             inset_of(mode),
             placement,
@@ -423,7 +423,8 @@ mod tests {
             // only the left edge moves to the middle.
             let entries = ribbon::actions_for(&layout, Mode::Cam);
             let metrics =
-                layout::ribbon_metrics(Density::Labels, layout.toolbar_h).with_cell_width(centred);
+                layout::ribbon_metrics(Density::Labels, layout.toolbar_h, layout.icon_scale)
+                    .with_cell_width(centred);
             let content = measured_row(ctx, "centred-left-band", 1920.0, |ui| {
                 ribbon_row(ui, &entries, |ui, _| {
                     ui.add(egui::Button::new("x").frame(false).min_size(metrics.cell));
@@ -471,7 +472,8 @@ mod tests {
                         ToolbarWidth::Centered,
                     );
                     let metrics =
-                        layout::ribbon_metrics(density, layout.toolbar_h).with_cell_width(cell);
+                        layout::ribbon_metrics(density, layout.toolbar_h, layout.icon_scale)
+                            .with_cell_width(cell);
                     let content = measured_row(
                         ctx,
                         &format!("centred-{mode:?}-{density:?}"),
@@ -524,14 +526,15 @@ mod tests {
             });
             let band_room = 1920.0 - 2.0 * layout::CHROME_MARGIN - 2.0 * FRAME_PAD;
             let metrics =
-                layout::ribbon_metrics(layout.density, layout.toolbar_h).with_cell_width(cell_of(
-                    ctx,
-                    &layout,
-                    Mode::Cam,
-                    layout.density,
-                    band_room,
-                    ToolbarWidth::Full,
-                ));
+                layout::ribbon_metrics(layout.density, layout.toolbar_h, layout.icon_scale)
+                    .with_cell_width(cell_of(
+                        ctx,
+                        &layout,
+                        Mode::Cam,
+                        layout.density,
+                        band_room,
+                        ToolbarWidth::Full,
+                    ));
             let band = 1920.0 - 2.0 * layout::CHROME_MARGIN - 2.0 * FRAME_PAD;
             let content = measured_row(ctx, "pitch-content", 1920.0, |ui| {
                 ribbon_row(ui, &entries, |ui, _| {
@@ -631,15 +634,16 @@ mod tests {
                 let entries = ribbon::actions_for(&layout, mode);
                 let inset = inset_of(mode);
                 for density in [Density::Labels, Density::Icons, Density::Compact] {
-                    let metrics = layout::ribbon_metrics(density, layout.toolbar_h)
-                        .with_cell_width(cell_of(
-                            ctx,
-                            &layout,
-                            mode,
-                            density,
-                            band_room,
-                            ToolbarWidth::Full,
-                        ));
+                    let metrics =
+                        layout::ribbon_metrics(density, layout.toolbar_h, layout.icon_scale)
+                            .with_cell_width(cell_of(
+                                ctx,
+                                &layout,
+                                mode,
+                                density,
+                                band_room,
+                                ToolbarWidth::Full,
+                            ));
                     let width =
                         measured_row(ctx, &format!("dense-{mode:?}-{density:?}"), 1920.0, |ui| {
                             ribbon_row(ui, &entries, |ui, _| {
@@ -650,6 +654,57 @@ mod tests {
                         width + inset + 2.0 * FRAME_PAD <= available + 0.5,
                         "{mode:?} at {density:?} measured {width}, past {available}"
                     );
+                }
+            }
+        });
+    }
+
+    #[test]
+    fn every_density_and_icon_step_fits_1920_or_takes_the_scroll() {
+        with_fonts(|ctx| {
+            let layout = Layout::default();
+            let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
+            let inner = available - 2.0 * FRAME_PAD;
+            for mode in Mode::ALL {
+                let entries = ribbon::actions_for(&layout, mode);
+                let inset = inset_of(mode);
+                for density in [Density::Labels, Density::Icons, Density::Compact] {
+                    for step in layout::ICON_SCALES {
+                        let mut probe = layout.clone();
+                        probe.icon_scale = step;
+                        let metrics =
+                            layout::ribbon_metrics(density, probe.toolbar_h, step).with_cell_width(
+                                cell_of(ctx, &probe, mode, density, inner, ToolbarWidth::Full),
+                            );
+                        let content = measured_row(
+                            ctx,
+                            &format!("scaled-{mode:?}-{density:?}-{step}"),
+                            1920.0,
+                            |ui| {
+                                ribbon_row(ui, &entries, |ui, _| {
+                                    ui.add(
+                                        egui::Button::new("x").frame(false).min_size(metrics.cell),
+                                    );
+                                })
+                            },
+                        );
+                        let drawn = content + inset + 2.0 * FRAME_PAD;
+                        // The row either fits the 1920 band or is wider than the
+                        // band's inner width, which is the branch `toolbar_body`
+                        // draws in a scroll area. Neither path clips a cell.
+                        assert!(
+                            drawn <= available + 0.5 || content + inset > inner + 0.5,
+                            "{mode:?} at {density:?} x{step} needs {drawn} of \
+                             {available} and is not wider than the scroll room"
+                        );
+                        assert!(
+                            metrics.band >= metrics.cell.y,
+                            "{mode:?} at {density:?} x{step} draws a {} cell into a {} band",
+                            metrics.cell.y,
+                            metrics.band
+                        );
+                        assert!(content > 0.0, "{mode:?} at {density:?} x{step} is empty");
+                    }
                 }
             }
         });
@@ -868,8 +923,12 @@ mod tests {
                         cell >= 24.0,
                         "{mode:?} at {placement:?} shrank below its icon"
                     );
-                    let metrics = layout::ribbon_metrics(Density::Labels, layout.toolbar_h)
-                        .with_cell_width(cell);
+                    let metrics = layout::ribbon_metrics(
+                        Density::Labels,
+                        layout.toolbar_h,
+                        layout.icon_scale,
+                    )
+                    .with_cell_width(cell);
                     let content = measured_row(
                         ctx,
                         &format!("crowded-{mode:?}-{placement:?}"),

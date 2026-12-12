@@ -73,8 +73,12 @@ impl Shell {
     /// widest caption before the row was sized; the height and label size are
     /// the density's own.
     fn ribbon_metrics(&self) -> layout::RibbonMetrics {
-        layout::ribbon_metrics(self.layout.density, self.layout.toolbar_h)
-            .with_cell_width(self.ui.ribbon_cell_w)
+        layout::ribbon_metrics(
+            self.layout.density,
+            self.layout.toolbar_h,
+            self.layout.icon_scale,
+        )
+        .with_cell_width(self.ui.ribbon_cell_w)
     }
 
     /// The common arrangement, drawn in order with the separators it stores.
@@ -291,7 +295,11 @@ impl Shell {
             ctx,
             &entries,
             &self.localizer,
-            layout::ribbon_metrics(self.layout.density, self.layout.toolbar_h),
+            layout::ribbon_metrics(
+                self.layout.density,
+                self.layout.toolbar_h,
+                self.layout.icon_scale,
+            ),
             band_room,
             inset,
             self.layout.toolbar_width,

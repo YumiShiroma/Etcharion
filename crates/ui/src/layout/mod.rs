@@ -572,7 +572,7 @@ impl Layout {
     /// starts under the row rather than under the height of another density.
     #[must_use]
     pub fn toolbar_band_h(&self) -> f32 {
-        ribbon_metrics(self.density, self.toolbar_h).band
+        ribbon_metrics(self.density, self.toolbar_h, self.icon_scale).band
     }
 
     /// Height the tool-options strip adds under the ribbon, or nothing.

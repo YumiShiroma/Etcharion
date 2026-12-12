@@ -54,7 +54,7 @@ preview, a README or drawings for a newer build without effect.
   apply: 4 096 entries, 256 MiB per entry, 1 GiB in total and a 200:1
   decompression ratio. See [security-queue.md](security-queue.md).
 - Every drawing the manifest names is parsed with `resvg` and rasterised once
-  to a 96 × 96 square, scaled to fit and centred. The textures are kept for
+  to a 128 × 128 square, scaled to fit and centred. The textures are kept for
   the life of the read, so a frame costs no parsing.
 - A key the build does not have is ignored and keeps its built-in drawing.
 - A drawing that cannot be parsed, is over 256 KiB, or has no `icons/<key>.svg`
