@@ -17,44 +17,23 @@ pub(crate) const DFM_EDGE_PAD: f32 = 6.0;
 /// The panel frame's inner margin, mirrored here to size the panel.
 pub(crate) const FRAME_PAD: f32 = 8.0;
 
-/// The width a placement allows a ribbon band to take.
+/// The floor a `Left` or `Centred` cell never goes below, in points.
 ///
-/// Only `Left` has a cap: the band hugs the row wherever the row is, so a cap
-/// that bites makes the band narrower than what it draws and the row takes the
-/// scroll fallback for no reason. The 980-point cap is kept for `Left` alone.
-pub(crate) fn width_cap(placement: ToolbarWidth) -> f32 {
-    match placement {
-        ToolbarWidth::Left => 980.0,
-        _ => f32::INFINITY,
-    }
-}
-
-/// The width a placement lets the caption measurement use.
-///
-/// `Left` and `Centred` draw one row: the 980-point cap that bounds `Left` is
-/// also the room its cells are measured in, so `Centred` takes the same cell
-/// and the same row and differs only in where the band's left edge sits.
-/// `Full` measures against the whole window, and `Strip` follows it.
-pub(crate) fn cell_cap(placement: ToolbarWidth) -> f32 {
-    match placement {
-        ToolbarWidth::Left | ToolbarWidth::Centered => 980.0,
-        _ => f32::INFINITY,
-    }
-}
+/// Two lines of the 10-point face and the icon fit in 44; a narrower cell
+/// saved nothing and only cut words.
+const WORD_CELL_FLOOR: f32 = 44.0;
 
 /// The left edge and width of a ribbon band that hugs `content`.
 ///
 /// `content` is the row the current mode measured, `pad` the frame's padding on
-/// both sides together, `cap` the width the placement preference allows and
-/// `margin` the window's own edge. The band is never wider than the window; a
-/// row that does not fit is clamped here and scrolled by the caller instead of
-/// growing past the screen. No content means no band: the width is zero and the
-/// caller draws no frame.
+/// both sides together and `margin` the window's own edge. The band is never
+/// wider than the window; a row that does not fit is clamped here and scrolled
+/// by the caller instead of growing past the screen. No content means no band:
+/// the width is zero and the caller draws no frame.
 pub(crate) fn band_span(
     screen: egui::Rect,
     content: f32,
     pad: f32,
-    cap: f32,
     margin: f32,
     placement: ToolbarWidth,
 ) -> (f32, f32) {
@@ -66,7 +45,7 @@ pub(crate) fn band_span(
         // Full is the whole run between the margins; the row starts at the
         // left edge instead of floating in the middle.
         ToolbarWidth::Full => available,
-        _ => (content + pad).min(cap).clamp(1.0, available),
+        _ => (content + pad).clamp(1.0, available),
     };
     let x = match placement {
         ToolbarWidth::Full | ToolbarWidth::Left => screen.min.x + margin,
@@ -111,33 +90,66 @@ fn widest_label(
     widest
 }
 
+/// The width of the widest whole word the mode draws, in points.
+///
+/// A caption is wrapped at its spaces, so a cell as wide as its widest word
+/// never breaks inside one: `Oversize /` / `Undersize…` rather than `Oversi` /
+/// `ze /…`. Measured with the same face and size the cell paints.
+fn widest_word(
+    ctx: &egui::Context,
+    entries: &[RibbonEntry],
+    localizer: &Localizer,
+    font: egui::FontId,
+) -> f32 {
+    let mut widest = 0.0_f32;
+    for action in entries.iter().filter_map(|entry| entry.action()) {
+        let label = localizer.tr(action.label_key());
+        for word in label.split_whitespace() {
+            let width = ctx
+                .fonts_mut(|fonts| {
+                    fonts
+                        .layout_no_wrap(word.to_owned(), font.clone(), egui::Color32::WHITE)
+                        .size()
+                        .x
+                })
+                .ceil();
+            widest = widest.max(width);
+        }
+    }
+    widest
+}
+
 /// The width one cell takes in the mode and density being drawn.
 ///
-/// `Labels` asks for the widest caption plus [`layout::RIBBON_LABEL_PAD`] on
-/// each side. When `room` cannot hold that many cells, the width shrinks to
-/// what fits and the captions wrap into their two rows; below the icon's own
-/// width the row is left wider than the window and the scroll area takes over.
-/// `Icons` and `Compact` keep their fixed hit boxes.
+/// `Full` asks for the widest caption plus [`layout::RIBBON_LABEL_PAD`] on each
+/// side. `Left` and `Centred` ask for the widest whole *word* instead, so their
+/// cells wrap at spaces and never inside one, and never go below 44 points.
+/// When `room` cannot hold that many cells, the width shrinks to what fits and
+/// the captions wrap into their two rows; below the floor the row is left wider
+/// than the window and the scroll area takes over. `Icons` and `Compact` keep
+/// their fixed hit boxes.
 pub(crate) fn ribbon_cell_width(
     ctx: &egui::Context,
     entries: &[RibbonEntry],
     localizer: &Localizer,
-    density: Density,
-    toolbar_h: f32,
+    base: layout::RibbonMetrics,
     room: f32,
     inset: f32,
+    placement: ToolbarWidth,
 ) -> f32 {
-    let base = layout::ribbon_metrics(density, toolbar_h);
     let Some(label_size) = base.label else {
         return base.cell.x;
     };
-    let widest = widest_label(
-        ctx,
-        entries,
-        localizer,
-        egui::FontId::proportional(label_size),
-    );
-    let natural = widest + 2.0 * layout::RIBBON_LABEL_PAD;
+    let font = egui::FontId::proportional(label_size);
+    // `Full` keeps the measured caption; the two hugging placements take the
+    // widest word, which is what lets them wrap without cutting one.
+    let (widest, floor) = match placement {
+        ToolbarWidth::Left | ToolbarWidth::Centered => {
+            (widest_word(ctx, entries, localizer, font), WORD_CELL_FLOOR)
+        }
+        _ => (widest_label(ctx, entries, localizer, font), base.cell.x),
+    };
+    let natural = (widest + 2.0 * layout::RIBBON_LABEL_PAD).max(floor);
     let actions = entries
         .iter()
         .filter(|entry| entry.action().is_some())
@@ -153,7 +165,7 @@ pub(crate) fn ribbon_cell_width(
         });
     });
     let fit = ((room - inset - fixed) / actions as f32).floor().max(0.0);
-    natural.min(fit).max(base.cell.x)
+    natural.min(fit).max(floor)
 }
 
 /// Draws the stored entries in order, a separator for each one the list holds.
@@ -236,6 +248,7 @@ mod tests {
         mode: Mode,
         density: Density,
         band_room: f32,
+        placement: ToolbarWidth,
     ) -> f32 {
         let localizer = Localizer::new("en").expect("the test locale loads");
         let entries = ribbon::actions_for(layout, mode);
@@ -243,10 +256,10 @@ mod tests {
             ctx,
             &entries,
             &localizer,
-            density,
-            layout.toolbar_h,
+            layout::ribbon_metrics(density, layout.toolbar_h),
             band_room,
             inset_of(mode),
+            placement,
         )
     }
 
@@ -277,7 +290,6 @@ mod tests {
                     screen,
                     content,
                     16.0,
-                    f32::INFINITY,
                     layout::CHROME_MARGIN,
                     ToolbarWidth::Centered,
                 );
@@ -294,7 +306,6 @@ mod tests {
                 screen,
                 width + 400.0,
                 16.0,
-                f32::INFINITY,
                 layout::CHROME_MARGIN,
                 ToolbarWidth::Centered,
             );
@@ -305,7 +316,6 @@ mod tests {
                     screen,
                     0.0,
                     16.0,
-                    f32::INFINITY,
                     layout::CHROME_MARGIN,
                     ToolbarWidth::Centered,
                 )
@@ -317,35 +327,39 @@ mod tests {
     }
 
     #[test]
-    fn only_the_left_placement_caps_a_long_band() {
-        assert_eq!(width_cap(ToolbarWidth::Left), 980.0);
+    fn a_hugging_band_is_as_wide_as_its_row_with_no_cap() {
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
+        // A row wider than the old 980-point cap keeps its own width: that cap
+        // was what squeezed the Left cells to 38 points.
+        let content = 1200.0;
         for placement in [
-            ToolbarWidth::Full,
+            ToolbarWidth::Left,
             ToolbarWidth::Centered,
             ToolbarWidth::Strip,
         ] {
-            assert!(
-                width_cap(placement).is_infinite(),
-                "{placement:?} caps a band that hugs its row"
+            let (x, band) = band_span(
+                screen,
+                content,
+                2.0 * FRAME_PAD,
+                layout::CHROME_MARGIN,
+                placement,
             );
+            assert!(
+                (band - (content + 2.0 * FRAME_PAD)).abs() <= 0.5,
+                "{placement:?} capped its band"
+            );
+            if placement == ToolbarWidth::Left {
+                assert!(
+                    (x - layout::CHROME_MARGIN).abs() <= 0.5,
+                    "Left left its margin"
+                );
+            } else {
+                assert!(
+                    ((x + band * 0.5) - screen.center().x).abs() <= 1.0,
+                    "{placement:?} is not in the middle"
+                );
+            }
         }
-        // A row past the old 980-point cap keeps a band of its own width
-        // instead of drawing a scrollbar at 1920.
-        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
-        let content = 1200.0;
-        let (x, band) = band_span(
-            screen,
-            content,
-            2.0 * FRAME_PAD,
-            width_cap(ToolbarWidth::Centered),
-            layout::CHROME_MARGIN,
-            ToolbarWidth::Centered,
-        );
-        assert!((band - (content + 2.0 * FRAME_PAD)).abs() <= 0.5);
-        assert!(
-            ((x + band * 0.5) - screen.center().x).abs() <= 1.0,
-            "the uncapped band left the middle"
-        );
     }
 
     #[test]
@@ -356,32 +370,53 @@ mod tests {
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
             let margin = layout::CHROME_MARGIN;
             let available = 1920.0 - 2.0 * margin;
-            let left_room = available.min(cell_cap(ToolbarWidth::Left)) - 2.0 * FRAME_PAD;
-            let centred_room = available.min(cell_cap(ToolbarWidth::Centered)) - 2.0 * FRAME_PAD;
-            let full_room = available.min(cell_cap(ToolbarWidth::Full)) - 2.0 * FRAME_PAD;
+            let room = available - 2.0 * FRAME_PAD;
             for mode in Mode::ALL {
                 for density in [Density::Labels, Density::Icons, Density::Compact] {
-                    let left = cell_of(ctx, &layout, mode, density, left_room);
-                    let centred = cell_of(ctx, &layout, mode, density, centred_room);
+                    let left = cell_of(ctx, &layout, mode, density, room, ToolbarWidth::Left);
+                    let centred =
+                        cell_of(ctx, &layout, mode, density, room, ToolbarWidth::Centered);
                     assert_eq!(
                         left, centred,
                         "{mode:?} at {density:?}: Centred {centred} is not the Left {left} cell"
                     );
                     assert!(
-                        cell_of(ctx, &layout, mode, density, full_room) >= centred,
+                        cell_of(ctx, &layout, mode, density, room, ToolbarWidth::Full) >= centred,
                         "{mode:?} at {density:?}: Full is narrower than Centred"
                     );
                 }
             }
             // CAM in Labels is the crowded case: Full keeps the measured cell,
-            // Left and Centred share the 980-point one.
-            let left = cell_of(ctx, &layout, Mode::Cam, Density::Labels, left_room);
-            let centred = cell_of(ctx, &layout, Mode::Cam, Density::Labels, centred_room);
-            let full = cell_of(ctx, &layout, Mode::Cam, Density::Labels, full_room);
+            // Left and Centred share the widest-word cell.
+            let left = cell_of(
+                ctx,
+                &layout,
+                Mode::Cam,
+                Density::Labels,
+                room,
+                ToolbarWidth::Left,
+            );
+            let centred = cell_of(
+                ctx,
+                &layout,
+                Mode::Cam,
+                Density::Labels,
+                room,
+                ToolbarWidth::Centered,
+            );
+            let full = cell_of(
+                ctx,
+                &layout,
+                Mode::Cam,
+                Density::Labels,
+                room,
+                ToolbarWidth::Full,
+            );
             assert!(
                 full > centred,
                 "Full lost its measured cell: {full} vs {centred}"
             );
+            assert!(centred >= 44.0, "the word cell fell below its floor");
             assert_eq!(left, centred);
 
             // The two placements share the row, so they share the band width;
@@ -395,22 +430,9 @@ mod tests {
                 })
             });
             let pad = 2.0 * FRAME_PAD;
-            let (left_x, left_w) = band_span(
-                screen,
-                content,
-                pad,
-                width_cap(ToolbarWidth::Left),
-                margin,
-                ToolbarWidth::Left,
-            );
-            let (centred_x, centred_w) = band_span(
-                screen,
-                content,
-                pad,
-                width_cap(ToolbarWidth::Centered),
-                margin,
-                ToolbarWidth::Centered,
-            );
+            let (left_x, left_w) = band_span(screen, content, pad, margin, ToolbarWidth::Left);
+            let (centred_x, centred_w) =
+                band_span(screen, content, pad, margin, ToolbarWidth::Centered);
             assert!(
                 (left_w - centred_w).abs() <= 0.5,
                 "the bands differ in width"
@@ -435,12 +457,19 @@ mod tests {
             let screen =
                 egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1920.0, 1080.0));
             let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
-            let band_room = available.min(cell_cap(ToolbarWidth::Centered)) - 2.0 * FRAME_PAD;
+            let band_room = available - 2.0 * FRAME_PAD;
             for mode in Mode::ALL {
                 let entries = ribbon::actions_for(&layout, mode);
                 let inset = inset_of(mode);
                 for density in [Density::Labels, Density::Icons, Density::Compact] {
-                    let cell = cell_of(ctx, &layout, mode, density, band_room);
+                    let cell = cell_of(
+                        ctx,
+                        &layout,
+                        mode,
+                        density,
+                        band_room,
+                        ToolbarWidth::Centered,
+                    );
                     let metrics =
                         layout::ribbon_metrics(density, layout.toolbar_h).with_cell_width(cell);
                     let content = measured_row(
@@ -458,7 +487,6 @@ mod tests {
                         screen,
                         content,
                         pad,
-                        width_cap(ToolbarWidth::Centered),
                         layout::CHROME_MARGIN,
                         ToolbarWidth::Centered,
                     );
@@ -495,8 +523,15 @@ mod tests {
                 ui.separator();
             });
             let band_room = 1920.0 - 2.0 * layout::CHROME_MARGIN - 2.0 * FRAME_PAD;
-            let metrics = layout::ribbon_metrics(layout.density, layout.toolbar_h)
-                .with_cell_width(cell_of(ctx, &layout, Mode::Cam, layout.density, band_room));
+            let metrics =
+                layout::ribbon_metrics(layout.density, layout.toolbar_h).with_cell_width(cell_of(
+                    ctx,
+                    &layout,
+                    Mode::Cam,
+                    layout.density,
+                    band_room,
+                    ToolbarWidth::Full,
+                ));
             let band = 1920.0 - 2.0 * layout::CHROME_MARGIN - 2.0 * FRAME_PAD;
             let content = measured_row(ctx, "pitch-content", 1920.0, |ui| {
                 ribbon_row(ui, &entries, |ui, _| {
@@ -548,36 +583,15 @@ mod tests {
         let margin = layout::CHROME_MARGIN;
         let available = screen.width() - margin * 2.0;
 
-        let (x, width) = band_span(
-            screen,
-            188.0,
-            16.0,
-            f32::INFINITY,
-            margin,
-            ToolbarWidth::Full,
-        );
+        let (x, width) = band_span(screen, 188.0, 16.0, margin, ToolbarWidth::Full);
         assert!((width - available).abs() <= 0.5, "Full spans the window");
         assert!((x - margin).abs() <= 0.5, "Full starts at the left margin");
 
-        let (x, width) = band_span(
-            screen,
-            188.0,
-            16.0,
-            f32::INFINITY,
-            margin,
-            ToolbarWidth::Left,
-        );
+        let (x, width) = band_span(screen, 188.0, 16.0, margin, ToolbarWidth::Left);
         assert!((width - 204.0).abs() <= 0.5, "Left hugs the row");
         assert!((x - margin).abs() <= 0.5, "Left sits at the left margin");
 
-        let (x, width) = band_span(
-            screen,
-            188.0,
-            16.0,
-            f32::INFINITY,
-            margin,
-            ToolbarWidth::Centered,
-        );
+        let (x, width) = band_span(screen, 188.0, 16.0, margin, ToolbarWidth::Centered);
         assert!(
             ((x + width * 0.5) - screen.center().x).abs() <= 1.0,
             "Centered keeps the row in the middle"
@@ -618,7 +632,14 @@ mod tests {
                 let inset = inset_of(mode);
                 for density in [Density::Labels, Density::Icons, Density::Compact] {
                     let metrics = layout::ribbon_metrics(density, layout.toolbar_h)
-                        .with_cell_width(cell_of(ctx, &layout, mode, density, band_room));
+                        .with_cell_width(cell_of(
+                            ctx,
+                            &layout,
+                            mode,
+                            density,
+                            band_room,
+                            ToolbarWidth::Full,
+                        ));
                     let width =
                         measured_row(ctx, &format!("dense-{mode:?}-{density:?}"), 1920.0, |ui| {
                             ribbon_row(ui, &entries, |ui, _| {
@@ -661,22 +682,169 @@ mod tests {
                     .fold(0.0_f32, f32::max);
                 assert!(widest > 0.0, "{mode:?} measured no caption at all");
                 let room = 4_000.0;
-                let cell = cell_of(ctx, &layout, mode, Density::Labels, room);
+                let cell = cell_of(
+                    ctx,
+                    &layout,
+                    mode,
+                    Density::Labels,
+                    room,
+                    ToolbarWidth::Full,
+                );
                 assert_eq!(
                     cell,
                     widest + 2.0 * layout::RIBBON_LABEL_PAD,
                     "{mode:?} did not take its widest caption plus the pad"
                 );
                 assert_eq!(
-                    cell_of(ctx, &layout, mode, Density::Icons, room),
+                    cell_of(ctx, &layout, mode, Density::Icons, room, ToolbarWidth::Full),
                     30.0,
                     "{mode:?} moved the Icons cell"
                 );
                 assert_eq!(
-                    cell_of(ctx, &layout, mode, Density::Compact, room),
+                    cell_of(
+                        ctx,
+                        &layout,
+                        mode,
+                        Density::Compact,
+                        room,
+                        ToolbarWidth::Full
+                    ),
                     24.0,
                     "{mode:?} moved the Compact cell"
                 );
+            }
+        });
+    }
+
+    #[test]
+    fn a_left_cell_is_the_widest_word_plus_its_pad() {
+        with_fonts(|ctx| {
+            let localizer = Localizer::new("en").expect("the test locale loads");
+            let layout = Layout::default();
+            for mode in Mode::ALL {
+                let entries = ribbon::actions_for(&layout, mode);
+                let widest = entries
+                    .iter()
+                    .filter_map(|entry| entry.action())
+                    .flat_map(|action| {
+                        let label = localizer.tr(action.label_key());
+                        label
+                            .split_whitespace()
+                            .map(|word| word.to_owned())
+                            .collect::<Vec<_>>()
+                    })
+                    .map(|word| {
+                        ctx.fonts_mut(|fonts| {
+                            fonts
+                                .layout_no_wrap(
+                                    word,
+                                    egui::FontId::proportional(10.0),
+                                    egui::Color32::WHITE,
+                                )
+                                .size()
+                                .x
+                        })
+                        .ceil()
+                    })
+                    .fold(0.0_f32, f32::max);
+                let expected = (widest + 2.0 * layout::RIBBON_LABEL_PAD).max(44.0);
+                let cell = cell_of(
+                    ctx,
+                    &layout,
+                    mode,
+                    Density::Labels,
+                    4_000.0,
+                    ToolbarWidth::Left,
+                );
+                assert_eq!(cell, expected, "{mode:?} did not take its widest word");
+                assert!(cell >= 44.0, "{mode:?} fell below the 44-point floor");
+                assert_eq!(
+                    cell_of(
+                        ctx,
+                        &layout,
+                        mode,
+                        Density::Labels,
+                        4_000.0,
+                        ToolbarWidth::Centered
+                    ),
+                    cell,
+                    "{mode:?}: Centred and Left disagree"
+                );
+            }
+        });
+    }
+
+    #[test]
+    fn no_caption_breaks_inside_a_word_at_the_left_width() {
+        with_fonts(|ctx| {
+            let localizer = Localizer::new("en").expect("the test locale loads");
+            let layout = Layout::default();
+            let available = 1920.0 - 2.0 * layout::CHROME_MARGIN;
+            let room = available - 2.0 * FRAME_PAD;
+            for mode in Mode::ALL {
+                let cell = cell_of(
+                    ctx,
+                    &layout,
+                    mode,
+                    Density::Labels,
+                    room,
+                    ToolbarWidth::Centered,
+                );
+                let entries = ribbon::actions_for(&layout, mode);
+                for action in entries.iter().filter_map(|entry| entry.action()) {
+                    let label = localizer.tr(action.label_key());
+                    let job = crate::chrome::ribbon_cell::label_job(
+                        &label,
+                        10.0,
+                        egui::Color32::WHITE,
+                        cell - 2.0 * layout::RIBBON_LABEL_PAD,
+                    );
+                    let galley = ctx.fonts_mut(|fonts| fonts.layout_job(job));
+                    let rows: Vec<String> = galley
+                        .rows
+                        .iter()
+                        .map(|row| {
+                            row.row
+                                .glyphs
+                                .iter()
+                                .map(|glyph| glyph.chr)
+                                .collect::<String>()
+                                .trim()
+                                .to_owned()
+                        })
+                        .collect();
+                    assert!(
+                        rows.len() <= 2,
+                        "{mode:?}: {label:?} took {} rows",
+                        rows.len()
+                    );
+                    // Every row must consume whole words of the caption and end
+                    // where a space is: a row boundary inside a word is the
+                    // `Oversi` / `ze /…` defect.
+                    let mut rest = label.as_str();
+                    for (index, row) in rows.iter().enumerate() {
+                        let last = index + 1 == rows.len();
+                        let body = if last && galley.elided {
+                            row.trim_end_matches('…').trim()
+                        } else {
+                            row.as_str()
+                        };
+                        assert!(
+                            rest.starts_with(body),
+                            "{mode:?}: {label:?} row {body:?} is not the next words"
+                        );
+                        let after = &rest[body.len()..];
+                        assert!(
+                            after.is_empty() || after.starts_with(' '),
+                            "{mode:?}: {label:?} broke inside {body:?}: {rows:?}"
+                        );
+                        rest = after.trim_start();
+                    }
+                    assert!(
+                        galley.elided || rest.is_empty(),
+                        "{mode:?}: {label:?} lost a word: {rows:?}"
+                    );
+                }
             }
         });
     }
@@ -691,11 +859,11 @@ mod tests {
                 ToolbarWidth::Centered,
                 ToolbarWidth::Left,
             ] {
-                let band_room = available.min(cell_cap(placement)) - 2.0 * FRAME_PAD;
+                let band_room = available - 2.0 * FRAME_PAD;
                 for mode in Mode::ALL {
                     let inset = inset_of(mode);
                     let entries = ribbon::actions_for(&layout, mode);
-                    let cell = cell_of(ctx, &layout, mode, Density::Labels, band_room);
+                    let cell = cell_of(ctx, &layout, mode, Density::Labels, band_room, placement);
                     assert!(
                         cell >= 24.0,
                         "{mode:?} at {placement:?} shrank below its icon"

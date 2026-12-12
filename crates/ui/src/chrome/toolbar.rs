@@ -284,18 +284,17 @@ impl Shell {
         // cell that widened on its own caption would break the single pitch.
         // The room is the band this placement can draw, so the cells wrap
         // inside it instead of asking for a scrollbar; `Left` and `Centred`
-        // share one room so they draw the same row.
-        let band_room =
-            (available.min(cell_cap(self.layout.toolbar_width)) - 2.0 * FRAME_PAD).max(1.0);
+        // share one rule, the widest word, so they draw the same row.
+        let band_room = (available - 2.0 * FRAME_PAD).max(1.0);
         let entries = ribbon::actions_for(&self.layout, self.mode);
         self.ui.ribbon_cell_w = ribbon_cell_width(
             ctx,
             &entries,
             &self.localizer,
-            self.layout.density,
-            self.layout.toolbar_h,
+            layout::ribbon_metrics(self.layout.density, self.layout.toolbar_h),
             band_room,
             inset,
+            self.layout.toolbar_width,
         );
         let full = measured_row(ctx, "ribbon-measure", screen.width().max(1200.0), |ui| {
             self.ribbon_icons(ui, false)
@@ -404,8 +403,8 @@ pub(crate) fn armed_action(action: RibbonAction, armed: Option<Armed>) -> bool {
 }
 
 pub(crate) use super::ribbon_layout::{
-    DFM_EDGE_PAD, FRAME_PAD, band_span, cell_cap, full_row_leading, measured_row,
-    ribbon_cell_width, ribbon_row, width_cap,
+    DFM_EDGE_PAD, FRAME_PAD, band_span, full_row_leading, measured_row, ribbon_cell_width,
+    ribbon_row,
 };
 
 impl Tool {

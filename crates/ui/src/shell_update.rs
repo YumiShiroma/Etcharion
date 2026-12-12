@@ -339,16 +339,14 @@ impl Shell {
         let outer = layout::CHROME_MARGIN;
         let gap = layout::CHROME_GAP;
         let panel_frame = self.panel_frame();
-        // The band is the current mode's row plus its padding, centred on the
-        // screen; only `Left` caps a long ribbon, and a row that cannot fit is
-        // clamped to the window and scrolled by the row itself.
+        // The band is the current mode's row plus its padding, placed by the
+        // width preference; a row that cannot fit is clamped to the window and
+        // scrolled by the row itself.
         let (content, padding) = self.ribbon_measurement(ctx, screen);
-        let cap = crate::chrome::toolbar::width_cap(layout.toolbar_width);
         let (toolbar_x, toolbar_width) = crate::chrome::toolbar::band_span(
             screen,
             content,
             padding,
-            cap,
             outer,
             layout.toolbar_width,
         );

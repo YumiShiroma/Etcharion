@@ -133,7 +133,12 @@ fn caption_top(rect: egui::Rect, icon_bottom: f32, height: f32) -> f32 {
 /// `Extract` / `netlist` rather than `Extract netli` / `st`. A single word
 /// wider than the cell is truncated with `…` on the second row instead of
 /// running past the cell, which is why the overflow character is set.
-fn label_job(text: &str, size: f32, colour: egui::Color32, width: f32) -> egui::text::LayoutJob {
+pub(crate) fn label_job(
+    text: &str,
+    size: f32,
+    colour: egui::Color32,
+    width: f32,
+) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.append(
         text,

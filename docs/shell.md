@@ -276,19 +276,20 @@ width for the whole row, narrowed to the room the band can hold so a long row
 wraps its captions (two rows, then an ellipsis) instead of scrolling; the icon
 stays at the top and the caption block is centred in the two rows under it, so a
 one-line name sits in the middle of the same space a two-line name fills, in a
-56 px band. `Full` measures the cell against the whole window and spans it;
-`Left` and `Centred` measure against the 980-point band, so the two draw the
-same row and differ only in its left edge — the margin or the middle — while
-the band itself stays as wide as that row. `Strip` follows the full-window
-measurement and hugs the row. `Icons` keeps the 30 × 28 cell and a 50 px band
-with the name in the tooltip, and `Compact` shrinks both to 24 × 22 in a 40 px
-band. The band that is drawn, the stage top and `Layout::visible_rect` all read
-the same height, so the canvas starts under whichever row the user chose. `Full`
-spans the window but keeps the row packed at the standard pitch and gives the
-spare width to the two equal margins, so widening the window never opens a gap
-between groups. A row that cannot fit scrolls horizontally, and DFM folds the
-tail into **More** when its full row cannot fit. A mode with no entries draws no
-band at all.
+56 px band. `Full` measures the cell against the widest caption of the mode;
+`Left` and `Centred` measure the widest whole word instead, so their cells wrap
+at spaces and never inside one, and never go below 44 points. The two draw the
+same row and differ only in its left edge — the margin or the middle — and
+their band stays exactly as wide as that row, with no cap. `Strip` follows the
+full-window caption measurement and hugs the row. `Icons` keeps the 30 × 28 cell
+and a 50 px band with the name in the tooltip, and `Compact` shrinks both to
+24 × 22 in a 40 px band. The band that is drawn, the stage top and
+`Layout::visible_rect` all read the same height, so the canvas starts under
+whichever row the user chose. `Full` spans the window but keeps the row packed
+at the standard pitch and gives the spare width to the two equal margins, so
+widening the window never opens a gap between groups. A row that cannot fit
+scrolls horizontally, and DFM folds the tail into **More** when its full row
+cannot fit. A mode with no entries draws no band at all.
 
 The console geometry follows V5 with a larger type scale: a 12 px outer margin,
 12 px gutters, a 44 px top bar, a 50 px toolbar, 430 px on the left and 400 px on
