@@ -303,3 +303,30 @@ fn a_layout_without_canvas_quality_opens_native_and_multisampled() {
     assert!((back.render_scale - 1.0).abs() < f32::EPSILON);
     assert_eq!(back.msaa_samples, 4);
 }
+
+#[test]
+fn the_icon_step_defaults_to_normal_and_clamps_to_its_range() {
+    let mut json = serde_json::to_value(Layout::default()).unwrap();
+    json.as_object_mut().unwrap().remove("icon_scale");
+    let back: Layout = serde_json::from_value(json).unwrap();
+    assert!(
+        (back.icon_scale - 1.0).abs() < f32::EPSILON,
+        "a layout without the step did not open on Normal"
+    );
+
+    let dir = tempfile::tempdir().unwrap();
+    for (stored, expected) in [(0.1_f32, ICON_SCALES[0]), (9.0, ICON_SCALES[2])] {
+        let layout = Layout {
+            icon_scale: stored,
+            ..Layout::default()
+        };
+        let path = dir.path().join(format!("layout-{stored}.json"));
+        layout.save_to(&path).unwrap();
+        let back = Layout::load_from(Some(&path), &Privacy::default());
+        assert!(
+            (back.icon_scale - expected).abs() < 0.01,
+            "a stored {stored} opened on {}, not {expected}",
+            back.icon_scale
+        );
+    }
+}

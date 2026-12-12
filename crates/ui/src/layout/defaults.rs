@@ -11,6 +11,7 @@ impl Default for Layout {
         Self {
             toolbar_width: ToolbarWidth::Full,
             density: Density::Labels,
+            icon_scale: default_icon_scale(),
             topbar_h: default_topbar_h(),
             toolbar_h: default_toolbar_h(),
             left: Side {

@@ -27,8 +27,9 @@ mod modes;
 mod side;
 
 pub(crate) use geometry::{
-    CARD_MARGIN, HUD_SIZE, RIBBON_LABEL_PAD, RibbonMetrics, card_rect, hud_rect, left_stack,
-    next_strip_width, ribbon_metrics, status_band_height, strip_span,
+    CARD_MARGIN, HUD_SIZE, ICON_SCALES, NORMAL_ICON_SCALE, RIBBON_LABEL_PAD, RibbonMetrics,
+    card_rect, hud_rect, left_stack, next_strip_width, ribbon_metrics, status_band_height,
+    strip_span,
 };
 #[cfg(test)]
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
@@ -75,6 +76,13 @@ pub struct Layout {
     /// Toolbar density.
     #[serde(default)]
     pub density: Density,
+    /// Multiplier of the ribbon icon and its cell: 0.8, 1.0 or 1.25.
+    ///
+    /// The step is stored as its number so a hand-written value still opens;
+    /// the geometry clamps it to the range the three menu entries offer. The
+    /// label's font size does not scale with it.
+    #[serde(default = "default_icon_scale")]
+    pub icon_scale: f32,
     /// Height of the top bar.
     #[serde(default = "default_topbar_h")]
     pub topbar_h: f32,
@@ -465,6 +473,11 @@ impl Layout {
         layout.autosave_minutes = layout.autosave_minutes.min(120);
         layout.autosave_keep = layout.autosave_keep.clamp(1, 20);
         let scale = layout.ui_scale.clamp(0.8, 1.4);
+        let icon_scale = if layout.icon_scale.is_finite() {
+            layout.icon_scale.clamp(ICON_SCALES[0], ICON_SCALES[2])
+        } else {
+            NORMAL_ICON_SCALE
+        };
         let ratio = layout.panel_ratio_tolerance.clamp(0.0, 100.0);
         let topic = layout
             .preferences_topic
@@ -473,6 +486,7 @@ impl Layout {
             || right != layout.right.width
             || recent != layout.recent_count
             || scale != layout.ui_scale
+            || icon_scale != layout.icon_scale
             || ratio != layout.panel_ratio_tolerance
             || topic != layout.preferences_topic
             || migrated
@@ -484,6 +498,7 @@ impl Layout {
             layout.right.width = right;
             layout.recent_count = recent;
             layout.ui_scale = scale;
+            layout.icon_scale = icon_scale;
             layout.panel_ratio_tolerance = ratio;
             layout.preferences_topic = topic;
             let _ = layout.save_to(path);
@@ -747,6 +762,11 @@ fn default_panel_scene_limit() -> usize {
 
 fn default_ui_scale() -> f32 {
     1.0
+}
+
+/// Serde default for the ribbon icon step: Normal.
+fn default_icon_scale() -> f32 {
+    NORMAL_ICON_SCALE
 }
 
 /// Serde default for the canvas render scale: native pixels.

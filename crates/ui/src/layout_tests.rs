@@ -553,6 +553,7 @@ fn stencil_settings_survive_a_restart() {
 const CLASSIFIED_FIELDS: &[&str] = &[
     "toolbar_width",
     "density",
+    "icon_scale",
     "topbar_h",
     "toolbar_h",
     "left",

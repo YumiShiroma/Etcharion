@@ -20,6 +20,9 @@ pub(super) enum ViewAction {
     DensityLabels,
     DensityIcons,
     DensityCompact,
+    IconSizeSmall,
+    IconSizeNormal,
+    IconSizeLarge,
     Hud,
     Vsync,
     CompositingOver,
@@ -88,6 +91,10 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
             ViewRow::Action(ViewAction::DensityLabels),
             ViewRow::Action(ViewAction::DensityIcons),
             ViewRow::Action(ViewAction::DensityCompact),
+            ViewRow::Caption("view-icon-size"),
+            ViewRow::Action(ViewAction::IconSizeSmall),
+            ViewRow::Action(ViewAction::IconSizeNormal),
+            ViewRow::Action(ViewAction::IconSizeLarge),
             ViewRow::Action(ViewAction::Hud),
             ViewRow::Action(ViewAction::Vsync),
             ViewRow::Caption("view-compositing"),
@@ -266,6 +273,9 @@ impl Shell {
             ViewAction::DensityLabels => self.view_density(ui, Density::Labels),
             ViewAction::DensityIcons => self.view_density(ui, Density::Icons),
             ViewAction::DensityCompact => self.view_density(ui, Density::Compact),
+            ViewAction::IconSizeSmall => self.view_icon_size(ui, 0),
+            ViewAction::IconSizeNormal => self.view_icon_size(ui, 1),
+            ViewAction::IconSizeLarge => self.view_icon_size(ui, 2),
             ViewAction::Hud => {
                 check(
                     ui,
@@ -333,6 +343,19 @@ impl Shell {
         };
         if self.view_radio(ui, self.layout.density, density, key) {
             self.layout.density = density;
+        }
+    }
+
+    /// The three icon steps: Small, Normal and Large.
+    ///
+    /// The step multiplies the ribbon icon, its cell and the band; the caption
+    /// keeps its font size, so the choice redraws the same row taller, not a
+    /// different row.
+    fn view_icon_size(&mut self, ui: &mut egui::Ui, step: usize) {
+        let key = ["icon-size-small", "icon-size-normal", "icon-size-large"][step];
+        let scale = layout::ICON_SCALES[step];
+        if self.view_radio(ui, self.layout.icon_scale, scale, key) {
+            self.layout.icon_scale = scale;
         }
     }
 
@@ -533,6 +556,9 @@ mod tests {
             ViewAction::DensityLabels,
             ViewAction::DensityIcons,
             ViewAction::DensityCompact,
+            ViewAction::IconSizeSmall,
+            ViewAction::IconSizeNormal,
+            ViewAction::IconSizeLarge,
             ViewAction::Hud,
             ViewAction::Vsync,
             ViewAction::CompositingOver,
@@ -572,6 +598,9 @@ mod tests {
                 ViewAction::DensityLabels,
                 ViewAction::DensityIcons,
                 ViewAction::DensityCompact,
+                ViewAction::IconSizeSmall,
+                ViewAction::IconSizeNormal,
+                ViewAction::IconSizeLarge,
                 ViewAction::Hud,
                 ViewAction::Vsync,
                 ViewAction::CompositingOver,

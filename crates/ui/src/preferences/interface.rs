@@ -41,6 +41,24 @@ impl Shell {
                 }
             }
         });
+        let (icons, marker) = self.pref_label("prefs-icon-size");
+        row(ui, &icons, marker, |ui| {
+            for (scale, key) in [
+                (layout::ICON_SCALES[0], "icon-size-small"),
+                (layout::ICON_SCALES[1], "icon-size-normal"),
+                (layout::ICON_SCALES[2], "icon-size-large"),
+            ] {
+                if ui
+                    .selectable_label(
+                        (self.layout.icon_scale - scale).abs() < 0.01,
+                        self.localizer.tr(key),
+                    )
+                    .clicked()
+                {
+                    self.layout.icon_scale = scale;
+                }
+            }
+        });
 
         let (view, _) = self.pref_label("prefs-view");
         subheading(ui, &view, self.theme.text_tertiary());

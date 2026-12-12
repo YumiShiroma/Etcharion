@@ -26,6 +26,13 @@ pub(crate) struct RibbonMetrics {
     pub(crate) band: f32,
 }
 
+/// The three icon steps the interface offers, as a multiplier of the drawn icon
+/// and its cell: Small, Normal and Large.
+pub(crate) const ICON_SCALES: [f32; 3] = [0.8, 1.0, 1.25];
+
+/// The step a layout and a fresh install start on.
+pub(crate) const NORMAL_ICON_SCALE: f32 = ICON_SCALES[1];
+
 /// The frame's padding above and below a ribbon row.
 const RIBBON_FRAME_PAD: f32 = 16.0;
 
