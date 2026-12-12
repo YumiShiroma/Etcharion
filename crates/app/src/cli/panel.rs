@@ -3,7 +3,7 @@
 use super::*;
 use crate::cli::export::write_layers;
 use etcharion_model::Nm;
-use etcharion_ops::{FrameAttachment, PanelSpec, PanelSummary, RailSides};
+use etcharion_ops::{Bridge, Cell, FrameAttachment, PanelSpec, PanelSummary, RailSides};
 use std::path::PathBuf;
 
 struct Settings {
@@ -211,9 +211,41 @@ fn spec_flag(args: &[String], index: usize, spec: &mut PanelSpec) -> Result<Opti
             spec.vents_per_rail = count(args, index, "--vents-per-rail")?;
             index + 2
         }
+        "--bridge" => {
+            push_bridge(spec, args, index, Cell::All)?;
+            index + 2
+        }
+        "--bridge-cell" => {
+            let cell = Cell::Index(count(args, index, "--bridge-cell")?);
+            push_bridge(spec, args, index + 1, cell)?;
+            index + 3
+        }
         _ => return Ok(None),
     };
     Ok(Some(next))
+}
+
+/// Appends one `--bridge` value, `X,Y,LENGTH` in placed cell millimetres.
+fn push_bridge(spec: &mut PanelSpec, args: &[String], index: usize, cell: Cell) -> Result<(), i32> {
+    let value = text(args, index, "--bridge")?;
+    let parts = value
+        .split(',')
+        .map(|part| part.trim().parse::<f64>())
+        .collect::<Result<Vec<f64>, _>>()
+        .map_err(|_| {
+            eprintln!("--bridge expects X,Y,LENGTH in millimetres");
+            2
+        })?;
+    let [x, y, length] = parts.as_slice() else {
+        eprintln!("--bridge expects X,Y,LENGTH in millimetres");
+        return Err(2);
+    };
+    spec.bridges.push(Bridge {
+        cell,
+        at: [*x, *y],
+        length_mm: *length,
+    });
+    Ok(())
 }
 
 fn text<'a>(args: &'a [String], index: usize, flag: &str) -> Result<&'a str, i32> {
@@ -340,11 +372,13 @@ fn fiducial_centres(
 
 fn report(summary: PanelSummary, elapsed: std::time::Duration) {
     println!(
-        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
+        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} bridges, {} skipped, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
         summary.instances,
         summary.fiducials,
         summary.fiducial_pads,
         summary.seams,
+        summary.bridges,
+        summary.bridges_skipped,
         summary.tabs,
         summary.mouse_bites,
         summary.vents,

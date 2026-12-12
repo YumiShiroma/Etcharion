@@ -3,6 +3,7 @@ use super::*;
 mod bridge;
 mod cell;
 mod edges;
+mod manual;
 mod rails;
 mod tabs;
 mod width;

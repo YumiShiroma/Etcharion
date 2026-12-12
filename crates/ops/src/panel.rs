@@ -17,11 +17,13 @@ use cell::{cell_bounds, inside_cell};
 
 mod cell;
 mod features;
+mod manual;
 mod scribe;
 mod tabs;
 
 use features::*;
 pub use features::{FiducialSides, TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
+pub use manual::{Bridge, Cell};
 pub use tabs::{
     BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout, channels,
     generated_tabs, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,
@@ -302,6 +304,9 @@ pub struct PanelSpec {
     /// Automatic bridges the owner removed, by their stable key.
     #[serde(default)]
     pub suppressed_tabs: Vec<TabKey>,
+    /// Runs of a board outline that stay uncut, in placed cell coordinates.
+    #[serde(default)]
+    pub bridges: Vec<Bridge>,
 }
 
 impl Default for PanelSpec {
@@ -328,6 +333,7 @@ impl Default for PanelSpec {
             vents_per_rail: 0,
             placed_tabs: Vec::new(),
             suppressed_tabs: Vec::new(),
+            bridges: Vec::new(),
         }
     }
 }
@@ -354,6 +360,10 @@ pub struct PanelSummary {
     /// Instances that got a rectangular inner border because the source board
     /// is not rectangular and the frame is scored.
     pub boxed: usize,
+    /// Bridges that kept a run of an outline uncut.
+    pub bridges: usize,
+    /// Bridges that found no straight trace to split.
+    pub bridges_skipped: usize,
     /// Panel size, in nanometres.
     pub width_nm: i64,
     /// Panel height, in nanometres.
@@ -715,6 +725,7 @@ pub fn panel_warnings(
 pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary), PanelError> {
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
+    let (bridges, bridges_skipped) = manual::apply_bridges(&mut panel, spec, &geometry);
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let generated = tabs::generated_from(spec, &geometry);
@@ -737,6 +748,8 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             vents,
             marked,
             boxed,
+            bridges,
+            bridges_skipped,
             width_nm: geometry.panel_w,
             height_nm: geometry.panel_h,
         },

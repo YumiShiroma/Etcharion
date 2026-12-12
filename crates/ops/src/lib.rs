@@ -46,14 +46,14 @@ pub use library::{
     import_library_report, is_archive, place_footprint,
 };
 pub use panel::{
-    BridgeLayout, CHANNEL_SNAP_MM, Channel, ChannelAxis, CutLine, FIDUCIAL_CLEAR_MM, FiducialSides,
-    FrameAttachment, GeneratedTab, MAX_PANEL_CELLS, PANEL_RATIO, PanelError, PanelMetrics,
-    PanelSpec, PanelSummary, PanelWarning, RailSides, TAB_EDGE_MARGIN_MM, TAB_FILLET_MM,
-    TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM, TAB_MIN_LIGAMENT_MM, TAB_PITCH_MM, TAB_WIDTH_MM,
-    Tab, TabContour, TabEdge, TabKey, TabRows, bridge_layout, channels, fiducial_points,
-    generated_tabs, measure_panel, panel_aperture_to_source, panel_to_source, panel_warnings,
-    panelize, scribe_lines, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,
-    tab_hole_centres, tab_template, vcut_lines,
+    Bridge, BridgeLayout, CHANNEL_SNAP_MM, Cell, Channel, ChannelAxis, CutLine, FIDUCIAL_CLEAR_MM,
+    FiducialSides, FrameAttachment, GeneratedTab, MAX_PANEL_CELLS, PANEL_RATIO, PanelError,
+    PanelMetrics, PanelSpec, PanelSummary, PanelWarning, RailSides, TAB_EDGE_MARGIN_MM,
+    TAB_FILLET_MM, TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM, TAB_MIN_LIGAMENT_MM, TAB_PITCH_MM,
+    TAB_WIDTH_MM, Tab, TabContour, TabEdge, TabKey, TabRows, bridge_layout, channels,
+    fiducial_points, generated_tabs, measure_panel, panel_aperture_to_source, panel_to_source,
+    panel_warnings, panelize, scribe_lines, snap_tab, tab_contains, tab_contour, tab_contour_arcs,
+    tab_corners, tab_hole_centres, tab_template, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{
