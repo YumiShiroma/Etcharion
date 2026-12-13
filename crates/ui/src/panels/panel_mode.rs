@@ -11,15 +11,12 @@ use etcharion_ops::{
     FiducialSides, FrameAttachment, InnerRails, PanelMetrics, PanelSummary, RailSides,
 };
 
-mod bridge;
-pub(crate) mod bridge_actions;
 mod footer;
 mod result;
 mod settings;
 mod tabs;
 pub(crate) mod tabs_actions;
 
-pub(crate) use bridge::BridgeTool;
 pub(crate) use tabs::{PanelTool, TabSelection, TabTool};
 
 /// What the last build produced, kept while the panel is the board.

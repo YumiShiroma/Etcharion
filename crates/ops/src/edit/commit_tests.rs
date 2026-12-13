@@ -160,40 +160,44 @@ fn a_placed_tab_undoes_and_redoes_through_the_specification() {
 }
 
 #[test]
-fn a_bridge_undoes_and_redoes_through_the_whole_specification() {
-    // `TabsEdit` stores two `PanelSpec` values, not a list of tabs, so a
-    // bridge drawn by the Bridge tool travels through the same step.
+fn an_extra_cut_undoes_and_redoes_through_the_whole_specification() {
+    // `TabsEdit` stores two `PanelSpec` values, not a list of tabs, so an
+    // extra cut drawn by the manual tool travels through the same step.
     let mut board = source();
     let mut spec = spec();
-    let first = crate::panel::Bridge {
+    let first = crate::panel::ExtraCut {
         cell: crate::panel::Cell::All,
-        at: [5.0, 0.0],
-        length_mm: 4.0,
+        closed: true,
+        points: vec![[5.0, 0.0], [9.0, 0.0], [9.0, 1.0], [5.0, 1.0]],
     };
-    let second = crate::panel::Bridge {
-        cell: crate::panel::Cell::All,
-        at: [12.0, 0.0],
-        length_mm: 3.0,
+    let second = crate::panel::ExtraCut {
+        cell: crate::panel::Cell::Index(1),
+        closed: false,
+        points: vec![[12.0, 0.0], [15.0, 0.0]],
     };
-    spec.bridges.push(first);
+    spec.extra_cuts.push(first.clone());
     let before = spec.clone();
     let mut after = before.clone();
-    after.bridges.push(second);
+    after.extra_cuts.push(second.clone());
     let mut history = History::new(10);
-    history.push(Commit::tabs("draw bridge", before, after.clone()));
+    history.push(Commit::tabs("draw cut", before, after.clone()));
 
     spec = after;
-    assert_eq!(spec.bridges.len(), 2);
+    assert_eq!(spec.extra_cuts.len(), 2);
     assert_eq!(
         history.undo_tabs(&mut board, &mut spec).as_deref(),
-        Some("draw bridge")
+        Some("draw cut")
     );
-    assert_eq!(spec.bridges, vec![first], "undo takes the drawn run out");
+    assert_eq!(
+        spec.extra_cuts,
+        vec![first.clone()],
+        "undo takes the drawn cut out"
+    );
     assert_eq!(
         history.redo_tabs(&mut board, &mut spec).as_deref(),
-        Some("draw bridge")
+        Some("draw cut")
     );
-    assert_eq!(spec.bridges, vec![first, second], "redo puts it back");
+    assert_eq!(spec.extra_cuts, vec![first, second], "redo puts it back");
 }
 
 #[test]

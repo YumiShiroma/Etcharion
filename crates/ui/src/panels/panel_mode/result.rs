@@ -164,7 +164,6 @@ fn result_rows(
     if let Some(summary) = summary {
         rows.push(("panel-rings", summary.rings.to_string()));
         rows.push(("panel-tabs-skipped", summary.tabs_skipped.to_string()));
-        rows.push(("panel-bridges", summary.bridges.to_string()));
     }
     rows
 }

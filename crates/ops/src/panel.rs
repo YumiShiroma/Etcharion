@@ -26,10 +26,7 @@ mod tabs;
 pub(crate) use grid::{Geometry, instance_point, placed_min, rotate_point};
 
 pub use features::*;
-pub use manual::{
-    BRIDGE_DELETE, BRIDGE_GRAB, BRIDGE_MAX_MM, BRIDGE_MIN_MM, Bridge, BridgeRun, Cell, CutPath,
-    ExtraCut, bridge_at, bridge_run, cell_local, cut_path_at, take_bridge,
-};
+pub use manual::{Cell, ExtraCut};
 pub use tabs::{
     BridgeLayout, CHANNEL_SNAP_MM, OUTLINE_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout,
     channels, generated_tabs, generated_tabs_for, snap_tab, snap_tab_to_outline, tab_contains,
@@ -363,9 +360,6 @@ pub struct PanelSpec {
     /// Automatic bridges the owner removed, by their stable key.
     #[serde(default)]
     pub suppressed_tabs: Vec<TabKey>,
-    /// Runs of a board outline that stay uncut, in placed cell coordinates.
-    #[serde(default)]
-    pub bridges: Vec<Bridge>,
     /// Cuts drawn in the band between the board edge and the cell frame.
     #[serde(default)]
     pub extra_cuts: Vec<ExtraCut>,
@@ -397,7 +391,6 @@ impl Default for PanelSpec {
             vents_per_rail: 0,
             placed_tabs: Vec::new(),
             suppressed_tabs: Vec::new(),
-            bridges: Vec::new(),
             extra_cuts: Vec::new(),
         }
     }
@@ -434,10 +427,6 @@ pub struct PanelSummary {
     /// Instances that got a rectangular inner border because the source board
     /// is not rectangular and the frame is scored.
     pub boxed: usize,
-    /// Bridges that kept a run of an outline uncut.
-    pub bridges: usize,
-    /// Bridges that found no straight trace to split.
-    pub bridges_skipped: usize,
     /// Extra cuts drawn in the cell band.
     pub extra_cuts: usize,
     /// Panel size, in nanometres.
@@ -749,7 +738,6 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let mut panel = place_instances(source, spec, &geometry);
     let cells = ring::cell_outlines(source, &geometry);
     let (generated, tabs_skipped) = tabs::generated_from(spec, &geometry, &cells);
-    let (bridges, bridges_skipped) = manual::apply_bridges(&mut panel, spec, &geometry);
     let extra_cuts = manual::apply_extra_cuts(&mut panel, spec, &geometry);
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
@@ -780,8 +768,6 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             vents,
             marked,
             boxed,
-            bridges,
-            bridges_skipped,
             extra_cuts,
             width_nm: geometry.panel_w,
             height_nm: geometry.panel_h,

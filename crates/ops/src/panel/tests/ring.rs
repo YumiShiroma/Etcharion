@@ -223,10 +223,6 @@ fn the_ring_is_not_a_board_outline() {
         crate::panel::scribe::source_outline_segments(&panel).len(),
         4
     );
-    // A press on the ring must not name a cut path: the nearest board edge is
-    // 2 mm away, further than the grab. The ring's left edge sits at x = 4.
-    let on_ring = Point::new(mm(4.0), mm(10.0));
-    assert!(cut_path_at(&panel, on_ring, Nm::new(400_000)).is_none());
 }
 
 #[test]

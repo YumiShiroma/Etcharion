@@ -418,8 +418,6 @@ enum Tool {
     BuildPanel,
     /// Place a perforated tab on the panel's cut line.
     PlaceTab,
-    /// Keep a run of the panel's cut path uncut.
-    Bridge,
     /// Pick tabs to inspect or drag.
     SelectTabs,
     /// Turn the picked tabs a quarter turn.
@@ -482,7 +480,6 @@ impl Tool {
             Self::Redo => "action-redo",
             Self::BuildPanel => "action-build-panel",
             Self::PlaceTab => "action-place-tab",
-            Self::Bridge => "action-bridge",
             Self::SelectTabs => "action-select-tabs",
             Self::RotateTabs => "action-rotate-tabs",
             Self::DeleteTabs => "action-delete-tabs",
@@ -736,8 +733,6 @@ struct ShellUi {
     panel_steps: panels::PanelSteps,
     /// The Place tab tool, its selection and the drag in progress.
     tab: panels::TabTool,
-    /// The Bridge tool and the cut run its drag keeps.
-    bridge: panels::BridgeTool,
     /// The net assignment dialog.
     net: windows::NetUi,
     /// The voltage draft of the net selected in the Info card.

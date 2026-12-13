@@ -42,8 +42,6 @@ fn tab_in_box(tab: &Tab, from: [f64; 2], to: [f64; 2]) -> bool {
 pub(crate) enum PanelTool {
     /// Place a tab on a cut line.
     Place,
-    /// Drag a run of a cut path that stays uncut.
-    Bridge,
     /// Pick tabs to inspect or drag.
     Select,
     /// Turn the picked tabs a quarter turn.
@@ -55,19 +53,12 @@ pub(crate) enum PanelTool {
 impl PanelTool {
     /// Every tool, for the arming and hint tests.
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 5] = [
-        Self::Place,
-        Self::Bridge,
-        Self::Select,
-        Self::Rotate,
-        Self::Delete,
-    ];
+    pub(crate) const ALL: [Self; 4] = [Self::Place, Self::Select, Self::Rotate, Self::Delete];
 
     /// The Fluent key that names this tool while it is armed.
     pub(crate) const fn hint_key(self) -> &'static str {
         match self {
             Self::Place => "tab-place-armed",
-            Self::Bridge => "bridge-armed",
             Self::Select => "tab-select-armed",
             Self::Rotate => "tab-rotate-armed",
             Self::Delete => "tab-delete-armed",
@@ -372,7 +363,6 @@ impl TabTool {
         self.changed = 0;
         let changed = match tool {
             PanelTool::Place => self.commit_staged(spec, history),
-            PanelTool::Bridge => false,
             PanelTool::Select => false,
             PanelTool::Rotate => self.rotate_picked(spec, history),
             PanelTool::Delete => self.delete_picked(spec, history),

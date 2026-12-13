@@ -1,6 +1,5 @@
 use super::*;
 
-mod bridge;
 mod cell;
 mod edges;
 mod manual;
@@ -867,24 +866,6 @@ fn an_unrotated_panel_leaves_the_apertures_alone() {
         panic!("lost the rectangle");
     };
     assert!(rotation.get().abs() < 1e-9);
-}
-
-/// A panel with one hand-placed tab, for the geometry tests below.
-fn placed_spec(width: f64, depth: f64, holes: u32, angle: f64) -> PanelSpec {
-    PanelSpec {
-        placed_tabs: vec![Tab {
-            at: [100.0, 50.0],
-            angle_deg: angle,
-            depth_mm: depth,
-            width_mm: width,
-            holes,
-            pitch_mm: 0.75,
-            hole_mm: 0.5,
-            copper_free: true,
-            rows: TabRows::Both,
-        }],
-        ..PanelSpec::default()
-    }
 }
 
 /// Bounding box of one object, as (x0, x1, y0, y1).

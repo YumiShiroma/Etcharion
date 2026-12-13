@@ -25,7 +25,7 @@ pub(crate) use drill::{DrillRows, DrillUi};
 pub(crate) use inspector::BoardSizes;
 pub(crate) use modes::StencilApertures;
 pub(crate) use net::NetVoltageUi;
-pub(crate) use panel_mode::{BridgeTool, PANEL_HEIGHT, PanelBuild, PanelSteps, PanelTool, TabTool};
+pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps, PanelTool, TabTool};
 pub(crate) use parts_table::PartSearch;
 pub(crate) use status::{HINT_MAX_LINES, hint_band_height};
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups, TopRule, TopRules};

@@ -191,8 +191,6 @@ impl Shell {
         // A selected placed tab shows its rectangle and hole row; the panel
         // owns its selection, so this is not part of the board picker.
         self.tab_preview(&mut lines);
-        // The Bridge tool's run in progress: the kept run with its end ticks.
-        self.bridge_preview(&mut lines);
 
         // An armed Add flash follows the cursor as a hatched copy of the pad.
         self.flash_preview(&mut lines);

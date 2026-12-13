@@ -95,7 +95,6 @@ const PANEL_ORDER: &[&str] = &[
     "separator",
     "build_panel",
     "place_tab",
-    "bridge",
     "select_tabs",
     "rotate_tabs",
     "delete_tabs",
@@ -323,11 +322,10 @@ fn the_panel_tab_tools_are_in_the_panel_arrangement_by_default() {
     let layout = Layout::default();
     let panel = actions(&actions_for(&layout, Mode::Panelize));
     assert_eq!(
-        &panel[panel.len() - 6..],
+        &panel[panel.len() - 5..],
         &[
             RibbonAction::Tool(Tool::BuildPanel),
             RibbonAction::Tool(Tool::PlaceTab),
-            RibbonAction::Tool(Tool::Bridge),
             RibbonAction::Tool(Tool::SelectTabs),
             RibbonAction::Tool(Tool::RotateTabs),
             RibbonAction::Tool(Tool::DeleteTabs),
@@ -392,7 +390,6 @@ fn the_panel_accepts_the_board_edits_it_stores() {
     for action in [
         RibbonAction::Tool(Tool::BuildPanel),
         RibbonAction::Tool(Tool::PlaceTab),
-        RibbonAction::Tool(Tool::Bridge),
         RibbonAction::Tool(Tool::SelectTabs),
         RibbonAction::Tool(Tool::RotateTabs),
         RibbonAction::Tool(Tool::DeleteTabs),
@@ -987,6 +984,3 @@ fn adopt_only_appends_and_never_moves_what_the_owner_placed() {
         "the missing command is appended, not inserted"
     );
 }
-
-#[path = "ribbon_bridge_tests.rs"]
-mod bridge;

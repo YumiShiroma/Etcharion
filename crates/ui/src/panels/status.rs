@@ -414,7 +414,6 @@ impl Shell {
             _ => self.selection_list().len(),
         };
         self.tab_status(ui);
-        self.bridge_status(ui);
         let Some((key, args)) = stage_hint(self.stage_tool(), count) else {
             return;
         };
@@ -469,26 +468,6 @@ impl Shell {
                     .color(self.theme.accent()),
             );
         }
-    }
-
-    /// The run a Bridge drag has kept so far, in millimetres.
-    ///
-    /// The armed hint names the gesture; this line carries the number that
-    /// changes under the pointer, so the owner sees the length before the
-    /// release commits it.
-    fn bridge_status(&self, ui: &mut egui::Ui) {
-        let Some(run) = self.ui.bridge.run() else {
-            return;
-        };
-        ui.separator();
-        ui.label(
-            egui::RichText::new(self.localizer.tr_args(
-                "bridge-length",
-                &[("length", format!("{:.1}", run.length_mm))],
-            ))
-            .size(12.0)
-            .color(self.theme.accent_strong()),
-        );
     }
 
     /// The object-mode cut's arm, with the gesture it waits for.
@@ -689,11 +668,6 @@ mod tests {
     fn a_panel_hint_names_its_click_box_count_and_the_way_out() {
         let en = crate::test_support::english();
         for tool in crate::panels::PanelTool::ALL {
-            // The Bridge tool is a drag, not a click-and-box set: its own hint
-            // is checked in `a_bridge_hint_names_the_drag_and_the_repeat`.
-            if tool == crate::panels::PanelTool::Bridge {
-                continue;
-            }
             let (key, args) =
                 stage_hint(Some(StageTool::Panel(tool)), 2).expect("the panel tool is armed");
             let text = en.tr_args(key, &args);
@@ -703,19 +677,5 @@ mod tests {
             assert!(text.contains("right-click confirms"), "{tool:?}: {text}");
             assert!(text.contains("Esc cancels"), "{tool:?}: {text}");
         }
-    }
-
-    #[test]
-    fn a_bridge_hint_names_the_drag_and_the_repeat() {
-        let en = crate::test_support::english();
-        let (key, args) = stage_hint(Some(StageTool::Panel(crate::panels::PanelTool::Bridge)), 0)
-            .expect("the bridge tool is armed");
-        assert_eq!(key, "bridge-armed");
-        let text = en.tr_args(key, &args);
-        assert!(text.contains("drag"), "{text}");
-        assert!(text.contains("every cell"), "{text}");
-        assert!(text.contains("Esc cancels"), "{text}");
-        let ru = Localizer::new("ru").expect("the test locale loads");
-        assert!(ru.tr_args(key, &args).contains("Esc отменяет"));
     }
 }

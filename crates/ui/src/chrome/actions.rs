@@ -83,7 +83,6 @@ impl Shell {
             Tool::Redo => self.redo_last(),
             Tool::BuildPanel => self.build_panel(),
             Tool::PlaceTab => self.arm_place_tab(),
-            Tool::Bridge => self.arm_bridge(),
             Tool::SelectTabs => self.arm_panel_tool(crate::panels::PanelTool::Select),
             Tool::RotateTabs => self.arm_panel_tool(crate::panels::PanelTool::Rotate),
             Tool::DeleteTabs => self.arm_panel_tool(crate::panels::PanelTool::Delete),
