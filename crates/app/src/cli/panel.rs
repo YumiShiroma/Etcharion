@@ -3,7 +3,9 @@
 use super::*;
 use crate::cli::export::write_layers;
 use etcharion_model::Nm;
-use etcharion_ops::{Bridge, Cell, ExtraCut, FrameAttachment, PanelSpec, PanelSummary, RailSides};
+use etcharion_ops::{
+    Bridge, Cell, ExtraCut, FrameAttachment, InnerRails, PanelSpec, PanelSummary, RailSides,
+};
 use std::path::PathBuf;
 
 struct Settings {
@@ -44,7 +46,7 @@ pub(crate) fn panel(args: &[String]) -> i32 {
         .as_deref()
         .is_some_and(|path| path.as_os_str() == "-");
     if !to_stdout {
-        report(summary, started.elapsed());
+        report(summary, &settings.spec, started.elapsed());
     }
 
     // The handling rules look at the array, not the artwork, so they run on the
@@ -130,6 +132,9 @@ fn parse_args(args: &[String]) -> Result<Settings, i32> {
 ///
 /// Returns the index after the option and its value.
 fn spec_flag(args: &[String], index: usize, spec: &mut PanelSpec) -> Result<Option<usize>, i32> {
+    if let Some(next) = rail_flag(args, index, spec)? {
+        return Ok(Some(next));
+    }
     let next = match args[index].as_str() {
         "--columns" => {
             spec.columns = count(args, index, "--columns")?;
@@ -141,23 +146,6 @@ fn spec_flag(args: &[String], index: usize, spec: &mut PanelSpec) -> Result<Opti
         }
         "--gap" => {
             spec.gap_mm = number(args, index, "--gap")?;
-            index + 2
-        }
-        "--rail" => {
-            spec.rail_mm = number(args, index, "--rail")?;
-            index + 2
-        }
-        "--rails" => {
-            spec.rails = match text(args, index, "--rails")? {
-                "all" => RailSides::All,
-                "sides" | "left-right" => RailSides::LeftRight,
-                "ends" | "top-bottom" => RailSides::TopBottom,
-                "none" => RailSides::None,
-                other => {
-                    eprintln!("--rails expects all, sides, ends or none, not `{other}`");
-                    return Err(2);
-                }
-            };
             index + 2
         }
         "--fiducial" => {
@@ -228,6 +216,51 @@ fn spec_flag(args: &[String], index: usize, spec: &mut PanelSpec) -> Result<Opti
             let cell = Cell::Index(count(args, index, "--cut-cell")?);
             push_cut(spec, args, index + 1, cell)?;
             index + 3
+        }
+        _ => return Ok(None),
+    };
+    Ok(Some(next))
+}
+
+/// The rail options: the outer sides and the rails between the boards.
+///
+/// They are one table because a rail is a rail: which sides carry the outer
+/// frame, how wide it is, and which directions get a strip between the boards.
+fn rail_flag(args: &[String], index: usize, spec: &mut PanelSpec) -> Result<Option<usize>, i32> {
+    let next = match args[index].as_str() {
+        "--rail" => {
+            spec.rail_mm = number(args, index, "--rail")?;
+            index + 2
+        }
+        "--rails" => {
+            spec.rails = match text(args, index, "--rails")? {
+                "all" => RailSides::All,
+                "sides" | "left-right" => RailSides::LeftRight,
+                "ends" | "top-bottom" => RailSides::TopBottom,
+                "none" => RailSides::None,
+                other => {
+                    eprintln!("--rails expects all, sides, ends or none, not `{other}`");
+                    return Err(2);
+                }
+            };
+            index + 2
+        }
+        "--inner-rails" => {
+            spec.inner_rails = match text(args, index, "--inner-rails")? {
+                "none" => InnerRails::None,
+                "columns" => InnerRails::Columns,
+                "rows" => InnerRails::Rows,
+                "cross" => InnerRails::Cross,
+                other => {
+                    eprintln!("--inner-rails expects none, columns, rows or cross, not `{other}`");
+                    return Err(2);
+                }
+            };
+            index + 2
+        }
+        "--inner-rail" => {
+            spec.inner_rail_mm = number(args, index, "--inner-rail")?;
+            index + 2
         }
         _ => return Ok(None),
     };
@@ -407,9 +440,15 @@ fn fiducial_centres(
     etcharion_ops::panel::fiducial_points(spec, metrics.panel_w_nm, metrics.panel_h_nm)
 }
 
-fn report(summary: PanelSummary, elapsed: std::time::Duration) {
+fn report(summary: PanelSummary, spec: &PanelSpec, elapsed: std::time::Duration) {
+    let inner = if spec.inner_rails.enabled() {
+        spec.inner_rail_mm
+            .clamp(0.0, etcharion_ops::MAX_INNER_RAIL_MM)
+    } else {
+        0.0
+    };
     println!(
-        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} bridges, {} skipped, {} cuts, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
+        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} bridges, {} skipped, {} cuts, {} rings, {} tabs ({} skipped), {} bites, {} vents, {} marked, rail {:.2} mm, inner rail {:.2} mm, {:.2} x {:.2} mm in {:.0} ms",
         summary.instances,
         summary.fiducials,
         summary.fiducial_pads,
@@ -417,10 +456,14 @@ fn report(summary: PanelSummary, elapsed: std::time::Duration) {
         summary.bridges,
         summary.bridges_skipped,
         summary.extra_cuts,
+        summary.rings,
         summary.tabs,
+        summary.tabs_skipped,
         summary.mouse_bites,
         summary.vents,
         summary.marked,
+        spec.rail_mm,
+        inner,
         Nm::new(summary.width_nm).to_mm(),
         Nm::new(summary.height_nm).to_mm(),
         elapsed.as_secs_f64() * 1_000.0
