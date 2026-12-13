@@ -158,17 +158,42 @@ impl TabTool {
     /// A click away from every channel stages nothing, because a bridge that
     /// does not reach the copper is the defect this template exists to remove.
     pub(crate) fn stage(&mut self, spec: &PanelSpec, channels: &[Channel], at: [f64; 2]) -> bool {
-        if let Some(position) = self
-            .staged
-            .iter()
-            .position(|tab| etcharion_ops::tab_contains(tab, at))
-        {
-            self.staged.remove(position);
+        if self.remove_staged_at(at) {
             return true;
         }
         let Some(tab) = snap_tab(&etcharion_ops::tab_template(spec, at), at, channels) else {
             return false;
         };
+        self.push_staged(tab)
+    }
+
+    /// Stages a tab the caller has already placed, or removes it again.
+    ///
+    /// The ring mode places a tab on the board's real outline, which the tool
+    /// cannot measure itself; the shell computes the tab and hands it over, and
+    /// a second click on it takes it back out of the staged set.
+    pub(crate) fn stage_tab(&mut self, tab: Tab) -> bool {
+        if self.remove_staged_at(tab.at) {
+            return true;
+        }
+        self.push_staged(tab)
+    }
+
+    /// Drops the staged tab under `at`, if there is one.
+    fn remove_staged_at(&mut self, at: [f64; 2]) -> bool {
+        let Some(position) = self
+            .staged
+            .iter()
+            .position(|tab| etcharion_ops::tab_contains(tab, at))
+        else {
+            return false;
+        };
+        self.staged.remove(position);
+        true
+    }
+
+    /// Adds one tab to the staged set, unless it is already there.
+    fn push_staged(&mut self, tab: Tab) -> bool {
         if self.staged.iter().any(|staged| same_place(staged, &tab)) {
             return false;
         }
@@ -504,12 +529,23 @@ impl TabTool {
         Some(self.field_before.take().unwrap_or_else(|| before.clone()))
     }
 
-    /// Moves the selected placed tab to the nearest channel.
+    /// The tab the current drag started from, for the caller's snap.
     ///
-    /// Outside the snap radius the tab goes back to where the drag began: a
-    /// bridge "almost on a channel" is not accepted. The target tab is also
-    /// kept as the dashed ghost.
-    pub(crate) fn drag_to(&mut self, spec: &mut PanelSpec, channels: &[Channel], at: [f64; 2]) {
+    /// The channel snap and the outline projection need different data, so the
+    /// shell computes the target and hands it to [`Self::land_drag`].
+    pub(crate) fn dragging_tab(&self) -> Option<Tab> {
+        let TabSelection::Placed(index) = self.selected? else {
+            return None;
+        };
+        self.drag.as_ref()?.placed_tabs.get(index).copied()
+    }
+
+    /// Lands a drag on a snapped tab, or puts the original back.
+    ///
+    /// A target that is `None` means no channel or outline was near enough:
+    /// the tab returns to where the drag began, because a bridge "almost on a
+    /// cut" is not accepted. The target is also kept as the dashed ghost.
+    pub(crate) fn land_drag(&mut self, spec: &mut PanelSpec, snapped: Option<Tab>) {
         let Some(TabSelection::Placed(index)) = self.selected else {
             return;
         };
@@ -521,7 +557,7 @@ impl TabTool {
         else {
             return;
         };
-        let Some(tab) = snap_tab(&original, at, channels) else {
+        let Some(tab) = snapped else {
             if let Some(tab) = spec.placed_tabs.get_mut(index) {
                 *tab = original;
             }

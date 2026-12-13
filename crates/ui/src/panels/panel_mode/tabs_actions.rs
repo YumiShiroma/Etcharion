@@ -232,20 +232,46 @@ impl Shell {
     }
 
     /// Stages one tab at a snapped panel-space point; a second click drops it.
+    ///
+    /// The ring mode has no straight channel: the click is projected onto the
+    /// board's real outline and the tab is built on the ring's scale there, so
+    /// the preview and the built panel show the same bridge.
     pub(crate) fn place_tab_at(&mut self, point: [f32; 2]) {
         if self.editors.panel_build.metrics.is_none() {
             self.saved = Some(self.localizer.tr("tab-needs-panel"));
             return;
         }
-        let channels = self.tab_channels();
         let at = [f64::from(point[0]), f64::from(point[1])];
-        if self.ui.tab.stage(&self.editors.panel_spec, &channels, at) {
+        let staged = if self.editors.panel_spec.inner_rails.enabled() {
+            let template = etcharion_ops::tab_template(&self.editors.panel_spec, at);
+            match self.on_outline(&template, at) {
+                Some(tab) => self.ui.tab.stage_tab(tab),
+                None => false,
+            }
+        } else {
+            let channels = self.tab_channels();
+            self.ui.tab.stage(&self.editors.panel_spec, &channels, at)
+        };
+        if staged {
             self.refresh_overlay();
         }
     }
 
+    /// A tab placed on the source outline, or nothing outside the ring mode.
+    fn on_outline(&self, tab: &Tab, at: [f64; 2]) -> Option<Tab> {
+        let source = self.panel_source()?;
+        etcharion_ops::snap_tab_to_outline(source, &self.editors.panel_spec, tab, at)
+    }
+
     /// Stages one tab on every cut line the rubber band crosses.
+    ///
+    /// The ring mode has no straight cut line to cross — its cut follows the
+    /// outline — so a box there stages nothing rather than putting tabs at cell
+    /// channels that are not the cut.
     pub(crate) fn stage_tab_box(&mut self, from: [f32; 2], to: [f32; 2]) -> bool {
+        if self.editors.panel_spec.inner_rails.enabled() {
+            return false;
+        }
         let channels = self.tab_channels();
         let from = [f64::from(from[0]), f64::from(from[1])];
         let to = [f64::from(to[0]), f64::from(to[1])];
@@ -412,12 +438,17 @@ impl Shell {
         {
             let raw = view.world(now);
             let (_, snapped) = self.snap_point(raw);
-            let channels = self.tab_channels();
-            self.ui.tab.drag_to(
-                &mut self.editors.panel_spec,
-                &channels,
-                [f64::from(snapped[0]), f64::from(snapped[1])],
-            );
+            let at = [f64::from(snapped[0]), f64::from(snapped[1])];
+            // A placed tab in the ring mode rides the outline; elsewhere it
+            // snaps to the straight channels it was placed on.
+            let landed = match self.ui.tab.dragging_tab() {
+                Some(original) if self.editors.panel_spec.inner_rails.enabled() => {
+                    self.on_outline(&original, at)
+                }
+                Some(original) => etcharion_ops::snap_tab(&original, at, &self.tab_channels()),
+                None => None,
+            };
+            self.ui.tab.land_drag(&mut self.editors.panel_spec, landed);
             self.refresh_overlay();
             // The ghost and the snapped spec are applied after the board was
             // painted; the frame that draws them is the next one.

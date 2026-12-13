@@ -1,5 +1,6 @@
 use super::*;
 use etcharion_model::Board;
+use etcharion_ops::snap_tab;
 
 fn spec() -> PanelSpec {
     PanelSpec {
@@ -22,6 +23,14 @@ fn channels() -> Vec<Channel> {
         &spec(),
         &etcharion_ops::measure_panel(&board(), &spec()).unwrap(),
     )
+}
+
+/// The shell's drag landing: snap the tab the drag started from.
+fn land(tool: &mut TabTool, spec: &mut PanelSpec, channels: &[Channel], at: [f64; 2]) {
+    let landed = tool
+        .dragging_tab()
+        .and_then(|original| snap_tab(&original, at, channels));
+    tool.land_drag(spec, landed);
 }
 
 fn board() -> Board {
@@ -337,10 +346,10 @@ fn a_drag_outside_the_snap_reverts_and_a_snapped_one_keeps_a_ghost() {
     tool.selected = Some(TabSelection::Placed(0));
     let placed = spec.placed_tabs[0];
     tool.begin_drag(&spec);
-    tool.drag_to(&mut spec, &channels, [33.0, 26.0]);
+    land(&mut tool, &mut spec, &channels, [33.0, 26.0]);
     assert_eq!(spec.placed_tabs[0], placed, "outside the snap it reverts");
     assert_eq!(tool.ghost(), None);
-    tool.drag_to(&mut spec, &channels, [28.5, 22.0]);
+    land(&mut tool, &mut spec, &channels, [28.5, 22.0]);
     let ghost = tool.ghost().expect("the snapped target is drawn dashed");
     assert_eq!(ghost.at, [28.5, 22.0]);
     assert!(tool.finish_drag(&spec, &mut history), "the snap is a move");
@@ -361,7 +370,7 @@ fn cancelling_a_drag_puts_the_tab_back() {
     tool.selected = Some(TabSelection::Placed(0));
     let before = serde_json::to_vec(&spec).unwrap();
     tool.begin_drag(&spec);
-    tool.drag_to(&mut spec, &channels, [28.5, 22.0]);
+    land(&mut tool, &mut spec, &channels, [28.5, 22.0]);
     assert_ne!(serde_json::to_vec(&spec).unwrap(), before);
     assert!(tool.cancel(&mut spec));
     assert_eq!(serde_json::to_vec(&spec).unwrap(), before);
@@ -387,7 +396,7 @@ fn a_press_on_an_unselected_tab_selects_it_and_arms_the_drag() {
     assert_eq!(tool.selected, Some(TabSelection::Placed(0)));
     assert!(tool.dragging(), "the same press armed the drag");
 
-    tool.drag_to(&mut spec, &channels, [28.5, 22.0]);
+    land(&mut tool, &mut spec, &channels, [28.5, 22.0]);
     assert!(tool.finish_drag(&spec, &mut history));
     assert_eq!(spec.placed_tabs[0].at, [28.5, 22.0]);
     assert_eq!(history.depth(), 2, "placement plus one move step");
@@ -421,4 +430,23 @@ fn the_hit_test_picks_the_tab_under_the_cursor_and_not_one_five_millimetres_away
     assert_eq!(TabTool::hit(&tabs, [10.4, 10.2]), Some(0));
     assert_eq!(TabTool::hit(&tabs, [20.2, 9.8]), Some(1));
     assert_eq!(TabTool::hit(&tabs, [15.0, 10.0]), None);
+}
+
+#[test]
+fn a_tab_placed_by_the_caller_is_staged_and_a_second_click_drops_it() {
+    // The ring mode computes the tab outside the tool, because the outline is
+    // not the tool's to measure; the staged set behaves as it does for a
+    // channel placement.
+    let mut tool = TabTool::default();
+    tool.arm_tool(PanelTool::Place);
+    let tab = Tab {
+        at: [28.5, 22.0],
+        angle_deg: 0.0,
+        depth_mm: 1.5,
+        ..Tab::default_at([0.0, 0.0])
+    };
+    assert!(tool.stage_tab(tab), "the first click stages the tab");
+    assert_eq!(tool.pick_count(), 1);
+    assert!(tool.stage_tab(tab), "the second click takes it back out");
+    assert_eq!(tool.pick_count(), 0);
 }

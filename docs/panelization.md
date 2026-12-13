@@ -199,7 +199,14 @@ placed or dragged tab snaps to the nearest channel within `CHANNEL_SNAP_MM` =
 2.0 mm: a click 1.5 mm off the channel centre lands on it, the long axis is
 forced along the seam (across the channel), the depth becomes the channel
 width, and the two edge rows are recomputed for the channel, rail or board
-alike. The staged template comes from the specification, not a fixed default:
+alike. With `inner_rails` on there is no straight channel to snap to: the click
+is projected onto the board's own outline within `OUTLINE_SNAP_MM` = 0.6 mm,
+and the tab lands half a channel outside that point along the outward normal,
+one channel deep, with its long axis along the edge — the shape an automatic
+slot builds, so it bridges the ring the same way; a drag along the outline keeps
+that depth. In the ring mode a rubber band stages nothing, because there is no
+straight cut line for it to cross. The staged template comes from the
+specification, not a fixed default:
 `tab_holes` and `mouse_bite_mm` choose the row and `bridge_layout` gives the
 width that row needs, so five 0.5 mm holes stage a 4.5 mm tab and three stage
 3.0 mm. Each placed tab stores its own width, count, pitch and drill, so a
