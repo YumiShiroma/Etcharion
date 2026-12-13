@@ -9,14 +9,6 @@ impl Shell {
         let title = self.localizer.tr("panel-step-result");
         self.panel_step(ui, 2, &title, summary, false, |shell, ui| {
             if let Some(metrics) = metrics {
-                let attachment_row = match shell.editors.panel_spec.attachment {
-                    FrameAttachment::VCut => ("panel-vcut", format!("{}", metrics.seams)),
-                    FrameAttachment::Tabs => ("panel-tabs", format!("{}", metrics.tabs)),
-                    FrameAttachment::Mixed => (
-                        "panel-vcut-tabs",
-                        format!("{} · {}", metrics.seams, metrics.tabs),
-                    ),
-                };
                 ui.horizontal_top(|ui| {
                     let (rect, _) =
                         ui.allocate_exact_size(egui::vec2(70.0, 92.0), egui::Sense::hover());
@@ -29,31 +21,11 @@ impl Shell {
                         &shell.generated_tabs_at(metrics),
                     );
                     ui.vertical(|ui| {
-                        let mut rows = vec![
-                            ("panel-cells", format!("{}", metrics.instances)),
-                            (
-                                "panel-size",
-                                format!(
-                                    "{:.2} × {:.2}",
-                                    Nm::new(metrics.panel_w_nm).to_mm(),
-                                    Nm::new(metrics.panel_h_nm).to_mm()
-                                ),
-                            ),
-                            attachment_row,
-                            ("panel-fiducials", format!("{}", metrics.fiducials)),
-                            ("panel-fiducial-pads", format!("{}", metrics.fiducial_pads)),
-                            (
-                                "panel-boxed",
-                                if metrics.boxed { "4" } else { "—" }.to_owned(),
-                            ),
-                        ];
-                        // The rings and the slots the probe refused are known
-                        // only to a build; the live numbers do not walk the
-                        // outline, so an unbuilt panel shows neither.
-                        if let Some(summary) = shell.editors.panel_build.summary {
-                            rows.push(("panel-rings", format!("{}", summary.rings)));
-                            rows.push(("panel-tabs-skipped", format!("{}", summary.tabs_skipped)));
-                        }
+                        let rows = result_rows(
+                            metrics,
+                            shell.editors.panel_spec.attachment,
+                            shell.editors.panel_build.summary,
+                        );
                         egui::Grid::new("panel-result-stats")
                             .num_columns(2)
                             .spacing([8.0, 1.0])
@@ -151,6 +123,50 @@ impl Shell {
             ui.label(egui::RichText::new(text).size(9.0).color(self.theme.warn()));
         }
     }
+}
+
+/// The result step's rows: the live numbers and, after a build, the counts
+/// only the build knows.
+///
+/// The rings, the slots the probe refused and the bridges are known only to a
+/// build; the live numbers do not walk the outline, so an unbuilt panel shows
+/// none of them.
+fn result_rows(
+    metrics: PanelMetrics,
+    attachment: FrameAttachment,
+    summary: Option<PanelSummary>,
+) -> Vec<(&'static str, String)> {
+    let mut rows = vec![
+        ("panel-cells", format!("{}", metrics.instances)),
+        (
+            "panel-size",
+            format!(
+                "{:.2} × {:.2}",
+                Nm::new(metrics.panel_w_nm).to_mm(),
+                Nm::new(metrics.panel_h_nm).to_mm()
+            ),
+        ),
+        match attachment {
+            FrameAttachment::VCut => ("panel-vcut", format!("{}", metrics.seams)),
+            FrameAttachment::Tabs => ("panel-tabs", format!("{}", metrics.tabs)),
+            FrameAttachment::Mixed => (
+                "panel-vcut-tabs",
+                format!("{} · {}", metrics.seams, metrics.tabs),
+            ),
+        },
+        ("panel-fiducials", format!("{}", metrics.fiducials)),
+        ("panel-fiducial-pads", format!("{}", metrics.fiducial_pads)),
+        (
+            "panel-boxed",
+            if metrics.boxed { "4" } else { "—" }.to_owned(),
+        ),
+    ];
+    if let Some(summary) = summary {
+        rows.push(("panel-rings", summary.rings.to_string()));
+        rows.push(("panel-tabs-skipped", summary.tabs_skipped.to_string()));
+        rows.push(("panel-bridges", summary.bridges.to_string()));
+    }
+    rows
 }
 
 /// The panel as it will be built: rails, cells, seams and fiducials.

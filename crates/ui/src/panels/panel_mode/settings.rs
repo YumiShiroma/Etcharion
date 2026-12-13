@@ -244,13 +244,6 @@ impl Shell {
             |shell, ui| {
                 shell.panel_attachment(ui);
                 shell.panel_tab_fields(ui);
-                readonly_count_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-bridges",
-                    shell.editors.panel_spec.bridges.len(),
-                );
                 length_row(
                     ui,
                     &shell.localizer,
@@ -800,31 +793,6 @@ fn step_caret(ui: &mut egui::Ui, open: bool, colour: egui::Color32) {
         colour,
         egui::Stroke::NONE,
     ));
-}
-
-/// A read-only count row: a number the build reads, not a field to edit.
-fn readonly_count_row(
-    ui: &mut egui::Ui,
-    localizer: &Localizer,
-    theme: Theme,
-    key: &str,
-    count: usize,
-) {
-    ui.horizontal(|ui| {
-        ui.add_sized(
-            [96.0, 20.0],
-            egui::Label::new(
-                egui::RichText::new(localizer.tr(key))
-                    .size(10.5)
-                    .color(theme.text_secondary()),
-            ),
-        );
-        ui.label(
-            egui::RichText::new(count.to_string())
-                .size(10.5)
-                .color(theme.text()),
-        );
-    });
 }
 
 /// A count row: label and a whole number.

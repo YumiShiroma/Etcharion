@@ -185,34 +185,6 @@ fn a_typed_value_is_one_step_and_an_arrow_key_is_another() {
 }
 
 #[test]
-fn the_bridge_count_row_shows_the_count_and_offers_no_field() {
-    let mut harness = Harness::new_ui_state(
-        |ui, count: &mut usize| {
-            crate::Theme::Dark.apply(ui.ctx());
-            let localizer = crate::test_support::english();
-            readonly_count_row(ui, &localizer, Theme::Dark, "panel-bridges", *count);
-        },
-        16usize,
-    );
-    harness.run();
-    assert!(
-        harness.query_by_label("Bridges").is_some(),
-        "the row names what it counts"
-    );
-    assert!(
-        harness.query_by_label("16").is_some(),
-        "the count is on screen"
-    );
-    assert_eq!(
-        harness
-            .query_all_by_role(egui::accesskit::Role::SpinButton)
-            .count(),
-        0,
-        "the bridge row is read-only"
-    );
-}
-
-#[test]
 fn the_panel_reset_question_and_report_name_what_is_discarded() {
     let en = crate::test_support::english();
     assert_eq!(
