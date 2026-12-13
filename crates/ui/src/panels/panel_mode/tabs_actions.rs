@@ -533,7 +533,7 @@ impl Shell {
                 .undo_tabs(&mut self.board, &mut self.editors.panel_spec)
                 .is_some()
         {
-            self.finish_tab_edit();
+            self.finish_spec_step();
             return;
         }
         if self.history.undo(&mut self.board).is_some() {
@@ -549,12 +549,25 @@ impl Shell {
                 .redo_tabs(&mut self.board, &mut self.editors.panel_spec)
                 .is_some()
         {
-            self.finish_tab_edit();
+            self.finish_spec_step();
             return;
         }
         if self.history.redo(&mut self.board).is_some() {
             self.rebuild();
         }
+    }
+
+    /// Closes an undo or redo that restored the specification.
+    ///
+    /// A step may have been made by the tab tool or by the Bridge tool; either
+    /// way the panel board is derived from the whole `PanelSpec`, so it is
+    /// rebuilt once rather than trusting the tab tool's own rebuild flag.
+    fn finish_spec_step(&mut self) {
+        self.ui
+            .tab
+            .clamp_selection(self.editors.panel_spec.placed_tabs.len());
+        let _ = self.ui.tab.take_rebuild();
+        self.rebuild_panel_board();
     }
 }
 
