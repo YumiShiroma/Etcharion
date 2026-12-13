@@ -109,10 +109,10 @@ fn push_seam(out: &mut Vec<Seam>, line: Edge, from: f64, to: f64) {
 }
 
 /// The source outline edges, already placed in panel coordinates.
-fn source_outline_segments(panel: &Board) -> Vec<Edge> {
+pub(super) fn source_outline_segments(panel: &Board) -> Vec<Edge> {
     let mut edges = Vec::new();
     for layer in &panel.layers {
-        if layer.kind() != LayerKind::Outline || layer.name == "Panel_Outline" {
+        if layer.kind() != LayerKind::Outline || manual::is_frame_layer(&layer.name) {
             continue;
         }
         for object in &layer.objects {

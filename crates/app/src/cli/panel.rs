@@ -3,7 +3,7 @@
 use super::*;
 use crate::cli::export::write_layers;
 use etcharion_model::Nm;
-use etcharion_ops::{Bridge, Cell, FrameAttachment, PanelSpec, PanelSummary, RailSides};
+use etcharion_ops::{Bridge, Cell, ExtraCut, FrameAttachment, PanelSpec, PanelSummary, RailSides};
 use std::path::PathBuf;
 
 struct Settings {
@@ -220,6 +220,15 @@ fn spec_flag(args: &[String], index: usize, spec: &mut PanelSpec) -> Result<Opti
             push_bridge(spec, args, index + 1, cell)?;
             index + 3
         }
+        "--cut" => {
+            push_cut(spec, args, index, Cell::All)?;
+            index + 2
+        }
+        "--cut-cell" => {
+            let cell = Cell::Index(count(args, index, "--cut-cell")?);
+            push_cut(spec, args, index + 1, cell)?;
+            index + 3
+        }
         _ => return Ok(None),
     };
     Ok(Some(next))
@@ -244,6 +253,34 @@ fn push_bridge(spec: &mut PanelSpec, args: &[String], index: usize, cell: Cell) 
         cell,
         at: [*x, *y],
         length_mm: *length,
+    });
+    Ok(())
+}
+
+/// Appends one `--cut` value, `X,Y,W,H` in placed cell millimetres.
+fn push_cut(spec: &mut PanelSpec, args: &[String], index: usize, cell: Cell) -> Result<(), i32> {
+    let value = text(args, index, "--cut")?;
+    let parts = value
+        .split(',')
+        .map(|part| part.trim().parse::<f64>())
+        .collect::<Result<Vec<f64>, _>>()
+        .map_err(|_| {
+            eprintln!("--cut expects X,Y,W,H in millimetres");
+            2
+        })?;
+    let [x, y, width, height] = parts.as_slice() else {
+        eprintln!("--cut expects X,Y,W,H in millimetres");
+        return Err(2);
+    };
+    spec.extra_cuts.push(ExtraCut {
+        cell,
+        closed: true,
+        points: vec![
+            [*x, *y],
+            [x + width, *y],
+            [x + width, y + height],
+            [*x, y + height],
+        ],
     });
     Ok(())
 }
@@ -372,13 +409,14 @@ fn fiducial_centres(
 
 fn report(summary: PanelSummary, elapsed: std::time::Duration) {
     println!(
-        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} bridges, {} skipped, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
+        "panel: {} instances, {} fiducials ({} pads), {} V-cuts, {} bridges, {} skipped, {} cuts, {} tabs, {} bites, {} vents, {} marked, {:.2} x {:.2} mm in {:.0} ms",
         summary.instances,
         summary.fiducials,
         summary.fiducial_pads,
         summary.seams,
         summary.bridges,
         summary.bridges_skipped,
+        summary.extra_cuts,
         summary.tabs,
         summary.mouse_bites,
         summary.vents,

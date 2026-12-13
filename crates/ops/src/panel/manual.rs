@@ -14,13 +14,23 @@
 
 use super::*;
 
-use etcharion_model::{GraphicObject, ObjectSpec};
+use etcharion_model::{GraphicObject, LayerColors, ObjectSpec};
 
 /// How far a bridge's centre may sit off a segment and still land on it.
 const BRIDGE_SNAP_NM: f64 = 20_000.0;
 
 /// A remainder shorter than this is not a piece; it is a rounding artefact.
 const MIN_PIECE_NM: f64 = 1.0;
+
+/// The layer the manual extra cuts are drawn on.
+///
+/// It is an outline layer, so an export writes it as its own profile file, but
+/// it is not a board outline: the scribe clipping and the bridge search both
+/// skip it by name.
+pub(super) const EXTRA_CUT_LAYER: &str = "Panel_Extra_Cut";
+
+/// Stroke of an extra cut contour, in nanometres.
+const EXTRA_CUT_STROKE_NM: i64 = 100_000;
 
 /// Which cells a manual edit applies to.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -46,6 +56,22 @@ pub struct Bridge {
     pub at: [f64; 2],
     /// Length left uncut, millimetres.
     pub length_mm: f64,
+}
+
+/// An extra cut in the band between the board edge and the cell frame.
+///
+/// The points are a polyline in placed cell coordinates; `closed` joins the last
+/// point back to the first, so a rectangle is four points. The cut lands in the
+/// gap or the rail, where the cell frame says nothing about the material.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct ExtraCut {
+    /// Cells the cut applies to.
+    #[serde(default)]
+    pub cell: Cell,
+    /// Whether the last point joins the first.
+    pub closed: bool,
+    /// Contour points, millimetres from the cell's lower-left corner.
+    pub points: Vec<[f64; 2]>,
 }
 
 /// The trace one bridge splits and the four points the split uses.
@@ -227,6 +253,70 @@ fn distance(a: &Point, b: &Point) -> f64 {
 }
 
 /// Whether a layer belongs to the panel's own frame rather than to a board.
-fn is_frame_layer(name: &str) -> bool {
-    name == "Panel_Outline"
+pub(super) fn is_frame_layer(name: &str) -> bool {
+    name == "Panel_Outline" || name == EXTRA_CUT_LAYER
+}
+
+/// Draws every manual extra cut on one new outline layer.
+///
+/// One layer for the whole array, objects in cell order: the slot in the gap
+/// between two boards belongs to the band, and a separate layer per cell would
+/// make the same file name five times. The panel size does not change; the band
+/// already has room for the cut.
+pub(super) fn apply_extra_cuts(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
+    if spec.extra_cuts.is_empty() {
+        return 0;
+    }
+    let columns = i64::from(spec.columns);
+    let mut layer = Layer::new(EXTRA_CUT_LAYER, LayerKind::Outline, LayerSide::None);
+    layer.colors = LayerColors::PANEL;
+    let mut drawn = 0;
+    for index in 0..(spec.columns * spec.rows) {
+        let (column, row) = (
+            i64::from(index) % columns.max(1),
+            i64::from(index) / columns.max(1),
+        );
+        for cut in &spec.extra_cuts {
+            if !selects(cut.cell, index) {
+                continue;
+            }
+            let points = cut_points(geometry, column, row, cut);
+            if points.len() < 2 {
+                continue;
+            }
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(EXTRA_CUT_STROKE_NM),
+                &points,
+                &[],
+            );
+            drawn += 1;
+        }
+    }
+    if drawn > 0 {
+        panel.push(layer);
+    }
+    drawn
+}
+
+/// Whether a manual edit names the cell at `index`.
+fn selects(cell: Cell, index: u32) -> bool {
+    match cell {
+        Cell::All => true,
+        Cell::Index(only) => only == index,
+    }
+}
+
+/// The contour of one extra cut in panel nanometres, closed when asked.
+fn cut_points(geometry: &Geometry, column: i64, row: i64, cut: &ExtraCut) -> Vec<Point> {
+    let mut points = cut
+        .points
+        .iter()
+        .map(|point| cell_point(geometry, column, row, *point))
+        .collect::<Vec<_>>();
+    if cut.closed && points.len() >= 3 && points.first() != points.last() {
+        points.push(points[0]);
+    }
+    points
 }

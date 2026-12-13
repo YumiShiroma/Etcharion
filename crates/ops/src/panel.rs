@@ -23,7 +23,7 @@ mod tabs;
 
 use features::*;
 pub use features::{FiducialSides, TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
-pub use manual::{Bridge, Cell};
+pub use manual::{Bridge, Cell, ExtraCut};
 pub use tabs::{
     BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout, channels,
     generated_tabs, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,
@@ -307,6 +307,9 @@ pub struct PanelSpec {
     /// Runs of a board outline that stay uncut, in placed cell coordinates.
     #[serde(default)]
     pub bridges: Vec<Bridge>,
+    /// Cuts drawn in the band between the board edge and the cell frame.
+    #[serde(default)]
+    pub extra_cuts: Vec<ExtraCut>,
 }
 
 impl Default for PanelSpec {
@@ -334,6 +337,7 @@ impl Default for PanelSpec {
             placed_tabs: Vec::new(),
             suppressed_tabs: Vec::new(),
             bridges: Vec::new(),
+            extra_cuts: Vec::new(),
         }
     }
 }
@@ -364,6 +368,8 @@ pub struct PanelSummary {
     pub bridges: usize,
     /// Bridges that found no straight trace to split.
     pub bridges_skipped: usize,
+    /// Extra cuts drawn in the cell band.
+    pub extra_cuts: usize,
     /// Panel size, in nanometres.
     pub width_nm: i64,
     /// Panel height, in nanometres.
@@ -726,6 +732,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
     let (bridges, bridges_skipped) = manual::apply_bridges(&mut panel, spec, &geometry);
+    let extra_cuts = manual::apply_extra_cuts(&mut panel, spec, &geometry);
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
     let generated = tabs::generated_from(spec, &geometry);
@@ -750,6 +757,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             boxed,
             bridges,
             bridges_skipped,
+            extra_cuts,
             width_nm: geometry.panel_w,
             height_nm: geometry.panel_h,
         },
