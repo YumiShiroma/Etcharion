@@ -1,6 +1,7 @@
 use super::*;
 
 mod cell;
+mod cell_tabs;
 mod edges;
 mod manual;
 mod rails;

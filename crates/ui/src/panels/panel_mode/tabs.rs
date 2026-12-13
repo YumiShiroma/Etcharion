@@ -4,16 +4,45 @@
 //! is rebuilt from that specification. The tool therefore edits the spec and
 //! records the two specifications as one history step; the panel board is a
 //! derived document and is rebuilt once when the step is applied.
+//!
+//! A placement writes a `CellTab` pattern, not one absolute tab: the point is
+//! stored in cell coordinates and the build repeats it in every named cell, so
+//! one click holds every board. `Cell::Index` is the escape hatch for a tab
+//! one board needs and its neighbours do not.
 
-use etcharion_ops::{Channel, GeneratedTab, History, PanelSpec, Tab, TabKey, snap_tab};
+use etcharion_model::BBox;
+use etcharion_ops::{
+    Cell, CellTab, Channel, History, PanelSpec, Tab, TabKey, nearest_cell, snap_tab,
+};
 
-/// What the tab tool has selected: a hand-placed tab or a derived one.
+/// What the tab tool has selected: a hand-placed tab, a pattern copy, or a
+/// derived one.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub(crate) enum TabSelection {
-    /// Index into `PanelSpec::placed_tabs`.
+    /// Index into `PanelSpec::placed_tabs`, an absolute legacy entry.
     Placed(usize),
+    /// Index into `PanelSpec::cell_tabs`, with the cell of the clicked copy.
+    Pattern(usize, u32),
     /// Stable key of an automatic bridge.
     Generated(TabKey),
+}
+
+/// A tab the tool can hit-test, with what it belongs to.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct PanelTab {
+    /// What a click on this tab selects.
+    pub(crate) selection: TabSelection,
+    /// The tab as the build draws it.
+    pub(crate) tab: Tab,
+}
+
+/// A staged pattern and the copy the click landed on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct StagedTab {
+    /// The pattern that joins the specification on confirmation.
+    pub(crate) pattern: CellTab,
+    /// The copy the owner clicked, for the second click that takes it out.
+    pub(crate) copy: Tab,
 }
 
 /// Whether two tabs occupy the same spot, so a box cannot stage a duplicate.
@@ -31,6 +60,61 @@ fn tab_in_box(tab: &Tab, from: [f64; 2], to: [f64; 2]) -> bool {
     let inside =
         |point: &[f64; 2]| point[0] >= x0 && point[0] <= x1 && point[1] >= y0 && point[1] <= y1;
     inside(&tab.at) || etcharion_ops::tab_contour(tab).iter().any(inside)
+}
+
+/// The pattern a tab becomes: its point local to the cell it was placed in.
+///
+/// The cell is the one nearest the tab's centre, so a tab that sits half a
+/// millimetre outside the board's outline still lands in the board's own cell.
+/// `None` means there are no cells to place in.
+fn cell_tab_from(tab: &Tab, cells: &[BBox]) -> Option<CellTab> {
+    let point = etcharion_model::Point::new(
+        etcharion_model::Nm::new((tab.at[0] * 1e6).round() as i64),
+        etcharion_model::Nm::new((tab.at[1] * 1e6).round() as i64),
+    );
+    let cell = nearest_cell(cells, point)?;
+    let bounds = cells.get(cell)?;
+    Some(CellTab {
+        cell: Cell::All,
+        at: [
+            tab.at[0] - bounds.min().x.get() as f64 / 1e6,
+            tab.at[1] - bounds.min().y.get() as f64 / 1e6,
+        ],
+        angle_deg: tab.angle_deg,
+        depth_mm: tab.depth_mm,
+        width_mm: tab.width_mm,
+        holes: tab.holes,
+        pitch_mm: tab.pitch_mm,
+        hole_mm: tab.hole_mm,
+        copper_free: tab.copper_free,
+        rows: tab.rows,
+    })
+}
+
+/// One pattern's copy in the cell at `index`, if the pattern names it.
+fn pattern_copy(pattern: &CellTab, cells: &[BBox], index: u32) -> Option<Tab> {
+    let named = match pattern.cell {
+        Cell::All => true,
+        Cell::Index(only) => only == index,
+    };
+    if !named {
+        return None;
+    }
+    let bounds = cells.get(index as usize)?;
+    Some(Tab {
+        at: [
+            bounds.min().x.get() as f64 / 1e6 + pattern.at[0],
+            bounds.min().y.get() as f64 / 1e6 + pattern.at[1],
+        ],
+        angle_deg: pattern.angle_deg,
+        depth_mm: pattern.depth_mm,
+        width_mm: pattern.width_mm,
+        holes: pattern.holes,
+        pitch_mm: pattern.pitch_mm,
+        hole_mm: pattern.hole_mm,
+        copper_free: pattern.copper_free,
+        rows: pattern.rows,
+    })
 }
 
 /// A panel editing tool, armed before it touches the specification.
@@ -75,8 +159,8 @@ pub(crate) struct TabTool {
     pub(crate) selected: Option<TabSelection>,
     /// Every tab the armed tool has picked.
     picked: Vec<TabSelection>,
-    /// Tabs the Place tool has staged; they join the spec on confirmation.
-    staged: Vec<Tab>,
+    /// Patterns the Place tool has staged; they join the spec on confirmation.
+    staged: Vec<StagedTab>,
     /// The specification a drag started from, kept for its one undo step.
     drag: Option<PanelSpec>,
     /// The specification a numeric field drag started from, kept until the
@@ -131,31 +215,33 @@ impl TabTool {
         self.changed
     }
 
-    /// The staged tabs the Place tool will add on confirmation.
+    /// The patterns the Place tool will add on confirmation.
     #[must_use]
-    pub(crate) fn staged(&self) -> &[Tab] {
+    pub(crate) fn staged(&self) -> &[StagedTab] {
         &self.staged
-    }
-
-    /// The hand-placed tab under a panel-space point, topmost first.
-    #[must_use]
-    pub(crate) fn hit(tabs: &[Tab], at: [f64; 2]) -> Option<usize> {
-        tabs.iter()
-            .rposition(|tab| etcharion_ops::tab_contains(tab, at))
     }
 
     /// Stages a tab on the nearest channel, or removes one already staged.
     ///
     /// A click away from every channel stages nothing, because a bridge that
     /// does not reach the copper is the defect this template exists to remove.
-    pub(crate) fn stage(&mut self, spec: &PanelSpec, channels: &[Channel], at: [f64; 2]) -> bool {
-        if self.remove_staged_at(at) {
+    pub(crate) fn stage(
+        &mut self,
+        spec: &PanelSpec,
+        channels: &[Channel],
+        cells: &[BBox],
+        at: [f64; 2],
+    ) -> bool {
+        if self.remove_staged_at(cells, at) {
             return true;
         }
         let Some(tab) = snap_tab(&etcharion_ops::tab_template(spec, at), at, channels) else {
             return false;
         };
-        self.push_staged(tab)
+        let Some(pattern) = cell_tab_from(&tab, cells) else {
+            return false;
+        };
+        self.push_staged(pattern, tab)
     }
 
     /// Stages a tab the caller has already placed, or removes it again.
@@ -163,32 +249,48 @@ impl TabTool {
     /// The ring mode places a tab on the board's real outline, which the tool
     /// cannot measure itself; the shell computes the tab and hands it over, and
     /// a second click on it takes it back out of the staged set.
-    pub(crate) fn stage_tab(&mut self, tab: Tab) -> bool {
-        if self.remove_staged_at(tab.at) {
+    pub(crate) fn stage_tab(&mut self, cells: &[BBox], tab: Tab) -> bool {
+        if self.remove_staged_at(cells, tab.at) {
             return true;
         }
-        self.push_staged(tab)
+        let Some(pattern) = cell_tab_from(&tab, cells) else {
+            return false;
+        };
+        self.push_staged(pattern, tab)
     }
 
     /// Drops the staged tab under `at`, if there is one.
-    fn remove_staged_at(&mut self, at: [f64; 2]) -> bool {
-        let Some(position) = self
-            .staged
-            .iter()
-            .position(|tab| etcharion_ops::tab_contains(tab, at))
-        else {
-            return false;
-        };
-        self.staged.remove(position);
-        true
+    fn remove_staged_at(&mut self, cells: &[BBox], at: [f64; 2]) -> bool {
+        let mut found = None;
+        for (position, staged) in self.staged.iter().enumerate() {
+            let copies = etcharion_ops::expand_cell_tab(&staged.pattern, cells);
+            if copies
+                .iter()
+                .any(|tab| etcharion_ops::tab_contains(tab, at))
+            {
+                found = Some(position);
+                break;
+            }
+        }
+        match found {
+            Some(position) => {
+                self.staged.remove(position);
+                true
+            }
+            None => false,
+        }
     }
 
-    /// Adds one tab to the staged set, unless it is already there.
-    fn push_staged(&mut self, tab: Tab) -> bool {
-        if self.staged.iter().any(|staged| same_place(staged, &tab)) {
+    /// Adds one pattern to the staged set, unless it is already there.
+    fn push_staged(&mut self, pattern: CellTab, copy: Tab) -> bool {
+        if self
+            .staged
+            .iter()
+            .any(|staged| same_place(&staged.copy, &copy))
+        {
             return false;
         }
-        self.staged.push(tab);
+        self.staged.push(StagedTab { pattern, copy });
         true
     }
 
@@ -202,6 +304,7 @@ impl TabTool {
         &mut self,
         spec: &PanelSpec,
         channels: &[Channel],
+        cells: &[BBox],
         from: [f64; 2],
         to: [f64; 2],
     ) -> bool {
@@ -226,8 +329,10 @@ impl TabTool {
             let Some(tab) = snap_tab(&etcharion_ops::tab_template(spec, at), at, channels) else {
                 continue;
             };
-            if !self.staged.iter().any(|staged| same_place(staged, &tab)) {
-                self.staged.push(tab);
+            let Some(pattern) = cell_tab_from(&tab, cells) else {
+                continue;
+            };
+            if self.push_staged(pattern, tab) {
                 staged = true;
             }
         }
@@ -248,13 +353,8 @@ impl TabTool {
     }
 
     /// Picks the tab under `at` for the armed tool; a second click drops it.
-    pub(crate) fn pick_toggle(
-        &mut self,
-        spec: &PanelSpec,
-        generated: &[GeneratedTab],
-        at: [f64; 2],
-    ) -> bool {
-        let Some(selection) = Self::selection_at(spec, generated, at) else {
+    pub(crate) fn pick_toggle(&mut self, tabs: &[PanelTab], at: [f64; 2]) -> bool {
+        let Some(selection) = Self::selection_at(tabs, at) else {
             return false;
         };
         self.toggle(selection);
@@ -262,45 +362,24 @@ impl TabTool {
     }
 
     /// Adds every tab a box catches to the armed tool's pick set.
-    pub(crate) fn pick_box(
-        &mut self,
-        spec: &PanelSpec,
-        generated: &[GeneratedTab],
-        from: [f64; 2],
-        to: [f64; 2],
-    ) -> usize {
+    pub(crate) fn pick_box(&mut self, tabs: &[PanelTab], from: [f64; 2], to: [f64; 2]) -> usize {
         let mut added = 0;
-        for (index, tab) in spec.placed_tabs.iter().enumerate() {
-            if tab_in_box(tab, from, to) {
-                let selection = TabSelection::Placed(index);
-                if !self.picked.contains(&selection) {
-                    self.picked.push(selection);
-                    self.selected = Some(selection);
-                    added += 1;
-                }
+        for panel_tab in tabs {
+            if !tab_in_box(&panel_tab.tab, from, to) {
+                continue;
             }
-        }
-        for generated in generated {
-            if tab_in_box(&generated.tab, from, to) {
-                let selection = TabSelection::Generated(generated.key);
-                if !self.picked.contains(&selection) {
-                    self.picked.push(selection);
-                    self.selected = Some(selection);
-                    added += 1;
-                }
+            if !self.picked.contains(&panel_tab.selection) {
+                self.picked.push(panel_tab.selection);
+                self.selected = Some(panel_tab.selection);
+                added += 1;
             }
         }
         added
     }
 
     /// Selects the tab under `at` without a tool, for the fields and a drag.
-    pub(crate) fn pick(
-        &mut self,
-        spec: &PanelSpec,
-        generated: &[GeneratedTab],
-        at: [f64; 2],
-    ) -> bool {
-        let Some(selection) = Self::selection_at(spec, generated, at) else {
+    pub(crate) fn pick(&mut self, tabs: &[PanelTab], at: [f64; 2]) -> bool {
+        let Some(selection) = Self::selection_at(tabs, at) else {
             return false;
         };
         self.selected = Some(selection);
@@ -316,37 +395,29 @@ impl TabTool {
     pub(crate) fn begin_drag_at(
         &mut self,
         spec: &PanelSpec,
-        generated: &[GeneratedTab],
+        tabs: &[PanelTab],
         at: [f64; 2],
     ) -> bool {
-        if !self.pick(spec, generated, at) {
+        if !self.pick(tabs, at) {
             return false;
         }
-        if let Some(TabSelection::Placed(index)) = self.selected
-            && spec
-                .placed_tabs
-                .get(index)
-                .is_some_and(|tab| etcharion_ops::tab_contains(tab, at))
-        {
+        // The pick already proved the contour holds the press; only a placed
+        // entry can move, while a generated bridge is selected without a drag.
+        if matches!(
+            self.selected,
+            Some(TabSelection::Placed(_) | TabSelection::Pattern(..))
+        ) {
             self.begin_drag(spec);
         }
         true
     }
 
-    /// The topmost tab under a panel-space point: placed above generated.
-    fn selection_at(
-        spec: &PanelSpec,
-        generated: &[GeneratedTab],
-        at: [f64; 2],
-    ) -> Option<TabSelection> {
-        if let Some(index) = Self::hit(&spec.placed_tabs, at) {
-            return Some(TabSelection::Placed(index));
-        }
-        generated
-            .iter()
+    /// The topmost tab under a panel-space point.
+    fn selection_at(tabs: &[PanelTab], at: [f64; 2]) -> Option<TabSelection> {
+        tabs.iter()
             .rev()
-            .find(|generated| etcharion_ops::tab_contains(&generated.tab, at))
-            .map(|generated| TabSelection::Generated(generated.key))
+            .find(|panel_tab| etcharion_ops::tab_contains(&panel_tab.tab, at))
+            .map(|panel_tab| panel_tab.selection)
     }
 
     /// Applies the armed tool to its picked set as one undo step.
@@ -375,14 +446,15 @@ impl TabTool {
         changed
     }
 
-    /// Adds the staged tabs to the specification as one step.
+    /// Adds the staged patterns to the specification as one step.
     fn commit_staged(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
         if self.staged.is_empty() {
             return false;
         }
         let before = spec.clone();
         let placed = self.staged.len();
-        spec.placed_tabs.append(&mut self.staged);
+        spec.cell_tabs
+            .extend(self.staged.iter().map(|staged| staged.pattern));
         self.changed = placed;
         history.push(etcharion_ops::Commit::tabs(
             "place tab",
@@ -393,23 +465,32 @@ impl TabTool {
         true
     }
 
-    /// Turns every picked hand-placed tab, skipping derived bridges.
+    /// Turns every picked entry a quarter turn, skipping derived bridges.
     fn rotate_picked(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
-        let mut targets: Vec<usize> = self
-            .picked
-            .iter()
-            .filter_map(|selection| match selection {
-                TabSelection::Placed(index) => Some(*index),
-                TabSelection::Generated(_) => None,
-            })
-            .collect();
-        targets.sort_unstable();
-        targets.dedup();
         let before = spec.clone();
+        let mut placed: Vec<usize> = Vec::new();
+        let mut patterns: Vec<usize> = Vec::new();
+        for selection in &self.picked {
+            match selection {
+                TabSelection::Placed(index) => placed.push(*index),
+                TabSelection::Pattern(index, _) => patterns.push(*index),
+                TabSelection::Generated(_) => {}
+            }
+        }
+        placed.sort_unstable();
+        placed.dedup();
+        patterns.sort_unstable();
+        patterns.dedup();
         let mut turned = 0;
-        for index in targets {
+        for index in placed {
             if let Some(tab) = spec.placed_tabs.get_mut(index) {
                 tab.angle_deg = (tab.angle_deg + 90.0).rem_euclid(360.0);
+                turned += 1;
+            }
+        }
+        for index in patterns {
+            if let Some(pattern) = spec.cell_tabs.get_mut(index) {
+                pattern.angle_deg = (pattern.angle_deg + 90.0).rem_euclid(360.0);
                 turned += 1;
             }
         }
@@ -429,17 +510,27 @@ impl TabTool {
     /// Removes every picked tab, suppressing generated bridges by key.
     fn delete_picked(&mut self, spec: &mut PanelSpec, history: &mut History) -> bool {
         let before = spec.clone();
-        let mut placed: Vec<usize> = self
-            .picked
-            .iter()
-            .filter_map(|selection| match selection {
-                TabSelection::Placed(index) => Some(*index),
-                TabSelection::Generated(_) => None,
-            })
-            .collect();
+        let mut placed: Vec<usize> = Vec::new();
+        let mut patterns: Vec<usize> = Vec::new();
+        for selection in &self.picked {
+            match selection {
+                TabSelection::Placed(index) => placed.push(*index),
+                TabSelection::Pattern(index, _) => patterns.push(*index),
+                TabSelection::Generated(_) => {}
+            }
+        }
+        // Descending, so each removal leaves the indices below in place.
         placed.sort_unstable_by(|a, b| b.cmp(a));
         placed.dedup();
+        patterns.sort_unstable_by(|a, b| b.cmp(a));
+        patterns.dedup();
         let mut removed = 0;
+        for index in patterns {
+            if index < spec.cell_tabs.len() {
+                spec.cell_tabs.remove(index);
+                removed += 1;
+            }
+        }
         for index in placed {
             if index < spec.placed_tabs.len() {
                 spec.placed_tabs.remove(index);
@@ -523,43 +614,76 @@ impl TabTool {
     ///
     /// The channel snap and the outline projection need different data, so the
     /// shell computes the target and hands it to [`Self::land_drag`].
-    pub(crate) fn dragging_tab(&self) -> Option<Tab> {
-        let TabSelection::Placed(index) = self.selected? else {
-            return None;
-        };
-        self.drag.as_ref()?.placed_tabs.get(index).copied()
+    pub(crate) fn dragging_tab(&self, cells: &[BBox]) -> Option<Tab> {
+        match self.selected? {
+            TabSelection::Placed(index) => self.drag.as_ref()?.placed_tabs.get(index).copied(),
+            TabSelection::Pattern(index, cell) => {
+                let pattern = *self.drag.as_ref()?.cell_tabs.get(index)?;
+                pattern_copy(&pattern, cells, cell)
+            }
+            TabSelection::Generated(_) => None,
+        }
     }
 
     /// Lands a drag on a snapped tab, or puts the original back.
     ///
     /// A target that is `None` means no channel or outline was near enough:
     /// the tab returns to where the drag began, because a bridge "almost on a
-    /// cut" is not accepted. The target is also kept as the dashed ghost.
-    pub(crate) fn land_drag(&mut self, spec: &mut PanelSpec, snapped: Option<Tab>) {
-        let Some(TabSelection::Placed(index)) = self.selected else {
+    /// cut" is not accepted. A pattern's entry keeps its `at` in cell
+    /// coordinates, so the landed tab is converted back through its cell. The
+    /// target is also kept as the dashed ghost.
+    pub(crate) fn land_drag(&mut self, spec: &mut PanelSpec, cells: &[BBox], snapped: Option<Tab>) {
+        let Some(selection) = self.selected else {
             return;
         };
-        let Some(original) = self
-            .drag
-            .as_ref()
-            .and_then(|spec| spec.placed_tabs.get(index))
-            .copied()
-        else {
+        let Some(before) = self.drag.as_ref() else {
             return;
         };
-        let Some(tab) = snapped else {
-            if let Some(tab) = spec.placed_tabs.get_mut(index) {
-                *tab = original;
+        match selection {
+            TabSelection::Placed(index) => {
+                let Some(original) = before.placed_tabs.get(index).copied() else {
+                    return;
+                };
+                let Some(tab) = snapped else {
+                    if let Some(slot) = spec.placed_tabs.get_mut(index) {
+                        *slot = original;
+                    }
+                    self.ghost = None;
+                    self.rebuild = true;
+                    return;
+                };
+                if let Some(slot) = spec.placed_tabs.get_mut(index) {
+                    *slot = tab;
+                }
+                self.ghost = Some(tab);
+                self.rebuild = true;
             }
-            self.ghost = None;
-            self.rebuild = true;
-            return;
-        };
-        if let Some(slot) = spec.placed_tabs.get_mut(index) {
-            *slot = tab;
+            TabSelection::Pattern(index, cell) => {
+                let Some(original) = before.cell_tabs.get(index).copied() else {
+                    return;
+                };
+                let Some(bounds) = cells.get(cell as usize) else {
+                    return;
+                };
+                let Some(tab) = snapped else {
+                    if let Some(slot) = spec.cell_tabs.get_mut(index) {
+                        *slot = original;
+                    }
+                    self.ghost = None;
+                    self.rebuild = true;
+                    return;
+                };
+                if let Some(slot) = spec.cell_tabs.get_mut(index) {
+                    slot.at = [
+                        tab.at[0] - bounds.min().x.get() as f64 / 1e6,
+                        tab.at[1] - bounds.min().y.get() as f64 / 1e6,
+                    ];
+                }
+                self.ghost = Some(tab);
+                self.rebuild = true;
+            }
+            TabSelection::Generated(_) => {}
         }
-        self.ghost = Some(tab);
-        self.rebuild = true;
     }
 
     /// Closes a drag with one undo step, or none when the tab did not move.
@@ -593,16 +717,21 @@ impl TabTool {
         self.ghost
     }
 
-    /// Drops placed selections the specification no longer has, after an undo.
-    pub(crate) fn clamp_selection(&mut self, len: usize) {
+    /// Drops the selections the specification no longer has, after an undo.
+    pub(crate) fn clamp_selection(&mut self, placed: usize, patterns: usize) {
         self.picked.retain(|selection| match selection {
-            TabSelection::Placed(index) => *index < len,
+            TabSelection::Placed(index) => *index < placed,
+            TabSelection::Pattern(index, _) => *index < patterns,
             TabSelection::Generated(_) => true,
         });
-        if let Some(TabSelection::Placed(index)) = self.selected
-            && index >= len
-        {
-            self.selected = self.picked.last().copied();
+        match self.selected {
+            Some(TabSelection::Placed(index)) if index >= placed => {
+                self.selected = self.picked.last().copied();
+            }
+            Some(TabSelection::Pattern(index, _)) if index >= patterns => {
+                self.selected = self.picked.last().copied();
+            }
+            _ => {}
         }
     }
 

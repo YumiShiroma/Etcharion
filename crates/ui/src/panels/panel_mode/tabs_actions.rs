@@ -216,6 +216,43 @@ impl Shell {
         self.generated_tabs_at(metrics)
     }
 
+    /// The cells the panel's instances occupy, in panel millimetres.
+    ///
+    /// The order is the build's, `row * columns + column`, so a cell index in a
+    /// pattern, a hint or a test names the same board everywhere.
+    pub(super) fn panel_cell_boxes(&self) -> Vec<etcharion_model::BBox> {
+        let Some(source) = self.panel_source() else {
+            return Vec::new();
+        };
+        etcharion_ops::panel_cells(source, &self.editors.panel_spec).unwrap_or_default()
+    }
+
+    /// Every tab a click can name: absolute entries, pattern copies and the
+    /// automatic bridges, in the order the overlay draws them.
+    fn panel_tabs(&self) -> Vec<super::PanelTab> {
+        let cells = self.panel_cell_boxes();
+        let mut tabs = Vec::new();
+        for (index, tab) in self.editors.panel_spec.placed_tabs.iter().enumerate() {
+            tabs.push(super::PanelTab {
+                selection: super::TabSelection::Placed(index),
+                tab: *tab,
+            });
+        }
+        for copy in etcharion_ops::cell_tab_copies(&self.editors.panel_spec, &cells) {
+            tabs.push(super::PanelTab {
+                selection: super::TabSelection::Pattern(copy.pattern, copy.cell),
+                tab: copy.tab,
+            });
+        }
+        for generated in self.generated_tabs() {
+            tabs.push(super::PanelTab {
+                selection: super::TabSelection::Generated(generated.key),
+                tab: generated.tab,
+            });
+        }
+        tabs
+    }
+
     /// The board a panel is built from: the source, parked while it is behind.
     fn panel_source(&self) -> Option<&etcharion_model::Board> {
         if crate::documents::panel_in_front(self.ui.documents.active) {
@@ -236,15 +273,18 @@ impl Shell {
             return;
         }
         let at = [f64::from(point[0]), f64::from(point[1])];
+        let cells = self.panel_cell_boxes();
         let staged = if self.editors.panel_spec.inner_rails.enabled() {
             let template = etcharion_ops::tab_template(&self.editors.panel_spec, at);
             match self.on_outline(&template, at) {
-                Some(tab) => self.ui.tab.stage_tab(tab),
+                Some(tab) => self.ui.tab.stage_tab(&cells, tab),
                 None => false,
             }
         } else {
             let channels = self.tab_channels();
-            self.ui.tab.stage(&self.editors.panel_spec, &channels, at)
+            self.ui
+                .tab
+                .stage(&self.editors.panel_spec, &channels, &cells, at)
         };
         if staged {
             self.refresh_overlay();
@@ -267,12 +307,13 @@ impl Shell {
             return false;
         }
         let channels = self.tab_channels();
+        let cells = self.panel_cell_boxes();
         let from = [f64::from(from[0]), f64::from(from[1])];
         let to = [f64::from(to[0]), f64::from(to[1])];
         let staged = self
             .ui
             .tab
-            .stage_box(&self.editors.panel_spec, &channels, from, to);
+            .stage_box(&self.editors.panel_spec, &channels, &cells, from, to);
         if staged {
             self.refresh_overlay();
         }
@@ -289,8 +330,8 @@ impl Shell {
             return false;
         }
         let at = [f64::from(point[0]), f64::from(point[1])];
-        let generated = self.generated_tabs();
-        if self.ui.tab.pick(&self.editors.panel_spec, &generated, at) {
+        let tabs = self.panel_tabs();
+        if self.ui.tab.pick(&tabs, at) {
             // A tab click is not a board click: the board's own picks stay.
             self.refresh_overlay();
             return true;
@@ -304,11 +345,8 @@ impl Shell {
     /// Adds or drops the tab under a panel-space point for the armed tool.
     pub(crate) fn pick_panel_tab_at(&mut self, point: [f32; 2]) -> bool {
         let at = [f64::from(point[0]), f64::from(point[1])];
-        let generated = self.generated_tabs();
-        let picked = self
-            .ui
-            .tab
-            .pick_toggle(&self.editors.panel_spec, &generated, at);
+        let tabs = self.panel_tabs();
+        let picked = self.ui.tab.pick_toggle(&tabs, at);
         if picked {
             self.refresh_overlay();
             return true;
@@ -320,11 +358,8 @@ impl Shell {
     pub(crate) fn pick_panel_tab_box(&mut self, from: [f32; 2], to: [f32; 2]) -> usize {
         let from = [f64::from(from[0]), f64::from(from[1])];
         let to = [f64::from(to[0]), f64::from(to[1])];
-        let generated = self.generated_tabs();
-        let added = self
-            .ui
-            .tab
-            .pick_box(&self.editors.panel_spec, &generated, from, to);
+        let tabs = self.panel_tabs();
+        let added = self.ui.tab.pick_box(&tabs, from, to);
         if added > 0 {
             self.refresh_overlay();
         }
@@ -402,11 +437,11 @@ impl Shell {
             // The press picks the tab and arms its drag in one gesture, so the
             // first motion moves a tab that was not selected yet. The board's
             // own picks stay: a tab belongs to the panel, not to that set.
-            let generated = self.generated_tabs();
+            let tabs = self.panel_tabs();
             if self
                 .ui
                 .tab
-                .begin_drag_at(&self.editors.panel_spec, &generated, at)
+                .begin_drag_at(&self.editors.panel_spec, &tabs, at)
             {
                 self.refresh_overlay();
                 // The tab is painted before this gesture is applied, so the
@@ -423,14 +458,17 @@ impl Shell {
             let at = [f64::from(snapped[0]), f64::from(snapped[1])];
             // A placed tab in the ring mode rides the outline; elsewhere it
             // snaps to the straight channels it was placed on.
-            let landed = match self.ui.tab.dragging_tab() {
+            let cells = self.panel_cell_boxes();
+            let landed = match self.ui.tab.dragging_tab(&cells) {
                 Some(original) if self.editors.panel_spec.inner_rails.enabled() => {
                     self.on_outline(&original, at)
                 }
                 Some(original) => etcharion_ops::snap_tab(&original, at, &self.tab_channels()),
                 None => None,
             };
-            self.ui.tab.land_drag(&mut self.editors.panel_spec, landed);
+            self.ui
+                .tab
+                .land_drag(&mut self.editors.panel_spec, &cells, landed);
             self.refresh_overlay();
             // The ghost and the snapped spec are applied after the board was
             // painted; the frame that draws them is the next one.
@@ -458,55 +496,45 @@ impl Shell {
         if self.mode != Mode::Panelize {
             return;
         }
-        let generated = self.generated_tabs();
         if self.ui.tab.dragging()
             && let Some(ghost) = self.ui.tab.ghost()
         {
             push_tab(lines, &ghost, true, self.camera.scale);
             return;
         }
-        // Staged tabs exist only in the tool until the right button confirms,
-        // so they are drawn here instead of on the derived board.
-        for tab in self.ui.tab.staged() {
-            push_tab(lines, tab, true, self.camera.scale);
+        let cells = self.panel_cell_boxes();
+        // A staged pattern exists only in the tool until the right button
+        // confirms, so its copies are drawn here instead of on the derived
+        // board: the owner sees the whole array before it is written.
+        for staged in self.ui.tab.staged() {
+            for copy in etcharion_ops::expand_cell_tab(&staged.pattern, &cells) {
+                push_tab(lines, &copy, true, self.camera.scale);
+            }
         }
         if self.ui.tab.armed_tool() == Some(super::PanelTool::Place) {
             return;
         }
+        let tabs = self.panel_tabs();
+        let find = |selection: &super::TabSelection| {
+            tabs.iter()
+                .find(|panel_tab| panel_tab.selection == *selection)
+                .map(|panel_tab| panel_tab.tab)
+        };
         // Every picked tab is outlined, not only the last one: a Delete or
         // Rotate set of several bridges must read as a set before the right
         // button confirms it.
         let mut highlighted = false;
         for selection in self.ui.tab.picked() {
-            let tab = match selection {
-                super::TabSelection::Placed(index) => {
-                    self.editors.panel_spec.placed_tabs.get(*index)
-                }
-                super::TabSelection::Generated(key) => generated
-                    .iter()
-                    .find(|generated| generated.key == *key)
-                    .map(|generated| &generated.tab),
-            };
-            if let Some(tab) = tab {
-                push_tab(lines, tab, false, self.camera.scale);
+            if let Some(tab) = find(selection) {
+                push_tab(lines, &tab, false, self.camera.scale);
                 highlighted = true;
             }
         }
         if highlighted {
             return;
         }
-        let tab = match self.ui.tab.selected {
-            Some(super::TabSelection::Placed(index)) => {
-                self.editors.panel_spec.placed_tabs.get(index)
-            }
-            Some(super::TabSelection::Generated(key)) => generated
-                .iter()
-                .find(|generated| generated.key == key)
-                .map(|generated| &generated.tab),
-            None => None,
-        };
-        if let Some(tab) = tab {
-            push_tab(lines, tab, false, self.camera.scale);
+        if let Some(tab) = self.ui.tab.selected.as_ref().and_then(find) {
+            push_tab(lines, &tab, false, self.camera.scale);
         }
     }
 
@@ -525,9 +553,10 @@ impl Shell {
 
     /// Closes one tab edit: the panel rebuilds once and the overlay follows.
     fn finish_tab_edit(&mut self) {
-        self.ui
-            .tab
-            .clamp_selection(self.editors.panel_spec.placed_tabs.len());
+        self.ui.tab.clamp_selection(
+            self.editors.panel_spec.placed_tabs.len(),
+            self.editors.panel_spec.cell_tabs.len(),
+        );
         if self.ui.tab.take_rebuild() {
             self.rebuild_panel_board();
         } else {
@@ -602,9 +631,10 @@ impl Shell {
     /// is derived from the whole `PanelSpec`, so it is
     /// rebuilt once rather than trusting the tab tool's own rebuild flag.
     fn finish_spec_step(&mut self) {
-        self.ui
-            .tab
-            .clamp_selection(self.editors.panel_spec.placed_tabs.len());
+        self.ui.tab.clamp_selection(
+            self.editors.panel_spec.placed_tabs.len(),
+            self.editors.panel_spec.cell_tabs.len(),
+        );
         let _ = self.ui.tab.take_rebuild();
         self.rebuild_panel_board();
     }
@@ -623,8 +653,12 @@ mod tests {
             placed_tabs: vec![etcharion_ops::Tab::default_at([10.0, 10.0])],
             ..etcharion_ops::PanelSpec::default()
         };
+        let tabs = [super::super::PanelTab {
+            selection: super::super::TabSelection::Placed(0),
+            tab: spec.placed_tabs[0],
+        }];
         let mut tool = super::super::TabTool::default();
-        assert!(tool.pick(&spec, &[], [10.1, 10.0]));
+        assert!(tool.pick(&tabs, [10.1, 10.0]));
         assert_eq!(tool.selected, Some(super::super::TabSelection::Placed(0)));
         assert_eq!(tool.pick_count(), 0, "a plain selection is not a tool pick");
     }

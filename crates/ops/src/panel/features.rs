@@ -870,8 +870,8 @@ pub const TAB_KEEPOUT_MM: f64 = 0.3;
 
 /// Adds the tabs the owner placed by hand with the same template as the
 /// automatic ones.
-pub(super) fn add_placed_tabs(panel: &mut Board, spec: &PanelSpec) -> (usize, usize) {
-    if spec.placed_tabs.is_empty() {
+pub(super) fn add_placed_tabs(panel: &mut Board, tabs: &[Tab]) -> (usize, usize) {
+    if tabs.is_empty() {
         return (0, 0);
     }
     let drawing = ensure_layer(panel, "Mouse-bite", LayerKind::Other);
@@ -879,7 +879,7 @@ pub(super) fn add_placed_tabs(panel: &mut Board, spec: &PanelSpec) -> (usize, us
     let copper = copper_layers(panel);
     let mut placed = 0;
     let mut holes = 0;
-    for tab in &spec.placed_tabs {
+    for tab in tabs {
         if mm(tab.width_mm).get() <= 0 || mm(tab.depth_mm).get() <= 0 {
             continue;
         }

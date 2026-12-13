@@ -1,10 +1,9 @@
 //! Panelization.
 //!
 //! A panel is an ordinary board: instances are transformed copies of the source
-//! layers, and fabrication features — rails, fiducials, V-cut seams, tabs,
-//! mouse bites, vents, bad-board marks — are added as normal geometry. Nothing
-//! downstream needs a panel-aware code path, which is the same decision the
-//! reference implementation made.
+//! layers, and fabrication features — rails, fiducials, seams, tabs, mouse
+//! bites, vents, marks — are added as normal geometry, so nothing downstream
+//! needs a panel-aware code path.
 
 use etcharion_model::{
     Aperture, ApertureShape, BBox, Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point,
@@ -19,11 +18,17 @@ mod cell;
 mod features;
 mod grid;
 mod manual;
+mod patterns;
 mod ring;
 mod scribe;
 mod tabs;
 
 pub(crate) use grid::{Geometry, instance_point, placed_min, rotate_point};
+
+use patterns::cell_boxes;
+pub use patterns::{
+    CellTab, CellTabCopy, cell_local, cell_tab_copies, expand_cell_tab, nearest_cell,
+};
 
 pub use features::*;
 pub use manual::{Cell, ExtraCut};
@@ -36,10 +41,8 @@ pub use tabs::{
 /// Fallback scribe stroke when the source has no profile width, in nanometres.
 pub const SCRIBE_STROKE_NM: i64 = 100_000;
 
-/// Reference bridge width along the seam, in millimetres.
-///
-/// A narrower bridge does not survive the hand depanelizer; a wider one does not
-/// fit in it.
+/// Reference bridge width along the seam, in millimetres: narrower does not
+/// survive the hand depanelizer, wider does not fit in it.
 pub const TAB_WIDTH_MM: f64 = 3.0;
 
 /// Distance between hole centres in a bridge row, in millimetres.
@@ -357,6 +360,9 @@ pub struct PanelSpec {
     /// Tabs placed by hand on the cut line, independent of the attachment.
     #[serde(default)]
     pub placed_tabs: Vec<Tab>,
+    /// Hand-placed tabs that repeat in the cells they name.
+    #[serde(default)]
+    pub cell_tabs: Vec<CellTab>,
     /// Automatic bridges the owner removed, by their stable key.
     #[serde(default)]
     pub suppressed_tabs: Vec<TabKey>,
@@ -390,6 +396,7 @@ impl Default for PanelSpec {
             vent_mm: 0.0,
             vents_per_rail: 0,
             placed_tabs: Vec::new(),
+            cell_tabs: Vec::new(),
             suppressed_tabs: Vec::new(),
             extra_cuts: Vec::new(),
         }
@@ -599,6 +606,10 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         .iter()
         .filter(|tab| tab.width_mm > 0.0 && tab.depth_mm > 0.0)
         .count();
+    tabs += cell_tab_copies(spec, &cell_boxes(&geometry))
+        .iter()
+        .filter(|copy| copy.tab.width_mm > 0.0 && copy.tab.depth_mm > 0.0)
+        .count();
     let fiducials = if spec.fiducial_mm > 0.0 {
         fiducial_points(spec, geometry.panel_w, geometry.panel_h).len()
     } else {
@@ -738,6 +749,7 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let mut panel = place_instances(source, spec, &geometry);
     let cells = ring::cell_outlines(source, &geometry);
     let (generated, tabs_skipped) = tabs::generated_from(spec, &geometry, &cells);
+    let patterns = cell_tab_copies(spec, &cell_boxes(&geometry));
     let extra_cuts = manual::apply_extra_cuts(&mut panel, spec, &geometry);
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
@@ -749,8 +761,11 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
         .map(|bridge| bridge.tab)
         .collect::<Vec<_>>();
     ring_tabs.extend(spec.placed_tabs.iter().copied());
+    ring_tabs.extend(patterns.iter().map(|copy| copy.tab));
     let rings = ring::add_rings(&mut panel, &geometry, &cells, &ring_tabs);
-    let (placed, placed_holes) = add_placed_tabs(&mut panel, spec);
+    let mut absolute = spec.placed_tabs.clone();
+    absolute.extend(patterns.iter().map(|copy| copy.tab));
+    let (placed, placed_holes) = add_placed_tabs(&mut panel, &absolute);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);
 

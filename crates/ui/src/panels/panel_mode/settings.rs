@@ -266,88 +266,6 @@ impl Shell {
         );
     }
 
-    /// The selected placed tab's fields, as label and control rows.
-    ///
-    /// The values write the panel specification directly; a changed row is one
-    /// history step and one panel rebuild, the same as placing or dragging.
-    fn panel_tab_fields(&mut self, ui: &mut egui::Ui) {
-        let Some(super::TabSelection::Placed(index)) = self.ui.tab.selected else {
-            return;
-        };
-        if index >= self.editors.panel_spec.placed_tabs.len() {
-            self.ui.tab.selected = None;
-            return;
-        }
-        let before = self.editors.panel_spec.clone();
-        let mut edit = crate::widgets::DragField::default();
-        ui.separator();
-        ui.label(
-            egui::RichText::new(self.localizer.tr("panel-tab-section"))
-                .size(10.5)
-                .color(self.theme.text_secondary()),
-        );
-        let tab = &mut self.editors.panel_spec.placed_tabs[index];
-        edit.observe(&length_row(
-            ui,
-            &self.localizer,
-            self.theme,
-            "panel-tab-depth",
-            &mut tab.depth_mm,
-            0.5,
-            10.0,
-        ));
-        edit.observe(&length_row(
-            ui,
-            &self.localizer,
-            self.theme,
-            "panel-tab-width",
-            &mut tab.width_mm,
-            0.5,
-            10.0,
-        ));
-        edit.observe(&count_row(
-            ui,
-            &self.localizer,
-            self.theme,
-            "panel-tab-holes",
-            &mut tab.holes,
-            0,
-            16,
-        ));
-        edit.observe(&length_row(
-            ui,
-            &self.localizer,
-            self.theme,
-            "panel-tab-pitch",
-            &mut tab.pitch_mm,
-            0.1,
-            5.0,
-        ));
-        edit.observe(&length_row(
-            ui,
-            &self.localizer,
-            self.theme,
-            "panel-tab-hole",
-            &mut tab.hole_mm,
-            0.1,
-            3.0,
-        ));
-        ui.horizontal(|ui| {
-            ui.add_sized(
-                [96.0, 20.0],
-                egui::Label::new(
-                    egui::RichText::new(self.localizer.tr("panel-copper-free"))
-                        .size(10.5)
-                        .color(self.theme.text_secondary()),
-                ),
-            );
-            ui.checkbox(&mut tab.copper_free, "");
-        });
-        if let Some(before) = self.ui.tab.field_edit_commit(&before, &edit) {
-            self.apply_tab_fields(before);
-        }
-    }
-
     /// The attachment choice: cut all round, or routed with tabs.
     fn panel_attachment(&mut self, ui: &mut egui::Ui) {
         let mut chosen = self.editors.panel_spec.attachment;
@@ -776,7 +694,7 @@ fn step_caret(ui: &mut egui::Ui, open: bool, colour: egui::Color32) {
 }
 
 /// A count row: label and a whole number.
-fn count_row(
+pub(super) fn count_row(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     theme: Theme,
@@ -809,7 +727,7 @@ fn count_row(
 /// A length is a fraction of a millimetre by nature, so it carries the dock's
 /// three decimals and a 0.05 mm step; `Tab` at 2.5 mm must stay 2.5 and not
 /// round to 2.
-fn length_row(
+pub(super) fn length_row(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     theme: Theme,

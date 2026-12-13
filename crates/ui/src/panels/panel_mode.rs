@@ -14,10 +14,11 @@ use etcharion_ops::{
 mod footer;
 mod result;
 mod settings;
+mod tab_fields;
 mod tabs;
 pub(crate) mod tabs_actions;
 
-pub(crate) use tabs::{PanelTool, TabSelection, TabTool};
+pub(crate) use tabs::{PanelTab, PanelTool, TabSelection, TabTool};
 
 /// What the last build produced, kept while the panel is the board.
 ///

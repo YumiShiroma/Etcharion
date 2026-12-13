@@ -151,9 +151,18 @@ board:
 
 ### Manually placed tabs
 
-A tab can also be placed by hand, independent of the automatic attachment:
-`PanelSpec::placed_tabs` is a list of `Tab`, each with `at` in panel
-millimetres on the channel, an `angle_deg`, a bridge `width_mm` along the cut
+A tab can also be placed by hand, independent of the automatic attachment.
+`PanelSpec::cell_tabs` is a list of `CellTab`: the point `at` is stored in
+placed cell millimetres, `cell` says which boards it repeats in (`All` by
+default, one index as the escape hatch), and the rest is the tab's own geometry
+(`angle_deg`, `width_mm` across the cut, `depth_mm` through it, `holes` at
+`pitch_mm` and `hole_mm`, `copper_free`, `rows`). The build expands each entry
+in every cell it names — the cell's lower-left corner plus the local point — and
+feeds the copies through the same path as an absolute tab, so one click places
+the same tab on every board. `PanelSpec::placed_tabs` is the older absolute
+list, in panel millimetres for a single spot, and both kinds add up.
+
+For every tab the build draws the `width_mm × depth_mm` body as a
 and `depth_mm` across it, a `holes` count at `pitch_mm` and `hole_mm`, a
 `copper_free` switch and the `rows` mode (`Both`, `Low`, `High` or the legacy
 `Centre`). For every entry the build draws the `width_mm × depth_mm` body as a
@@ -164,9 +173,8 @@ outward from each row on every copper layer. A panel with no copper at all
 clears nothing and its tab geometry is unchanged. All geometry is rotated by
 `angle_deg`; a hand-set row that would drill outside its bridge keeps every
 requested hole and its pitch becomes `waist / (holes - 1)` rather than losing a
-hole. A specification with an
-empty list builds exactly the layers it built before, and one saved without the
-field loads it as empty.
+hole. A specification with empty lists builds exactly the layers it built
+before, and one saved without either field loads it as empty.
 
 Panel mode's `Place tab` tool is the interface to that list. It arms, names
 itself in the status line, and stays armed: a left click places another tab,
@@ -196,8 +204,12 @@ by its own contour in panel space rather than by the board picker; the selected,
 staged, dragged and ghost tab draws its real contour — the waist and the
 fillets, subdivided adaptively for the zoom — plus a cross at every hole in the
 overlay, drags through the grid and channel snaps, turns a quarter with `R`,
-and is removed with `Delete`. The features step's `Placed tab` section edits
-depth, width, hole count, pitch, drill and copper-free as label/control rows.
+and is removed with `Delete`. A placement is a pattern, so the overlay draws its
+copy in every cell and `Delete`, `Rotate` and a drag act on the pattern and all
+its copies at once. The features step's `Placed tab` section edits depth, width,
+hole count, pitch, drill and copper-free as label/control rows, and its `Cells`
+selector switches a pattern to `This one` — the clicked cell — when a single
+board needs it.
 
 Each add, move, rotate, remove and field change is one `Commit::tabs`, which
 stores the two `PanelSpec` values because the tabs are not board geometry.
