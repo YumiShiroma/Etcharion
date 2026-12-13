@@ -149,6 +149,30 @@ board:
   two boards is material across the gap and is placed once, not once from each
   side.
 
+### Manual bridges
+
+A rectangular board can be held by V-cut or by automatic tabs; an irregular
+outline cannot. Where the profile leaves a single strip of material across the
+cut, `PanelSpec::bridges` names a run of the instance's own outline that the
+router must not cut. An entry is a `Bridge` in
+`crates/ops/src/panel/manual.rs`:
+`cell` (every instance or one index), `at` in placed cell coordinates and
+`length_mm`. The build splits the straight two-point outline trace under the
+run's centre and removes the piece between the two split points; only a straight
+trace is split, so an arc, a region or a corner is counted as skipped rather than
+cut by a guess. The entry repeats in every cell it names, which is what the
+interface writes: a run drawn once on the built panel is added as `Cell::All`.
+
+Panel mode's `Bridge` tool is the interface. It arms after a build, grabs the
+straight outline segment within 0.6 mm of the press, and anchors on the projected
+point; the run is the pointer projected onto that segment, clamped to its ends
+and to 20.0 mm, and a release shorter than 1.0 mm is discarded. A right click or
+`Esc` leaves the tool; arcs, regions and the gaps between traces answer `Not a
+cut path` in the status line instead of opening a dialog. Each release is one
+`Commit::tabs` and one rebuild, like a tab edit, so `Ctrl+Z` takes the bridge
+out again. With the `Delete` tool armed a click within 0.5 mm of a bridge's
+centre removes it; a click that names both a tab and a bridge takes the tab.
+
 ### Manually placed tabs
 
 A tab can also be placed by hand, independent of the automatic attachment:

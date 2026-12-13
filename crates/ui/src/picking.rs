@@ -227,10 +227,17 @@ impl Shell {
         if let Some(tool) = self.ui.tab.armed_tool() {
             if secondary {
                 self.confirm_panel_tool();
-            } else if tool == crate::panels::PanelTool::Place {
-                self.place_tab_at(world);
             } else {
-                self.pick_panel_tab_at(raw);
+                match tool {
+                    crate::panels::PanelTool::Place => self.place_tab_at(world),
+                    // The Bridge tool's press and release are a drag, not a
+                    // click: the canvas gesture owns both and a click that
+                    // never moved keeps nothing.
+                    crate::panels::PanelTool::Bridge => {}
+                    _ => {
+                        self.pick_panel_tab_at(raw);
+                    }
+                }
             }
             return true;
         }
@@ -462,10 +469,15 @@ impl Shell {
         // tab per cut line inside it, the others add every tab the band
         // catches to the set the right button will confirm.
         if let Some(tool) = self.ui.tab.armed_tool() {
-            if tool == crate::panels::PanelTool::Place {
-                self.stage_tab_box(a, b);
-            } else {
-                self.pick_panel_tab_box(a, b);
+            match tool {
+                crate::panels::PanelTool::Place => {
+                    self.stage_tab_box(a, b);
+                }
+                // A bridge is drawn by its drag, not by a rubber band.
+                crate::panels::PanelTool::Bridge => {}
+                _ => {
+                    self.pick_panel_tab_box(a, b);
+                }
             }
             return;
         }

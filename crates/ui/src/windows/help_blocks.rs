@@ -354,6 +354,12 @@ const PANEL: Page = p(
             &[],
         ),
         b(
+            "help-panel-bridges-title",
+            "help-panel-bridges-body",
+            &["help-panel-bridges-step-1", "help-panel-bridges-step-2"],
+            &[],
+        ),
+        b(
             "help-panel-build-title",
             "help-panel-build-body",
             &[

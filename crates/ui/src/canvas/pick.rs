@@ -334,7 +334,7 @@ impl Shell {
         pixels_per_point: f32,
     ) {
         // A drag on a placed tab belongs to the tab, not to the rubber band.
-        if self.ui.tab.dragging() {
+        if self.ui.tab.dragging() || self.ui.bridge.dragging() {
             return;
         }
         if self.tool_mode == ToolMode::Select {

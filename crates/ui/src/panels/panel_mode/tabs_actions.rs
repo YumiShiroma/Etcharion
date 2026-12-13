@@ -167,8 +167,16 @@ impl Shell {
     /// rather than arming a tool no document would show. Arming drops the old
     /// selection first, so a tool can never apply to what was picked before it.
     pub(crate) fn arm_panel_tool(&mut self, tool: super::PanelTool) {
-        if !self.tab_tools_in_front() {
-            self.saved = Some(self.localizer.tr("tab-needs-panel"));
+        // A bridge is drawn on the built panel's own outline, so unlike a tab
+        // it needs a build and not merely Panel mode in front.
+        let built = tool != super::PanelTool::Bridge || self.editors.panel_build.metrics.is_some();
+        let needs = if tool == super::PanelTool::Bridge {
+            "bridge-needs-panel"
+        } else {
+            "tab-needs-panel"
+        };
+        if !self.tab_tools_in_front() || !built {
+            self.saved = Some(self.localizer.tr(needs));
             return;
         }
         self.disarm_all();
@@ -258,8 +266,15 @@ impl Shell {
             .pick_toggle(&self.editors.panel_spec, &generated, at);
         if picked {
             self.refresh_overlay();
+            return true;
         }
-        picked
+        // A bridge is not collected: it has no key to hold in a set, so a
+        // Delete click on its centre removes it at once. The tab test above
+        // keeps its priority, and every other panel tool ignores bridges.
+        if self.ui.tab.armed_tool() == Some(super::PanelTool::Delete) {
+            return self.delete_bridge_at(at);
+        }
+        false
     }
 
     /// Adds every tab a panel-space box catches to the armed tool's set.
@@ -280,6 +295,11 @@ impl Shell {
     /// Confirms the armed panel tool: its set lands as one undo step.
     pub(crate) fn confirm_panel_tool(&mut self) {
         let tool = self.ui.tab.armed_tool();
+        // The Bridge tool's set is the run under the pointer; the right button
+        // leaves the tool and drops it, as Esc does.
+        if tool == Some(super::PanelTool::Bridge) {
+            self.ui.bridge.cancel();
+        }
         let changed = self
             .ui
             .tab
@@ -309,6 +329,7 @@ impl Shell {
 
     /// Leaves the armed panel tool, restoring a drag and dropping every pick.
     pub(crate) fn cancel_panel_tool(&mut self) {
+        self.ui.bridge.cancel();
         self.ui.tab.cancel(&mut self.editors.panel_spec);
         if self.ui.tab.take_rebuild() {
             self.rebuild_panel_board();

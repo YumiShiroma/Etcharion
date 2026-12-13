@@ -72,6 +72,7 @@ mod tool_tests {
             Tool::Labels,
             Tool::BuildPanel,
             Tool::PlaceTab,
+            Tool::Bridge,
             Tool::GeneratePaste,
             Tool::ExtractNets,
             Tool::Checklist,

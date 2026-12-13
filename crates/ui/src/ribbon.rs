@@ -47,7 +47,7 @@ pub(crate) enum RibbonAction {
 
 impl RibbonAction {
     /// Every entry, in the order a fresh session sees them.
-    pub(crate) const ALL: [Self; 48] = [
+    pub(crate) const ALL: [Self; 49] = [
         Self::New,
         Self::Save,
         Self::Open,
@@ -92,6 +92,7 @@ impl RibbonAction {
         Self::Tool(Tool::SaveRecipe),
         Self::Tool(Tool::BuildPanel),
         Self::Tool(Tool::PlaceTab),
+        Self::Tool(Tool::Bridge),
         Self::Tool(Tool::SelectTabs),
         Self::Tool(Tool::RotateTabs),
         Self::Tool(Tool::DeleteTabs),
@@ -255,6 +256,7 @@ impl RibbonAction {
             Self::Tool(
                 Tool::BuildPanel
                 | Tool::PlaceTab
+                | Tool::Bridge
                 | Tool::SelectTabs
                 | Tool::RotateTabs
                 | Tool::DeleteTabs,
@@ -355,7 +357,7 @@ const PANEL_FACTORY: Factory = Factory {
         "undo,redo,separator,move,copy,rotate,mirror,delete,separator,",
         "origins,measure,align,trim_line,separator,oversize,quick_part,",
         "new_aperture,aperture_library,separator,",
-        "build_panel,place_tab,select_tabs,rotate_tabs,delete_tabs"
+        "build_panel,place_tab,bridge,select_tabs,rotate_tabs,delete_tabs"
     ),
     // Select tabs stays visible: the ribbon is the one catalogue every mode
     // exposes, the rest of the tab tools already sit here, and this tool has
@@ -904,6 +906,7 @@ const fn tool_key(tool: Tool) -> &'static str {
         Tool::Redo => "redo",
         Tool::BuildPanel => "build_panel",
         Tool::PlaceTab => "place_tab",
+        Tool::Bridge => "bridge",
         Tool::SelectTabs => "select_tabs",
         Tool::RotateTabs => "rotate_tabs",
         Tool::DeleteTabs => "delete_tabs",
@@ -969,6 +972,7 @@ const fn tool_group(tool: Tool) -> &'static str {
         | Tool::SaveRecipe
         | Tool::BuildPanel
         | Tool::PlaceTab
+        | Tool::Bridge
         | Tool::SelectTabs
         | Tool::RotateTabs
         | Tool::DeleteTabs

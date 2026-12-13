@@ -262,3 +262,22 @@ impl Shell {
         Ok(shell)
     }
 }
+
+/// Whether this build is a developer build.
+///
+/// The channel is fixed while the crate is compiled (`build.rs`): the
+/// placeholder `0.0.1` in `Cargo.toml` means a day's build, a raised version
+/// means a release. Developer surfaces — the camera HUD, its switch and its
+/// Help entry — are compiled into a day's build and stay out of a release, and
+/// no environment variable can turn them back on there.
+pub(crate) fn dev_build() -> bool {
+    option_env!("ETCHARION_CHANNEL") == Some("dev")
+}
+
+/// Whether a saved switch may draw, given the build it is read in.
+///
+/// The layout remembers the switch so a developer does not set it every time,
+/// but a release build must not honour it.
+pub(crate) fn allowed_in_build(dev: bool, saved: bool) -> bool {
+    dev && saved
+}

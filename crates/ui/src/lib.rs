@@ -418,6 +418,8 @@ enum Tool {
     BuildPanel,
     /// Place a perforated tab on the panel's cut line.
     PlaceTab,
+    /// Keep a run of the panel's cut path uncut.
+    Bridge,
     /// Pick tabs to inspect or drag.
     SelectTabs,
     /// Turn the picked tabs a quarter turn.
@@ -480,6 +482,7 @@ impl Tool {
             Self::Redo => "action-redo",
             Self::BuildPanel => "action-build-panel",
             Self::PlaceTab => "action-place-tab",
+            Self::Bridge => "action-bridge",
             Self::SelectTabs => "action-select-tabs",
             Self::RotateTabs => "action-rotate-tabs",
             Self::DeleteTabs => "action-delete-tabs",
@@ -733,6 +736,8 @@ struct ShellUi {
     panel_steps: panels::PanelSteps,
     /// The Place tab tool, its selection and the drag in progress.
     tab: panels::TabTool,
+    /// The Bridge tool and the cut run its drag keeps.
+    bridge: panels::BridgeTool,
     /// The net assignment dialog.
     net: windows::NetUi,
     /// The voltage draft of the net selected in the Info card.
@@ -976,24 +981,8 @@ pub(crate) fn now_secs() -> u64 {
         .map_or(0, |since| since.as_secs())
 }
 
-/// Whether this build is a developer build.
-///
-/// The channel is fixed while the crate is compiled (`build.rs`): the
-/// placeholder `0.0.1` in `Cargo.toml` means a day's build, a raised version
-/// means a release. Developer surfaces — the camera HUD, its switch and its
-/// Help entry — are compiled into a day's build and stay out of a release, and
-/// no environment variable can turn them back on there.
-pub(crate) fn dev_build() -> bool {
-    option_env!("ETCHARION_CHANNEL") == Some("dev")
-}
-
-/// Whether a saved switch may draw, given the build it is read in.
-///
-/// The layout remembers the switch so a developer does not set it every time,
-/// but a release build must not honour it.
-pub(crate) fn allowed_in_build(dev: bool, saved: bool) -> bool {
-    dev && saved
-}
+/// Build-channel predicates; they live beside the shell's constructor.
+pub(crate) use shell_build::{allowed_in_build, dev_build};
 
 #[cfg(test)]
 #[path = "lib_tests.rs"]

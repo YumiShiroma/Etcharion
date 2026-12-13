@@ -174,14 +174,7 @@ impl Shell {
 
                 self.paint_board(ui, rect);
 
-                // A tab drag is its own gesture: it moves a placed tab in the
-                // panel spec, not board objects, and its overlay follows.
-                self.drag_tab(&response, rect, pixels_per_point);
-                // A drag that is not moving the selection draws the rubber band,
-                // so the move tool and box selection share the left button.
-                if self.cursor.move_from.is_none() && !self.ui.tab.dragging() {
-                    self.select_drag(ui, &response, rect, pixels_per_point);
-                }
+                self.panel_gestures(ui, &response, rect, pixels_per_point);
 
                 if crate::allowed_in_build(crate::dev_build(), self.layout.show_hud) {
                     self.paint_hud(&ui.painter_at(rect), self.frame.fit_target);
@@ -194,6 +187,27 @@ impl Shell {
             });
     }
 
+    /// The panel tools' own gestures: a tab drag, a bridge drag and the band.
+    ///
+    /// Neither drag is a board edit: a tab moves in the spec and a bridge
+    /// writes one, and each draws its own overlay. While either owns the
+    /// pointer the rubber band stays out of the way, and with neither armed it
+    /// is the usual selection box.
+    fn panel_gestures(
+        &mut self,
+        ui: &mut egui::Ui,
+        response: &egui::Response,
+        rect: egui::Rect,
+        pixels_per_point: f32,
+    ) {
+        self.drag_tab(response, rect, pixels_per_point);
+        self.drag_bridge(response, rect, pixels_per_point);
+        if self.cursor.move_from.is_none() && !self.ui.tab.dragging() && !self.ui.bridge.dragging()
+        {
+            self.select_drag(ui, response, rect, pixels_per_point);
+        }
+    }
+
     /// Drops a canvas drag whose button is gone.
     ///
     /// egui reports the widget a drag started on as dragged until it sees the
@@ -201,7 +215,10 @@ impl Shell {
     /// preview and the rubber band would stay on screen for ever, and the
     /// canvas would go on answering the wheel wherever the pointer went.
     fn drop_orphan_drag(&mut self, ctx: &egui::Context) {
-        if self.cursor.move_from.is_none() && self.drag_select.is_none() {
+        if self.cursor.move_from.is_none()
+            && self.drag_select.is_none()
+            && !self.ui.bridge.dragging()
+        {
             return;
         }
         // The release frame is the gesture's own end: `drag_stopped` is read
@@ -214,6 +231,7 @@ impl Shell {
             self.cursor.move_delta = [0.0, 0.0];
         }
         self.drag_select = None;
+        self.ui.bridge.cancel();
         self.refresh_overlay();
     }
 }
