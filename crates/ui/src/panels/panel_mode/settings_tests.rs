@@ -245,11 +245,15 @@ fn picking_a_ring_mode_sets_it_and_brings_the_five_millimetre_width() {
     let state = harness.state();
     assert_eq!(state.spec.inner_rails, InnerRails::Columns);
     assert_eq!(state.spec.inner_rail_mm, 5.0, "a first pick brings 5 mm");
+    assert_eq!(
+        state.spec.tabs_per_edge, 2,
+        "the ring needs bridges to hold the boards"
+    );
     assert_eq!(state.spec.attachment, FrameAttachment::Tabs);
     assert_eq!(
         state.notice,
-        Some("status-inner-rails-tabs"),
-        "the status line has to say the frame moved"
+        Some("status-inner-rails-tabs-array"),
+        "the status line has to say both changed"
     );
     assert_eq!(
         harness
@@ -308,9 +312,92 @@ fn a_pick_under_the_tabs_frame_keeps_the_attachment_and_the_status_quiet() {
     assert_eq!(pick_inner_rails(&mut probe.spec, InnerRails::Rows), None);
     assert_eq!(probe.spec.attachment, FrameAttachment::Tabs);
     assert_eq!(probe.spec.inner_rail_mm, 5.0);
+    assert_eq!(
+        probe.spec.tabs_per_edge, 2,
+        "no array would hold the boards"
+    );
     // Turning the ring off is not a switch either.
     assert_eq!(pick_inner_rails(&mut probe.spec, InnerRails::None), None);
     assert_eq!(probe.spec.inner_rails, InnerRails::None);
+}
+
+#[test]
+fn a_tabs_per_edge_already_set_survives_the_ring_pick() {
+    let mut probe = RingProbe {
+        spec: etcharion_ops::PanelSpec {
+            tabs_per_edge: 3,
+            ..etcharion_ops::PanelSpec::default()
+        },
+        notice: None,
+    };
+    let notice = pick_inner_rails(&mut probe.spec, InnerRails::Rows);
+    assert_eq!(probe.spec.tabs_per_edge, 3, "the owner's count is kept");
+    assert_eq!(notice, Some("status-inner-rails-tabs"));
+}
+
+/// The sample board's outline: a 61.2 × 64.2 box with a bay and four lugs.
+fn sample_board() -> etcharion_model::Board {
+    use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+    let at = |x: f64, y: f64| Point::new(Nm::from_mm(x), Nm::from_mm(y));
+    let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    border.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[
+            at(0.0, 0.0),
+            at(6.0, 0.0),
+            at(6.0, 3.38),
+            at(54.0, 3.38),
+            at(54.0, 0.0),
+            at(61.2, 0.0),
+            at(61.2, 6.0),
+            at(56.89, 6.0),
+            at(56.89, 58.2),
+            at(61.2, 58.2),
+            at(61.2, 64.2),
+            at(54.0, 64.2),
+            at(54.0, 60.52),
+            at(6.0, 60.52),
+            at(6.0, 64.2),
+            at(0.0, 64.2),
+            at(0.0, 58.2),
+            at(3.32, 58.2),
+            at(14.42, 56.21),
+            at(14.42, 40.42),
+            at(3.32, 40.42),
+            at(3.32, 6.0),
+            at(0.0, 6.0),
+            at(0.0, 0.0),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(border);
+    board
+}
+
+#[test]
+fn the_ring_hand_off_hands_the_build_an_array_of_bridges() {
+    // A fresh V-cut panel with no tabs per edge: the pick alone has to leave a
+    // specification whose build holds every board.
+    let mut spec = etcharion_ops::PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 5.0,
+        rail_mm: 5.0,
+        ..etcharion_ops::PanelSpec::default()
+    };
+    assert_eq!(spec.attachment, FrameAttachment::VCut);
+    assert_eq!(spec.tabs_per_edge, 0);
+    let notice = pick_inner_rails(&mut spec, InnerRails::Cross);
+    assert_eq!(notice, Some("status-inner-rails-tabs-array"));
+    spec.inner_rail_mm = 2.0;
+    let (_, summary) = etcharion_ops::panelize(&sample_board(), &spec).expect("the built panel");
+    assert_eq!(
+        summary.tabs, 28,
+        "the ring mode with two tabs per edge places the array's bridges"
+    );
 }
 
 #[test]
@@ -369,6 +456,7 @@ fn the_inner_rail_strings_exist_in_both_languages() {
     let tag = en.tr("panel-inner-rail-summary");
     assert!(tag.contains("inner"), "{tag}");
     assert!(en.tr("status-inner-rails-tabs").ends_with('.'));
+    assert!(en.tr("status-inner-rails-tabs-array").ends_with('.'));
     assert!(en.tr("status-inner-rails-cleared").ends_with('.'));
     let ru = Localizer::new("ru").expect("the test locale loads");
     for key in [
@@ -380,6 +468,7 @@ fn the_inner_rail_strings_exist_in_both_languages() {
         "panel-inner-rail",
         "panel-inner-rail-summary",
         "status-inner-rails-tabs",
+        "status-inner-rails-tabs-array",
         "status-inner-rails-cleared",
     ] {
         assert!(!ru.tr(key).starts_with('⟦'), "{key} is missing in ru");

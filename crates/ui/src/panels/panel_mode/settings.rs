@@ -609,12 +609,18 @@ fn inner_rail_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, value:
     });
 }
 
+/// The tabs per edge a first ring mode brings: the ring needs bridges to hold
+/// the boards, and an array with none would be held by hand-placed tabs only.
+const DEFAULT_TABS_PER_EDGE: u32 = 2;
+
 /// Applies a picked inner-rail mode and keeps the frame able to hold it.
 ///
 /// The ring is a routed contour, so only the tabs frame can carry one: a mode
 /// picked under a scored frame switches the attachment in the same edit and
 /// returns the sentence the status line shows. A first mode with no width yet
-/// brings the default with it, because a zero-width strip is no strip.
+/// brings the default with it, because a zero-width strip is no strip, and with
+/// no tabs per edge it brings two, because the strip is what the bridges hold
+/// the boards to.
 fn pick_inner_rails(spec: &mut etcharion_ops::PanelSpec, mode: InnerRails) -> Option<&'static str> {
     spec.inner_rails = mode;
     if mode == InnerRails::None {
@@ -623,11 +629,21 @@ fn pick_inner_rails(spec: &mut etcharion_ops::PanelSpec, mode: InnerRails) -> Op
     if spec.inner_rail_mm <= 0.0 {
         spec.inner_rail_mm = DEFAULT_INNER_RAIL_MM;
     }
+    let filled = if spec.tabs_per_edge == 0 {
+        spec.tabs_per_edge = DEFAULT_TABS_PER_EDGE;
+        true
+    } else {
+        false
+    };
     if spec.attachment == FrameAttachment::Tabs {
         return None;
     }
     spec.attachment = FrameAttachment::Tabs;
-    Some("status-inner-rails-tabs")
+    Some(if filled {
+        "status-inner-rails-tabs-array"
+    } else {
+        "status-inner-rails-tabs"
+    })
 }
 
 /// Applies a picked attachment: a scored frame has no channel for the ring.

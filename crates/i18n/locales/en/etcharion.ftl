@@ -1727,6 +1727,7 @@ status-delete-count = Deleted { $count } objects
 status-tabs-rotated = Rotated { $count } tabs
 status-tabs-deleted = Deleted { $count } tabs
 status-inner-rails-tabs = Inner rails are routed, so the attachment is set to Tabs.
+status-inner-rails-tabs-array = Inner rails are routed, so the attachment is set to Tabs with two tabs per edge.
 status-inner-rails-cleared = A scored frame has no channel for a ring, so the inner rails are set to None.
 panel-selected-list = Selection
 action-clear-selection = Clear selection

@@ -1727,6 +1727,7 @@ status-delete-count = Удалено объектов: { $count }
 status-tabs-rotated = Повёрнуто перемычек: { $count }
 status-tabs-deleted = Удалено перемычек: { $count }
 status-inner-rails-tabs = Внутренние техполя фрезеруются, поэтому крепление переключено на «Перемычки».
+status-inner-rails-tabs-array = Внутренние техполя фрезеруются, поэтому крепление переключено на «Перемычки», по две на край.
 status-inner-rails-cleared = У V-cut нет канала под кольцо, поэтому внутренние техполя выключены.
 panel-selected-list = Состав выделения
 action-clear-selection = Снять выделение
