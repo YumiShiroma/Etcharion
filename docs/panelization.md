@@ -303,6 +303,41 @@ that has the copper, the drills and the spacing rules, and a report naming
 does not start a check, in the application or in `etcharion panel`; run `dfm` on
 the source while it is still one board.
 
+## Inner rails and the routed ring
+
+By default a cell is the board's bounding box and the material between two cells
+is a solid strip. A non-rectangular board then never reaches the cell rectangle,
+and a tab placed on it hangs over air instead of spanning a channel.
+
+`PanelSpec::inner_rails` (`None`, `Columns`, `Rows`, `Cross`; `None` by default)
+turns on the routed topology the owner confirmed with a geometry mock:
+
+- the cell stays the board's box, but a channel `g = gap_mm / 2` is routed
+  around the real outline: the cut path is the outline offset outward by `g`,
+  and the channel scrap is removed;
+- the grown contour is written on `Panel_Ring`, an outline layer with its own
+  profile file, and everything left outside the union of the contours is rail;
+- the pitch grows by `inner_rail_mm` in each direction the mode names, so a
+  strip of rail stays between two rings; the width is clamped to 0..20 mm and
+  `rail_gap_mm` plays no part;
+- the outer rail follows the boards too: the panel edge is `g + rail_mm` outside
+  the array and the rail's inner edge is the ring, so `Panel_Rails` and
+  `Panel_Route` are not drawn in this mode;
+- a tab crosses the channel from the board's own edge to the ring. For each cell
+  side and each of `tabs_per_edge` slots the build probes inward from the cell
+  side, takes the outermost crossing of the board's outline and places the tab
+  there, `g / 2` outside that point along the side's normal, with depth `g`,
+  angle 0 or 90 and the same hole layout as a cell-rectangle tab. A slot whose
+  board edge is deeper than one gap is in a bay, and a slot whose bridge would
+  not meet material along its whole width is on a lug or a curve: both are
+  counted in `PanelSummary::tabs_skipped` instead of being dropped silently;
+- the ring is a routed contour, so `FrameAttachment::VCut` and
+  `FrameAttachment::Mixed` are refused with `PanelError::InnerRailsScored`.
+
+`PanelSummary::rings` counts the contours written. With `inner_rails = None`
+nothing above happens: the size, the layers and the tab list are exactly the
+bytes of before, which the round-trip and old-JSON tests pin.
+
 ## Deliberately out of scope
 
 Vendor-specific panel formats, bed-of-nails fixtures (0.0.10 handles test data)

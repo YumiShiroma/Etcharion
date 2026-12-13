@@ -17,9 +17,13 @@ use cell::{cell_bounds, inside_cell};
 
 mod cell;
 mod features;
+mod grid;
 mod manual;
+mod ring;
 mod scribe;
 mod tabs;
+
+pub(crate) use grid::{Geometry, instance_point, placed_min, rotate_point};
 
 pub use features::*;
 pub use manual::{
@@ -65,6 +69,13 @@ pub const TAB_MIN_LIGAMENT_MM: f64 = 0.2;
 /// above it.
 pub const TAB_LIGAMENT_MM: f64 = TAB_PITCH_MM - TAB_HOLE_MM;
 
+/// Widest inner rail the build accepts, in millimetres.
+///
+/// A rail is a handling strip between two boards; 20 mm already exceeds any
+/// panel the process accepts, and the clamp keeps a manifest field from making
+/// the array arbitrarily large.
+pub const MAX_INNER_RAIL_MM: f64 = 20.0;
+
 /// Most cells one panel array may contain.
 ///
 /// A real panel holds a few hundred boards; 100 000 cells (for example
@@ -89,6 +100,46 @@ pub enum FrameAttachment {
     /// The boards are scored apart, the array is routed out of the frame and
     /// held by tabs: the Rezonit note's split for a straight array in a frame.
     Mixed,
+}
+
+/// Rails between the boards, in the routed-ring topology.
+///
+/// A channel `g = gap / 2` wide is routed around every board, following its
+/// real outline. Without an inner rail the channels of two neighbours meet
+/// exactly, so the gap between them is routed away whole; an inner rail widens
+/// the pitch by its own width and leaves a strip of panel material between the
+/// two rings.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum InnerRails {
+    /// No inner rail: the array is held by its outer rail and the tabs alone.
+    #[default]
+    None,
+    /// A strip between the columns.
+    Columns,
+    /// A strip between the rows.
+    Rows,
+    /// A strip in both directions.
+    Cross,
+}
+
+impl InnerRails {
+    /// Whether the routed-ring topology is on at all.
+    #[must_use]
+    pub fn enabled(self) -> bool {
+        self != Self::None
+    }
+
+    /// Whether the pitch grows along x, between the columns.
+    #[must_use]
+    pub fn between_columns(self) -> bool {
+        matches!(self, Self::Columns | Self::Cross)
+    }
+
+    /// Whether the pitch grows along y, between the rows.
+    #[must_use]
+    pub fn between_rows(self) -> bool {
+        matches!(self, Self::Rows | Self::Cross)
+    }
 }
 
 /// Which sides of the array get a rail.
@@ -261,6 +312,12 @@ pub struct PanelSpec {
     /// Which sides carry a rail.
     #[serde(default)]
     pub rails: RailSides,
+    /// Rails between the boards, in the routed-ring topology.
+    #[serde(default)]
+    pub inner_rails: InnerRails,
+    /// Width of an inner rail, millimetres; clamped to 0..20.
+    #[serde(default)]
+    pub inner_rail_mm: f64,
     /// Fiducial diameter, millimetres; zero disables fiducials.
     pub fiducial_mm: f64,
     /// Solder-mask opening over a fiducial, millimetres; zero skips it.
@@ -323,6 +380,8 @@ impl Default for PanelSpec {
             rail_gap_mm: 2.0,
             rail_mm: 5.0,
             rails: RailSides::All,
+            inner_rails: InnerRails::None,
+            inner_rail_mm: 0.0,
             fiducial_mm: 1.0,
             fiducial_mask_mm: 3.0,
             fiducial_margin_mm: 2.5,
@@ -357,6 +416,12 @@ pub struct PanelSummary {
     pub seams: usize,
     /// Tabs bridging instances and rails.
     pub tabs: usize,
+    /// Slots the probe refused because no board edge lay under them.
+    #[serde(default)]
+    pub tabs_skipped: usize,
+    /// Ring contours written on `Panel_Ring`.
+    #[serde(default)]
+    pub rings: usize,
     /// Mouse-bite holes.
     pub mouse_bites: usize,
     /// Vent holes in the rails.
@@ -398,6 +463,9 @@ pub enum PanelError {
     /// Rotation must be a multiple of 90 degrees, so apertures stay axis-aligned.
     #[error("rotation must be a multiple of 90 degrees")]
     InvalidRotation,
+    /// Inner rails are a routed contour; a scored frame cannot hold one.
+    #[error("inner rails cannot be held by a V-cut or mixed frame: the ring is a routed contour")]
+    InnerRailsScored,
 }
 
 /// The panel's shape before it exists, for the settings panel's live numbers.
@@ -437,12 +505,9 @@ pub struct PanelMetrics {
 pub fn panel_cells(source: &Board, spec: &PanelSpec) -> Result<Vec<BBox>, PanelError> {
     let geometry = measure(source, spec)?;
     let mut cells = Vec::new();
-    for column in 0..i64::from(spec.columns) {
-        for row in 0..i64::from(spec.rows) {
-            let origin = Point::new(
-                Nm::new(geometry.field_x + column * (geometry.cell_w + geometry.gap)),
-                Nm::new(geometry.field_y + row * (geometry.cell_h + geometry.gap)),
-            );
+    for column in 0..geometry.columns {
+        for row in 0..geometry.rows {
+            let origin = geometry.origin(column, row);
             // The corners are built from positive widths, so the box cannot be
             // inverted; a degenerate one is rejected by `measure` already.
             cells.push(
@@ -458,68 +523,6 @@ pub fn panel_cells(source: &Board, spec: &PanelSpec) -> Result<Vec<BBox>, PanelE
         }
     }
     Ok(cells)
-}
-
-/// The panel grid, computed once and reused by every feature.
-struct Geometry {
-    cell_w: i64,
-    cell_h: i64,
-    gap: i64,
-    /// Routed channel between the field and the left/right rails.
-    moat_x: i64,
-    /// Routed channel between the field and the top/bottom rails.
-    moat_y: i64,
-    rail_x: i64,
-    rail_y: i64,
-    /// Where the board field starts, past the rail and its channel.
-    field_x: i64,
-    field_y: i64,
-    panel_w: i64,
-    panel_h: i64,
-    quarter: i32,
-}
-
-impl Geometry {
-    /// The grid for one cell size, shared by the build and the live numbers.
-    fn from_cells(spec: &PanelSpec, cell_w: i64, cell_h: i64, quarter: i32) -> Self {
-        let gap = mm(spec.gap_mm).get();
-        let width = mm(spec.rail_mm).get();
-        let rail_x = if spec.rails.left_right() { width } else { 0 };
-        let rail_y = if spec.rails.top_bottom() { width } else { 0 };
-        // Only a routed attachment leaves a channel to the rail; a V-cut frame
-        // is scored where the board meets it, with no gap to cross.
-        let routed = matches!(
-            spec.attachment,
-            FrameAttachment::Tabs | FrameAttachment::Mixed
-        );
-        let rail_gap = if routed {
-            mm(spec.rail_gap_mm).get()
-        } else {
-            0
-        };
-        let moat_x = if rail_x > 0 { rail_gap } else { 0 };
-        let moat_y = if rail_y > 0 { rail_gap } else { 0 };
-        let field_x = rail_x + moat_x;
-        let field_y = rail_y + moat_y;
-        let columns = i64::from(spec.columns);
-        let rows = i64::from(spec.rows);
-        let panel_w = cell_w * columns + gap * (columns - 1) + rail_x * 2 + moat_x * 2;
-        let panel_h = cell_h * rows + gap * (rows - 1) + rail_y * 2 + moat_y * 2;
-        Self {
-            cell_w,
-            cell_h,
-            gap,
-            moat_x,
-            moat_y,
-            rail_x,
-            rail_y,
-            field_x,
-            field_y,
-            panel_w,
-            panel_h,
-            quarter,
-        }
-    }
 }
 
 /// Where the fiducials go: on whichever rails exist.
@@ -596,7 +599,9 @@ pub fn measure_panel(board: &Board, spec: &PanelSpec) -> Result<PanelMetrics, Pa
         .len(),
         FrameAttachment::Tabs => 0,
     };
-    let mut tabs = tabs::generated_from(spec, &geometry).len();
+    let mut tabs = tabs::generated_from(spec, &geometry, &ring::cell_outlines(board, &geometry))
+        .0
+        .len();
     tabs += spec
         .placed_tabs
         .iter()
@@ -684,7 +689,13 @@ pub fn panel_warnings(
         spec.attachment,
         FrameAttachment::Tabs | FrameAttachment::Mixed
     ) {
-        let moat = mm(spec.rail_gap_mm).get();
+        // The ring mode routes `gap / 2` around each board and ignores the
+        // separate rail gap, so the field's inner edge moves with that channel.
+        let moat = if spec.inner_rails.enabled() {
+            mm(spec.gap_mm / 2.0).get()
+        } else {
+            mm(spec.rail_gap_mm).get()
+        };
         if rail_x > 0 {
             rail_x += moat;
         }
@@ -733,14 +744,16 @@ pub fn panel_warnings(
 pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary), PanelError> {
     let geometry = measure(source, spec)?;
     let mut panel = place_instances(source, spec, &geometry);
+    let cells = ring::cell_outlines(source, &geometry);
+    let (generated, tabs_skipped) = tabs::generated_from(spec, &geometry, &cells);
     let (bridges, bridges_skipped) = manual::apply_bridges(&mut panel, spec, &geometry);
     let extra_cuts = manual::apply_extra_cuts(&mut panel, spec, &geometry);
     let boxed = add_inner_borders(&mut panel, source, spec, &geometry);
     let fixtures = add_fixtures(&mut panel, spec, &geometry, scribe_stroke(source));
-    let generated = tabs::generated_from(spec, &geometry);
     let (tabs, auto_holes) = add_tabs(&mut panel, &generated);
     add_route(&mut panel, spec, &geometry, &generated);
     add_rail_outlines(&mut panel, spec, &geometry);
+    let rings = ring::add_rings(&mut panel, &geometry, &cells);
     let (placed, placed_holes) = add_placed_tabs(&mut panel, spec);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);
@@ -753,6 +766,8 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
             fiducial_pads: fixtures.pads,
             seams: fixtures.seams,
             tabs: tabs + placed,
+            tabs_skipped,
+            rings,
             mouse_bites: auto_holes + placed_holes,
             vents,
             marked,
@@ -769,6 +784,15 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
 fn measure(source: &Board, spec: &PanelSpec) -> Result<Geometry, PanelError> {
     if spec.columns == 0 || spec.rows == 0 || spec.gap_mm < 0.0 || spec.rail_mm < 0.0 {
         return Err(PanelError::InvalidSpec);
+    }
+    // A ring is a routed contour: a scored frame has no channel to hold it.
+    if spec.inner_rails.enabled()
+        && matches!(
+            spec.attachment,
+            FrameAttachment::VCut | FrameAttachment::Mixed
+        )
+    {
+        return Err(PanelError::InnerRailsScored);
     }
     let cells = u64::from(spec.columns) * u64::from(spec.rows);
     if cells > MAX_PANEL_CELLS {
@@ -798,8 +822,8 @@ fn quarter_turns(degrees: f64) -> Result<i32, PanelError> {
 fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Board {
     let cell = cell_bounds(source);
     let pivot = cell.map_or(Point::ORIGIN, |bounds| bounds.centre());
-    let columns = i64::from(spec.columns);
-    let rows = i64::from(spec.rows);
+    let columns = geometry.columns;
+    let rows = geometry.rows;
 
     // One output layer per source layer: an instance adds objects to the layer
     // it came from, it does not add a layer of its own.
@@ -840,10 +864,7 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     let mut scratch = ObjectScratch::default();
     for column in 0..columns {
         for row in 0..rows {
-            let origin = Point::new(
-                Nm::new(geometry.field_x + column * (geometry.cell_w + geometry.gap)),
-                Nm::new(geometry.field_y + row * (geometry.cell_h + geometry.gap)),
-            );
+            let origin = geometry.origin(column, row);
             let (dx, dy) = (origin.x - placed.x, origin.y - placed.y);
             for (target, layer) in merged.iter_mut().zip(&source.layers) {
                 copy_objects(
@@ -870,25 +891,6 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     }
     features::panel_outline(&mut panel, spec, geometry);
     panel
-}
-
-/// The smallest rotated corner of the source, so an instance's own minimum
-/// lands on its grid origin.
-fn placed_min(bounds: &BBox, pivot: Point, quarter: i32) -> Point {
-    let corners = [
-        bounds.min(),
-        Point::new(bounds.max().x, bounds.min().y),
-        bounds.max(),
-        Point::new(bounds.min().x, bounds.max().y),
-    ];
-    let mut min_x = i64::MAX;
-    let mut min_y = i64::MAX;
-    for corner in corners {
-        let rotated = rotate_point(corner, pivot, quarter);
-        min_x = min_x.min(rotated.x.get());
-        min_y = min_y.min(rotated.y.get());
-    }
-    Point::new(Nm::new(min_x), Nm::new(min_y))
 }
 
 /// Maps a panel point back to the source instance that contains it.
@@ -958,18 +960,6 @@ fn copy_objects(
         }
         append_object(source, target, object, place, scratch);
     }
-}
-
-fn rotate_point(point: Point, pivot: Point, quarter: i32) -> Point {
-    let dx = point.x.get() - pivot.x.get();
-    let dy = point.y.get() - pivot.y.get();
-    let (x, y) = match quarter.rem_euclid(4) {
-        1 => (-dy, dx),
-        2 => (-dx, -dy),
-        3 => (dy, -dx),
-        _ => (dx, dy),
-    };
-    Point::new(Nm::new(pivot.x.get() + x), Nm::new(pivot.y.get() + y))
 }
 
 /// Five holes is the standard tab; serde needs a named default.

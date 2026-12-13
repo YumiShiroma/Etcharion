@@ -5,6 +5,7 @@ mod cell;
 mod edges;
 mod manual;
 mod rails;
+mod ring;
 mod tabs;
 mod width;
 

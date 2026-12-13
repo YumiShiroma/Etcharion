@@ -192,6 +192,8 @@ fn a_panel_spec_survives_a_project_archive() {
         rows: 2,
         gap_mm: 2.5,
         tab_mm: 2.5,
+        inner_rails: etcharion_ops::InnerRails::Cross,
+        inner_rail_mm: 5.0,
         ..etcharion_ops::PanelSpec::default()
     };
 
@@ -199,9 +201,14 @@ fn a_panel_spec_survives_a_project_archive() {
     let project = read(&path).unwrap();
     assert_eq!(project.panel_spec, Some(spec));
     assert_eq!(
-        project.panel_spec.map(|spec| spec.tab_mm),
+        project.panel_spec.clone().map(|spec| spec.tab_mm),
         Some(2.5),
         "the archive wrote the tab width back as a whole number"
+    );
+    assert_eq!(
+        project.panel_spec.map(|spec| spec.inner_rails),
+        Some(etcharion_ops::InnerRails::Cross),
+        "the archive lost the inner rails"
     );
 }
 

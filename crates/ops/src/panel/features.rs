@@ -33,17 +33,17 @@ pub fn vcut_lines(
     cell_h: i64,
 ) -> Vec<((i64, i64), (i64, i64))> {
     let geometry = Geometry::from_cells(spec, cell_w, cell_h, 0);
-    let gap = geometry.gap;
     let (field_x, field_y) = (geometry.field_x, geometry.field_y);
+    let (columns, rows) = (geometry.columns, geometry.rows);
     let mut xs = Vec::new();
     let mut ys = Vec::new();
-    for column in 0..i64::from(spec.columns) {
-        let x = field_x + column * (cell_w + gap);
+    for column in 0..columns {
+        let x = geometry.origin(column, 0).x.get();
         xs.push(x);
         xs.push(x + cell_w);
     }
-    for row in 0..i64::from(spec.rows) {
-        let y = field_y + row * (cell_h + gap);
+    for row in 0..rows {
+        let y = geometry.origin(0, row).y.get();
         ys.push(y);
         ys.push(y + cell_h);
     }
@@ -55,9 +55,9 @@ pub fn vcut_lines(
         // The outer border belongs to the route; scoring it as well would cut
         // the frame free of the tabs that are meant to hold it.
         let left = field_x;
-        let right = field_x + i64::from(spec.columns) * (cell_w + gap) - gap;
+        let right = geometry.origin(columns - 1, 0).x.get() + cell_w;
         let bottom = field_y;
-        let top = field_y + i64::from(spec.rows) * (cell_h + gap) - gap;
+        let top = geometry.origin(0, rows - 1).y.get() + cell_h;
         xs.retain(|x| *x > left && *x < right);
         ys.retain(|y| *y > bottom && *y < top);
     }
@@ -93,11 +93,11 @@ pub fn scribe_lines(
     let rows = i64::from(spec.rows);
     let mut lines = Vec::new();
     for column in 1..columns {
-        let x = field_x + column * (cell_w + gap) - gap / 2;
+        let x = geometry.origin(column, 0).x.get() - gap / 2;
         lines.push(((x, 0), (x, panel_h)));
     }
     for row in 1..rows {
-        let y = field_y + row * (cell_h + gap) - gap / 2;
+        let y = geometry.origin(0, row).y.get() - gap / 2;
         lines.push(((0, y), (panel_w, y)));
     }
     lines.push(((field_x, 0), (field_x, panel_h)));
@@ -438,11 +438,15 @@ fn keepout_strips(tab: &Tab, placement: &Placement) -> Vec<[Point; 4]> {
 /// A tab joins two physical outlines, so the rail's own edge has to exist even
 /// when the rail carries no copper: the bridge anchors to this rectangle, not to
 /// a fiducial fill. The layer is mechanical; it changes no copper and no hole.
+/// In the ring mode the rail's inner edge is the ring itself, which follows the
+/// boards: a rectangle there would cut across the bays and the lugs.
 pub(super) fn add_rail_outlines(panel: &mut Board, spec: &PanelSpec, geometry: &Geometry) -> usize {
-    if !matches!(
-        spec.attachment,
-        FrameAttachment::Tabs | FrameAttachment::Mixed
-    ) || (geometry.rail_x <= 0 && geometry.rail_y <= 0)
+    if spec.inner_rails.enabled()
+        || !matches!(
+            spec.attachment,
+            FrameAttachment::Tabs | FrameAttachment::Mixed
+        )
+        || (geometry.rail_x <= 0 && geometry.rail_y <= 0)
     {
         return 0;
     }
@@ -494,17 +498,21 @@ pub(super) fn add_rail_outlines(panel: &mut Board, spec: &PanelSpec, geometry: &
 ///
 /// Without the route the rail is one piece with every board on the perimeter;
 /// the tabs are what remains of that material after the cut. A suppressed tab
-/// is absent from `tabs`, so the route closes over where it was.
+/// is absent from `tabs`, so the route closes over where it was. The ring mode
+/// replaces this rectangle with the contour on `Panel_Ring`, which follows the
+/// boards instead of the array's box.
 pub(super) fn add_route(
     panel: &mut Board,
     spec: &PanelSpec,
     geometry: &Geometry,
     tabs: &[GeneratedTab],
 ) -> usize {
-    if !matches!(
-        spec.attachment,
-        FrameAttachment::Tabs | FrameAttachment::Mixed
-    ) || spec.tab_mm <= 0.0
+    if spec.inner_rails.enabled()
+        || !matches!(
+            spec.attachment,
+            FrameAttachment::Tabs | FrameAttachment::Mixed
+        )
+        || spec.tab_mm <= 0.0
         || spec.tabs_per_edge == 0
         || (geometry.rail_x <= 0 && geometry.rail_y <= 0)
     {
@@ -713,8 +721,9 @@ pub(super) fn add_inner_borders(
     let mut drawn = false;
     for column in 0..columns {
         for row in 0..rows {
-            let x = geometry.field_x + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.field_y + row * (geometry.cell_h + geometry.gap);
+            let origin = geometry.origin(column, row);
+            let x = origin.x.get();
+            let y = origin.y.get();
             let (x1, y1) = (x + geometry.cell_w, y + geometry.cell_h);
             let (p0, p1) = (point(x, y), point(x1, y));
             let (p2, p3) = (point(x1, y1), point(x, y1));
@@ -828,13 +837,10 @@ pub(super) fn add_bad_markers(panel: &mut Board, spec: &PanelSpec, geometry: &Ge
         if row >= i64::from(spec.rows) {
             continue;
         }
+        let origin = geometry.origin(column, row);
         let centre = Point::new(
-            Nm::new(
-                geometry.field_x + column * (geometry.cell_w + geometry.gap) + geometry.cell_w / 2,
-            ),
-            Nm::new(
-                geometry.field_y + row * (geometry.cell_h + geometry.gap) + geometry.cell_h / 2,
-            ),
+            Nm::new(origin.x.get() + geometry.cell_w / 2),
+            Nm::new(origin.y.get() + geometry.cell_h / 2),
         );
         for (dx, dy) in [(arm, arm), (arm, -arm)] {
             layer.add_object(

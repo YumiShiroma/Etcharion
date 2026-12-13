@@ -265,7 +265,7 @@ pub(super) fn waist_width(width: i64, depth: i64) -> i64 {
 ///
 /// `mouse_bite_mm` is the hole diameter; a value at or below zero disables the
 /// setting, so the template's 0.5 mm drill stands in for it.
-fn tab_drill(spec: &PanelSpec) -> f64 {
+pub(super) fn tab_drill(spec: &PanelSpec) -> f64 {
     if spec.mouse_bite_mm > 0.0 {
         spec.mouse_bite_mm
     } else {
@@ -287,10 +287,14 @@ pub(super) fn channels_of(spec: &PanelSpec, geometry: &Geometry) -> Vec<Channel>
     if matches!(spec.attachment, FrameAttachment::VCut) {
         return Vec::new();
     }
-    let columns = i64::from(spec.columns);
-    let rows = i64::from(spec.rows);
-    let field_w = columns * geometry.cell_w + (columns - 1) * geometry.gap;
-    let field_h = rows * geometry.cell_h + (rows - 1) * geometry.gap;
+    let columns = geometry.columns;
+    let rows = geometry.rows;
+    let (pitch_x, pitch_y) = (
+        geometry.cell_w + geometry.gap + geometry.inner_x,
+        geometry.cell_h + geometry.gap + geometry.inner_y,
+    );
+    let field_w = columns * geometry.cell_w + (columns - 1) * (pitch_x - geometry.cell_w);
+    let field_h = rows * geometry.cell_h + (rows - 1) * (pitch_y - geometry.cell_h);
     let field_lo_x = geometry.field_x as f64 / 1e6;
     let field_hi_x = (geometry.field_x + field_w) as f64 / 1e6;
     let field_lo_y = geometry.field_y as f64 / 1e6;
@@ -298,7 +302,7 @@ pub(super) fn channels_of(spec: &PanelSpec, geometry: &Geometry) -> Vec<Channel>
     let mut out = Vec::new();
     if geometry.gap > 0 {
         for column in 1..columns {
-            let x = geometry.field_x + column * (geometry.cell_w + geometry.gap) - geometry.gap / 2;
+            let x = geometry.field_x + column * pitch_x - geometry.gap / 2;
             out.push(Channel {
                 axis: ChannelAxis::Vertical,
                 at: x as f64 / 1e6,
@@ -310,7 +314,7 @@ pub(super) fn channels_of(spec: &PanelSpec, geometry: &Geometry) -> Vec<Channel>
             });
         }
         for row in 1..rows {
-            let y = geometry.field_y + row * (geometry.cell_h + geometry.gap) - geometry.gap / 2;
+            let y = geometry.field_y + row * pitch_y - geometry.gap / 2;
             out.push(Channel {
                 axis: ChannelAxis::Horizontal,
                 at: y as f64 / 1e6,
@@ -411,13 +415,29 @@ pub fn snap_tab(tab: &Tab, point: [f64; 2], channels: &[Channel]) -> Option<Tab>
 }
 
 /// The automatic bridges of a specification, keyed for deletion.
+///
+/// The ring mode places its tabs on the board's real outline, which this
+/// interface-side call does not carry; it reports none of them rather than the
+/// cell-rectangle approximation of a mode it cannot measure. The build and
+/// `measure_panel` walk the outline and return the real list.
 #[must_use]
 pub fn generated_tabs(spec: &PanelSpec, metrics: &PanelMetrics) -> Vec<GeneratedTab> {
     let geometry = Geometry::from_cells(spec, metrics.cell_w_nm, metrics.cell_h_nm, 0);
-    generated_from(spec, &geometry)
+    generated_from(spec, &geometry, &[]).0
 }
 
-pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<GeneratedTab> {
+/// The automatic bridges of a specification and the slots no outline answered.
+pub(super) fn generated_from(
+    spec: &PanelSpec,
+    geometry: &Geometry,
+    cells: &[Vec<etcharion_model::Ring>],
+) -> (Vec<GeneratedTab>, usize) {
+    // The ring mode places its tabs on the board's own outline; without the
+    // outline there is nothing to probe, so it reports none rather than the
+    // cell-rectangle approximation of a mode it cannot measure.
+    if geometry.has_rings() {
+        return super::ring::tab_slots(spec, geometry, cells);
+    }
     // With holes set the computed width wins, so `tab_mm` is only the fallback
     // for a solid bridge; zero holes and zero width still disables tabs.
     if !matches!(
@@ -426,7 +446,7 @@ pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<Gener
     ) || spec.tabs_per_edge == 0
         || (spec.tab_holes == 0 && spec.tab_mm <= 0.0)
     {
-        return Vec::new();
+        return (Vec::new(), 0);
     }
     let columns = i64::from(spec.columns);
     let rows = i64::from(spec.rows);
@@ -435,8 +455,8 @@ pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<Gener
     for column in 0..columns {
         for row in 0..rows {
             let instance = (row * columns + column) as usize;
-            let x = geometry.field_x + column * (geometry.cell_w + geometry.gap);
-            let y = geometry.field_y + row * (geometry.cell_h + geometry.gap);
+            let origin = geometry.origin(column, row);
+            let (x, y) = (origin.x.get(), origin.y.get());
             for index in 0..per_edge {
                 if column == 0 && geometry.rail_x > 0 {
                     push_bridge(
@@ -518,7 +538,7 @@ pub(super) fn generated_from(spec: &PanelSpec, geometry: &Geometry) -> Vec<Gener
         }
     }
     out.retain(|generated| !spec.suppressed_tabs.contains(&generated.key));
-    out
+    (out, 0)
 }
 
 /// What lies across a seam: the next board or a rail.

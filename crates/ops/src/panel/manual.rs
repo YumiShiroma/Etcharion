@@ -38,10 +38,12 @@ pub const BRIDGE_MAX_MM: f64 = 20.0;
 ///
 /// `Panel_Rails` is mechanical and never an outline trace, but it is listed
 /// beside the outline layers so a press on the frame can never name a cut path
-/// by accident.
-const FRAME_LAYERS: [&str; 4] = [
+/// by accident. `Panel_Ring` is an outline layer and is listed for the same
+/// reason: it is the rail's inner edge, not a board's profile.
+const FRAME_LAYERS: [&str; 5] = [
     "Panel_Outline",
     "Panel_Rails",
+    "Panel_Ring",
     EXTRA_CUT_LAYER,
     "Panel_Inner_Border",
 ];
@@ -189,10 +191,8 @@ fn selected_cells(spec: &PanelSpec, cell: Cell) -> Vec<(i64, i64)> {
 
 /// The lower-left corner of one cell, in panel nanometres.
 fn cell_origin(geometry: &Geometry, column: i64, row: i64) -> (i64, i64) {
-    (
-        geometry.field_x + column * (geometry.cell_w + geometry.gap),
-        geometry.field_y + row * (geometry.cell_h + geometry.gap),
-    )
+    let origin = geometry.origin(column, row);
+    (origin.x.get(), origin.y.get())
 }
 
 /// A cell-local millimetre point as a panel point.
@@ -468,7 +468,7 @@ fn distance(a: &Point, b: &Point) -> f64 {
 
 /// Whether a layer belongs to the panel's own frame rather than to a board.
 pub(super) fn is_frame_layer(name: &str) -> bool {
-    name == "Panel_Outline" || name == EXTRA_CUT_LAYER
+    name == "Panel_Outline" || name == "Panel_Ring" || name == EXTRA_CUT_LAYER
 }
 
 /// Draws every manual extra cut on one new outline layer.
