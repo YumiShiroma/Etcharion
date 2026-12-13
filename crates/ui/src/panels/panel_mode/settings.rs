@@ -592,6 +592,10 @@ fn inner_rails_row(
 }
 
 /// The inner rail's width, at the two decimals a routed strip is set in.
+///
+/// The field stops where the build stops: `MAX_INNER_RAIL_MM` is the clamp the
+/// grid applies, and a field that accepted more would show a width the panel
+/// does not have.
 fn inner_rail_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, value: &mut f64) {
     ui.horizontal(|ui| {
         ui.add_sized(
@@ -605,7 +609,7 @@ fn inner_rail_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, value:
         ui.add(
             egui::DragValue::new(value)
                 .speed(0.05)
-                .range(0.0..=30.0)
+                .range(0.0..=etcharion_ops::MAX_INNER_RAIL_MM)
                 .max_decimals(2)
                 .suffix(" mm"),
         );

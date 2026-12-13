@@ -342,6 +342,46 @@ fn a_pick_under_the_tabs_frame_keeps_the_attachment_and_the_status_quiet() {
 }
 
 #[test]
+fn a_width_above_the_build_limit_is_clamped_in_the_field() {
+    // The grid clamps at 20; a field that accepted 25 would print a width the
+    // panel does not get.
+    let probe = RingProbe {
+        spec: etcharion_ops::PanelSpec {
+            inner_rails: InnerRails::Cross,
+            inner_rail_mm: 5.0,
+            attachment: FrameAttachment::Tabs,
+            ..etcharion_ops::PanelSpec::default()
+        },
+        notice: None,
+    };
+    let mut harness = Harness::new_ui_state(ring_rows, probe);
+    harness.run();
+    {
+        let node = harness
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .expect("the inner rail is a spin button");
+        node.focus();
+    }
+    harness.run();
+    {
+        let node = harness
+            .get_all_by_role(egui::accesskit::Role::SpinButton)
+            .next()
+            .expect("the inner rail is a spin button");
+        node.type_text("25");
+    }
+    harness.run();
+    harness.key_press(egui::Key::Enter);
+    harness.run();
+    assert_eq!(
+        harness.state().spec.inner_rail_mm,
+        etcharion_ops::MAX_INNER_RAIL_MM,
+        "25 mm is more than the build takes"
+    );
+}
+
+#[test]
 fn the_inner_rail_strings_exist_in_both_languages() {
     let en = crate::test_support::english();
     assert_eq!(en.tr("panel-inner-rails"), "Inner rails");
