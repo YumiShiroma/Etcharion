@@ -692,7 +692,7 @@ fn step_header(
         );
         ui.label(egui::RichText::new(title).size(11.0).color(theme.text()));
         if done {
-            ui.label(egui::RichText::new("✓").size(9.0).color(theme.ok()));
+            tick_mark(ui, theme.ok());
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             step_caret(ui, open, theme.text_tertiary());
@@ -705,6 +705,31 @@ fn step_header(
         });
     })
     .response
+}
+
+/// The tick after a built step's title, drawn as two strokes.
+///
+/// The font carries no check glyph: typed, it comes out as a hollow box, which
+/// is what read as a green square beside the step's name. Two segments always
+/// draw.
+fn tick_mark(ui: &mut egui::Ui, colour: egui::Color32) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(10.0, 10.0), egui::Sense::hover());
+    let centre = rect.center();
+    let stroke = egui::Stroke::new(1.5, colour);
+    ui.painter().line_segment(
+        [
+            centre + egui::vec2(-3.0, 0.0),
+            centre + egui::vec2(-0.5, 2.5),
+        ],
+        stroke,
+    );
+    ui.painter().line_segment(
+        [
+            centre + egui::vec2(-0.5, 2.5),
+            centre + egui::vec2(3.5, -2.5),
+        ],
+        stroke,
+    );
 }
 
 /// The badge of a step that has not been built: the accent, like its title.

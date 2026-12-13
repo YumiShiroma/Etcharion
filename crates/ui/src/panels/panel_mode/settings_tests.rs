@@ -55,6 +55,26 @@ fn painted_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
     out
 }
 
+/// How many line segments one frame painted: the done tick is two of them.
+fn segments(shapes: &[egui::epaint::ClippedShape]) -> usize {
+    fn walk(shape: &egui::Shape, count: &mut usize) {
+        match shape {
+            egui::Shape::LineSegment { .. } => *count += 1,
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, count);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut count = 0;
+    for clipped in shapes {
+        walk(&clipped.shape, &mut count);
+    }
+    count
+}
+
 /// One step's header, as the panel draws it.
 fn draw_header(ui: &mut egui::Ui, state: &mut (bool, bool)) {
     crate::Theme::Dark.apply(ui.ctx());
@@ -74,10 +94,12 @@ fn a_step_keeps_its_number_when_it_is_done_and_when_it_is_folded() {
             texts.iter().any(|text| text == "1"),
             "done {done}, open {open}: the step number is gone: {texts:?}"
         );
+        // The tick is two strokes, not a glyph: the font's check came out as a
+        // box at this size, which is what the owner read as a green square.
         assert_eq!(
-            texts.iter().any(|text| text == "✓"),
-            done,
-            "done {done}, open {open}: the tick does not follow the state: {texts:?}"
+            segments(&harness.output().shapes),
+            if done { 2 } else { 0 },
+            "done {done}, open {open}: the tick does not follow the state"
         );
     }
 }
