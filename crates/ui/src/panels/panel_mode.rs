@@ -7,7 +7,9 @@
 //! what will be made before it is made.
 
 use crate::*;
-use etcharion_ops::{FiducialSides, FrameAttachment, PanelMetrics, PanelSummary, RailSides};
+use etcharion_ops::{
+    FiducialSides, FrameAttachment, InnerRails, PanelMetrics, PanelSummary, RailSides,
+};
 
 mod bridge;
 pub(crate) mod bridge_actions;

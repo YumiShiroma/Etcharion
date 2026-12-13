@@ -339,7 +339,11 @@ const PANEL: Page = p(
         b(
             "help-panel-array-title",
             "help-panel-array-body",
-            &["help-panel-array-step-1", "help-panel-array-step-2"],
+            &[
+                "help-panel-array-step-1",
+                "help-panel-array-step-2",
+                "help-panel-inner-rails-step-1",
+            ],
             &[],
         ),
         b(

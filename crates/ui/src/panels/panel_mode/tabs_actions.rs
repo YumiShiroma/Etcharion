@@ -199,11 +199,36 @@ impl Shell {
     }
 
     /// The automatic bridges the current specification derives.
+    ///
+    /// The ring mode anchors its tabs on the source board's real outline, so
+    /// that mode is read from the board the panel is built from; every other
+    /// mode derives them from the cell size. Both paths end in the call the
+    /// build itself makes, so the overlay, a pick and the panel agree.
+    pub(super) fn generated_tabs_at(&self, metrics: PanelMetrics) -> Vec<GeneratedTab> {
+        if !self.editors.panel_spec.inner_rails.enabled() {
+            return etcharion_ops::generated_tabs(&self.editors.panel_spec, &metrics);
+        }
+        let Some(source) = self.panel_source() else {
+            return Vec::new();
+        };
+        etcharion_ops::generated_tabs_for(source, &self.editors.panel_spec)
+    }
+
+    /// The bridges the built panel has, for the tool that edits them.
     fn generated_tabs(&self) -> Vec<GeneratedTab> {
         let Some(metrics) = self.editors.panel_build.metrics else {
             return Vec::new();
         };
-        etcharion_ops::generated_tabs(&self.editors.panel_spec, &metrics)
+        self.generated_tabs_at(metrics)
+    }
+
+    /// The board a panel is built from: the source, parked while it is behind.
+    fn panel_source(&self) -> Option<&etcharion_model::Board> {
+        if crate::documents::panel_in_front(self.ui.documents.active) {
+            self.ui.documents.source.as_deref()
+        } else {
+            Some(&self.board)
+        }
     }
 
     /// Stages one tab at a snapped panel-space point; a second click drops it.

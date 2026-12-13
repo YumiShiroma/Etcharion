@@ -227,3 +227,149 @@ fn the_panel_reset_question_and_report_name_what_is_discarded() {
     assert!(ru.tr("panel-reset-confirm").contains("панель"));
     assert!(ru.tr("panel-reset-done").contains("панель"));
 }
+
+/// The inner-rail rows with the transition the array step applies.
+#[derive(Default)]
+struct RingProbe {
+    spec: etcharion_ops::PanelSpec,
+    notice: Option<&'static str>,
+}
+
+/// The two rows, wired exactly as the array step wires them.
+fn ring_rows(ui: &mut egui::Ui, state: &mut RingProbe) {
+    crate::Theme::Dark.apply(ui.ctx());
+    let localizer = crate::test_support::english();
+    if let Some(picked) = inner_rails_row(ui, &localizer, Theme::Dark, state.spec.inner_rails) {
+        state.notice = pick_inner_rails(&mut state.spec, picked);
+    }
+    if state.spec.inner_rails.enabled() {
+        inner_rail_row(ui, &localizer, Theme::Dark, &mut state.spec.inner_rail_mm);
+    }
+}
+
+fn ring_harness() -> Harness<'static, RingProbe> {
+    Harness::new_ui_state(ring_rows, RingProbe::default())
+}
+
+#[test]
+fn picking_a_ring_mode_sets_it_and_brings_the_five_millimetre_width() {
+    let mut harness = ring_harness();
+    harness.run();
+    assert_eq!(
+        harness.state().spec.inner_rails,
+        InnerRails::None,
+        "the old geometry is the default"
+    );
+    assert_eq!(
+        harness
+            .query_all_by_role(egui::accesskit::Role::SpinButton)
+            .count(),
+        0,
+        "no width row while the ring is off"
+    );
+
+    harness.get_by_label("Columns").click();
+    harness.run();
+    let state = harness.state();
+    assert_eq!(state.spec.inner_rails, InnerRails::Columns);
+    assert_eq!(state.spec.inner_rail_mm, 5.0, "a first pick brings 5 mm");
+    assert_eq!(state.spec.attachment, FrameAttachment::Tabs);
+    assert_eq!(
+        state.notice,
+        Some("status-inner-rails-tabs"),
+        "the status line has to say the frame moved"
+    );
+    assert_eq!(
+        harness
+            .query_all_by_role(egui::accesskit::Role::SpinButton)
+            .count(),
+        1,
+        "the width row appeared with the mode"
+    );
+}
+
+#[test]
+fn a_width_already_set_survives_the_next_pick() {
+    let probe = RingProbe {
+        spec: etcharion_ops::PanelSpec {
+            inner_rail_mm: 7.5,
+            ..etcharion_ops::PanelSpec::default()
+        },
+        notice: None,
+    };
+    let mut harness = Harness::new_ui_state(ring_rows, probe);
+    harness.run();
+    harness.get_by_label("Rows").click();
+    harness.run();
+    assert_eq!(harness.state().spec.inner_rail_mm, 7.5);
+    assert_eq!(harness.state().spec.inner_rails, InnerRails::Rows);
+}
+
+#[test]
+fn picking_a_scored_frame_clears_the_ring() {
+    let mut harness = ring_harness();
+    harness.run();
+    harness.get_by_label("Cross").click();
+    harness.run();
+    assert!(harness.state().spec.inner_rails.enabled());
+    let probe = harness.state_mut();
+    probe.notice = pick_attachment(&mut probe.spec, FrameAttachment::VCut);
+    assert_eq!(probe.spec.inner_rails, InnerRails::None);
+    assert_eq!(probe.spec.attachment, FrameAttachment::VCut);
+    assert_eq!(probe.notice, Some("status-inner-rails-cleared"));
+    // A scored pick with no ring on says nothing and changes nothing else.
+    let probe = harness.state_mut();
+    probe.notice = pick_attachment(&mut probe.spec, FrameAttachment::Mixed);
+    assert_eq!(probe.notice, None);
+    assert_eq!(probe.spec.attachment, FrameAttachment::Mixed);
+}
+
+#[test]
+fn a_pick_under_the_tabs_frame_keeps_the_attachment_and_the_status_quiet() {
+    let mut probe = RingProbe {
+        spec: etcharion_ops::PanelSpec {
+            attachment: FrameAttachment::Tabs,
+            ..etcharion_ops::PanelSpec::default()
+        },
+        notice: None,
+    };
+    assert_eq!(pick_inner_rails(&mut probe.spec, InnerRails::Rows), None);
+    assert_eq!(probe.spec.attachment, FrameAttachment::Tabs);
+    assert_eq!(probe.spec.inner_rail_mm, 5.0);
+    // Turning the ring off is not a switch either.
+    assert_eq!(pick_inner_rails(&mut probe.spec, InnerRails::None), None);
+    assert_eq!(probe.spec.inner_rails, InnerRails::None);
+}
+
+#[test]
+fn the_inner_rail_strings_exist_in_both_languages() {
+    let en = crate::test_support::english();
+    assert_eq!(en.tr("panel-inner-rails"), "Inner rails");
+    assert_eq!(en.tr("panel-inner-rail"), "Inner rail");
+    for key in [
+        "panel-inner-rails-none",
+        "panel-inner-rails-columns",
+        "panel-inner-rails-rows",
+        "panel-inner-rails-cross",
+    ] {
+        assert!(!en.tr(key).starts_with('⟦'), "{key} is missing");
+    }
+    let tag = en.tr("panel-inner-rail-summary");
+    assert!(tag.contains("inner"), "{tag}");
+    assert!(en.tr("status-inner-rails-tabs").ends_with('.'));
+    assert!(en.tr("status-inner-rails-cleared").ends_with('.'));
+    let ru = Localizer::new("ru").expect("the test locale loads");
+    for key in [
+        "panel-inner-rails",
+        "panel-inner-rails-none",
+        "panel-inner-rails-columns",
+        "panel-inner-rails-rows",
+        "panel-inner-rails-cross",
+        "panel-inner-rail",
+        "panel-inner-rail-summary",
+        "status-inner-rails-tabs",
+        "status-inner-rails-cleared",
+    ] {
+        assert!(!ru.tr(key).starts_with('⟦'), "{key} is missing in ru");
+    }
+}

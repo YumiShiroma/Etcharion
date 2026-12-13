@@ -95,13 +95,23 @@ impl Shell {
             RailSides::TopBottom => format!(" · {}", self.localizer.tr("panel-rails-ends")),
             RailSides::None => format!(" · {}", self.localizer.tr("panel-rails-none")),
         };
+        let inner = if self.editors.panel_spec.inner_rails.enabled() {
+            format!(
+                " · {} {}",
+                self.localizer.tr("panel-inner-rail-summary"),
+                self.editors.panel_spec.inner_rail_mm
+            )
+        } else {
+            String::new()
+        };
         let summary = format!(
-            "{}×{} · gap {} · rail {}{}",
+            "{}×{} · gap {} · rail {}{}{}",
             self.editors.panel_spec.columns,
             self.editors.panel_spec.rows,
             self.editors.panel_spec.gap_mm,
             self.editors.panel_spec.rail_mm,
-            sides
+            sides,
+            inner
         );
         self.panel_step(
             ui,
@@ -109,88 +119,113 @@ impl Shell {
             &self.localizer.tr("panel-step-array"),
             summary,
             self.editors.panel_build.summary.is_some(),
-            |shell, ui| {
-                count_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-columns",
-                    &mut shell.editors.panel_spec.columns,
-                    1,
-                    64,
-                );
-                count_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-rows",
-                    &mut shell.editors.panel_spec.rows,
-                    1,
-                    64,
-                );
-                length_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-gap",
-                    &mut shell.editors.panel_spec.gap_mm,
-                    0.0,
-                    20.0,
-                );
-                length_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    "panel-rail",
-                    &mut shell.editors.panel_spec.rail_mm,
-                    0.0,
-                    30.0,
-                );
-                rails_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    &mut shell.editors.panel_spec.rails,
-                );
-                // The tolerance the result step warns with; kept here where the
-                // shape it describes is chosen, and above the fold of the
-                // panel's scroll area.
-                ui.horizontal(|ui| {
-                    ui.add_sized(
-                        [96.0, 20.0],
-                        egui::Label::new(
-                            egui::RichText::new(shell.localizer.tr("panel-ratio-tolerance"))
-                                .size(10.5)
-                                .color(shell.theme.text_secondary()),
-                        ),
-                    );
-                    ui.add(
-                        egui::DragValue::new(&mut shell.layout.panel_ratio_tolerance)
-                            .range(0.0..=100.0)
-                            .speed(1.0)
-                            .suffix(" %"),
-                    );
-                });
-                rotation_row(
-                    ui,
-                    &shell.localizer,
-                    shell.theme,
-                    &mut shell.editors.panel_spec.rotation_deg,
-                );
-                if let Some(metrics) = metrics {
-                    ui.label(
-                        egui::RichText::new(format!(
-                            "{} {:.2} × {:.2} mm",
-                            shell.localizer.tr("panel-cell-size"),
-                            Nm::new(metrics.cell_w_nm).to_mm(),
-                            Nm::new(metrics.cell_h_nm).to_mm()
-                        ))
-                        .size(9.0)
-                        .color(shell.theme.text_tertiary()),
-                    );
-                }
-            },
+            |shell, ui| shell.panel_array_rows(ui, metrics),
         );
+    }
+
+    /// The array step's rows: the grid, the rails and the angle.
+    fn panel_array_rows(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
+        count_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-columns",
+            &mut self.editors.panel_spec.columns,
+            1,
+            64,
+        );
+        count_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-rows",
+            &mut self.editors.panel_spec.rows,
+            1,
+            64,
+        );
+        length_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-gap",
+            &mut self.editors.panel_spec.gap_mm,
+            0.0,
+            20.0,
+        );
+        length_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            "panel-rail",
+            &mut self.editors.panel_spec.rail_mm,
+            0.0,
+            30.0,
+        );
+        rails_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            &mut self.editors.panel_spec.rails,
+        );
+        self.panel_inner_rails(ui);
+        // The tolerance the result step warns with; kept here where the shape
+        // it describes is chosen, and above the fold of the panel's scroll area.
+        ui.horizontal(|ui| {
+            ui.add_sized(
+                [96.0, 20.0],
+                egui::Label::new(
+                    egui::RichText::new(self.localizer.tr("panel-ratio-tolerance"))
+                        .size(10.5)
+                        .color(self.theme.text_secondary()),
+                ),
+            );
+            ui.add(
+                egui::DragValue::new(&mut self.layout.panel_ratio_tolerance)
+                    .range(0.0..=100.0)
+                    .speed(1.0)
+                    .suffix(" %"),
+            );
+        });
+        rotation_row(
+            ui,
+            &self.localizer,
+            self.theme,
+            &mut self.editors.panel_spec.rotation_deg,
+        );
+        if let Some(metrics) = metrics {
+            ui.label(
+                egui::RichText::new(format!(
+                    "{} {:.2} × {:.2} mm",
+                    self.localizer.tr("panel-cell-size"),
+                    Nm::new(metrics.cell_w_nm).to_mm(),
+                    Nm::new(metrics.cell_h_nm).to_mm()
+                ))
+                .size(9.0)
+                .color(self.theme.text_tertiary()),
+            );
+        }
+    }
+
+    /// The inner-rail topology and the width it keeps between the boards.
+    ///
+    /// A mode is a routed contour, so it needs the tabs frame: the pick makes
+    /// that switch in the same edit and the status line says so, rather than
+    /// leaving a specification the build would refuse.
+    fn panel_inner_rails(&mut self, ui: &mut egui::Ui) {
+        let mode = self.editors.panel_spec.inner_rails;
+        if let Some(picked) = inner_rails_row(ui, &self.localizer, self.theme, mode)
+            && let Some(notice) = pick_inner_rails(&mut self.editors.panel_spec, picked)
+        {
+            self.saved = Some(self.localizer.tr(notice));
+        }
+        if self.editors.panel_spec.inner_rails.enabled() {
+            inner_rail_row(
+                ui,
+                &self.localizer,
+                self.theme,
+                &mut self.editors.panel_spec.inner_rail_mm,
+            );
+        }
     }
 
     /// Step two: how the array is held, and what is added around it.
@@ -408,7 +443,9 @@ impl Shell {
         if chosen == self.editors.panel_spec.attachment {
             return;
         }
-        self.editors.panel_spec.attachment = chosen;
+        if let Some(notice) = pick_attachment(&mut self.editors.panel_spec, chosen) {
+            self.saved = Some(self.localizer.tr(notice));
+        }
         if matches!(chosen, FrameAttachment::Tabs | FrameAttachment::Mixed) {
             // A routed border with no bridges would drop the boards out; a
             // first choice comes with a usable tab and its break line, and a
@@ -512,6 +549,106 @@ fn attachment_key(choice: FrameAttachment) -> &'static str {
         FrameAttachment::Tabs => "panel-attach-tabs",
         FrameAttachment::Mixed => "panel-attach-mixed",
     }
+}
+
+/// The width a first pick brings: a zero-width strip would be no strip at all.
+const DEFAULT_INNER_RAIL_MM: f64 = 5.0;
+
+/// Which inner rails the routed topology keeps between the boards.
+///
+/// The choice is returned rather than written, because a mode also moves the
+/// attachment: [`pick_inner_rails`] owns that half.
+fn inner_rails_row(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    theme: Theme,
+    mode: InnerRails,
+) -> Option<InnerRails> {
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-inner-rails"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        for (choice, key) in [
+            (InnerRails::None, "panel-inner-rails-none"),
+            (InnerRails::Columns, "panel-inner-rails-columns"),
+            (InnerRails::Rows, "panel-inner-rails-rows"),
+            (InnerRails::Cross, "panel-inner-rails-cross"),
+        ] {
+            if ui
+                .selectable_label(mode == choice, localizer.tr(key))
+                .clicked()
+            {
+                picked = Some(choice);
+            }
+        }
+    });
+    picked
+}
+
+/// The inner rail's width, at the two decimals a routed strip is set in.
+fn inner_rail_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, value: &mut f64) {
+    ui.horizontal(|ui| {
+        ui.add_sized(
+            [96.0, 20.0],
+            egui::Label::new(
+                egui::RichText::new(localizer.tr("panel-inner-rail"))
+                    .size(10.5)
+                    .color(theme.text_secondary()),
+            ),
+        );
+        ui.add(
+            egui::DragValue::new(value)
+                .speed(0.05)
+                .range(0.0..=30.0)
+                .max_decimals(2)
+                .suffix(" mm"),
+        );
+    });
+}
+
+/// Applies a picked inner-rail mode and keeps the frame able to hold it.
+///
+/// The ring is a routed contour, so only the tabs frame can carry one: a mode
+/// picked under a scored frame switches the attachment in the same edit and
+/// returns the sentence the status line shows. A first mode with no width yet
+/// brings the default with it, because a zero-width strip is no strip.
+fn pick_inner_rails(spec: &mut etcharion_ops::PanelSpec, mode: InnerRails) -> Option<&'static str> {
+    spec.inner_rails = mode;
+    if mode == InnerRails::None {
+        return None;
+    }
+    if spec.inner_rail_mm <= 0.0 {
+        spec.inner_rail_mm = DEFAULT_INNER_RAIL_MM;
+    }
+    if spec.attachment == FrameAttachment::Tabs {
+        return None;
+    }
+    spec.attachment = FrameAttachment::Tabs;
+    Some("status-inner-rails-tabs")
+}
+
+/// Applies a picked attachment: a scored frame has no channel for the ring.
+///
+/// The build refuses a specification that pairs the two, so the pick clears
+/// the inner rails and returns the sentence the status line shows.
+fn pick_attachment(
+    spec: &mut etcharion_ops::PanelSpec,
+    choice: FrameAttachment,
+) -> Option<&'static str> {
+    spec.attachment = choice;
+    if !matches!(choice, FrameAttachment::VCut | FrameAttachment::Mixed)
+        || !spec.inner_rails.enabled()
+    {
+        return None;
+    }
+    spec.inner_rails = InnerRails::None;
+    Some("status-inner-rails-cleared")
 }
 
 /// Which sides get a rail: all round, a pair, or none.
