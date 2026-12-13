@@ -4,7 +4,9 @@
 //! outline of each instance, the grown contour is written on `Panel_Ring`, and
 //! everything left outside the union of those contours is rail. A tab crosses
 //! the channel from the board's own edge to the ring, so its near row sits on
-//! the outline the router cuts and its far row on the rail's inner edge.
+//! the outline the router cuts and its far row on the rail's inner edge; the
+//! ring contour is therefore broken over the tab body, or a continuous cut
+//! would take the tab off the rail and leave the board held by nothing.
 
 use super::tabs::{bridge_layout, tab_drill};
 use super::*;
@@ -23,6 +25,13 @@ const RING_STROKE_NM: i64 = 100_000;
 
 /// How far outside a cell side a tab probe starts, in nanometres.
 const PROBE_START_NM: i64 = 1_000;
+
+/// Clearance the ring cut keeps from a tab body, in nanometres.
+///
+/// The router that opens the ring has to stop short of the bridge: a cut on the
+/// tab's edge grazes the material the tab is made of, and the tab's far row is
+/// the break line, not a cut.
+const TAB_RING_CLEARANCE_NM: i64 = 100_000;
 
 /// The real outline of every instance, in panel nanometres, cell by cell.
 ///
@@ -139,13 +148,22 @@ fn joins(a: Option<&Point>, b: Option<&Point>) -> bool {
     (a.x.get() - b.x.get()).abs() <= STITCH_NM && (a.y.get() - b.y.get()).abs() <= STITCH_NM
 }
 
-/// Writes the ring union on `Panel_Ring` and returns the contours it holds.
+/// Writes the ring union on `Panel_Ring`, broken over every tab, and returns
+/// the contours the union holds.
 ///
 /// Each cell's outline is grown by the channel on its own, so a bay or a lug
 /// gets its own offset, and the grown areas are then unioned: where two rings
 /// meet with no inner rail between them the union is one contour, and where a
-/// rail separates them the union keeps two.
-pub(super) fn add_rings(panel: &mut Board, geometry: &Geometry, cells: &[Vec<Ring>]) -> usize {
+/// rail separates them the union keeps two. A tab bridges the channel, so its
+/// body is panel material across the ring: the contour is split there, leaving
+/// a gap that opens the tab's far end into the rail. Without the gap the ring
+/// would cut every tab off the rail and the array would be held by nothing.
+pub(super) fn add_rings(
+    panel: &mut Board,
+    geometry: &Geometry,
+    cells: &[Vec<Ring>],
+    tabs: &[Tab],
+) -> usize {
     let channel = Nm::new(geometry.channel);
     if channel.get() <= 0 || cells.is_empty() {
         return 0;
@@ -165,14 +183,22 @@ pub(super) fn add_rings(panel: &mut Board, geometry: &Geometry, cells: &[Vec<Rin
     let Ok(compounds) = boolean::union_all(&grown) else {
         return 0;
     };
+    let keepouts = tab_keepouts(tabs);
     let mut layer = Layer::new("Panel_Ring", LayerKind::Outline, LayerSide::None);
     layer.colors = LayerColors::PANEL;
     let mut contours = 0;
+    let mut traces = 0;
     for compound in compounds {
         for ring in std::iter::once(compound.outer).chain(compound.holes) {
-            add_contour(&mut layer, &ring);
             contours += 1;
+            for chain in split_ring(&ring, &keepouts) {
+                add_contour(&mut layer, &chain);
+                traces += 1;
+            }
         }
+    }
+    if traces == 0 {
+        return 0;
     }
     panel.push(layer);
     contours
@@ -197,16 +223,186 @@ fn grown_compounds(ring: &Ring, channel: Nm) -> Vec<Compound> {
     boolean::grow(&box_ring, channel).unwrap_or_default()
 }
 
-/// Adds one closed ring as a contour trace.
+/// Adds one contour trace: closed when the ring came back to its start.
+///
+/// A ring with no tab is one closed trace; a ring broken over a tab is a set of
+/// open chains, and closing one of those would cut across the gap the tab needs.
 fn add_contour(layer: &mut Layer, ring: &[Point]) {
-    if ring.len() < 3 {
+    if ring.len() < 2 {
         return;
     }
-    let mut points = ring.to_vec();
-    if points.first() != points.last() {
-        points.push(points[0]);
+    layer.add_object(ObjectKind::Trace, 0, Nm::new(RING_STROKE_NM), ring, &[]);
+}
+
+/// A tab body grown by the clearance the ring keeps from it.
+struct Keepout {
+    body: Compound,
+    bounds: BBox,
+}
+
+/// The tab bodies grown by [`TAB_RING_CLEARANCE_NM`], unioned.
+///
+/// The real contour is used, not a rectangle: the waist and the corner fillets
+/// are part of the material the router has to clear. A tab that is too small to
+/// have a contour is not a body and clears nothing.
+fn tab_keepouts(tabs: &[Tab]) -> Vec<Keepout> {
+    let mut grown: Vec<Ring> = Vec::new();
+    for tab in tabs {
+        let contour = super::tabs::tab_contour(tab);
+        if contour.len() < 3 {
+            continue;
+        }
+        let ring: Ring = contour
+            .iter()
+            .map(|[x, y]| {
+                Point::new(
+                    Nm::new((x * 1e6).round() as i64),
+                    Nm::new((y * 1e6).round() as i64),
+                )
+            })
+            .collect();
+        for compound in grown_compounds(&ring, Nm::new(TAB_RING_CLEARANCE_NM)) {
+            grown.push(compound.outer);
+            grown.extend(compound.holes);
+        }
     }
-    layer.add_object(ObjectKind::Trace, 0, Nm::new(RING_STROKE_NM), &points, &[]);
+    let Ok(bodies) = boolean::union_all(&grown) else {
+        return Vec::new();
+    };
+    bodies
+        .into_iter()
+        .filter_map(|body| BBox::of_points(&body.outer).map(|bounds| Keepout { body, bounds }))
+        .collect()
+}
+
+/// Whether a point lies in a tab body grown by the clearance.
+fn covered(keepouts: &[Keepout], point: (f64, f64)) -> bool {
+    keepouts.iter().any(|keepout| {
+        let (x, y) = point;
+        let bounds = keepout.bounds;
+        x >= bounds.min().x.get() as f64
+            && x <= bounds.max().x.get() as f64
+            && y >= bounds.min().y.get() as f64
+            && y <= bounds.max().y.get() as f64
+            && in_ring(&keepout.body.outer, point)
+            && !keepout.body.holes.iter().any(|hole| in_ring(hole, point))
+    })
+}
+
+/// Splits one ring contour where it runs over a tab body.
+///
+/// Every edge is cut at the keepout boundary and only the parts outside it are
+/// kept; the pieces are then chained, so a contour with k tabs comes back as k
+/// open chains with a gap of the tab's width plus the clearance at each. A
+/// contour no tab touches comes back as one closed chain, first point repeated.
+fn split_ring(ring: &Ring, keepouts: &[Keepout]) -> Vec<Ring> {
+    let mut closed = ring.clone();
+    if closed.first() != closed.last() {
+        closed.push(closed[0]);
+    }
+    let mut chains: Vec<Ring> = Vec::new();
+    let mut current: Ring = Vec::new();
+    for (a, b) in closed.windows(2).map(|pair| (pair[0], pair[1])) {
+        for (from, to) in keep_edge(a, b, keepouts) {
+            if current.last() == Some(&from) {
+                current.push(to);
+            } else {
+                if current.len() >= 2 {
+                    chains.push(std::mem::take(&mut current));
+                }
+                current = vec![from, to];
+            }
+        }
+    }
+    if current.len() >= 2 {
+        chains.push(current);
+    }
+    // A break away from the first point leaves the loop in two chains that meet
+    // at that point: join the last to the first, or the contour would read as
+    // open where it is not.
+    if chains.len() > 1
+        && let (Some(last), Some(first)) = (chains.last(), chains.first())
+        && last.last() == first.first()
+    {
+        let tail = chains.pop().unwrap_or_default();
+        let head = chains.remove(0);
+        let mut merged = tail;
+        merged.extend(head.into_iter().skip(1));
+        chains.insert(0, merged);
+    }
+    chains.retain(|chain| chain.len() >= 2);
+    chains
+}
+
+/// The parts of one edge that lie outside every tab body.
+fn keep_edge(a: Point, b: Point, keepouts: &[Keepout]) -> Vec<(Point, Point)> {
+    let (ax, ay) = (a.x.get() as f64, a.y.get() as f64);
+    let (bx, by) = (b.x.get() as f64, b.y.get() as f64);
+    let (dx, dy) = (bx - ax, by - ay);
+    let (lo_x, hi_x) = (ax.min(bx), ax.max(bx));
+    let (lo_y, hi_y) = (ay.min(by), ay.max(by));
+    let near = keepouts.iter().any(|keepout| {
+        let bounds = keepout.bounds;
+        bounds.min().x.get() as f64 <= hi_x
+            && bounds.max().x.get() as f64 >= lo_x
+            && bounds.min().y.get() as f64 <= hi_y
+            && bounds.max().y.get() as f64 >= lo_y
+    });
+    if !near {
+        return vec![(a, b)];
+    }
+    let mut cuts = vec![0.0, 1.0];
+    for keepout in keepouts {
+        for ring in std::iter::once(&keepout.body.outer).chain(&keepout.body.holes) {
+            for (start, end) in ring_edges(ring) {
+                if let Some(t) = crossing(ax, ay, dx, dy, start, end)
+                    && t > 1e-9
+                    && t < 1.0 - 1e-9
+                {
+                    cuts.push(t);
+                }
+            }
+        }
+    }
+    cuts.sort_by(f64::total_cmp);
+    cuts.dedup_by(|left, right| (*left - *right).abs() < 1e-9);
+    let mut out = Vec::new();
+    for pair in cuts.windows(2) {
+        let middle = (pair[0] + pair[1]) / 2.0;
+        if covered(keepouts, (ax + dx * middle, ay + dy * middle)) {
+            continue;
+        }
+        let from = along(ax, ay, dx, dy, pair[0]);
+        let to = along(ax, ay, dx, dy, pair[1]);
+        if from != to {
+            out.push((from, to));
+        }
+    }
+    out
+}
+
+/// A point at parameter `t` along one edge, rounded to the nanometre.
+fn along(ax: f64, ay: f64, dx: f64, dy: f64, t: f64) -> Point {
+    Point::new(
+        Nm::new((ax + dx * t).round() as i64),
+        Nm::new((ay + dy * t).round() as i64),
+    )
+}
+
+/// The parameter along `a + t·d` where a segment crosses it, if it does.
+fn crossing(ax: f64, ay: f64, dx: f64, dy: f64, start: Point, end: Point) -> Option<f64> {
+    let (cx, cy) = (start.x.get() as f64, start.y.get() as f64);
+    let (sx, sy) = (end.x.get() as f64 - cx, end.y.get() as f64 - cy);
+    let denominator = dx * sy - dy * sx;
+    if denominator.abs() < 1e-9 {
+        return None;
+    }
+    let t = ((cx - ax) * sy - (cy - ay) * sx) / denominator;
+    let u = ((cx - ax) * dy - (cy - ay) * dx) / denominator;
+    (0.0..=1.0)
+        .contains(&t)
+        .then_some(t)
+        .filter(|_| (0.0..=1.0).contains(&u))
 }
 
 /// The automatic bridges of the ring mode and the slots no outline answered.
@@ -417,17 +613,22 @@ fn probe(rings: &[Ring], from: Point, to: Point) -> Option<(f64, f64)> {
 
 /// Whether a point lies inside the cell's outline, by even-odd parity.
 fn inside(rings: &[Ring], point: (f64, f64)) -> bool {
+    rings
+        .iter()
+        .fold(false, |found, ring| found ^ in_ring(ring, point))
+}
+
+/// Whether a point lies inside one ring, by even-odd parity.
+fn in_ring(ring: &Ring, point: (f64, f64)) -> bool {
     let (x, y) = point;
     let mut crossings = 0;
-    for ring in rings {
-        for (start, end) in ring_edges(ring) {
-            let (ax, ay) = (start.x.get() as f64, start.y.get() as f64);
-            let (bx, by) = (end.x.get() as f64, end.y.get() as f64);
-            if (ay > y) != (by > y) {
-                let at = ax + (y - ay) * (bx - ax) / (by - ay);
-                if x < at {
-                    crossings += 1;
-                }
+    for (start, end) in ring_edges(ring) {
+        let (ax, ay) = (start.x.get() as f64, start.y.get() as f64);
+        let (bx, by) = (end.x.get() as f64, end.y.get() as f64);
+        if (ay > y) != (by > y) {
+            let at = ax + (y - ay) * (bx - ax) / (by - ay);
+            if x < at {
+                crossings += 1;
             }
         }
     }

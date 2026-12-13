@@ -419,7 +419,10 @@ pub struct PanelSummary {
     /// Slots the probe refused because no board edge lay under them.
     #[serde(default)]
     pub tabs_skipped: usize,
-    /// Ring contours written on `Panel_Ring`.
+    /// Ring contours the union holds on `Panel_Ring`.
+    ///
+    /// A tab breaks its contour into open traces on the layer, so this counts
+    /// the rings around the boards and the rail, not the traces.
     #[serde(default)]
     pub rings: usize,
     /// Mouse-bite holes.
@@ -753,7 +756,12 @@ pub fn panelize(source: &Board, spec: &PanelSpec) -> Result<(Board, PanelSummary
     let (tabs, auto_holes) = add_tabs(&mut panel, &generated);
     add_route(&mut panel, spec, &geometry, &generated);
     add_rail_outlines(&mut panel, spec, &geometry);
-    let rings = ring::add_rings(&mut panel, &geometry, &cells);
+    let mut ring_tabs = generated
+        .iter()
+        .map(|bridge| bridge.tab)
+        .collect::<Vec<_>>();
+    ring_tabs.extend(spec.placed_tabs.iter().copied());
+    let rings = ring::add_rings(&mut panel, &geometry, &cells, &ring_tabs);
     let (placed, placed_holes) = add_placed_tabs(&mut panel, spec);
     let vents = add_vents(&mut panel, spec, &geometry);
     let marked = add_bad_markers(&mut panel, spec, &geometry);

@@ -75,7 +75,12 @@ fn cross_spec() -> PanelSpec {
 
 #[test]
 fn a_ring_follows_each_square_two_millimetres_out() {
-    let spec = cross_spec();
+    // No tabs here: the ring of a board no tab crosses stays one closed contour,
+    // which is what this test is about.
+    let spec = PanelSpec {
+        tabs_per_edge: 0,
+        ..cross_spec()
+    };
     let (panel, summary) = panelize(&square(10.0), &spec).unwrap();
     // Each ring is the 10 mm square grown by g = 2, so 14 × 14.
     assert_eq!(summary.width_nm, mm(40.0).get(), "2 × 10 + 4 + 4 + 2 × 6");
@@ -411,9 +416,13 @@ fn the_sample_board_builds_the_confirmed_panel() {
     // 14.42 - 2.5 mm from the cell's left side, spanning the bay's inset.
     let ring = layer(&panel, "Panel_Ring").expect("the ring");
     let wall = ring
-        .object_points(&ring.objects[0])
+        .objects
         .iter()
-        .filter(|point| point.x.get() == geometry.field_x + mm(14.42).get() - mm(2.5).get())
+        .flat_map(|object| ring.object_points(object))
+        .filter(|point| {
+            point.x.get() == geometry.field_x + mm(14.42).get() - mm(2.5).get()
+                && point.y.get() < geometry.field_y + mm(70.0).get()
+        })
         .map(|point| point.y.get())
         .collect::<Vec<_>>();
     assert_eq!(
@@ -485,4 +494,291 @@ fn the_inner_rail_fields_round_trip_through_json() {
     assert!(text.contains("\"inner_rail_mm\":4.0"), "{text}");
     let read: PanelSpec = serde_json::from_str(&text).unwrap();
     assert_eq!(read, spec);
+}
+
+/// The ring layer's traces, object by object.
+fn ring_traces(panel: &Board) -> Vec<Vec<Point>> {
+    let ring = layer(panel, "Panel_Ring").expect("the ring");
+    ring.objects
+        .iter()
+        .map(|object| ring.object_points(object).to_vec())
+        .collect()
+}
+
+/// How many ring traces a segment crosses.
+fn ring_crossings(traces: &[Vec<Point>], from: Point, to: Point) -> usize {
+    let (ax, ay) = (from.x.get() as f64, from.y.get() as f64);
+    let (bx, by) = (to.x.get() as f64, to.y.get() as f64);
+    let (dx, dy) = (bx - ax, by - ay);
+    let mut count = 0;
+    for trace in traces {
+        for pair in trace.windows(2) {
+            let (cx, cy) = (pair[0].x.get() as f64, pair[0].y.get() as f64);
+            let (sx, sy) = (pair[1].x.get() as f64 - cx, pair[1].y.get() as f64 - cy);
+            let denominator = dx * sy - dy * sx;
+            if denominator.abs() < 1e-9 {
+                continue;
+            }
+            let t = ((cx - ax) * sy - (cy - ay) * sx) / denominator;
+            let u = ((cx - ax) * dy - (cy - ay) * dx) / denominator;
+            if (0.0..=1.0).contains(&t) && (0.0..=1.0).contains(&u) {
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// Whether a point is inside a ring, by even-odd parity.
+fn inside_test_ring(ring: &[Point], point: (f64, f64)) -> bool {
+    let (x, y) = point;
+    let mut crossings = 0;
+    for pair in ring.windows(2) {
+        let (ax, ay) = (pair[0].x.get() as f64, pair[0].y.get() as f64);
+        let (bx, by) = (pair[1].x.get() as f64, pair[1].y.get() as f64);
+        if (ay > y) != (by > y) {
+            let at = ax + (y - ay) * (bx - ax) / (by - ay);
+            if x < at {
+                crossings += 1;
+            }
+        }
+    }
+    crossings % 2 == 1
+}
+
+/// The outward direction of a generated tab.
+fn outward_of(edge: TabEdge) -> (f64, f64) {
+    match edge {
+        TabEdge::Left => (-1.0, 0.0),
+        TabEdge::Right => (1.0, 0.0),
+        TabEdge::Bottom => (0.0, -1.0),
+        TabEdge::Top => (0.0, 1.0),
+    }
+}
+
+/// The far-row centre of a generated tab, the point on the ring.
+fn far_row(tab: &Tab, edge: TabEdge) -> (f64, f64) {
+    let (dx, dy) = outward_of(edge);
+    let half = tab.depth_mm / 2.0;
+    (tab.at[0] + dx * half, tab.at[1] + dy * half)
+}
+
+/// A panel point from millimetres.
+fn at_mm(x: f64, y: f64) -> Point {
+    Point::new(mm(x), mm(y))
+}
+
+/// The tab bodies grown by the test's 50 µm, as outer rings and their boxes.
+fn grown_tabs(tabs: &[Tab]) -> Vec<(Vec<Point>, BBox)> {
+    let mut out = Vec::new();
+    for tab in tabs {
+        let contour = tab_contour(tab);
+        if contour.len() < 3 {
+            continue;
+        }
+        let ring = contour
+            .iter()
+            .map(|[x, y]| at_mm(*x, *y))
+            .collect::<Vec<_>>();
+        for compound in etcharion_geom::boolean::grow(&ring, Nm::new(50_000)).unwrap_or_default() {
+            if let Some(bounds) = BBox::of_points(&compound.outer) {
+                out.push((compound.outer, bounds));
+            }
+        }
+    }
+    out
+}
+
+/// Whether a point lies in any grown tab body.
+fn in_grown_tab(grown: &[(Vec<Point>, BBox)], point: (f64, f64)) -> bool {
+    grown.iter().any(|(ring, bounds)| {
+        point.0 >= bounds.min().x.get() as f64
+            && point.0 <= bounds.max().x.get() as f64
+            && point.1 >= bounds.min().y.get() as f64
+            && point.1 <= bounds.max().y.get() as f64
+            && inside_test_ring(ring, point)
+    })
+}
+
+/// The gap ends on the ring line across one tab, in millimetres, sorted.
+fn gap_ends(traces: &[Vec<Point>], tab: &Tab, edge: TabEdge) -> Vec<f64> {
+    let (fx, fy) = far_row(tab, edge);
+    let vertical = matches!(edge, TabEdge::Left | TabEdge::Right);
+    let half = tab.width_mm / 2.0 + 0.4;
+    let mut ends = traces
+        .iter()
+        .flat_map(|trace| [trace.first(), trace.last()].into_iter().flatten())
+        .filter(|point| {
+            let (x, y) = (point.x.get() as f64 / 1e6, point.y.get() as f64 / 1e6);
+            if vertical {
+                (x - fx).abs() < 1e-6 && (y - fy).abs() < half
+            } else {
+                (y - fy).abs() < 1e-6 && (x - fx).abs() < half
+            }
+        })
+        .map(|point| {
+            if vertical {
+                point.y.get() as f64 / 1e6
+            } else {
+                point.x.get() as f64 / 1e6
+            }
+        })
+        .collect::<Vec<_>>();
+    ends.sort_by(f64::total_cmp);
+    ends
+}
+
+#[test]
+fn a_tab_opens_the_ring_over_its_body() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 5.0,
+        rail_mm: 5.0,
+        rails: RailSides::All,
+        inner_rails: InnerRails::Cross,
+        inner_rail_mm: 5.0,
+        attachment: FrameAttachment::Tabs,
+        tabs_per_edge: 2,
+        tab_holes: 5,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let source = sample_board();
+    let (panel, summary) = panelize(&source, &spec).unwrap();
+    assert_eq!((summary.tabs, summary.tabs_skipped), (28, 4));
+    let geometry = measure(&source, &spec).unwrap();
+    let cells = crate::panel::ring::cell_outlines(&source, &geometry);
+    let (generated, _) = crate::panel::ring::tab_slots(&spec, &geometry, &cells);
+    let tabs = generated
+        .iter()
+        .map(|bridge| bridge.tab)
+        .collect::<Vec<_>>();
+    let traces = ring_traces(&panel);
+    assert!(
+        traces.len() > summary.rings,
+        "the ring is not broken: {} traces for {} contours",
+        traces.len(),
+        summary.rings
+    );
+
+    // No ring segment comes within 50 µm of a tab body.
+    let grown = grown_tabs(&tabs);
+    for trace in &traces {
+        for pair in trace.windows(2) {
+            let (a, b) = (pair[0], pair[1]);
+            let midpoint = (
+                (a.x.get() + b.x.get()) as f64 / 2.0,
+                (a.y.get() + b.y.get()) as f64 / 2.0,
+            );
+            for point in [
+                (a.x.get() as f64, a.y.get() as f64),
+                (b.x.get() as f64, b.y.get() as f64),
+                midpoint,
+            ] {
+                assert!(
+                    !in_grown_tab(&grown, point),
+                    "a ring segment sits on a tab body at {point:?}"
+                );
+            }
+        }
+    }
+
+    // The far row opens into the rail: a probe across it crosses no ring trace.
+    for bridge in &generated {
+        let (fx, fy) = far_row(&bridge.tab, bridge.key.edge);
+        let (dx, dy) = outward_of(bridge.key.edge);
+        let from = at_mm(fx + dx * 0.5, fy + dy * 0.5);
+        let to = at_mm(fx - dx * 0.5, fy - dy * 0.5);
+        assert_eq!(
+            ring_crossings(&traces, from, to),
+            0,
+            "a cut crosses the far row of {:?} at {fx}, {fy}",
+            bridge.key.edge
+        );
+        // And the point beyond the row is rail: outside every grown board.
+        let mut boards = Vec::new();
+        for cell in &cells {
+            for ring in cell {
+                boards.extend(
+                    etcharion_geom::boolean::grow(ring, Nm::new(geometry.channel))
+                        .unwrap_or_default(),
+                );
+            }
+        }
+        let beyond = (fx + dx * 0.5, fy + dy * 0.5);
+        assert!(
+            !boards.iter().any(|compound| {
+                inside_test_ring(&compound.outer, beyond)
+                    && !compound
+                        .holes
+                        .iter()
+                        .any(|hole| inside_test_ring(hole, beyond))
+            }),
+            "the point beyond the far row is inside a ring"
+        );
+    }
+
+    // A tab's gap is its width plus the clearance at each end: 4.5 + 0.2.
+    let tab = generated
+        .iter()
+        .find(|bridge| {
+            bridge.key.instance == 0 && bridge.key.edge == TabEdge::Top && bridge.key.index == 0
+        })
+        .expect("a top-edge tab")
+        .tab;
+    let ends = gap_ends(&traces, &tab, TabEdge::Top);
+    assert_eq!(ends.len(), 2, "two gap ends on the tab's ring line");
+    let gap = ends[1] - ends[0];
+    assert!(
+        (gap - (tab.width_mm + 0.2)).abs() < 0.005,
+        "the gap is {gap} mm, not the tab plus two clearances"
+    );
+    assert!(gap > tab.width_mm, "the cut would graze the tab");
+}
+
+#[test]
+fn a_placed_tab_also_opens_the_ring() {
+    let spec = PanelSpec {
+        columns: 1,
+        rows: 1,
+        tabs_per_edge: 0,
+        placed_tabs: vec![Tab {
+            at: [11.0, 17.0],
+            angle_deg: 0.0,
+            depth_mm: 2.0,
+            width_mm: 3.0,
+            holes: 3,
+            pitch_mm: 0.75,
+            hole_mm: 0.5,
+            copper_free: true,
+            rows: TabRows::Both,
+        }],
+        ..cross_spec()
+    };
+    // The board is 10 × 10 at 6..16; its ring's top is at 18, so the tab at 17
+    // spans the channel from the board edge to the ring.
+    let (panel, summary) = panelize(&square(10.0), &spec).unwrap();
+    assert_eq!(summary.tabs, 1);
+    assert_eq!(summary.rings, 1);
+    let traces = ring_traces(&panel);
+    assert_eq!(traces.len(), 1, "one cut in a loop leaves one piece");
+    assert_ne!(
+        traces[0].first(),
+        traces[0].last(),
+        "the contour is not closed at the tab"
+    );
+    let tab = spec.placed_tabs[0];
+    let ends = gap_ends(&traces, &tab, TabEdge::Top);
+    assert_eq!(ends.len(), 2);
+    assert!(
+        ((ends[1] - ends[0]) - (tab.width_mm + 0.2)).abs() < 0.005,
+        "the placed tab's gap is {} mm",
+        ends[1] - ends[0]
+    );
+    let (fx, fy) = far_row(&tab, TabEdge::Top);
+    assert_eq!(
+        ring_crossings(&traces, at_mm(fx, fy + 0.5), at_mm(fx, fy - 0.5)),
+        0
+    );
 }

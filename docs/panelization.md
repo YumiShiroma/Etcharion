@@ -316,7 +316,10 @@ turns on the routed topology the owner confirmed with a geometry mock:
   around the real outline: the cut path is the outline offset outward by `g`,
   and the channel scrap is removed;
 - the grown contour is written on `Panel_Ring`, an outline layer with its own
-  profile file, and everything left outside the union of the contours is rail;
+  profile file, and everything left outside the union of the contours is rail.
+  The contour is broken over every tab body — the real waisted contour grown by
+  a 0.1 mm clearance, generated or hand-placed — so the tab's far end opens into
+  the rail and its far mouse-bite row is a break line rather than a cut;
 - the pitch grows by `inner_rail_mm` in each direction the mode names, so a
   strip of rail stays between two rings; the width is clamped to 0..20 mm and
   `rail_gap_mm` plays no part;
