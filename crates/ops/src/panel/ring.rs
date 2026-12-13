@@ -26,6 +26,9 @@ const RING_STROKE_NM: i64 = 100_000;
 /// How far outside a cell side a tab probe starts, in nanometres.
 const PROBE_START_NM: i64 = 1_000;
 
+/// How far a click may miss the outline and still place a tab, in nanometres.
+const OUTLINE_SNAP_NM: i64 = 600_000;
+
 /// Clearance the ring cut keeps from a tab body, in nanometres.
 ///
 /// The router that opens the ring has to stop short of the bridge: a cut on the
@@ -609,6 +612,95 @@ fn probe(rings: &[Ring], from: Point, to: Point) -> Option<(f64, f64)> {
         }
     }
     best.map(|t| (ax + dx * t, ay + dy * t))
+}
+
+/// A hand-placed tab projected onto a cell outline.
+///
+/// The click picks the nearest point of any ring within [`OUTLINE_SNAP_MM`];
+/// the tab then sits half a channel outside that point along the normal that
+/// leaves the board, with a depth of one channel, exactly as an automatic slot
+/// does. The tab's width, holes, pitch and drill are the caller's template, so
+/// a drag along the outline keeps them.
+pub(super) fn tab_on_outline(
+    cells: &[Vec<Ring>],
+    geometry: &Geometry,
+    tab: &Tab,
+    point: [f64; 2],
+) -> Option<Tab> {
+    let channel = geometry.channel as f64;
+    if channel <= 0.0 {
+        return None;
+    }
+    let (nearest, normal) = outline_point(cells, (point[0] * 1e6, point[1] * 1e6))?;
+    let vertical = normal.0.abs() > normal.1.abs();
+    Some(Tab {
+        at: [
+            (nearest.0 + normal.0 * channel / 2.0) / 1e6,
+            (nearest.1 + normal.1 * channel / 2.0) / 1e6,
+        ],
+        angle_deg: if vertical { 90.0 } else { 0.0 },
+        depth_mm: channel / 1e6,
+        rows: TabRows::Both,
+        ..*tab
+    })
+}
+
+/// The nearest point of any outline ring within [`OUTLINE_SNAP_NM`] and the
+/// unit normal that points out of the board there.
+///
+/// The winding of a ring is not a promise, so which of the two normals leaves
+/// the board is decided by probing just outside: a point that lands inside the
+/// board means that normal pointed in, and the other one is the outward one.
+/// The nearest point of an outline, the normal out of the board there and how
+/// far the click missed it.
+struct OutlineHit {
+    point: (f64, f64),
+    normal: (f64, f64),
+    distance: f64,
+}
+
+fn outline_point(cells: &[Vec<Ring>], click: (f64, f64)) -> Option<((f64, f64), (f64, f64))> {
+    let mut best: Option<OutlineHit> = None;
+    for rings in cells {
+        for ring in rings {
+            for (start, end) in ring_edges(ring) {
+                let (ax, ay) = (start.x.get() as f64, start.y.get() as f64);
+                let (bx, by) = (end.x.get() as f64, end.y.get() as f64);
+                let (dx, dy) = (bx - ax, by - ay);
+                let length_squared = dx * dx + dy * dy;
+                if length_squared < 1.0 {
+                    continue;
+                }
+                let along = ((click.0 - ax) * dx + (click.1 - ay) * dy) / length_squared;
+                let along = along.clamp(0.0, 1.0);
+                let (px, py) = (ax + dx * along, ay + dy * along);
+                let distance = (click.0 - px).hypot(click.1 - py);
+                if distance > OUTLINE_SNAP_NM as f64 {
+                    continue;
+                }
+                if best.as_ref().is_some_and(|hit| distance > hit.distance) {
+                    continue;
+                }
+                let length = length_squared.sqrt();
+                let normal = (dy / length, -dx / length);
+                let probe = (
+                    px + normal.0 * PROBE_START_NM as f64,
+                    py + normal.1 * PROBE_START_NM as f64,
+                );
+                let normal = if inside(rings, probe) {
+                    (-normal.0, -normal.1)
+                } else {
+                    normal
+                };
+                best = Some(OutlineHit {
+                    point: (px, py),
+                    normal,
+                    distance,
+                });
+            }
+        }
+    }
+    best.map(|hit| (hit.point, hit.normal))
 }
 
 /// Whether a point lies inside the cell's outline, by even-odd parity.

@@ -49,13 +49,14 @@ pub use panel::{
     BRIDGE_DELETE, BRIDGE_GRAB, BRIDGE_MAX_MM, BRIDGE_MIN_MM, Bridge, BridgeLayout, BridgeRun,
     CHANNEL_SNAP_MM, Cell, Channel, ChannelAxis, CutLine, CutPath, ExtraCut, FIDUCIAL_CLEAR_MM,
     FiducialSides, FrameAttachment, GeneratedTab, InnerRails, MAX_INNER_RAIL_MM, MAX_PANEL_CELLS,
-    PANEL_RATIO, PanelError, PanelMetrics, PanelSpec, PanelSummary, PanelWarning, RailSides,
-    TAB_EDGE_MARGIN_MM, TAB_FILLET_MM, TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM,
+    OUTLINE_SNAP_MM, PANEL_RATIO, PanelError, PanelMetrics, PanelSpec, PanelSummary, PanelWarning,
+    RailSides, TAB_EDGE_MARGIN_MM, TAB_FILLET_MM, TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM,
     TAB_MIN_LIGAMENT_MM, TAB_PITCH_MM, TAB_WIDTH_MM, Tab, TabContour, TabEdge, TabKey, TabRows,
     bridge_at, bridge_layout, bridge_run, cell_local, channels, cut_path_at, fiducial_points,
     generated_tabs, generated_tabs_for, measure_panel, panel_aperture_to_source, panel_cells,
-    panel_to_source, panel_warnings, panelize, scribe_lines, snap_tab, tab_contains, tab_contour,
-    tab_contour_arcs, tab_corners, tab_hole_centres, tab_template, take_bridge, vcut_lines,
+    panel_to_source, panel_warnings, panelize, scribe_lines, snap_tab, snap_tab_to_outline,
+    tab_contains, tab_contour, tab_contour_arcs, tab_corners, tab_hole_centres, tab_template,
+    take_bridge, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{

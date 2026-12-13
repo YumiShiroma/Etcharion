@@ -31,9 +31,9 @@ pub use manual::{
     ExtraCut, bridge_at, bridge_run, cell_local, cut_path_at, take_bridge,
 };
 pub use tabs::{
-    BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout, channels,
-    generated_tabs, generated_tabs_for, snap_tab, tab_contains, tab_contour, tab_contour_arcs,
-    tab_corners, tab_hole_centres, tab_template,
+    BridgeLayout, CHANNEL_SNAP_MM, OUTLINE_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout,
+    channels, generated_tabs, generated_tabs_for, snap_tab, snap_tab_to_outline, tab_contains,
+    tab_contour, tab_contour_arcs, tab_corners, tab_hole_centres, tab_template,
 };
 
 /// Fallback scribe stroke when the source has no profile width, in nanometres.

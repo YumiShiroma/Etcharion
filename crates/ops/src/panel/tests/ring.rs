@@ -809,27 +809,59 @@ fn the_cell_mode_tab_list_is_the_same_through_both_entry_points() {
 }
 
 #[test]
-fn a_placed_tab_also_opens_the_ring() {
+fn a_hand_placed_tab_sits_half_a_channel_outside_the_outline_it_was_clicked_on() {
+    let source = square(10.0);
     let spec = PanelSpec {
         columns: 1,
         rows: 1,
         tabs_per_edge: 0,
-        placed_tabs: vec![Tab {
-            at: [11.0, 17.0],
-            angle_deg: 0.0,
-            depth_mm: 2.0,
-            width_mm: 3.0,
-            holes: 3,
-            pitch_mm: 0.75,
-            hole_mm: 0.5,
-            copper_free: true,
-            rows: TabRows::Both,
-        }],
         ..cross_spec()
     };
+    let template = tab_template(&spec, [0.0, 0.0]);
+    // g = 2 and the field starts at 4 + 2: the board's top edge is y = 16 and
+    // its right edge is x = 16.
+    let top = snap_tab_to_outline(&source, &spec, &template, [11.0, 16.4])
+        .expect("a click on the top run");
+    assert_eq!(top.at, [11.0, 17.0], "one half-channel outside the edge");
+    assert_eq!(top.depth_mm, 2.0, "the depth is one whole channel");
+    assert_eq!(top.angle_deg, 0.0, "the width runs along the top edge");
+    let right = snap_tab_to_outline(&source, &spec, &template, [16.3, 12.0])
+        .expect("a click on the right run");
+    assert_eq!(right.at, [17.0, 12.0]);
+    assert_eq!(right.depth_mm, 2.0);
+    assert_eq!(right.angle_deg, 90.0, "the width turns with the edge");
+    // A millimetre off the outline is not a placement, and the mode off has no
+    // outline to place on.
+    assert_eq!(
+        snap_tab_to_outline(&source, &spec, &template, [11.0, 15.0]),
+        None
+    );
+    let cell = PanelSpec {
+        inner_rails: InnerRails::None,
+        ..spec
+    };
+    assert!(snap_tab_to_outline(&source, &cell, &template, [11.0, 16.4]).is_none());
+}
+
+#[test]
+fn a_placed_tab_also_opens_the_ring() {
+    let source = square(10.0);
+    let mut spec = PanelSpec {
+        columns: 1,
+        rows: 1,
+        tabs_per_edge: 0,
+        ..cross_spec()
+    };
+    // The owner's click on the top run, half a channel above the board's edge.
+    let template = tab_template(&spec, [11.0, 16.2]);
+    let tab = snap_tab_to_outline(&source, &spec, &template, [11.0, 16.2])
+        .expect("a click on the top run places a tab");
+    assert_eq!(tab.at, [11.0, 17.0]);
+    assert_eq!(tab.depth_mm, 2.0);
+    spec.placed_tabs = vec![tab];
     // The board is 10 × 10 at 6..16; its ring's top is at 18, so the tab at 17
     // spans the channel from the board edge to the ring.
-    let (panel, summary) = panelize(&square(10.0), &spec).unwrap();
+    let (panel, summary) = panelize(&source, &spec).unwrap();
     assert_eq!(summary.tabs, 1);
     assert_eq!(summary.rings, 1);
     let traces = ring_traces(&panel);

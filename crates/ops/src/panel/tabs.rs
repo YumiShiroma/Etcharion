@@ -15,6 +15,14 @@ use etcharion_model::{ArcEdge, ArcSpec};
 /// How close a manual tab must be to a channel to snap, in millimetres.
 pub const CHANNEL_SNAP_MM: f64 = 2.0;
 
+/// How close a click must be to the board's outline to place a tab there.
+///
+/// The ring mode has no straight channel to snap to: a tab belongs on the real
+/// contour, so the click is projected onto the nearest outline edge. Half a
+/// millimetre is about a tab's own shaft at the usual zoom and still refuses a
+/// click in the middle of a board.
+pub const OUTLINE_SNAP_MM: f64 = 0.6;
+
 /// Corner fillet of a bridge body, in millimetres.
 ///
 /// The fillet is clamped to a quarter of the shorter side, so the four corners
@@ -412,6 +420,29 @@ pub fn snap_tab(tab: &Tab, point: [f64; 2], channels: &[Channel]) -> Option<Tab>
         rows: TabRows::Both,
         ..*tab
     })
+}
+
+/// A manual tab placed on the source board's real outline.
+///
+/// The ring mode has no straight channel: the cut follows the board, so a tab
+/// belongs on the contour itself. The click is projected onto the nearest
+/// outline point within [`OUTLINE_SNAP_MM`], and the tab is put half a channel
+/// outside it along the outward normal, with a depth of one channel and the
+/// long axis along the edge — the same shape the automatic slots build. `None`
+/// means the click was away from every outline, or the mode is off.
+#[must_use]
+pub fn snap_tab_to_outline(
+    source: &Board,
+    spec: &PanelSpec,
+    tab: &Tab,
+    point: [f64; 2],
+) -> Option<Tab> {
+    if !spec.inner_rails.enabled() {
+        return None;
+    }
+    let geometry = super::measure(source, spec).ok()?;
+    let cells = super::ring::cell_outlines(source, &geometry);
+    super::ring::tab_on_outline(&cells, &geometry, tab, point)
 }
 
 /// The automatic bridges of a specification, keyed for deletion.
