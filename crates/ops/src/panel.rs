@@ -891,9 +891,10 @@ fn place_instances(source: &Board, spec: &PanelSpec, geometry: &Geometry) -> Boa
     }
 
     let mut panel = Board::new();
-    // The array is the same physical product as the source: the stencil datum
-    // and the stackup an export reads belong to it, not to a fresh board.
-    panel.origins = source.origins;
+    // The panel is a document of its own, so it starts from its own lower-left
+    // corner: the source's datum names a point on the single board, and in
+    // panel space that points elsewhere, often outside the array. The stackup
+    // stays — it is the same physical product as the board it repeats.
     panel.stackup = source.stackup.clone();
     for layer in merged {
         panel.push(layer);

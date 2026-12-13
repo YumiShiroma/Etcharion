@@ -246,7 +246,10 @@ of one field:
 - **source** — the board as loaded and edited; CAM and DFM work on it;
 - **panel** — the last build, stored in the project as the array it was, with
   the specification beside it; Panel mode shows it and Stencil can target it
-  with its own Target switch, Board or Panel;
+  with its own Target switch, Board or Panel. It is a document of its own, so it
+  starts from its own lower-left corner: the source's datum names a point on the
+  single board and is not carried, while the stackup is, because that is the
+  same physical product;
 - **stencil** — a copy taken from the target when Stencil is entered; its paste,
   openings, fiducials and drawings are edited there and stored in the project,
   and CAM and DFM never see them.

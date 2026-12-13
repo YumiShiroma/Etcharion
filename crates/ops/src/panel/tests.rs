@@ -136,15 +136,27 @@ fn the_measurement_agrees_with_the_build() {
 }
 
 #[test]
-fn a_panel_inherits_the_source_datum_and_stackup() {
+fn a_panel_starts_from_its_own_origin_and_keeps_the_stackup() {
     let mut source = rectangular_board();
     source.origins.set(
         etcharion_model::OriginKind::Space,
         Some(Point::new(mm(1.0), mm(2.0))),
     );
     source.origins.set(
-        etcharion_model::OriginKind::Stencil,
+        etcharion_model::OriginKind::Grid,
         Some(Point::new(mm(3.0), mm(4.0))),
+    );
+    source.origins.set(
+        etcharion_model::OriginKind::FilmBox,
+        Some(Point::new(mm(5.0), mm(6.0))),
+    );
+    source.origins.set(
+        etcharion_model::OriginKind::PanelArray,
+        Some(Point::new(mm(7.0), mm(8.0))),
+    );
+    source.origins.set(
+        etcharion_model::OriginKind::Stencil,
+        Some(Point::new(mm(9.0), mm(10.0))),
     );
     let mut stackup = etcharion_model::Stackup::default();
     stackup
@@ -157,15 +169,44 @@ fn a_panel_inherits_the_source_datum_and_stackup() {
         ));
     source.stackup = stackup.clone();
 
-    let (panel, _) = panelize(&source, &PanelSpec::default()).expect("panel");
+    let (panel, summary) = panelize(&source, &PanelSpec::default()).expect("panel");
 
+    // The panel is a new document: its datum is its own lower-left corner, and
+    // the source's point, which names a spot on the single board, is not
+    // carried at all.
+    assert_eq!(
+        panel.origins.space(),
+        Point::ORIGIN,
+        "the panel's datum is not its own corner"
+    );
+    assert_eq!(
+        panel.origins.grid(),
+        Point::ORIGIN,
+        "the grid follows space"
+    );
+    assert_eq!(
+        panel.origins.film_box(),
+        Point::ORIGIN,
+        "the film box follows space"
+    );
+    assert_eq!(
+        panel.origins.panel_array(),
+        Point::ORIGIN,
+        "the panel array follows space"
+    );
     assert_eq!(
         panel.origins.stencil(),
-        source.origins.stencil(),
-        "the panel's stencil datum is not the source's"
+        None,
+        "the panel has no stencil datum"
     );
-    assert_eq!(panel.origins.space(), source.origins.space());
     assert_eq!(panel.stackup, stackup, "the panel lost the stackup");
+    // The marker sits on the corner of the geometry the build laid out:
+    // 2 x 20 mm cells, a 3 mm gap and a 5 mm rail each side.
+    assert_eq!(Point::ORIGIN, panel.origins.read(Point::ORIGIN));
+    assert_eq!(
+        summary.width_nm,
+        2 * mm(20.0).get() + mm(3.0).get() + 2 * mm(5.0).get()
+    );
 }
 
 #[test]
