@@ -419,11 +419,28 @@ pub fn snap_tab(tab: &Tab, point: [f64; 2], channels: &[Channel]) -> Option<Tab>
 /// The ring mode places its tabs on the board's real outline, which this
 /// interface-side call does not carry; it reports none of them rather than the
 /// cell-rectangle approximation of a mode it cannot measure. The build and
-/// `measure_panel` walk the outline and return the real list.
+/// `measure_panel` walk the outline and return the real list, and
+/// [`generated_tabs_for`] is the entry point for a caller that has the board.
 #[must_use]
 pub fn generated_tabs(spec: &PanelSpec, metrics: &PanelMetrics) -> Vec<GeneratedTab> {
     let geometry = Geometry::from_cells(spec, metrics.cell_w_nm, metrics.cell_h_nm, 0);
     generated_from(spec, &geometry, &[]).0
+}
+
+/// The automatic bridges of a specification over the source board's outline.
+///
+/// The ring mode anchors its tabs on the board's own outline, so the list is
+/// only knowable with the board in hand. This walks the same grid and calls the
+/// same function `panelize` does, which is what keeps an overlay, a hit test
+/// and the built panel from disagreeing about where a tab is. A source or a
+/// specification the build would refuse reports no tabs.
+#[must_use]
+pub fn generated_tabs_for(source: &Board, spec: &PanelSpec) -> Vec<GeneratedTab> {
+    let Ok(geometry) = super::measure(source, spec) else {
+        return Vec::new();
+    };
+    let cells = super::ring::cell_outlines(source, &geometry);
+    generated_from(spec, &geometry, &cells).0
 }
 
 /// The automatic bridges of a specification and the slots no outline answered.

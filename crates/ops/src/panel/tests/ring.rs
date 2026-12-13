@@ -738,6 +738,77 @@ fn a_tab_opens_the_ring_over_its_body() {
 }
 
 #[test]
+fn the_ring_mode_tab_list_is_the_outline_the_build_walks() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 5.0,
+        rail_mm: 5.0,
+        rails: RailSides::All,
+        inner_rails: InnerRails::Cross,
+        inner_rail_mm: 5.0,
+        attachment: FrameAttachment::Tabs,
+        tabs_per_edge: 2,
+        tab_holes: 5,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let source = sample_board();
+    let (_, summary) = panelize(&source, &spec).unwrap();
+    assert_eq!((summary.tabs, summary.tabs_skipped), (28, 4));
+    let interface = generated_tabs_for(&source, &spec);
+    assert_eq!(
+        interface.len(),
+        summary.tabs,
+        "the overlay would draw a different count from the build"
+    );
+    let geometry = measure(&source, &spec).unwrap();
+    let cells = crate::panel::ring::cell_outlines(&source, &geometry);
+    let (built, skipped) = crate::panel::ring::tab_slots(&spec, &geometry, &cells);
+    assert_eq!(skipped, summary.tabs_skipped);
+    assert_eq!(
+        interface
+            .iter()
+            .map(|bridge| bridge.key)
+            .collect::<Vec<_>>(),
+        built.iter().map(|bridge| bridge.key).collect::<Vec<_>>(),
+        "the interface and the build key their tabs differently"
+    );
+    // The old entry point has no outline to probe and still says so.
+    let metrics = measure_panel(&source, &spec).unwrap();
+    assert!(generated_tabs(&spec, &metrics).is_empty());
+}
+
+#[test]
+fn the_cell_mode_tab_list_is_the_same_through_both_entry_points() {
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 2,
+        gap_mm: 3.0,
+        rail_mm: 5.0,
+        attachment: FrameAttachment::Tabs,
+        tab_mm: 3.0,
+        tabs_per_edge: 2,
+        mouse_bite_mm: 0.5,
+        ..PanelSpec::default()
+    };
+    let source = square(10.0);
+    let (_, summary) = panelize(&source, &spec).unwrap();
+    let metrics = measure_panel(&source, &spec).unwrap();
+    let legacy = generated_tabs(&spec, &metrics);
+    assert_eq!(legacy.len(), metrics.tabs);
+    assert_eq!(legacy.len(), summary.tabs);
+    assert_eq!(
+        legacy.iter().map(|bridge| bridge.key).collect::<Vec<_>>(),
+        generated_tabs_for(&source, &spec)
+            .iter()
+            .map(|bridge| bridge.key)
+            .collect::<Vec<_>>(),
+        "the new entry point changed the cell mode's list"
+    );
+}
+
+#[test]
 fn a_placed_tab_also_opens_the_ring() {
     let spec = PanelSpec {
         columns: 1,

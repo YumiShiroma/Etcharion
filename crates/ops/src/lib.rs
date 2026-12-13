@@ -53,9 +53,9 @@ pub use panel::{
     TAB_EDGE_MARGIN_MM, TAB_FILLET_MM, TAB_HOLE_MM, TAB_KEEPOUT_MM, TAB_LIGAMENT_MM,
     TAB_MIN_LIGAMENT_MM, TAB_PITCH_MM, TAB_WIDTH_MM, Tab, TabContour, TabEdge, TabKey, TabRows,
     bridge_at, bridge_layout, bridge_run, cell_local, channels, cut_path_at, fiducial_points,
-    generated_tabs, measure_panel, panel_aperture_to_source, panel_cells, panel_to_source,
-    panel_warnings, panelize, scribe_lines, snap_tab, tab_contains, tab_contour, tab_contour_arcs,
-    tab_corners, tab_hole_centres, tab_template, take_bridge, vcut_lines,
+    generated_tabs, generated_tabs_for, measure_panel, panel_aperture_to_source, panel_cells,
+    panel_to_source, panel_warnings, panelize, scribe_lines, snap_tab, tab_contains, tab_contour,
+    tab_contour_arcs, tab_corners, tab_hole_centres, tab_template, take_bridge, vcut_lines,
 };
 pub use pour::{PourError, PourSummary, pour_layer};
 pub use recognition::{
