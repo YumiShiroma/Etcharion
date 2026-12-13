@@ -13,6 +13,7 @@ use etcharion_ops::{
 
 mod bridge;
 pub(crate) mod bridge_actions;
+mod footer;
 mod result;
 mod settings;
 mod tabs;
