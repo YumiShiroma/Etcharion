@@ -413,7 +413,6 @@ impl Shell {
     /// them: the footer is pinned, and a row added below it was clipped by the
     /// dock, so the answer could never be clicked.
     pub(super) fn panel_build_footer(&mut self, ui: &mut egui::Ui) {
-        ui.separator();
         if self.ui.panel_reset.pending() {
             self.panel_reset_row(ui);
             return;
@@ -447,7 +446,6 @@ impl Shell {
                 self.ui.panel_reset.ask();
             }
         });
-        self.panel_reset_row(ui);
     }
 
     /// Whether the settings have moved since the build on screen.
@@ -466,26 +464,13 @@ impl Shell {
         if !self.ui.panel_reset.pending() {
             return;
         }
-        let mut confirmed = false;
-        let mut cancelled = false;
-        ui.horizontal(|ui| {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("panel-reset-confirm"))
-                    .size(10.0)
-                    .color(self.theme.warn()),
-            );
-            if ui.small_button(self.localizer.tr("action-reset")).clicked() {
-                confirmed = true;
+        match reset_question(ui, &self.localizer, self.theme) {
+            Some(ResetAnswer::Reset) if self.ui.panel_reset.confirm() => {
+                self.reset_panel();
+                self.saved = Some(self.localizer.tr("panel-reset-done"));
             }
-            if ui.small_button(self.localizer.tr("cancel")).clicked() {
-                cancelled = true;
-            }
-        });
-        if confirmed && self.ui.panel_reset.confirm() {
-            self.reset_panel();
-            self.saved = Some(self.localizer.tr("panel-reset-done"));
-        } else if cancelled {
-            self.ui.panel_reset.cancel();
+            Some(ResetAnswer::Cancel) => self.ui.panel_reset.cancel(),
+            _ => {}
         }
     }
 }
@@ -966,6 +951,41 @@ fn rotation_row(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme, degrees:
             }
         }
     });
+}
+
+/// Which answer the Reset question got.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum ResetAnswer {
+    /// Throw the specification and the built panel away.
+    Reset,
+    /// Leave everything as it was.
+    Cancel,
+}
+
+/// The Reset question: the sentence on its own line, the answers under it.
+///
+/// The sentence used to share one row with both buttons, so at the panel's
+/// width the second button ran past its edge and could not be clicked. The
+/// sentence wraps above them, and the answers sit on a row of their own,
+/// right-aligned, which fits whatever width the panel has.
+fn reset_question(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme) -> Option<ResetAnswer> {
+    ui.label(
+        egui::RichText::new(localizer.tr("panel-reset-confirm"))
+            .size(10.0)
+            .color(theme.warn()),
+    );
+    ui.add_space(2.0);
+    let mut answer = None;
+    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+        // Right to left: the first added is the rightmost button.
+        if ui.small_button(localizer.tr("cancel")).clicked() {
+            answer = Some(ResetAnswer::Cancel);
+        }
+        if ui.small_button(localizer.tr("action-reset")).clicked() {
+            answer = Some(ResetAnswer::Reset);
+        }
+    });
+    answer
 }
 
 #[cfg(test)]

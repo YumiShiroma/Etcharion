@@ -84,26 +84,28 @@ impl Shell {
                 }
             });
         });
-        ui.separator();
 
         // The footer never scrolls: Build is the one control that must stay
-        // reachable whatever is unfolded above it.
-        let footer = if self.ui.panel_reset.pending() {
-            64.0
-        } else {
-            42.0
-        };
-        let body = (ui.available_height() - footer).max(160.0);
+        // reachable whatever is unfolded above it. It takes its own height —
+        // the Reset question wraps onto a second row at the panel's width — and
+        // the steps get exactly what is left above it. The panel draws the
+        // separator the old row needed.
+        egui::Panel::bottom("panel-build-footer")
+            .frame(egui::Frame::NONE)
+            .resizable(false)
+            .show(ui, |ui| {
+                ui.add_space(4.0);
+                self.panel_build_footer(ui);
+            });
         egui::ScrollArea::vertical()
             .id_salt("panel-steps")
-            .max_height(body)
+            .max_height(ui.available_height())
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 self.panel_array_step(ui, metrics);
                 self.panel_feature_step(ui);
                 self.panel_result_step(ui, metrics);
             });
-        self.panel_build_footer(ui);
     }
 }
 
