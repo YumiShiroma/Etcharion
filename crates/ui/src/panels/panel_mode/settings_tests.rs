@@ -521,3 +521,35 @@ fn the_inner_rail_strings_exist_in_both_languages() {
         assert!(!ru.tr(key).starts_with('⟦'), "{key} is missing in ru");
     }
 }
+
+#[test]
+fn the_primary_button_rebuilds_only_after_the_settings_move() {
+    let mut spec = etcharion_ops::PanelSpec::default();
+    assert_eq!(
+        build_action_key(spec_changed(None, &spec)),
+        "action-build-panel",
+        "before a build there is nothing to rebuild"
+    );
+    let built = spec.clone();
+    assert_eq!(
+        build_action_key(spec_changed(Some(&built), &spec)),
+        "action-build-panel",
+        "an unchanged specification builds nothing anew"
+    );
+    spec.gap_mm += 2.0;
+    assert_eq!(
+        build_action_key(spec_changed(Some(&built), &spec)),
+        "action-rebuild-panel"
+    );
+    spec.gap_mm -= 2.0;
+    assert_eq!(
+        build_action_key(spec_changed(Some(&built), &spec)),
+        "action-build-panel",
+        "a change put back is no change"
+    );
+    let en = crate::test_support::english();
+    assert_eq!(en.tr("action-build-panel"), "Build panel");
+    assert_eq!(en.tr("action-rebuild-panel"), "Rebuild panel");
+    let ru = Localizer::new("ru").expect("the test locale loads");
+    assert_eq!(ru.tr("action-rebuild-panel"), "Пересобрать панель");
+}

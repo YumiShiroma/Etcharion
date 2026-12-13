@@ -32,6 +32,11 @@ pub(crate) struct PanelBuild {
     pub(crate) summary: Option<PanelSummary>,
     /// The same build's size and feature counts, for the settings panel.
     pub(crate) metrics: Option<PanelMetrics>,
+    /// The specification the build was made from.
+    ///
+    /// The footer says `Rebuild panel` once the settings move away from it;
+    /// Reset drops it with the rest.
+    pub(crate) spec: Option<etcharion_ops::PanelSpec>,
 }
 
 /// How tall the settings panel wants to be: the three steps and the footer.

@@ -956,6 +956,7 @@ panel-fiducial = Fiducial
 panel-vcut = V-cut
 panel-dcode = D-code
 action-build-panel = Build panel
+action-rebuild-panel = Rebuild panel
 action-place-tab = Place tab
 action-bridge = Bridge
 action-select-tabs = Select tabs

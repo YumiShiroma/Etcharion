@@ -956,6 +956,7 @@ panel-fiducial = Реперная метка
 panel-vcut = V-cut
 panel-dcode = D-код
 action-build-panel = Собрать панель
+action-rebuild-panel = Пересобрать панель
 action-place-tab = Поставить перемычку
 action-bridge = Мост
 action-select-tabs = Выбрать перемычки

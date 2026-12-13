@@ -626,6 +626,7 @@ impl Shell {
         // The settings follow the archive, so Build starts from the recipe
         // that made the panel on screen rather than from the local layout.
         self.editors.panel_spec = panel.spec.clone();
+        self.editors.panel_build.spec = Some(panel.spec.clone());
         self.ui.documents.built_spec = Some(panel.spec);
         self.ui.documents.panel_camera = crate::documents::saved_camera(self.layout.panel_camera);
         // The numbers are frozen with the build, exactly as after pressing

@@ -574,6 +574,7 @@ impl Shell {
                 self.editors.panel_build.summary = Some(summary);
                 self.editors.panel_build.metrics = metrics;
                 self.ui.documents.panel_revision = revision;
+                self.editors.panel_build.spec = Some(spec.clone());
                 self.ui.documents.built_spec = Some(spec);
                 self.rebuild();
             }

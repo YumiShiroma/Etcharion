@@ -419,10 +419,11 @@ impl Shell {
             return;
         }
         ui.horizontal(|ui| {
+            let label = build_action_key(self.panel_spec_changed());
             let build = crate::widgets::bordered_button(
                 ui,
                 egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("action-build-panel"))
+                    egui::RichText::new(self.localizer.tr(label))
                         .size(11.5)
                         .color(self.theme.accent_strong()),
                 )
@@ -447,6 +448,14 @@ impl Shell {
             }
         });
         self.panel_reset_row(ui);
+    }
+
+    /// Whether the settings have moved since the build on screen.
+    fn panel_spec_changed(&self) -> bool {
+        spec_changed(
+            self.editors.panel_build.spec.as_ref(),
+            &self.editors.panel_spec,
+        )
     }
 
     /// The Reset question: the layer delete's row idiom, for the panel.
@@ -478,6 +487,25 @@ impl Shell {
         } else if cancelled {
             self.ui.panel_reset.cancel();
         }
+    }
+}
+
+/// Whether the specification has moved away from the one the build used.
+///
+/// Before the first build there is nothing to rebuild, so the answer is no.
+fn spec_changed(
+    built: Option<&etcharion_ops::PanelSpec>,
+    current: &etcharion_ops::PanelSpec,
+) -> bool {
+    built.is_some_and(|built| built != current)
+}
+
+/// The primary button's label: a build over changed settings rebuilds.
+fn build_action_key(changed: bool) -> &'static str {
+    if changed {
+        "action-rebuild-panel"
+    } else {
+        "action-build-panel"
     }
 }
 
