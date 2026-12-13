@@ -21,9 +21,11 @@ mod manual;
 mod scribe;
 mod tabs;
 
-use features::*;
-pub use features::{FiducialSides, TAB_KEEPOUT_MM, scribe_lines, vcut_lines};
-pub use manual::{Bridge, Cell, ExtraCut};
+pub use features::*;
+pub use manual::{
+    BRIDGE_DELETE, BRIDGE_GRAB, BRIDGE_MAX_MM, BRIDGE_MIN_MM, Bridge, BridgeRun, Cell, CutPath,
+    ExtraCut, bridge_at, bridge_run, cell_local, cut_path_at, take_bridge,
+};
 pub use tabs::{
     BridgeLayout, CHANNEL_SNAP_MM, TAB_FILLET_MM, TabContour, bridge_layout, channels,
     generated_tabs, snap_tab, tab_contains, tab_contour, tab_contour_arcs, tab_corners,

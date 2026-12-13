@@ -307,3 +307,233 @@ fn an_extra_cut_is_not_a_board_outline() {
         "the cut layer is frame geometry, not a board edge"
     );
 }
+
+/// A built 2 x 1 panel of `edge_board` and the cells its instances occupy.
+fn built_panel() -> (Board, PanelSpec, Vec<BBox>) {
+    let board = edge_board();
+    let spec = PanelSpec {
+        columns: 2,
+        rows: 1,
+        gap_mm: 3.0,
+        rail_mm: 5.0,
+        ..PanelSpec::default()
+    };
+    let cells = panel_cells(&board, &spec).expect("two placed cells");
+    let (panel, _) = panelize(&board, &spec).expect("the built panel");
+    (panel, spec, cells)
+}
+
+#[test]
+fn a_panel_point_maps_to_its_cell_and_local_position() {
+    let (_, _, cells) = built_panel();
+    // A V-cut frame is scored where the board meets the rail, so the field
+    // starts at the 5 mm rail alone.
+    assert_eq!(cells[0].min(), at(5.0, 5.0));
+    assert_eq!(cells[1].min(), at(28.0, 5.0));
+    let (index, local) = cell_local(&cells, at(12.0, 9.0)).expect("inside the first cell");
+    assert_eq!(index, 0);
+    assert_eq!(local, [7.0, 4.0]);
+
+    let second = cells[1].min();
+    let point = Point::new(
+        Nm::new(second.x.get() + mm(3.0).get()),
+        Nm::new(second.y.get() + mm(1.0).get()),
+    );
+    let (index, local) = cell_local(&cells, point).expect("inside the second cell");
+    assert_eq!(index, 1);
+    assert_eq!(local, [3.0, 1.0]);
+
+    assert_eq!(
+        cell_local(&cells, at(-4.0, -4.0)),
+        None,
+        "the rail is not a cell"
+    );
+}
+
+#[test]
+fn a_drag_along_a_straight_run_makes_a_four_millimetre_bridge() {
+    let (panel, _, cells) = built_panel();
+    // 0.2 mm off the bottom edge of the first instance: still on the path.
+    let path = cut_path_at(&panel, at(12.0, 5.2), BRIDGE_GRAB).expect("the bottom edge is a path");
+    assert_eq!(
+        path.anchor,
+        at(12.0, 5.0),
+        "the press projects onto the edge"
+    );
+    let run = bridge_run(path, at(16.0, 5.2), &cells).expect("the path has a direction");
+    assert_eq!(run.start, at(12.0, 5.0));
+    assert_eq!(run.end, at(16.0, 5.0));
+    assert_eq!(run.length_mm, 4.0);
+    let bridge = run.bridge.expect("a 4 mm run is a bridge");
+    assert_eq!(bridge.cell, Cell::All);
+    assert_eq!(
+        bridge.at,
+        [9.0, 0.0],
+        "local to the cell's lower-left corner"
+    );
+    assert_eq!(bridge.length_mm, 4.0);
+}
+
+#[test]
+fn a_run_shorter_than_a_millimetre_is_discarded() {
+    let (panel, _, cells) = built_panel();
+    let path = cut_path_at(&panel, at(12.0, 5.0), BRIDGE_GRAB).expect("a cut path");
+    let run = bridge_run(path, at(12.5, 5.0), &cells).expect("the path has a direction");
+    assert!((run.length_mm - 0.5).abs() < 1e-9);
+    assert!(run.bridge.is_none(), "half a millimetre is not a bridge");
+}
+
+#[test]
+fn a_drag_past_twenty_millimetres_is_clamped() {
+    // A 60 mm edge: the run is clamped to 20 mm before it reaches the end, so
+    // the two limits cannot be confused with each other.
+    let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    border.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[at(0.0, 0.0), at(60.0, 0.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(border);
+    let spec = PanelSpec::default();
+    let cells = panel_cells(&board, &spec).expect("one placed cell");
+    let (panel, _) = panelize(&board, &spec).expect("the built panel");
+    let origin = cells[0].min();
+    let press = Point::new(
+        Nm::new(origin.x.get() + mm(30.0).get()),
+        Nm::new(origin.y.get()),
+    );
+    let path = cut_path_at(&panel, press, BRIDGE_GRAB).expect("the 60 mm edge");
+    let far = Point::new(
+        Nm::new(origin.x.get() + mm(55.0).get()),
+        Nm::new(origin.y.get()),
+    );
+    let run = bridge_run(path, far, &cells).expect("the path has a direction");
+    assert_eq!(run.length_mm, BRIDGE_MAX_MM);
+    assert_eq!(
+        run.end,
+        Point::new(
+            Nm::new(origin.x.get() + mm(50.0).get()),
+            Nm::new(origin.y.get())
+        ),
+        "20 mm from the anchor, 5 mm short of the trace end"
+    );
+    assert!(run.bridge.is_some());
+}
+
+#[test]
+fn a_drag_across_a_segment_end_stops_at_it() {
+    let (panel, _, cells) = built_panel();
+    // The first bottom edge runs from x = 5 to x = 25; press 2 mm from its
+    // end and drag past the corner. The run stops on the end and is 2 mm.
+    let path = cut_path_at(&panel, at(23.0, 5.0), BRIDGE_GRAB).expect("a cut path");
+    let run = bridge_run(path, at(35.0, 5.0), &cells).expect("the path has a direction");
+    assert_eq!(run.end, at(25.0, 5.0), "the run does not leave the trace");
+    assert_eq!(run.length_mm, 2.0);
+}
+
+#[test]
+fn an_arc_and_the_gap_between_traces_are_not_cut_paths() {
+    let mut border = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    border.add_object(
+        ObjectKind::Arc,
+        0,
+        Nm::new(100_000),
+        &[at(0.0, 0.0), at(10.0, 5.0), at(20.0, 0.0)],
+        &[],
+    );
+    border.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[at(0.0, 10.0), at(5.0, 10.0)],
+        &[],
+    );
+    border.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::new(100_000),
+        &[at(8.0, 10.0), at(13.0, 10.0)],
+        &[],
+    );
+    border.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::new(100_000),
+        &[at(0.0, 20.0), at(5.0, 20.0), at(5.0, 25.0)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(border);
+
+    assert_eq!(
+        cut_path_at(&board, at(10.0, 5.0), BRIDGE_GRAB),
+        None,
+        "the arc is not a straight cut path"
+    );
+    assert_eq!(
+        cut_path_at(&board, at(6.5, 10.0), BRIDGE_GRAB),
+        None,
+        "the gap between two traces is not a cut path"
+    );
+    assert_eq!(
+        cut_path_at(&board, at(2.0, 20.0), BRIDGE_GRAB),
+        None,
+        "a region edge is not a trace"
+    );
+    assert!(
+        cut_path_at(&board, at(2.0, 10.0), BRIDGE_GRAB).is_some(),
+        "a straight trace is a cut path"
+    );
+}
+
+#[test]
+fn delete_takes_the_nearest_bridge_and_leaves_the_others() {
+    let (_, mut spec, cells) = built_panel();
+    let mut bridges = vec![
+        Bridge {
+            cell: Cell::All,
+            at: [5.0, 0.0],
+            length_mm: 4.0,
+        },
+        Bridge {
+            cell: Cell::All,
+            at: [14.0, 0.0],
+            length_mm: 4.0,
+        },
+    ];
+    spec.bridges = bridges.clone();
+    // The first bridge sits at panel x = 5 + 5 = 10 and x = 28 + 5 = 33.
+    assert_eq!(
+        bridge_at(&spec, &cells, at(10.2, 5.1), BRIDGE_DELETE),
+        Some(0)
+    );
+    assert_eq!(
+        bridge_at(&spec, &cells, at(33.1, 5.0), BRIDGE_DELETE),
+        Some(0),
+        "a Cell::All bridge repeats in every cell"
+    );
+    // The second entry sits at 19 and 47: 9 mm from the first in the same cell.
+    assert_eq!(bridge_at(&spec, &cells, at(21.0, 5.0), BRIDGE_DELETE), None);
+    let taken = take_bridge(&mut bridges, &cells, at(19.2, 5.2), BRIDGE_DELETE);
+    assert_eq!(taken.map(|bridge| bridge.at), Some([14.0, 0.0]));
+    assert_eq!(bridges.len(), 1, "only the named bridge went");
+    assert_eq!(bridges[0].at, [5.0, 0.0]);
+}
+
+#[test]
+fn the_panel_frame_is_never_a_cut_path() {
+    let (panel, _, _) = built_panel();
+    let outline = layer(&panel, "Panel_Outline").expect("the frame outline");
+    let points = outline.object_points(&outline.objects[0]);
+    let middle = Point::new(
+        Nm::new((points[0].x.get() + points[1].x.get()) / 2),
+        Nm::new((points[0].y.get() + points[1].y.get()) / 2),
+    );
+    assert!(
+        cut_path_at(&panel, middle, BRIDGE_GRAB).is_none(),
+        "the panel frame is not an instance edge"
+    );
+}

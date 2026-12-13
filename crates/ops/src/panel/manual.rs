@@ -22,6 +22,57 @@ const BRIDGE_SNAP_NM: f64 = 20_000.0;
 /// A remainder shorter than this is not a piece; it is a rounding artefact.
 const MIN_PIECE_NM: f64 = 1.0;
 
+/// How far a press may sit off a cut path and still grab it.
+pub const BRIDGE_GRAB: Nm = Nm::new(600_000);
+
+/// How far a Delete click may sit from a bridge's centre.
+pub const BRIDGE_DELETE: Nm = Nm::new(500_000);
+
+/// Shortest run the Bridge tool keeps, in millimetres.
+pub const BRIDGE_MIN_MM: f64 = 1.0;
+
+/// Longest run the Bridge tool keeps, in millimetres.
+pub const BRIDGE_MAX_MM: f64 = 20.0;
+
+/// The panel's own frame layers, which are not a board edge.
+///
+/// `Panel_Rails` is mechanical and never an outline trace, but it is listed
+/// beside the outline layers so a press on the frame can never name a cut path
+/// by accident.
+const FRAME_LAYERS: [&str; 4] = [
+    "Panel_Outline",
+    "Panel_Rails",
+    EXTRA_CUT_LAYER,
+    "Panel_Inner_Border",
+];
+
+/// One straight outline trace under a press, in panel nanometres.
+///
+/// The anchor is the press projected onto the trace: the run is measured from
+/// there, so the pointer may be a fraction of a millimetre off the cut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CutPath {
+    /// The trace's first end.
+    pub from: Point,
+    /// The trace's second end.
+    pub to: Point,
+    /// The press projected onto the trace, where the run begins.
+    pub anchor: Point,
+}
+
+/// A run kept between a cut path's anchor and the pointer.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BridgeRun {
+    /// The run's first end, on the trace.
+    pub start: Point,
+    /// The run's second end, on the trace.
+    pub end: Point,
+    /// The run's length, millimetres.
+    pub length_mm: f64,
+    /// The entry a release adds; `None` while the run is too short to keep.
+    pub bridge: Option<Bridge>,
+}
+
 /// The layer the manual extra cuts are drawn on.
 ///
 /// It is an outline layer, so an export writes it as its own profile file, but
@@ -151,6 +202,169 @@ fn cell_origin(geometry: &Geometry, column: i64, row: i64) -> (i64, i64) {
 fn cell_point(geometry: &Geometry, column: i64, row: i64, at: [f64; 2]) -> Point {
     let (x, y) = cell_origin(geometry, column, row);
     Point::new(Nm::new(x + mm(at[0]).get()), Nm::new(y + mm(at[1]).get()))
+}
+
+/// The straight two-point outline trace nearest to `at`, within `grab`.
+///
+/// Only an instance's own outline is a cut path: an arc, a region and a corner
+/// where two traces meet have no single direction to drag along, and the
+/// panel's frame layers are not material. `None` is the answer for a gap
+/// between traces as well, so the tool can say that nothing was grabbed.
+#[must_use]
+pub fn cut_path_at(panel: &Board, at: Point, grab: Nm) -> Option<CutPath> {
+    let mut best: Option<(f64, CutPath)> = None;
+    for layer in &panel.layers {
+        if layer.kind() != LayerKind::Outline || FRAME_LAYERS.contains(&layer.name.as_str()) {
+            continue;
+        }
+        for object in &layer.objects {
+            if object.kind != ObjectKind::Trace || object.len != 2 {
+                continue;
+            }
+            let points = layer.object_points(object);
+            let (from, to) = (points[0], points[1]);
+            let Some((ux, uy, length)) = direction(from, to) else {
+                continue;
+            };
+            let along = projection(from, ux, uy, at).clamp(0.0, length);
+            let anchor = along_point(from, ux, uy, along);
+            let offset = distance(&at, &anchor);
+            if offset > grab.get() as f64 {
+                continue;
+            }
+            if best.as_ref().is_none_or(|(nearest, _)| offset < *nearest) {
+                best = Some((offset, CutPath { from, to, anchor }));
+            }
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
+/// Turns a drag along `path` into the run the release would keep.
+///
+/// The pointer projects onto the path and clamps to its ends; the run keeps at
+/// most [`BRIDGE_MAX_MM`] from the anchor and is `None` as a bridge while it is
+/// shorter than [`BRIDGE_MIN_MM`]. The run itself is returned either way, so
+/// the overlay and the status line can show a drag that is not a bridge yet.
+#[must_use]
+pub fn bridge_run(path: CutPath, pointer: Point, cells: &[BBox]) -> Option<BridgeRun> {
+    let (ux, uy, length) = direction(path.from, path.to)?;
+    let anchor = projection(path.from, ux, uy, path.anchor).clamp(0.0, length);
+    let target = projection(path.from, ux, uy, pointer).clamp(0.0, length);
+    let delta = target - anchor;
+    let sign = if delta < 0.0 { -1.0 } else { 1.0 };
+    let kept = delta.abs().min(mm(BRIDGE_MAX_MM).get() as f64);
+    let end_along = anchor + sign * kept;
+    let start = along_point(path.from, ux, uy, anchor);
+    let end = along_point(path.from, ux, uy, end_along);
+    let middle = along_point(path.from, ux, uy, (anchor + end_along) / 2.0);
+    let length_mm = kept / 1e6;
+    let bridge = (length_mm >= BRIDGE_MIN_MM)
+        .then(|| cell_local(cells, middle))
+        .flatten()
+        .map(|(_, local)| Bridge {
+            cell: Cell::All,
+            at: local,
+            length_mm,
+        });
+    Some(BridgeRun {
+        start,
+        end,
+        length_mm,
+        bridge,
+    })
+}
+
+/// The cell a panel point falls in, with the point local to that cell.
+///
+/// Cells are in the column-major order [`panel_cells`](super::panel_cells)
+/// gives; the local millimetres are what a [`Bridge`] stores, so the entry
+/// repeats at the same place in every instance.
+#[must_use]
+pub fn cell_local(cells: &[BBox], point: Point) -> Option<(usize, [f64; 2])> {
+    let index = cells.iter().position(|cell| cell.contains(point))?;
+    let cell = cells[index];
+    Some((
+        index,
+        [
+            (point.x.get() - cell.min().x.get()) as f64 / 1e6,
+            (point.y.get() - cell.min().y.get()) as f64 / 1e6,
+        ],
+    ))
+}
+
+/// The nearest bridge to a panel point, within `radius`.
+///
+/// A bridge is stored local to a cell, so it is compared where the build puts
+/// it: once per cell it applies to.
+#[must_use]
+pub fn bridge_at(spec: &PanelSpec, cells: &[BBox], point: Point, radius: Nm) -> Option<usize> {
+    nearest_bridge(&spec.bridges, cells, point, radius)
+}
+
+/// The index of the nearest bridge to a panel point, within `radius`.
+fn nearest_bridge(bridges: &[Bridge], cells: &[BBox], point: Point, radius: Nm) -> Option<usize> {
+    let mut best: Option<(f64, usize)> = None;
+    for (index, bridge) in bridges.iter().enumerate() {
+        for (cell_index, cell) in cells.iter().enumerate() {
+            if !selects(bridge.cell, cell_index as u32) {
+                continue;
+            }
+            let position = Point::new(
+                Nm::new(cell.min().x.get() + mm(bridge.at[0]).get()),
+                Nm::new(cell.min().y.get() + mm(bridge.at[1]).get()),
+            );
+            let offset = distance(&point, &position);
+            if offset > radius.get() as f64 {
+                continue;
+            }
+            if best.as_ref().is_none_or(|(nearest, _)| offset < *nearest) {
+                best = Some((offset, index));
+            }
+        }
+    }
+    best.map(|(_, index)| index)
+}
+
+/// Removes the bridge nearest to a panel point, returning it.
+///
+/// A Delete click names one bridge, not a set: a hand-drawn run has no stable
+/// key to collect, and the nearest centre is what the click means.
+pub fn take_bridge(
+    bridges: &mut Vec<Bridge>,
+    cells: &[BBox],
+    point: Point,
+    radius: Nm,
+) -> Option<Bridge> {
+    let index = nearest_bridge(bridges, cells, point, radius)?;
+    Some(bridges.remove(index))
+}
+
+/// The unit direction and length of a trace, or `None` when it is a point.
+fn direction(from: Point, to: Point) -> Option<(f64, f64, f64)> {
+    let (dx, dy) = (
+        (to.x.get() - from.x.get()) as f64,
+        (to.y.get() - from.y.get()) as f64,
+    );
+    let length = dx.hypot(dy);
+    (length >= MIN_PIECE_NM).then(|| (dx / length, dy / length, length))
+}
+
+/// How far along a unit direction a point projects, in nanometres.
+fn projection(from: Point, ux: f64, uy: f64, point: Point) -> f64 {
+    let (vx, vy) = (
+        (point.x.get() - from.x.get()) as f64,
+        (point.y.get() - from.y.get()) as f64,
+    );
+    vx * ux + vy * uy
+}
+
+/// The point `along` nanometres from `from` in a unit direction.
+fn along_point(from: Point, ux: f64, uy: f64, along: f64) -> Point {
+    nm_point(
+        from.x.get() as f64 + ux * along,
+        from.y.get() as f64 + uy * along,
+    )
 }
 
 /// Splits one outline trace around `at`, leaving a gap of exactly `length`.

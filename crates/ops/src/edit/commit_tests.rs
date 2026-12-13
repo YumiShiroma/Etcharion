@@ -160,6 +160,43 @@ fn a_placed_tab_undoes_and_redoes_through_the_specification() {
 }
 
 #[test]
+fn a_bridge_undoes_and_redoes_through_the_whole_specification() {
+    // `TabsEdit` stores two `PanelSpec` values, not a list of tabs, so a
+    // bridge drawn by the Bridge tool travels through the same step.
+    let mut board = source();
+    let mut spec = spec();
+    let first = crate::panel::Bridge {
+        cell: crate::panel::Cell::All,
+        at: [5.0, 0.0],
+        length_mm: 4.0,
+    };
+    let second = crate::panel::Bridge {
+        cell: crate::panel::Cell::All,
+        at: [12.0, 0.0],
+        length_mm: 3.0,
+    };
+    spec.bridges.push(first);
+    let before = spec.clone();
+    let mut after = before.clone();
+    after.bridges.push(second);
+    let mut history = History::new(10);
+    history.push(Commit::tabs("draw bridge", before, after.clone()));
+
+    spec = after;
+    assert_eq!(spec.bridges.len(), 2);
+    assert_eq!(
+        history.undo_tabs(&mut board, &mut spec).as_deref(),
+        Some("draw bridge")
+    );
+    assert_eq!(spec.bridges, vec![first], "undo takes the drawn run out");
+    assert_eq!(
+        history.redo_tabs(&mut board, &mut spec).as_deref(),
+        Some("draw bridge")
+    );
+    assert_eq!(spec.bridges, vec![first, second], "redo puts it back");
+}
+
+#[test]
 fn the_library_type_is_unchanged_by_a_commit() {
     // A guard against `Commit::library` accidentally sharing state.
     let library = Library::default();
