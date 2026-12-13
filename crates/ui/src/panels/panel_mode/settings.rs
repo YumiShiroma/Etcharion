@@ -20,46 +20,8 @@ impl Shell {
             .corner_radius(egui::CornerRadius::same(6))
             .inner_margin(egui::Margin::symmetric(8, 5));
         frame.show(ui, |ui| {
-            let response = ui
-                .horizontal(|ui| {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
-                    let painter = ui.painter();
-                    painter.circle_filled(rect.center(), 9.0, self.badge_fill(done));
-                    painter.circle_stroke(rect.center(), 9.0, self.badge_line(done));
-                    if done {
-                        painter.text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            "✓",
-                            egui::FontId::proportional(10.0),
-                            self.theme.ok(),
-                        );
-                    } else {
-                        painter.text(
-                            rect.center(),
-                            egui::Align2::CENTER_CENTER,
-                            format!("{}", index + 1),
-                            egui::FontId::proportional(9.5),
-                            self.theme.accent_strong(),
-                        );
-                    }
-                    ui.label(
-                        egui::RichText::new(title)
-                            .size(11.0)
-                            .color(self.theme.text()),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        step_caret(ui, !collapsed, self.theme.text_tertiary());
-                        ui.label(
-                            egui::RichText::new(summary)
-                                .size(9.0)
-                                .monospace()
-                                .color(self.theme.text_tertiary()),
-                        );
-                    });
-                })
-                .response;
+            let response =
+                step_header(ui, self.theme, index + 1, title, &summary, done, !collapsed);
             if response.interact(egui::Sense::click()).clicked() {
                 self.ui.panel_steps.0[index] = !collapsed;
             }
@@ -69,22 +31,6 @@ impl Shell {
             }
         });
         ui.add_space(6.0);
-    }
-
-    fn badge_fill(&self, done: bool) -> egui::Color32 {
-        if done {
-            self.theme.ok_soft()
-        } else {
-            self.theme.accent_soft()
-        }
-    }
-
-    fn badge_line(&self, done: bool) -> egui::Stroke {
-        if done {
-            egui::Stroke::new(1.0, self.theme.ok())
-        } else {
-            egui::Stroke::new(1.0, self.theme.accent_line())
-        }
     }
 
     /// Step one: the array and the angle it is placed at.
@@ -784,6 +730,72 @@ fn computed_width_row(
                 .color(theme.text()),
         );
     });
+}
+
+/// One step's header: the number, the title, the done mark, the summary.
+///
+/// The number stays the number after a build. A tick used to replace it, and at
+/// this size it read as a green square: the owner lost the only thing that said
+/// which step the card was. "Done" is the badge's colour and the small tick
+/// after the title, both of which sit beside the number.
+fn step_header(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    number: usize,
+    title: &str,
+    summary: &str,
+    done: bool,
+    open: bool,
+) -> egui::Response {
+    ui.horizontal(|ui| {
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(18.0, 18.0), egui::Sense::hover());
+        let painter = ui.painter();
+        painter.circle_filled(rect.center(), 9.0, badge_fill(theme, done));
+        painter.circle_stroke(rect.center(), 9.0, badge_line(theme, done));
+        painter.text(
+            rect.center(),
+            egui::Align2::CENTER_CENTER,
+            format!("{number}"),
+            egui::FontId::proportional(9.5),
+            if done {
+                theme.ok()
+            } else {
+                theme.accent_strong()
+            },
+        );
+        ui.label(egui::RichText::new(title).size(11.0).color(theme.text()));
+        if done {
+            ui.label(egui::RichText::new("✓").size(9.0).color(theme.ok()));
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            step_caret(ui, open, theme.text_tertiary());
+            ui.label(
+                egui::RichText::new(summary)
+                    .size(9.0)
+                    .monospace()
+                    .color(theme.text_tertiary()),
+            );
+        });
+    })
+    .response
+}
+
+/// The badge of a step that has not been built: the accent, like its title.
+fn badge_fill(theme: Theme, done: bool) -> egui::Color32 {
+    if done {
+        theme.ok_soft()
+    } else {
+        theme.accent_soft()
+    }
+}
+
+/// The badge's ring; a built step's is green.
+fn badge_line(theme: Theme, done: bool) -> egui::Stroke {
+    if done {
+        egui::Stroke::new(1.0, theme.ok())
+    } else {
+        egui::Stroke::new(1.0, theme.accent_line())
+    }
 }
 
 /// A small triangle, because the font cannot be trusted to carry the caret

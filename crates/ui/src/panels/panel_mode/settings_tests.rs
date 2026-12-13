@@ -35,6 +35,53 @@ fn type_into(harness: &mut Harness<'_, (f64, u32)>, index: usize, text: &str) {
     harness.run();
 }
 
+/// Every text one frame painted, in paint order.
+fn painted_texts(shapes: &[egui::epaint::ClippedShape]) -> Vec<String> {
+    fn walk(shape: &egui::Shape, out: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => out.push(text.galley.job.text.clone()),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut out = Vec::new();
+    for clipped in shapes {
+        walk(&clipped.shape, &mut out);
+    }
+    out
+}
+
+/// One step's header, as the panel draws it.
+fn draw_header(ui: &mut egui::Ui, state: &mut (bool, bool)) {
+    crate::Theme::Dark.apply(ui.ctx());
+    let (done, open) = *state;
+    step_header(ui, Theme::Dark, 1, "Array", "2×2 · gap 5", done, open);
+}
+
+#[test]
+fn a_step_keeps_its_number_when_it_is_done_and_when_it_is_folded() {
+    // The badge used to swap its number for a tick, which at this size read as
+    // a green square: the number must survive every state.
+    for (done, open) in [(false, false), (false, true), (true, false), (true, true)] {
+        let mut harness = Harness::new_ui_state(draw_header, (done, open));
+        harness.run();
+        let texts = painted_texts(&harness.output().shapes);
+        assert!(
+            texts.iter().any(|text| text == "1"),
+            "done {done}, open {open}: the step number is gone: {texts:?}"
+        );
+        assert_eq!(
+            texts.iter().any(|text| text == "✓"),
+            done,
+            "done {done}, open {open}: the tick does not follow the state: {texts:?}"
+        );
+    }
+}
+
 #[test]
 fn a_typed_tab_length_keeps_its_fraction() {
     let mut harness = tab_row((0.0, 2));

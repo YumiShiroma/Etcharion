@@ -39,10 +39,9 @@ pub(crate) const PANEL_HEIGHT: f32 = 480.0;
 
 /// Panel mode's three steps, folded or open.
 ///
-/// The array starts open: it is the first thing to set, and its summary alone
-/// does not show the grid fields a new panel begins with. The folds are kept
-/// across frames and builds, so a step the owner closed stays closed. All three
-/// start unfolded, which is what `Default` gives a `[false; 3]`.
+/// The flag is "collapsed", so `false` is an open step and `Default` gives three
+/// of them: the array is the one a new panel needs first, and a step the owner
+/// closes stays closed across frames and builds.
 #[derive(Debug, Default)]
 pub(crate) struct PanelSteps(pub(crate) [bool; 3]);
 
@@ -110,12 +109,14 @@ mod tests {
     use crate::panels::panel_mode::tabs_actions::switch_cancels_panel_tool;
 
     #[test]
-    fn the_array_step_starts_open() {
-        // The first step is the one a new panel needs; the other two follow the
-        // owner's toggles and start folded.
+    fn every_step_starts_open() {
+        // The flag is "collapsed": all three start unfolded, and the owner folds
+        // the ones they do not need.
         let steps = PanelSteps::default();
-        assert!(!steps.0[0], "the array step opens collapsed");
-        assert!(!steps.0[1] && !steps.0[2]);
+        assert!(
+            !steps.0[0] && !steps.0[1] && !steps.0[2],
+            "a step starts collapsed"
+        );
     }
 
     #[test]
