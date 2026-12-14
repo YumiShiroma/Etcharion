@@ -1,0 +1,286 @@
+//! Content checks that overrule a fabrication name.
+
+use etcharion_model::{
+    Aperture, ApertureShape, Board, Layer, LayerKind, LayerSide, LayerType, Nm, ObjectKind, Point,
+};
+
+use super::super::content;
+
+/// A 20 × 10 mm panel outline on the given layer name.
+fn outline(name: &str, kind: LayerKind) -> Layer {
+    let mut layer = Layer::new(name, kind, LayerSide::None);
+    let corners = square(0, 0, 20_000_000, 10_000_000);
+    layer.add_object(ObjectKind::Trace, 0, Nm::new(100_000), &corners, &[]);
+    layer
+}
+
+/// A closed square, repeated at the start so the contour is explicit.
+fn square(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<Point> {
+    vec![
+        Point::new(Nm::new(x0), Nm::new(y0)),
+        Point::new(Nm::new(x1), Nm::new(y0)),
+        Point::new(Nm::new(x1), Nm::new(y1)),
+        Point::new(Nm::new(x0), Nm::new(y1)),
+        Point::new(Nm::new(x0), Nm::new(y0)),
+    ]
+}
+
+/// A filled rectangle as a region.
+fn region(x0: i64, y0: i64, x1: i64, y1: i64) -> Vec<Point> {
+    let mut points = square(x0, y0, x1, y1);
+    points.pop();
+    points
+}
+
+/// A flash at a point.
+fn flash(layer: &mut Layer, code: u32, at: i64) {
+    let point = Point::new(Nm::new(at), Nm::new(at));
+    layer.add_object(ObjectKind::Flash, code, Nm::ZERO, &[point], &[]);
+}
+
+/// A layer with one circular aperture.
+fn round_layer(name: &str, kind: LayerKind, side: LayerSide) -> Layer {
+    let mut layer = Layer::new(name, kind, side);
+    layer.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(400_000),
+            },
+        },
+    );
+    layer
+}
+
+#[test]
+fn a_round_gerber_named_as_drill_becomes_a_drill() {
+    let mut board = Board::new();
+    let mut drill = round_layer("panel.szdrl", LayerKind::Drill, LayerSide::None);
+    flash(&mut drill, 10, 1_000_000);
+    flash(&mut drill, 10, 2_000_000);
+    flash(&mut drill, 10, 3_000_000);
+    board.push(drill);
+    board.push(outline("panel.rout", LayerKind::Outline));
+
+    let notes = content::apply(&mut board);
+    let layer = &board.layers[0];
+    assert_eq!(layer.kind(), LayerKind::Drill);
+    assert_eq!(layer.objects.len(), 3);
+    assert_eq!(layer.drill_tools.len(), 1);
+    assert!(notes.iter().any(|note| note.contains("is a drill")));
+}
+
+#[test]
+fn a_copper_layer_of_round_pads_is_not_a_drill() {
+    let mut board = Board::new();
+    let mut copper = round_layer("panel.cs", LayerKind::Copper, LayerSide::Top);
+    flash(&mut copper, 10, 1_000_000);
+    board.push(copper);
+    board.push(outline("panel.rout", LayerKind::Outline));
+
+    content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Copper);
+    assert!(board.layers[0].drill_tools.is_empty());
+}
+
+#[test]
+fn a_drill_name_over_a_drawing_stays_artwork() {
+    let mut board = Board::new();
+    let mut layer = Layer::new("panel.drl", LayerKind::Drill, LayerSide::None);
+    layer.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &square(0, 0, 1_000_000, 1_000_000),
+        &[],
+    );
+    board.push(layer);
+
+    let notes = content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Other);
+    assert!(board.layers[0].drill_tools.is_empty());
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains("stays a graphic layer"))
+    );
+}
+
+#[test]
+fn one_closed_contour_named_rout_is_the_profile() {
+    let mut board = Board::new();
+    board.push(outline("panel.rout", LayerKind::Outline));
+
+    content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Outline);
+    assert!(board.outline_bounds().is_some());
+}
+
+#[test]
+fn a_route_of_many_contours_is_not_the_profile() {
+    let mut board = Board::new();
+    let mut route = Layer::new("panel.pthrou", LayerKind::Mechanical, LayerSide::None);
+    let width = Nm::new(250_000);
+    route.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(0, 0, 2_000_000, 2_000_000),
+        &[],
+    );
+    route.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(4_000_000, 4_000_000, 6_000_000, 6_000_000),
+        &[],
+    );
+    board.push(route);
+
+    content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Mechanical);
+    assert!(board.outline_bounds().is_none());
+}
+
+#[test]
+fn an_outline_with_cutouts_stays_the_profile() {
+    let mut board = Board::new();
+    let mut layer = Layer::new("panel.rout", LayerKind::Outline, LayerSide::None);
+    let width = Nm::new(250_000);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(0, 0, 10_000_000, 10_000_000),
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(2_000_000, 2_000_000, 4_000_000, 4_000_000),
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(6_000_000, 6_000_000, 8_000_000, 8_000_000),
+        &[],
+    );
+    board.push(layer);
+
+    content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Outline);
+}
+
+#[test]
+fn an_outline_name_with_two_contours_is_demoted_to_a_route() {
+    let mut board = Board::new();
+    let mut layer = Layer::new("panel.rout", LayerKind::Outline, LayerSide::None);
+    let width = Nm::new(250_000);
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(0, 0, 2_000_000, 2_000_000),
+        &[],
+    );
+    layer.add_object(
+        ObjectKind::Trace,
+        0,
+        width,
+        &square(4_000_000, 4_000_000, 6_000_000, 6_000_000),
+        &[],
+    );
+    board.push(layer);
+
+    let notes = content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Mechanical);
+    assert!(board.outline_bounds().is_none());
+    assert!(notes.iter().any(|note| note.contains("a route rather")));
+}
+
+#[test]
+fn a_solid_mask_is_inverted_into_openings() {
+    let mut board = Board::new();
+    board.push(outline("panel.rout", LayerKind::Outline));
+    let mut mask = Layer::new("panel.bs", LayerKind::SolderMask, LayerSide::Bottom);
+    let left = region(0, 0, 9_500_000, 10_000_000);
+    let right = region(10_500_000, 0, 20_000_000, 10_000_000);
+    mask.add_object(ObjectKind::Region, 0, Nm::ZERO, &left, &[]);
+    mask.add_object(ObjectKind::Region, 0, Nm::ZERO, &right, &[]);
+    board.push(mask);
+
+    let notes = content::apply(&mut board);
+    let layer = &board.layers[1];
+    assert_eq!(layer.kind(), LayerKind::SolderMask);
+    assert_eq!(layer.objects.len(), 1);
+    assert_eq!(layer.objects[0].kind, ObjectKind::Region);
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains("inverted to 1 openings"))
+    );
+}
+
+#[test]
+fn a_solid_mask_without_an_outline_is_reported_not_inverted() {
+    let mut board = Board::new();
+    let mut mask = Layer::new("panel.bs", LayerKind::SolderMask, LayerSide::Bottom);
+    let left = region(0, 0, 9_500_000, 10_000_000);
+    let right = region(10_500_000, 0, 20_000_000, 10_000_000);
+    mask.add_object(ObjectKind::Region, 0, Nm::ZERO, &left, &[]);
+    mask.add_object(ObjectKind::Region, 0, Nm::ZERO, &right, &[]);
+    board.push(mask);
+
+    let notes = content::apply(&mut board);
+    assert_eq!(board.layers[0].objects.len(), 2);
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains("no outline to invert"))
+    );
+}
+
+#[test]
+fn a_mask_drawn_as_pads_is_left_as_openings() {
+    let mut board = Board::new();
+    board.push(outline("panel.rout", LayerKind::Outline));
+    let mut mask = round_layer("panel.ts", LayerKind::SolderMask, LayerSide::Top);
+    mask.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        },
+    );
+    flash(&mut mask, 10, 5_000_000);
+    board.push(mask);
+
+    let notes = content::apply(&mut board);
+    let layer = &board.layers[1];
+    assert_eq!(layer.objects.len(), 1);
+    assert_eq!(layer.objects[0].kind, ObjectKind::Flash);
+    assert!(notes.iter().any(|note| note.contains("drawn as openings")));
+}
+
+#[test]
+fn a_solid_paste_layer_is_read_as_a_mask() {
+    let mut board = Board::new();
+    board.push(outline("panel.rout", LayerKind::Outline));
+    let mut paste = Layer::new("panel-tp", LayerKind::Paste, LayerSide::Top);
+    let left = region(0, 0, 9_500_000, 10_000_000);
+    paste.add_object(ObjectKind::Region, 0, Nm::ZERO, &left, &[]);
+    let right = region(10_500_000, 0, 20_000_000, 10_000_000);
+    paste.add_object(ObjectKind::Region, 0, Nm::ZERO, &right, &[]);
+    board.push(paste);
+
+    content::apply(&mut board);
+    assert_eq!(board.layers[1].kind(), LayerKind::SolderMask);
+    assert_eq!(board.layers[1].ty, LayerType::SoldermaskTop);
+    assert_eq!(board.layers[1].objects.len(), 1);
+}

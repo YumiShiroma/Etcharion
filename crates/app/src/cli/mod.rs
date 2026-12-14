@@ -2,6 +2,7 @@
 
 mod automation;
 mod compare;
+mod content;
 mod convert;
 mod diff;
 mod export;

@@ -298,6 +298,24 @@ fn untyped_note(board: &Board) -> String {
     format!("\n{untyped} layers are not typed — set their function in the layer table")
 }
 
+/// Updates the saved source records to the types the content pass settled.
+fn sync_source_kinds(sources: &mut [SourceFile], board: &Board) {
+    for source in sources {
+        if let Some(layer) = board.layers.iter().find(|layer| layer.name == source.name) {
+            source.kind = layer.kind();
+            source.side = layer.side;
+        }
+    }
+}
+
+/// The lines the content pass added, set under the summary.
+fn content_note(notes: &[String]) -> String {
+    if notes.is_empty() {
+        return String::new();
+    }
+    format!("\n{}", notes.join("\n"))
+}
+
 /// Lets a mechanical frame stand in for a board outline the set does not have.
 ///
 /// Altium writes the board shape on the keep-out layer (`.GKO`) when it can,
@@ -658,18 +676,21 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
         unknown_macros += loaded.unknown_macros;
         unsupported += loaded.unsupported;
     }
+    let content = super::content::apply(&mut board);
+    sync_source_kinds(&mut sources, &board);
     adopt_mechanical_border(&mut board);
     if let Some(stackup) = stackup {
         board.stackup = stackup;
     }
     etcharion_model::order_for_render(&mut board);
     let summary = format!(
-        "\n{} paths, {} layers, {} objects, {} components{}",
+        "\n{} paths, {} layers, {} objects, {} components{}{}",
         paths.len(),
         board.layers.len(),
         board.object_count(),
         board.components.len(),
         untyped_note(&board),
+        content_note(&content),
     );
     Ok(Loaded::new(
         board,
@@ -716,13 +737,17 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
         return Err(no_layers_message(path));
     }
 
+    let content = super::content::apply(&mut board);
+    sync_source_kinds(&mut sources, &board);
+
     let summary = format!(
-        "\n{} layers, {} objects, {} unknown macros, {} unsupported commands{}",
+        "\n{} layers, {} objects, {} unknown macros, {} unsupported commands{}{}",
         board.layers.len(),
         board.object_count(),
         unknown_macros,
         unsupported,
         untyped_note(&board),
+        content_note(&content),
     );
 
     let board_name = document_name(path);
