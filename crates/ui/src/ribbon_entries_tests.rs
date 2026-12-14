@@ -170,8 +170,10 @@ fn the_window_rows_open_the_same_window_as_the_menu() {
     }
 }
 
-#[test]
-fn the_new_catalogue_keys_are_adopted_at_the_end_once() {
+/// A layout saved before the new catalogue entries existed: each mode has its
+/// factory order and hidden set as they were, without the new keys, and
+/// `ribbon_seen` lists only the old catalogue.
+fn layout_before_new_entries() -> Layout {
     let mut layout = Layout::default();
     for mode in Mode::ALL {
         let mut arrangement = factory(mode);
@@ -185,24 +187,49 @@ fn the_new_catalogue_keys_are_adopted_at_the_end_once() {
         .filter(|action| !NEW_ENTRIES.contains(action))
         .map(|action| action.key().to_owned())
         .collect();
-    let before: Vec<(Mode, Vec<RibbonAction>)> = Mode::ALL
+    layout
+}
+
+#[test]
+fn an_existing_layout_gets_the_new_commands_hidden_not_visible() {
+    let mut layout = layout_before_new_entries();
+    let before_order: Vec<(Mode, Vec<RibbonEntry>)> = Mode::ALL
         .into_iter()
-        .map(|mode| (mode, actions(&order(&layout, mode))))
+        .map(|mode| (mode, order(&layout, mode)))
+        .collect();
+    let before_visible: Vec<(Mode, Vec<RibbonAction>)> = Mode::ALL
+        .into_iter()
+        .map(|mode| (mode, actions(&actions_for(&layout, mode))))
         .collect();
 
     assert!(adopt(&mut layout), "the new commands were not adopted");
-    for (mode, old) in before {
-        let now = actions(&order(&layout, mode));
+    for (mode, old) in before_order {
         assert_eq!(
-            &now[..old.len()],
-            &old[..],
-            "{mode:?}: adoption moved an owner's entry"
+            order(&layout, mode),
+            old,
+            "{mode:?}: adopt changed the order"
         );
-        let expected: Vec<RibbonAction> = NEW_ENTRIES
-            .into_iter()
-            .filter(|action| action.applies(mode))
-            .collect();
-        assert_eq!(&now[old.len()..], &expected[..], "{mode:?} tail");
+        for action in NEW_ENTRIES {
+            if action.applies(mode) {
+                assert!(
+                    hidden(&layout, mode, action),
+                    "{} was not hidden in {mode:?}",
+                    action.key()
+                );
+                assert!(
+                    !actions(&order(&layout, mode)).contains(&action),
+                    "{} was appended to {mode:?}",
+                    action.key()
+                );
+            }
+        }
+    }
+    for (mode, old) in before_visible {
+        assert_eq!(
+            actions(&actions_for(&layout, mode)),
+            old,
+            "{mode:?}: the visible ribbon changed"
+        );
     }
     for action in NEW_ENTRIES {
         assert!(
@@ -212,4 +239,113 @@ fn the_new_catalogue_keys_are_adopted_at_the_end_once() {
         );
     }
     assert!(!adopt(&mut layout), "a second load adopted again");
+}
+
+#[test]
+fn a_new_command_the_factory_shows_is_appended_not_hidden() {
+    let mut layout = layout_before_new_entries();
+    let action = RibbonAction::Tool(Tool::Stackup);
+    let cam = layout.ribbons.get_mut(&Mode::Cam).expect("Cam arrangement");
+    cam.order.retain(|key| key != action.key());
+    layout.ribbon_seen.retain(|key| key != action.key());
+    assert!(!hidden(&layout, Mode::Cam, action));
+    assert!(!actions(&order(&layout, Mode::Cam)).contains(&action));
+
+    assert!(adopt(&mut layout), "the shown command was not adopted");
+    assert!(
+        !hidden(&layout, Mode::Cam, action),
+        "a shown command was hidden"
+    );
+    assert!(
+        actions(&order(&layout, Mode::Cam)).contains(&action),
+        "the shown command was not appended"
+    );
+    assert!(
+        actions(&actions_for(&layout, Mode::Cam)).contains(&action),
+        "the shown command is not visible"
+    );
+}
+
+#[test]
+fn a_saved_layout_listing_a_new_command_keeps_it_visible() {
+    let mut layout = layout_before_new_entries();
+    layout
+        .ribbons
+        .get_mut(&Mode::Cam)
+        .expect("Cam arrangement")
+        .order
+        .push(RibbonAction::DrawFlash.key().to_owned());
+    layout.ribbon_seen.retain(|key| key != "draw_flash");
+
+    assert!(
+        adopt(&mut layout),
+        "the remaining commands were not adopted"
+    );
+    assert!(
+        !hidden(&layout, Mode::Cam, RibbonAction::DrawFlash),
+        "a listed command was hidden"
+    );
+    assert!(
+        actions(&order(&layout, Mode::Cam)).contains(&RibbonAction::DrawFlash),
+        "a listed command was dropped from the order"
+    );
+    assert!(
+        actions(&actions_for(&layout, Mode::Cam)).contains(&RibbonAction::DrawFlash),
+        "a listed command is no longer visible"
+    );
+}
+
+#[test]
+fn the_owners_cam_layout_shows_the_same_ribbon_after_adopt() {
+    let mut layout = layout_before_new_entries();
+    let owner_order = [
+        "new",
+        "save",
+        "open",
+        "import",
+        "undo",
+        "redo",
+        "separator",
+        "move",
+        "copy",
+        "rotate",
+        "mirror",
+        "delete",
+        "separator",
+        "origins",
+        "measure",
+        "trim_line",
+        "align",
+        "oversize",
+        "quick_part",
+        "separator",
+        "report",
+        "stackup",
+        "new_footprint",
+    ];
+    let cam = layout.ribbons.get_mut(&Mode::Cam).expect("Cam arrangement");
+    cam.order = owner_order.iter().map(|key| (*key).to_owned()).collect();
+    cam.hidden = vec!["fit".to_owned(), "fit_window".to_owned(), "pour".to_owned()];
+    let before_entries = order(&layout, Mode::Cam);
+    let before_visible = actions(&actions_for(&layout, Mode::Cam));
+
+    assert!(adopt(&mut layout), "the owner's layout was not repaired");
+    assert_eq!(
+        order(&layout, Mode::Cam),
+        before_entries,
+        "the owner's cam order was rewritten"
+    );
+    assert_eq!(
+        actions(&actions_for(&layout, Mode::Cam)),
+        before_visible,
+        "the owner's cam ribbon gained a visible row"
+    );
+    for action in NEW_ENTRIES {
+        assert!(
+            hidden(&layout, Mode::Cam, action),
+            "{} is not hidden in the owner's cam ribbon",
+            action.key()
+        );
+    }
+    assert!(!adopt(&mut layout), "a second load repaired again");
 }

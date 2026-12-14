@@ -667,16 +667,28 @@ pub(crate) fn migrate(layout: &mut Layout) -> bool {
     true
 }
 
+/// Switches `action` off in `mode` without adding it to the order.
+fn hide(layout: &mut Layout, mode: Mode, action: RibbonAction) -> bool {
+    let stored = ensure(layout, mode);
+    if stored.hidden.iter().any(|key| key == action.key()) {
+        return false;
+    }
+    stored.hidden.push(action.key().to_owned());
+    true
+}
+
 /// Gives every command added since this file was written a place.
 ///
 /// A per-mode list is a snapshot: when the modes split, each one copied the
 /// shared order it knew, so a command added to the catalogue afterwards sits
 /// in no mode's `order` and every ribbon skips it — no button, no hint and
-/// nothing in Preferences to switch on. This appends each catalogue command
-/// the layout has not seen to every mode it applies to, in catalogue order,
-/// and records it in [`Layout::ribbon_seen`]. The record is what keeps the
-/// repair from repeating: a second load finds the command listed (or its
-/// deliberate removal recorded) and changes nothing.
+/// nothing in Preferences to switch on. This records each catalogue command
+/// the layout has not seen in every mode it applies to: a command the factory
+/// shows is appended to the order, and one the factory keeps hidden is added
+/// to the mode's hidden list so the ribbon the owner already had keeps its
+/// visible rows. Either way the command is recorded in [`Layout::ribbon_seen`],
+/// so a second load finds it placed or deliberately removed and changes
+/// nothing.
 pub(crate) fn adopt(layout: &mut Layout) -> bool {
     let seen: Vec<RibbonAction> = layout
         .ribbon_seen
@@ -698,7 +710,15 @@ pub(crate) fn adopt(layout: &mut Layout) -> bool {
     let mut changed = false;
     for action in unlisted {
         for mode in Mode::ALL {
-            if action.applies(mode) {
+            if !action.applies(mode) {
+                continue;
+            }
+            // A command the factory keeps switched off is recorded hidden in
+            // the mode, so an existing ribbon keeps its visible row; a command
+            // the factory shows is appended as before.
+            if factory_hidden(mode).contains(&action) {
+                changed |= hide(layout, mode, action);
+            } else {
                 changed |= add(layout, mode, action);
             }
         }
