@@ -1,8 +1,8 @@
 //! The pinned build footer: the primary button and the Reset question.
 //!
 //! The footer sits under the steps and never scrolls. The primary button reads
-//! `Rebuild panel` once the settings move away from the build on screen, and
-//! the Reset question asks on two rows so both answers fit the panel's width.
+//! `Rebuild panel` once a panel has been built, and the Reset question asks on
+//! two rows so both answers fit the panel's width.
 
 use super::*;
 
@@ -18,7 +18,7 @@ impl Shell {
             return;
         }
         ui.horizontal(|ui| {
-            let label = build_action_key(self.panel_spec_changed());
+            let label = build_action_key(&self.editors.panel_build);
             let build = crate::widgets::bordered_button(
                 ui,
                 egui::Button::new(
@@ -48,14 +48,6 @@ impl Shell {
         });
     }
 
-    /// Whether the settings have moved since the build on screen.
-    fn panel_spec_changed(&self) -> bool {
-        spec_changed(
-            self.editors.panel_build.spec.as_ref(),
-            &self.editors.panel_spec,
-        )
-    }
-
     /// The Reset question: the layer delete's row idiom, for the panel.
     ///
     /// `Reset` discards the specification, the built panel and both views and
@@ -75,19 +67,13 @@ impl Shell {
     }
 }
 
-/// Whether the specification has moved away from the one the build used.
+/// The primary button's label: a panel on screen is rebuilt, never built anew.
 ///
-/// Before the first build there is nothing to rebuild, so the answer is no.
-fn spec_changed(
-    built: Option<&etcharion_ops::PanelSpec>,
-    current: &etcharion_ops::PanelSpec,
-) -> bool {
-    built.is_some_and(|built| built != current)
-}
-
-/// The primary button's label: a build over changed settings rebuilds.
-fn build_action_key(changed: bool) -> &'static str {
-    if changed {
+/// The rule is the panel, not the settings: once a build exists the button
+/// rebuilds it, whether or not a field moved, because pressing it with a panel
+/// in front can only mean "make it again".
+fn build_action_key(build: &PanelBuild) -> &'static str {
+    if build.summary.is_some() {
         "action-rebuild-panel"
     } else {
         "action-build-panel"

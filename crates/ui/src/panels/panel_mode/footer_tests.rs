@@ -9,29 +9,29 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
 #[test]
-fn the_primary_button_rebuilds_only_after_the_settings_move() {
-    let mut spec = etcharion_ops::PanelSpec::default();
+fn the_primary_button_rebuilds_once_a_panel_exists() {
+    // The rule is the panel, not the settings: the button never compares the
+    // specification with the build, so an untouched spec still says Rebuild.
+    let fresh = PanelBuild::default();
     assert_eq!(
-        build_action_key(spec_changed(None, &spec)),
+        build_action_key(&fresh),
         "action-build-panel",
         "before a build there is nothing to rebuild"
     );
-    let built = spec.clone();
+    let built = PanelBuild {
+        summary: Some(etcharion_ops::PanelSummary::default()),
+        metrics: None,
+    };
     assert_eq!(
-        build_action_key(spec_changed(Some(&built), &spec)),
-        "action-build-panel",
-        "an unchanged specification builds nothing anew"
+        build_action_key(&built),
+        "action-rebuild-panel",
+        "a built panel is rebuilt, changed settings or not"
     );
-    spec.gap_mm += 2.0;
+    // Reset drops the build, and the label goes back with it.
     assert_eq!(
-        build_action_key(spec_changed(Some(&built), &spec)),
-        "action-rebuild-panel"
-    );
-    spec.gap_mm -= 2.0;
-    assert_eq!(
-        build_action_key(spec_changed(Some(&built), &spec)),
+        build_action_key(&PanelBuild::default()),
         "action-build-panel",
-        "a change put back is no change"
+        "Reset leaves nothing to rebuild"
     );
     let en = crate::test_support::english();
     assert_eq!(en.tr("action-build-panel"), "Build panel");
