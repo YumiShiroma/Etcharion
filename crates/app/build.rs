@@ -14,16 +14,47 @@ fn main() {
         return;
     };
     let log = root.join("docs/metrics-log.md");
-    println!(
-        "cargo:rerun-if-changed={}",
-        root.join(".git/HEAD").display()
-    );
+    watch_git(&root);
     println!("cargo:rerun-if-changed={}", log.display());
     let commit =
         git(&root, &["rev-parse", "--short", "HEAD"]).unwrap_or_else(|| "unknown".to_owned());
     let built = git(&root, &["log", "-1", "--format=%cs"]).unwrap_or_else(|| "unknown".to_owned());
     let stage = stage(&log).unwrap_or_else(|| "unknown".to_owned());
     emit(&commit, &built, &stage);
+}
+
+/// Watches the files that move HEAD: the branch ref and a packed-refs file.
+///
+/// `.git/HEAD` keeps saying `ref: refs/heads/master` after a commit, so a
+/// rebuild on the same branch never reran the script and the About window
+/// showed the previous commit. The ref file changes on every commit. A
+/// worktree or submodule puts its git directory elsewhere, and
+/// `git rev-parse --git-path` resolves the real paths; without git the
+/// workspace's `.git` is the best guess.
+fn watch_git(root: &Path) {
+    let head = git_path(root, "HEAD").unwrap_or_else(|| root.join(".git/HEAD"));
+    println!("cargo:rerun-if-changed={}", head.display());
+    if let Ok(text) = std::fs::read_to_string(&head)
+        && let Some(reference) = text.trim().strip_prefix("ref:").map(str::trim)
+        && let Some(path) = git_path(root, reference)
+        && path.exists()
+    {
+        println!("cargo:rerun-if-changed={}", path.display());
+    }
+    let packed = git_path(root, "packed-refs").unwrap_or_else(|| root.join(".git/packed-refs"));
+    if packed.exists() {
+        println!("cargo:rerun-if-changed={}", packed.display());
+    }
+}
+
+/// One path from git, absolute or resolved against the workspace root.
+fn git_path(root: &Path, name: &str) -> Option<PathBuf> {
+    let path = PathBuf::from(git(root, &["rev-parse", "--git-path", name])?);
+    Some(if path.is_absolute() {
+        path
+    } else {
+        root.join(path)
+    })
 }
 
 /// The repository root, two levels above the application crate.
