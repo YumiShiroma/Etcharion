@@ -6,6 +6,7 @@ use etcharion_model::Board;
 use etcharion_project::SourceFile;
 use std::path::{Path, PathBuf};
 
+use super::names::{apply_name_hint, layer_name};
 use super::source::{self, Artwork};
 
 pub(crate) struct Loaded {
@@ -362,47 +363,6 @@ fn apply_file_function(layer: &mut etcharion_model::Layer) {
     }
 }
 
-/// The layer name a file gives: its own name without a file extension.
-///
-/// A format suffix (`.gbr`, `.drl`, `.txt`) is dropped outright. A function
-/// suffix (`sample.GTP`, `panel.gm1`) names the layer, not the file, so it
-/// becomes a hyphenated part of the name: `sample-GTP`. The type still decides
-/// what the layer is, and two layers of one board keep distinct names without
-/// an extension-looking dot in them.
-fn layer_name(file_name: &str) -> String {
-    let Some((stem, extension)) = file_name.rsplit_once('.') else {
-        return file_name.to_owned();
-    };
-    let lower = extension.to_ascii_lowercase();
-    let stem = if matches!(lower.as_str(), "gbr" | "drl" | "txt") {
-        stem
-    } else {
-        file_name
-    };
-    let Some((base, function)) = stem.rsplit_once('.') else {
-        return stem.to_owned();
-    };
-    if etcharion_gerber::is_gerber(&format!("layer.{function}")) {
-        format!("{base}-{function}")
-    } else {
-        stem.to_owned()
-    }
-}
-
-/// Lets an exporter's own extension settle a layer the content left `Other`.
-///
-/// CAM350 writes the board frame as `.brd`; the file attribute has already had
-/// its say, so this only fills the silence left after it.
-fn apply_name_hint(layer: &mut etcharion_model::Layer, name: &str) {
-    let extension = name.rsplit_once('.').map(|(_, extension)| extension);
-    if layer.kind() == etcharion_model::LayerKind::Other
-        && extension.is_some_and(|extension| extension.eq_ignore_ascii_case("brd"))
-    {
-        layer.ty = etcharion_model::LayerType::Border;
-        layer.side = etcharion_model::LayerSide::None;
-    }
-}
-
 /// Collects the Gerber and Excellon files of a source path.
 fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     if !path.is_dir() {
@@ -424,7 +384,7 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
     for entry in entries {
         let entry = entry.map_err(|error| format!("cannot read directory: {error}"))?;
         let file = entry.path();
-        if file.is_file() && source::probe(&file).is_some() {
+        if file.is_file() && source::is_source(&file) {
             files.push(file);
         }
     }
@@ -511,20 +471,33 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
     // The content decides, whatever the extension says: CAM350 numbers its
     // drill and Gerber output (`drl1`, `GRB_6`) past any table of names.
     let head = &bytes[..bytes.len().min(source::PROBE)];
-    let Some(artwork) = source::classify(&name, head) else {
-        if as_file {
-            // A single report, rule or image file is not a board; say so
-            // instead of drawing an empty layer.
-            return Err(no_layers_message(file));
+    let classified = source::classify(&name, head);
+    // The probe is a few hundred bytes: a comment longer than that hides the
+    // signature from it, so a known extension gets the last word. The parse
+    // below still has to produce objects before a layer kept by its name is
+    // accepted, so a misnamed document cannot become an empty layer.
+    let artwork = match (classified, source::by_extension(&name)) {
+        (Some(artwork), _) => artwork,
+        (None, Some(artwork)) => artwork,
+        (None, None) => {
+            if as_file {
+                // A single report, rule or image file is not a board; say so
+                // instead of drawing an empty layer.
+                return Err(no_layers_message(file));
+            }
+            return Ok(empty(format!(
+                "  {}: not Gerber or Excellon",
+                file.display()
+            )));
         }
-        return Ok(empty(format!(
-            "  {}: not Gerber or Excellon",
-            file.display()
-        )));
     };
+    let by_name = classified.is_none();
     if artwork == Artwork::Drill {
         return Ok(match parse_drill(&name, &bytes) {
             Ok(mut parsed) => {
+                if by_name && parsed.layer.is_empty() {
+                    return Ok(empty(format!("  {}: no objects", file.display())));
+                }
                 parsed.layer.name = layer_name(&name);
                 ParsedFile {
                     note: format!(
@@ -552,6 +525,9 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
     }
     Ok(match parse(&name, &bytes) {
         Ok(mut parsed) => {
+            if by_name && parsed.layer.is_empty() {
+                return Ok(empty(format!("  {}: no objects", file.display())));
+            }
             apply_file_function(&mut parsed.layer);
             apply_name_hint(&mut parsed.layer, &name);
             // A `%LN` name in the file wins; the file's own name is only the
@@ -977,23 +953,5 @@ mod tests {
             board.layers[0].kind(),
             etcharion_model::LayerKind::Mechanical
         );
-    }
-}
-
-#[cfg(test)]
-mod layer_name_tests {
-    use super::layer_name;
-
-    #[test]
-    fn a_layer_is_named_without_its_artwork_extension() {
-        assert_eq!(layer_name("sample.GTP.gbr"), "sample-GTP");
-        assert_eq!(layer_name("Frame.GBR"), "Frame");
-        assert_eq!(layer_name("drill.TXT"), "drill");
-        assert_eq!(layer_name("max37-PTH.drl"), "max37-PTH");
-        // A function extension names the layer; it loses its dot.
-        assert_eq!(layer_name("sample.GTP"), "sample-GTP");
-        assert_eq!(layer_name("panel.gm1"), "panel-gm1");
-        assert_eq!(layer_name("sample.gtp.gbr"), "sample-gtp");
-        assert_eq!(layer_name("outline"), "outline");
     }
 }

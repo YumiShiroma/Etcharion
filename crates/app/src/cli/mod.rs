@@ -12,6 +12,7 @@ mod inspect;
 mod library;
 mod load;
 mod locale;
+mod names;
 mod net;
 mod netlist_file;
 mod panel;

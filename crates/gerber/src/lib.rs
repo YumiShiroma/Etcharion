@@ -714,6 +714,30 @@ X1000000Y0D03*\nG91*\nX1000000Y0D03*\nM02*\n";
     }
 
     #[test]
+    fn a_legacy_byte_in_a_name_or_attribute_is_kept_lossily() {
+        // A CP1251 byte in `%LN` and a GBK pair in a `%TF` value: the strings
+        // are stored with replacement characters, and neither the layer nor
+        // the object is dropped for it.
+        let text = b"%LN Top \xf5 Copper*%\n%TF.FileFunction,Copper,L1,\xc4\xe3*%\n\
+%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.0*%\nD10*\nX0Y0D03*\nM02*\n";
+        let parsed = parse("board.gtl", text).expect("parsed");
+        assert!(
+            parsed.layer.name.contains("Copper"),
+            "the lossy name was dropped: {:?}",
+            parsed.layer.name
+        );
+        assert_eq!(parsed.layer.len(), 1);
+        assert!(
+            parsed
+                .layer
+                .attributes
+                .keys()
+                .any(|key| key.contains("FileFunction")),
+            "the attribute was dropped"
+        );
+    }
+
+    #[test]
     fn a_clear_area_over_a_trace_is_counted() {
         // The trace is drawn first, then a clear square lands on top of it: the
         // file erases that copper, and this reader cuts regions only, so the

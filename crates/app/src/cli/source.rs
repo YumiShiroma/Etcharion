@@ -6,9 +6,12 @@
 //! or Excellon, whatever its name; only a file that reads as neither is left
 //! out.
 //!
-//! The probe is a few hundred bytes, never the whole file, and it is checked
-//! for a NUL byte or invalid UTF-8 before any signature is looked for, so a
-//! binary board file or an image is skipped without being decoded.
+//! The probe is a few hundred bytes, never the whole file, and it is read as
+//! **bytes**, never as text: every signature here is ASCII, so a CP1251,
+//! CP1252, GBK or Latin-1 byte anywhere in the head — a Windows path in a
+//! CAM350 `G04` comment, say — is opaque and can neither hide a signature nor
+//! pass for one. Only a NUL byte rejects a file, because that is a binary
+//! document and not artwork. A UTF-8 BOM is stepped over.
 
 use std::io::Read;
 use std::path::Path;
@@ -40,33 +43,50 @@ const NOT_ARTWORK: [&str; 11] = [
 /// rest; an unknown extension is not a reason to drop a readable source.
 #[must_use]
 pub(crate) fn classify(name: &str, head: &[u8]) -> Option<Artwork> {
-    if not_artwork(name) {
+    if not_artwork(name) || head.contains(&0) {
         return None;
     }
-    let text = text_of(head)?;
-    let text = text.trim_start_matches('\u{feff}');
-    let lines: Vec<&str> = text
-        .lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty())
-        .take(20)
-        .collect();
-    let first = *lines.first()?;
-
-    // `G04` and `%FS` are the two openings a Gerber file is written with.
+    // A UTF-8 BOM is the only thing in front of a signature a reader may skip.
+    let head = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
+    let lines = probe_lines(head);
     if lines
         .iter()
-        .any(|line| line.starts_with("G04") || line.starts_with("%FS"))
+        .any(|line| gerber_parameter(line) || gerber_command(line))
     {
         return Some(Artwork::Gerber);
     }
-    if excellon_header(&lines) {
+    if lines.iter().any(|line| excellon_line(line)) {
         return Some(Artwork::Drill);
     }
-    if gerber_command(first) {
-        return Some(Artwork::Gerber);
-    }
     None
+}
+
+/// The format a known extension names, for a head the probe could not read.
+///
+/// The probe is a few hundred bytes, so a comment longer than that hides the
+/// signature from it. The file's own name then gets the last word, and the parse
+/// still has to produce objects before the layer is kept.
+#[must_use]
+pub(crate) fn by_extension(name: &str) -> Option<Artwork> {
+    if etcharion_excellon::is_excellon(name) {
+        return Some(Artwork::Drill);
+    }
+    etcharion_gerber::is_gerber(name).then_some(Artwork::Gerber)
+}
+
+/// Whether a path may be a source at all: its content says so, or its name.
+///
+/// The probe only sees a few hundred bytes, so a file whose signature sits past
+/// them is still a source when its extension is one; the parse decides whether
+/// it yields a layer.
+#[must_use]
+pub(crate) fn is_source(path: &Path) -> bool {
+    if probe(path).is_some() {
+        return true;
+    }
+    path.file_name()
+        .and_then(|name| by_extension(&name.to_string_lossy()))
+        .is_some()
 }
 
 /// Classifies a path from a small probe, or `None` when it is not artwork.
@@ -85,63 +105,104 @@ fn not_artwork(name: &str) -> bool {
         .is_some_and(|extension| NOT_ARTWORK.contains(&extension.as_str()))
 }
 
-/// The probe as text, or `None` when it carries binary bytes.
+/// The first non-blank lines of the probe, trimmed, as bytes.
 ///
-/// A multi-byte character cut by the probe is truncated rather than rejected:
-/// the cut is the probe's, not the file's.
-fn text_of(head: &[u8]) -> Option<&str> {
-    if head.contains(&0) {
-        return None;
-    }
-    match std::str::from_utf8(head) {
-        Ok(text) => Some(text),
-        Err(error) if error.error_len().is_none() => {
-            std::str::from_utf8(&head[..error.valid_up_to()]).ok()
+/// The probe is a slice of a file, so its last line may be cut by the end; that
+/// cut is the probe's, not the file's, and every signature sits at a line start.
+fn probe_lines(head: &[u8]) -> Vec<&[u8]> {
+    head.split(|&byte| byte == b'\n')
+        .map(trim_ascii)
+        .filter(|line| !line.is_empty())
+        .take(20)
+        .collect()
+}
+
+/// A line without its leading and trailing ASCII whitespace.
+fn trim_ascii(mut line: &[u8]) -> &[u8] {
+    while let [first, rest @ ..] = line {
+        if first.is_ascii_whitespace() {
+            line = rest;
+        } else {
+            break;
         }
-        Err(_) => None,
     }
+    while let [rest @ .., last] = line {
+        if last.is_ascii_whitespace() {
+            line = rest;
+        } else {
+            break;
+        }
+    }
+    line
 }
 
-/// Whether the leading lines carry an Excellon header.
-fn excellon_header(lines: &[&str]) -> bool {
-    lines.iter().any(|line| {
-        let line = line.trim();
-        line == "M48"
-            || line.starts_with("M95")
-            || line == "%"
-            || line.starts_with("METRIC")
-            || line.starts_with("INCH")
-            || line.starts_with("FMAT,")
-            || tool_definition(line)
-    })
+/// Whether a line opens with a Gerber parameter.
+fn gerber_parameter(line: &[u8]) -> bool {
+    [
+        b"G04".as_slice(),
+        b"%FS",
+        b"%MO",
+        b"%ADD",
+        b"%TF",
+        b"%TA",
+        b"%TO",
+        b"%LN",
+    ]
+    .iter()
+    .any(|prefix| line.starts_with(prefix))
 }
 
-/// Whether a line defines a tool as `T01C0.3`, Excellon's own shape.
-fn tool_definition(line: &str) -> bool {
-    let Some(rest) = line.strip_prefix('T') else {
-        return false;
-    };
-    let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
-    digits > 0 && rest[digits..].starts_with('C')
-}
-
-/// Whether the first non-blank line is a Gerber command.
+/// Whether a line is a Gerber command that opens a file on its own.
 ///
 /// A `%` parameter is one; a lone `%` is not, because that is Excellon's end of
 /// header.
-fn gerber_command(line: &str) -> bool {
-    let command = line.trim();
-    if command.len() > 1 && command.starts_with('%') {
+fn gerber_command(line: &[u8]) -> bool {
+    if line.len() > 1 && line[0] == b'%' {
         return true;
     }
-    ["G01", "G02", "G03", "G36", "G37", "G54", "G75", "M02"]
-        .iter()
-        .any(|prefix| command.starts_with(prefix))
-        || command
-            .strip_prefix('D')
-            .is_some_and(|rest| rest.bytes().take_while(u8::is_ascii_digit).count() > 0)
-        || ((command.starts_with('X') || command.starts_with('Y'))
-            && (command.contains("D01") || command.contains("D02") || command.contains("D03")))
+    [
+        b"G01".as_slice(),
+        b"G02",
+        b"G03",
+        b"G36",
+        b"G37",
+        b"G54",
+        b"G75",
+        b"M02",
+    ]
+    .iter()
+    .any(|prefix| line.starts_with(prefix))
+        || d_command(line)
+        || ((line.first() == Some(&b'X') || line.first() == Some(&b'Y'))
+            && [b"D01".as_slice(), b"D02", b"D03"]
+                .iter()
+                .any(|needle| line.windows(3).any(|window| window == *needle)))
+}
+
+/// Whether a line is a `D`-code selection with at least one digit.
+fn d_command(line: &[u8]) -> bool {
+    line.strip_prefix(b"D")
+        .is_some_and(|rest| rest.iter().take_while(|byte| byte.is_ascii_digit()).count() > 0)
+}
+
+/// Whether a line carries an Excellon header.
+fn excellon_line(line: &[u8]) -> bool {
+    line == b"M48"
+        || line.starts_with(b"M95")
+        || line == b"%"
+        || line.starts_with(b"METRIC")
+        || line.starts_with(b"INCH")
+        || line.starts_with(b"FMAT,")
+        || tool_definition(line)
+}
+
+/// Whether a line defines a tool as `T01C0.3`, Excellon's own shape.
+fn tool_definition(line: &[u8]) -> bool {
+    let Some(rest) = line.strip_prefix(b"T") else {
+        return false;
+    };
+    let digits = rest.iter().take_while(|byte| byte.is_ascii_digit()).count();
+    digits > 0 && rest.get(digits) == Some(&b'C')
 }
 
 #[cfg(test)]
@@ -151,6 +212,11 @@ mod tests {
     const GERBER: &[u8] =
         b"G04 CAM350*\n%FSLAX44Y44*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n";
     const DRILL: &[u8] = b"M48\nMETRIC\nT1C0.800\n%\nT1\nX10.0Y5.0\nM30\n";
+    /// A CAM350 Gerber whose `G04` database path carries a CP1251 byte (`0xF5`,
+    /// the Cyrillic `х` inside a Windows path), then the header a Gerber opens
+    /// with. The shape of a real file, none of its data.
+    const LEGACY_GERBER: &[u8] =
+        b"G04 Database: d:\\1\\name\xf53.cam *\n%FSLAX34Y34*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n";
 
     #[test]
     fn a_numbered_drill_suffix_is_read_as_excellon() {
@@ -180,9 +246,84 @@ mod tests {
     }
 
     #[test]
+    fn a_legacy_byte_in_a_comment_does_not_hide_the_signature() {
+        // The probe is read lossily: the `0xF5` in the database path becomes a
+        // replacement character, and the ASCII `G04` and `%FS` around it still
+        // decide the file.
+        assert_eq!(
+            classify("layer_1.gtl", LEGACY_GERBER),
+            Some(Artwork::Gerber),
+            "a CP1251 byte in a G04 comment hid a Gerber"
+        );
+        let drill = b"M48\nMETRIC\nT1C0.800\n%\n; tool \xf5\nT1\nX10.0Y5.0\nM30\n";
+        assert_eq!(
+            classify("layer_6.drl", drill),
+            Some(Artwork::Drill),
+            "a CP1251 byte in an Excellon comment hid a drill"
+        );
+    }
+
+    /// A Gerber head whose `G04` comment carries `bytes` inside a Windows path.
+    fn gerber_with(bytes: &[u8]) -> Vec<u8> {
+        let mut head = b"G04 Database: d:\\1\\name".to_vec();
+        head.extend_from_slice(bytes);
+        head.extend_from_slice(
+            b"3.cam *\n%FSLAX34Y34*%\n%MOMM*%\n%ADD10C,0.1*%\nD10*\nX0Y0D03*\nM02*\n",
+        );
+        head
+    }
+
+    #[test]
+    fn any_source_encoding_still_opens_as_gerber() {
+        // CP1251 `х` in a path, CP1252 `é`, a GBK pair for `你`, and Latin-1
+        // `©`: every one of them is opaque to the signature scan.
+        for bytes in [&[0xF5][..], &[0xE9], &[0xC4, 0xE3], &[0xA9]] {
+            let head = gerber_with(bytes);
+            assert_eq!(
+                classify("layer_1.gtl", &head),
+                Some(Artwork::Gerber),
+                "{bytes:02X?} hid the signature"
+            );
+            let parsed =
+                etcharion_gerber::parse("layer_1.gtl", &head).expect("the parser reads it");
+            assert_eq!(parsed.layer.len(), 1, "{bytes:02X?} cost the object too");
+        }
+    }
+
+    #[test]
+    fn a_bom_in_front_of_the_signature_is_stepped_over() {
+        let mut head = vec![0xEF, 0xBB, 0xBF];
+        head.extend_from_slice(&gerber_with(&[0xF5]));
+        assert_eq!(classify("layer_1.gtl", &head), Some(Artwork::Gerber));
+    }
+
+    #[test]
+    fn a_legacy_byte_in_a_layer_name_keeps_the_layer() {
+        // `%LN` and `%TF` values are stored lossily, never rejected: a name with
+        // replacement characters is cosmetic, the objects are not.
+        let head = b"%LN Top \xf5 Copper*%\n%TF.FileFunction,Copper,L1,\xe9Top*%\n\
+%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.0*%\nD10*\nX0Y0D03*\nM02*\n";
+        let parsed = etcharion_gerber::parse("layer_1.gtl", head).expect("the parser reads it");
+        assert_eq!(parsed.layer.len(), 1);
+        assert!(
+            parsed.layer.name.contains("Copper"),
+            "the lossy name was dropped: {:?}",
+            parsed.layer.name
+        );
+    }
+
+    #[test]
+    fn a_nul_byte_is_still_binary_whatever_the_signature() {
+        assert_eq!(classify("layer_1.gtl", b"G04 CAM350*\n\x00"), None);
+        assert_eq!(classify("board.gbr", b"%FSLAX34Y34*%\n\x00"), None);
+        assert_eq!(classify("board.drl", b"M48\n\x00T1C0.8\n"), None);
+    }
+
+    #[test]
     fn a_binary_or_document_file_is_skipped() {
         assert_eq!(classify("board.png", GERBER), None);
         assert_eq!(classify("board.pdf", b"%PDF-1.7\n"), None);
+        assert_eq!(classify("board.pdf", b"%PDF-1.7\n\xf5"), None);
         assert_eq!(classify("board.gbr", b"\x7fELF\x00\x01"), None);
     }
 
