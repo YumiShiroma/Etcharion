@@ -2,7 +2,7 @@
 //!
 //! One file becomes one [`Layer`]. Classification from the file name follows
 //! KiCad, Altium and PADS conventions; an unknown suffix lands in
-//! [`LayerKind::Other`] rather than being guessed at.
+//! [`etcharion_model::LayerKind::Other`] rather than being guessed at.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -11,6 +11,7 @@
 mod block;
 mod commands;
 mod macro_outline;
+mod naming;
 mod parser;
 mod polarity;
 mod scan;
@@ -21,10 +22,10 @@ pub mod writer;
 mod aperture_macro;
 
 pub use aperture_macro::{Expr, MacroDef, Primitive, evaluate, parse_macro};
+pub use naming::{classify, is_gerber};
 pub use parser::{ParseStats, Parsed, parse};
 pub use writer::{DEFAULT_APERTURE_NM, Format, Precision, Units, gerber_text, gerber_text_with};
 
-use etcharion_model::{LayerKind, LayerSide};
 use thiserror::Error;
 
 /// A failure while reading a Gerber file.
@@ -85,217 +86,10 @@ pub(crate) const MAX_EXPR_DEPTH: usize = 32;
 /// Most operator nodes one aperture-macro expression may build.
 pub(crate) const MAX_EXPR_NODES: usize = 256;
 
-/// The inner copper layer number of a `.g1`..`.g32` file name.
-///
-/// KiCad and Altium both name inner copper this way; the number is the layer
-/// index, not a side.
-fn inner_copper_index(name: &str) -> Option<u32> {
-    let extension = name.rsplit_once('.').map(|(_, extension)| extension)?;
-    let digits = extension.strip_prefix('g')?;
-    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    digits.parse().ok()
-}
-
-/// Classifies a file name into a layer kind and side.
-#[must_use]
-pub fn classify(name: &str) -> (LayerKind, LayerSide) {
-    let lower = name.to_ascii_lowercase();
-    let extension = lower.rsplit_once('.').map(|(_, extension)| extension);
-    let named_side = if lower.contains("-f_") || lower.contains("_f_") || lower.contains("top") {
-        LayerSide::Top
-    } else if lower.contains("-b_") || lower.contains("_b_") || lower.contains("bottom") {
-        LayerSide::Bottom
-    } else if lower.contains("in1_") || lower.contains("inner") {
-        LayerSide::Inner
-    } else {
-        LayerSide::None
-    };
-
-    let named_kind =
-        if lower.contains("edge_cuts") || lower.contains("outline") || lower.contains("keepout") {
-            LayerKind::Outline
-        } else if lower.contains("mask") {
-            LayerKind::SolderMask
-        } else if lower.contains("silk") {
-            LayerKind::Silkscreen
-        } else if lower.contains("paste") {
-            LayerKind::Paste
-        } else if lower.contains("cu.")
-            || lower.contains("copper")
-            || lower.ends_with(".gtl")
-            || lower.ends_with(".gbl")
-            || inner_copper_index(&lower).is_some()
-        {
-            LayerKind::Copper
-        } else if lower.contains("fab")
-            || lower.contains("courtyard")
-            || lower.contains("user")
-            || lower.contains("drawing")
-            || lower.contains("comment")
-            || lower.contains("mechanical")
-        {
-            LayerKind::Mechanical
-        } else {
-            LayerKind::Other
-        };
-
-    // Altium's level export writes the function into the stem token, not the
-    // extension: `gtl_lev.gbr`, `l2n_lev.gbr`, `gts_lev.gbr`. The extension
-    // table sees a plain `.gbr` there, so the token is read as well.
-    let token = lower
-        .rsplit_once('.')
-        .map_or(lower.as_str(), |(stem, _)| stem)
-        .split(|c: char| !c.is_ascii_alphanumeric())
-        .next()
-        .unwrap_or("");
-    let named_kind = if named_kind == LayerKind::Other {
-        token_layer(token).map_or(LayerKind::Other, |(kind, _)| kind)
-    } else {
-        named_kind
-    };
-    let named_side = if named_side == LayerSide::None {
-        token_layer(token).map_or(LayerSide::None, |(_, side)| side)
-    } else {
-        named_side
-    };
-
-    // Altium (and KiCad's Gerber export) name the function in the extension
-    // when the file name itself says nothing; the extension is only consulted
-    // for what the name left unsaid.
-    let from_extension = extension.and_then(extension_layer);
-    let kind = if named_kind == LayerKind::Other {
-        from_extension.map_or(LayerKind::Other, |(kind, _)| kind)
-    } else {
-        named_kind
-    };
-    let side = if named_side != LayerSide::None {
-        named_side
-    } else {
-        from_extension.map_or(LayerSide::None, |(_, side)| side)
-    };
-
-    // An inner copper layer has no top or bottom, whatever the name says.
-    let side = if kind == LayerKind::Copper && inner_copper_index(&lower).is_some() {
-        LayerSide::Inner
-    } else {
-        side
-    };
-
-    (kind, side)
-}
-
-/// The layer a name token stands for.
-///
-/// The first token of an Altium level export is the function (`gtl`, `l2n`,
-/// `gts`), and the same tokens are the classic Gerber extensions. Inner copper
-/// is `l<number><n|s>`, where the letter is Altium's negative or signal plane;
-/// both are copper inside the board.
-fn token_layer(token: &str) -> Option<(LayerKind, LayerSide)> {
-    let named = match token {
-        "gtl" | "cmp" => (LayerKind::Copper, LayerSide::Top),
-        "gbl" | "sol" => (LayerKind::Copper, LayerSide::Bottom),
-        "gts" | "stc" | "smt" => (LayerKind::SolderMask, LayerSide::Top),
-        "gbs" | "sts" | "ssb" | "smb" => (LayerKind::SolderMask, LayerSide::Bottom),
-        "gto" => (LayerKind::Silkscreen, LayerSide::Top),
-        "gbo" => (LayerKind::Silkscreen, LayerSide::Bottom),
-        "gtp" | "spt" => (LayerKind::Paste, LayerSide::Top),
-        "gbp" | "spb" => (LayerKind::Paste, LayerSide::Bottom),
-        "gko" => (LayerKind::Outline, LayerSide::None),
-        "gm" => (LayerKind::Mechanical, LayerSide::None),
-        _ => {
-            if let Some(rest) = token.strip_prefix('g') {
-                let plane = rest.chars().next()?;
-                if plane == 'm' && rest[1..].chars().all(|c| c.is_ascii_digit()) {
-                    return Some((LayerKind::Mechanical, LayerSide::None));
-                }
-                return None;
-            }
-            let rest = token.strip_prefix('l')?;
-            let plane = rest.chars().last()?;
-            let number = rest.strip_suffix(plane)?;
-            if !matches!(plane, 'n' | 's' | 'i')
-                || number.is_empty()
-                || !number.chars().all(|c| c.is_ascii_digit())
-            {
-                return None;
-            }
-            (LayerKind::Copper, LayerSide::Inner)
-        }
-    };
-    Some(named)
-}
-
-/// The layer an Altium-style extension stands for.
-fn extension_layer(extension: &str) -> Option<(LayerKind, LayerSide)> {
-    let pair = match extension {
-        "gtl" | "cmp" => (LayerKind::Copper, LayerSide::Top),
-        "gbl" | "sol" => (LayerKind::Copper, LayerSide::Bottom),
-        "gts" | "stc" | "smt" => (LayerKind::SolderMask, LayerSide::Top),
-        "gbs" | "sts" | "ssb" | "smb" => (LayerKind::SolderMask, LayerSide::Bottom),
-        "gto" => (LayerKind::Silkscreen, LayerSide::Top),
-        "gbo" => (LayerKind::Silkscreen, LayerSide::Bottom),
-        "gtp" | "spt" => (LayerKind::Paste, LayerSide::Top),
-        "gbp" | "spb" => (LayerKind::Paste, LayerSide::Bottom),
-        // Altium keeps the board shape on the keep-out layer and writes it as
-        // `GKO`; a mechanical `GM1` is a drawing, not an edge.
-        "gko" => (LayerKind::Outline, LayerSide::None),
-        "gm" | "gm1" | "gm2" | "gm3" | "gm4" | "gm5" | "gm6" | "gm7" | "gm8" | "gm9" => {
-            (LayerKind::Mechanical, LayerSide::None)
-        }
-        _ => return None,
-    };
-    Some(pair)
-}
-
-/// Reports whether a file name looks like Gerber artwork.
-#[must_use]
-pub fn is_gerber(name: &str) -> bool {
-    let lower = name.to_ascii_lowercase();
-    let Some(extension) = lower.rsplit_once('.').map(|(_, extension)| extension) else {
-        return false;
-    };
-    // Inner copper layers use `g1`..`g9` in Altium and older KiCad exports.
-    if extension.len() >= 2
-        && extension.starts_with('g')
-        && extension[1..].chars().all(|c| c.is_ascii_digit())
-    {
-        return true;
-    }
-    matches!(
-        extension,
-        "gbr"
-            | "ger"
-            | "gtl"
-            | "gbl"
-            | "gts"
-            | "gbs"
-            | "gto"
-            | "gbo"
-            | "gtp"
-            | "gbp"
-            | "gm1"
-            | "gm"
-            | "gko"
-            | "pho"
-            | "art"
-            | "cmp"
-            | "sol"
-            | "stc"
-            | "sts"
-            | "sst"
-            | "ssb"
-            | "smt"
-            | "smb"
-            | "spt"
-            | "spb"
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use etcharion_model::{LayerKind, LayerSide};
 
     #[test]
     fn altium_level_names_are_classified_by_their_token() {
@@ -350,6 +144,46 @@ mod tests {
         assert_eq!(
             classify("art/board.art"),
             (LayerKind::Other, LayerSide::None)
+        );
+    }
+
+    #[test]
+    fn a_fabrication_shop_suffix_names_its_layer() {
+        assert_eq!(classify("panel.cs"), (LayerKind::Copper, LayerSide::Top));
+        assert_eq!(classify("panel.ss"), (LayerKind::Copper, LayerSide::Bottom));
+        assert_eq!(
+            classify("panel.sig2t"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(
+            classify("panel.sig3b"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(
+            classify("panel.ts"),
+            (LayerKind::SolderMask, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("panel.bs"),
+            (LayerKind::SolderMask, LayerSide::Bottom)
+        );
+        assert_eq!(classify("panel-tp"), (LayerKind::Paste, LayerSide::Top));
+        assert_eq!(classify("panel-bp"), (LayerKind::Paste, LayerSide::Bottom));
+        assert_eq!(classify("panel.szdrl"), (LayerKind::Drill, LayerSide::None));
+        assert_eq!(classify("panel.2rd"), (LayerKind::Drill, LayerSide::None));
+        assert_eq!(classify("panel.drl"), (LayerKind::Drill, LayerSide::None));
+        assert_eq!(
+            classify("panel.rout"),
+            (LayerKind::Outline, LayerSide::None)
+        );
+        assert_eq!(
+            classify("panel.pthrou"),
+            (LayerKind::Mechanical, LayerSide::None)
+        );
+        // The suffixes are the weakest hint: an X2 function still wins.
+        assert_eq!(
+            classify("panel-F_Cu.cs"),
+            (LayerKind::Copper, LayerSide::Top)
         );
     }
 
