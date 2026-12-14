@@ -17,10 +17,21 @@ pub(crate) const DATUM_WINDOW: WindowSize =
 /// Height of the row that names the picked point.
 const PICK_ROW_HEIGHT: f32 = 18.0;
 
+/// Whether the datum window is open on the next frame.
+///
+/// The close button and `Apply` both end the question. `Apply` used to clear
+/// the flag from inside the window, and the end of the frame then set it again
+/// from the window's own `open`, so the window came back and could be applied
+/// twice.
+fn window_survives(open: bool, applied: bool) -> bool {
+    open && !applied
+}
+
 impl Shell {
     /// Datum: give one point explicit coordinates and move the space origin.
     pub(crate) fn datum_window(&mut self, ctx: &egui::Context) {
         let mut open = self.origins_ui.show;
+        let mut applied = false;
         let screen = ctx.content_rect();
         let target = DATUM_WINDOW.open_rect(self.layout.windows.get("datum").copied(), screen);
         let forcing = self.origins_ui.rect_force.step(open, target);
@@ -112,7 +123,7 @@ impl Shell {
                     Some(point),
                 );
                 self.refresh_overlay();
-                self.origins_ui.show = false;
+                applied = true;
             }
         });
         let keep = keep_window_rect(
@@ -126,14 +137,33 @@ impl Shell {
         if self.layout.windows.get("datum") != Some(&keep) {
             self.layout.windows.insert("datum".to_owned(), keep);
         }
-        if open {
-            self.origins_ui.show = true;
-        }
+        self.origins_ui.show = window_survives(open, applied);
     }
 
     /// The lower-left corner of the board, in world millimetres.
     fn board_corner(&self) -> Option<[f32; 2]> {
         let corner = self.board.datum_corner()?;
         Some([corner.x.to_mm() as f32, corner.y.to_mm() as f32])
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::window_survives;
+
+    #[test]
+    fn applying_the_datum_ends_the_window() {
+        assert!(
+            !window_survives(true, true),
+            "Apply left the datum window open"
+        );
+        assert!(
+            window_survives(true, false),
+            "an untouched frame closes nothing"
+        );
+        assert!(
+            !window_survives(false, false),
+            "the close button ends the window"
+        );
     }
 }
