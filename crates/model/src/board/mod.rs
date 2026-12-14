@@ -373,18 +373,14 @@ pub enum ApertureError {
 impl ApertureShape {
     /// Returns the stroke width this aperture implies for a draw.
     ///
-    /// A circle draws with its diameter and a rectangle with its diagonal, as
-    /// the reference implementation does. Other shapes return zero rather than
-    /// inventing a width.
+    /// Only a circle has one: it draws with its diameter. Every other shape
+    /// sweeps its own ring along the segment and has no single width, so zero
+    /// says "use the outline, not a width" rather than inventing a diagonal
+    /// that was never on the board.
     #[must_use]
     pub fn stroke_width(&self) -> Nm {
         match self {
             Self::Circle { diameter } => *diameter,
-            Self::Rectangle { width, height, .. } => {
-                let w = width.get() as f64;
-                let h = height.get() as f64;
-                Nm::new((w.hypot(h) + 0.5) as i64)
-            }
             _ => Nm::ZERO,
         }
     }

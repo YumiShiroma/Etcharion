@@ -83,7 +83,15 @@ fn a_chosen_aperture_sets_the_width_and_the_shape() {
     };
     let choice = ApertureChoice::of(&plate);
     assert_eq!(choice.shape, DrawShape::Rectangular);
-    assert!((choice.line_width_mm - plate.shape.stroke_width().to_mm() as f32).abs() < 1e-5);
+    assert_eq!(
+        plate.shape.stroke_width(),
+        Nm::ZERO,
+        "a rectangle has no width"
+    );
+    assert!(
+        (choice.line_width_mm - 0.8).abs() < 1e-5,
+        "falls back to its shorter side"
+    );
 }
 
 #[test]

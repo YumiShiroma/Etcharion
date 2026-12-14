@@ -257,51 +257,18 @@ impl<'a> Parser<'a> {
                     } else {
                         self.stats.draws += 1;
                     }
-                    let width = self.stroke_width();
-                    let points = if arc {
-                        arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation)
-                    } else {
-                        vec![
-                            Point::new(Nm::new(x1), Nm::new(y1)),
-                            Point::new(Nm::new(x2), Nm::new(y2)),
-                        ]
+                    let draw = Draw {
+                        arc,
+                        x1,
+                        y1,
+                        x2,
+                        y2,
+                        i_offset,
+                        j_offset,
                     };
-                    let kind = if arc {
-                        ObjectKind::Arc
-                    } else {
-                        ObjectKind::Trace
-                    };
-                    let points = points
-                        .into_iter()
-                        .map(|point| self.transform.point(point))
-                        .collect::<Vec<_>>();
-                    let aperture = self.aperture;
-                    let object = self.layer.add_object_with_polarity(
-                        kind,
-                        aperture,
-                        width,
-                        &points,
-                        &[],
-                        self.clear,
-                    );
-                    if arc {
-                        // The samples cannot say where the centre was; the hint
-                        // carries it so the arc can be written out as an arc.
-                        let index = self.layer.objects.len() - 1;
-                        self.layer.set_arc(
-                            index,
-                            Some(etcharion_model::ArcSpec {
-                                centre: self
-                                    .transform
-                                    .point(arc_centre(x1, y1, i_offset, j_offset)),
-                                clockwise: self.interpolation == 2,
-                            }),
-                        );
+                    if !self.swept_region(draw) {
+                        self.trace_object(draw);
                     }
-                    if object.clear {
-                        self.stats.clear_objects += 1;
-                    }
-                    self.bind_attributes();
                 }
                 self.x = x2;
                 self.y = y2;
@@ -314,6 +281,132 @@ impl<'a> Parser<'a> {
         self.apertures
             .get(&self.aperture)
             .map_or(Nm::ZERO, |aperture| aperture.shape.stroke_width())
+    }
+
+    /// Emits the region a non-circular aperture sweeps along a draw.
+    ///
+    /// A rectangle, rounded rectangle, obround, polygon or outline aperture
+    /// dragged from one point to another covers the convex hull of its ring at
+    /// both ends. A circle keeps the trace path: its width says the same thing
+    /// without expanding the object into a polygon. An arc is sampled along its
+    /// path and hulled with the ring at each sample, an approximation that
+    /// leans outward of the curve.
+    fn swept_region(&mut self, draw: Draw) -> bool {
+        let Draw {
+            arc,
+            x1,
+            y1,
+            x2,
+            y2,
+            i_offset,
+            j_offset,
+        } = draw;
+        let Some(shape) = self
+            .apertures
+            .get(&self.aperture)
+            .map(|aperture| &aperture.shape)
+        else {
+            return false;
+        };
+        if matches!(shape, ApertureShape::Circle { .. }) {
+            return false;
+        }
+        let Some(rings) = shape.outline() else {
+            return false;
+        };
+        let path = if arc {
+            arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation)
+        } else if x1 == x2 && y1 == y2 {
+            vec![Point::new(Nm::new(x1), Nm::new(y1))]
+        } else {
+            vec![
+                Point::new(Nm::new(x1), Nm::new(y1)),
+                Point::new(Nm::new(x2), Nm::new(y2)),
+            ]
+        };
+        let mut cloud = Vec::new();
+        for at in &path {
+            for ring in &rings {
+                for point in ring {
+                    cloud.push(Point::new(
+                        Nm::new(at.x.get().saturating_add(point.x.get())),
+                        Nm::new(at.y.get().saturating_add(point.y.get())),
+                    ));
+                }
+            }
+        }
+        let hull = convex_hull(&cloud);
+        if hull.len() < 3 {
+            return false;
+        }
+        let points = hull
+            .into_iter()
+            .map(|point| self.transform.point(point))
+            .collect::<Vec<_>>();
+        let object = self.layer.add_object_with_polarity(
+            ObjectKind::Region,
+            0,
+            Nm::ZERO,
+            &points,
+            &[],
+            self.clear,
+        );
+        if object.clear {
+            self.stats.clear_objects += 1;
+        }
+        self.bind_attributes();
+        true
+    }
+
+    /// Emits the trace or arc a circular or unsupported aperture draws.
+    fn trace_object(&mut self, draw: Draw) {
+        let Draw {
+            arc,
+            x1,
+            y1,
+            x2,
+            y2,
+            i_offset,
+            j_offset,
+        } = draw;
+        let width = self.stroke_width();
+        let points = if arc {
+            arc_polyline(x1, y1, x2, y2, i_offset, j_offset, self.interpolation)
+        } else {
+            vec![
+                Point::new(Nm::new(x1), Nm::new(y1)),
+                Point::new(Nm::new(x2), Nm::new(y2)),
+            ]
+        };
+        let kind = if arc {
+            ObjectKind::Arc
+        } else {
+            ObjectKind::Trace
+        };
+        let points = points
+            .into_iter()
+            .map(|point| self.transform.point(point))
+            .collect::<Vec<_>>();
+        let aperture = self.aperture;
+        let object =
+            self.layer
+                .add_object_with_polarity(kind, aperture, width, &points, &[], self.clear);
+        if arc {
+            // The samples cannot say where the centre was; the hint carries it
+            // so the arc can be written out as an arc.
+            let index = self.layer.objects.len() - 1;
+            self.layer.set_arc(
+                index,
+                Some(etcharion_model::ArcSpec {
+                    centre: self.transform.point(arc_centre(x1, y1, i_offset, j_offset)),
+                    clockwise: self.interpolation == 2,
+                }),
+            );
+        }
+        if object.clear {
+            self.stats.clear_objects += 1;
+        }
+        self.bind_attributes();
     }
 
     pub(super) fn sample_arc(
@@ -382,4 +475,53 @@ impl<'a> Parser<'a> {
             self.scale,
         )
     }
+}
+
+/// The convex hull of a point cloud, counter-clockwise without a repeated
+/// first point. Collinear points along an edge are dropped.
+fn convex_hull(points: &[Point]) -> Vec<Point> {
+    let mut sorted = points.to_vec();
+    sorted.sort_unstable_by_key(|point| (point.x.get(), point.y.get()));
+    sorted.dedup_by(|left, right| left.x == right.x && left.y == right.y);
+    if sorted.len() < 3 {
+        return sorted;
+    }
+    let cross = |origin: Point, a: Point, b: Point| -> i128 {
+        (i128::from(a.x.get()) - i128::from(origin.x.get()))
+            * (i128::from(b.y.get()) - i128::from(origin.y.get()))
+            - (i128::from(a.y.get()) - i128::from(origin.y.get()))
+                * (i128::from(b.x.get()) - i128::from(origin.x.get()))
+    };
+    let mut lower: Vec<Point> = Vec::new();
+    for &point in &sorted {
+        while lower.len() >= 2 && cross(lower[lower.len() - 2], lower[lower.len() - 1], point) <= 0
+        {
+            lower.pop();
+        }
+        lower.push(point);
+    }
+    let mut upper: Vec<Point> = Vec::new();
+    for &point in sorted.iter().rev() {
+        while upper.len() >= 2 && cross(upper[upper.len() - 2], upper[upper.len() - 1], point) <= 0
+        {
+            upper.pop();
+        }
+        upper.push(point);
+    }
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+/// One draw operation, in file coordinates before the image transform.
+#[derive(Clone, Copy)]
+pub(super) struct Draw {
+    arc: bool,
+    x1: i64,
+    y1: i64,
+    x2: i64,
+    y2: i64,
+    i_offset: Option<i64>,
+    j_offset: Option<i64>,
 }

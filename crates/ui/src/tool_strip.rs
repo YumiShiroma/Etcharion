@@ -449,9 +449,9 @@ fn size_mm(shape: &ApertureShape) -> (f32, f32) {
 
 /// The line width an aperture shape implies.
 ///
-/// A circle draws at its diameter and a rectangle at its diagonal, the model's
-/// own rule; a shape the model gives no stroke width for falls back to its
-/// shorter side, so a pad still offers a number a line can use.
+/// A circle draws at its diameter; every other aperture sweeps its outline and
+/// has no single width, so it falls back to its shorter side as a number a
+/// line can use.
 fn line_width_mm(shape: &ApertureShape) -> f32 {
     let stroke = shape.stroke_width().to_mm() as f32;
     if stroke > 0.0 {
