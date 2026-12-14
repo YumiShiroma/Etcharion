@@ -393,7 +393,7 @@ impl Shell {
                 | Armed::Move
                 | Armed::Trace
                 | Armed::Polygon
-                | Armed::Round
+                | Armed::Round(_)
                 | Armed::Flash
                 | Armed::Text
                 | Armed::LibraryPlace

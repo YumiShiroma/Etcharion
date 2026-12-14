@@ -9,7 +9,7 @@
 
 use eframe::egui;
 
-use crate::{Armed, OriginKind, Pending, panels::PanelTool};
+use crate::{Armed, OriginKind, Pending, panels::PanelTool, round::RoundKind};
 
 /// Which click owners are currently armed.
 #[derive(Copy, Clone, Debug, Default, PartialEq)]
@@ -21,7 +21,7 @@ pub(crate) struct Owners {
     pub(crate) measure: bool,
     pub(crate) trace: bool,
     pub(crate) polygon: bool,
-    pub(crate) round: bool,
+    pub(crate) round: Option<RoundKind>,
     pub(crate) flash: bool,
     pub(crate) text: bool,
     pub(crate) library: bool,
@@ -52,8 +52,8 @@ impl Owners {
         if self.polygon {
             return Some(Armed::Polygon);
         }
-        if self.round {
-            return Some(Armed::Round);
+        if let Some(kind) = self.round {
+            return Some(Armed::Round(kind));
         }
         if self.flash {
             return Some(Armed::Flash);
@@ -80,7 +80,7 @@ impl Owners {
             Armed::Measure => self.measure = true,
             Armed::Trace => self.trace = true,
             Armed::Polygon => self.polygon = true,
-            Armed::Round => self.round = true,
+            Armed::Round(kind) => self.round = Some(kind),
             Armed::Flash => self.flash = true,
             Armed::Text => self.text = true,
             Armed::LibraryPlace => self.library = true,
@@ -121,7 +121,9 @@ pub(crate) fn cursor(armed: Option<Armed>, dragging_move: bool) -> Option<egui::
             | Pending::StencilAperture
             | Pending::CollectFiducials,
         ) => egui::CursorIcon::Crosshair,
-        Armed::Trace | Armed::Polygon | Armed::Round | Armed::Text => egui::CursorIcon::Crosshair,
+        Armed::Trace | Armed::Polygon | Armed::Round(_) | Armed::Text => {
+            egui::CursorIcon::Crosshair
+        }
     };
     Some(icon)
 }
@@ -136,7 +138,7 @@ mod tests {
         Armed::Measure,
         Armed::Trace,
         Armed::Polygon,
-        Armed::Round,
+        Armed::Round(RoundKind::Circle),
         Armed::Flash,
         Armed::Text,
         Armed::LibraryPlace,
@@ -205,7 +207,7 @@ mod tests {
             Armed::Pending(Pending::Trim(crate::TrimMode::Line)),
             Armed::Trace,
             Armed::Polygon,
-            Armed::Round,
+            Armed::Round(RoundKind::Circle),
             Armed::Text,
         ] {
             assert_eq!(

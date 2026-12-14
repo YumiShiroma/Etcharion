@@ -13,6 +13,7 @@ fn commands_of(action: PaletteAction) -> Vec<Command> {
             RibbonAction::Align => vec![Command::Align],
             RibbonAction::Oversize => vec![Command::Oversize],
             RibbonAction::QuickPart => vec![Command::QuickPart],
+            RibbonAction::DrawFlash => vec![Command::DrawFlash],
             RibbonAction::Tool(Tool::Delete) => vec![Command::Delete],
             RibbonAction::Tool(Tool::Net) => vec![Command::Net],
             RibbonAction::Tool(Tool::Via) => vec![Command::Via],
@@ -303,11 +304,15 @@ fn the_non_ribbon_rows_stay_reachable_by_name() {
         PaletteAction::Help,
         PaletteAction::Left,
         PaletteAction::Right,
-        PaletteAction::Workspaces,
     ] {
         assert!(
             rows.iter().any(|row| row.action == action),
             "{action:?} has no row"
         );
     }
+    assert!(
+        rows.iter()
+            .any(|row| row.action == PaletteAction::Ribbon(RibbonAction::Workspaces)),
+        "Workspaces is a ribbon row now"
+    );
 }

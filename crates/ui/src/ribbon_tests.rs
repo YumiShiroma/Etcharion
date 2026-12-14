@@ -41,7 +41,11 @@ const CAM_ORDER: &[&str] = &[
     "stackup",
     "pour",
 ];
-const CAM_HIDDEN: &[&str] = &["fit", "fit_window", "new_footprint"];
+const CAM_HIDDEN: &str = concat!(
+    "fit,fit_window,new_footprint,draw_flash,add_flash,add_text,",
+    "add_polygon,add_circle,add_ellipse,add_arc,recognise,parts,",
+    "film,find,save_as,export,print,workspaces,preferences",
+);
 const DFM_ORDER: &[&str] = &[
     "dfm",
     "checklist",
@@ -55,24 +59,11 @@ const DFM_ORDER: &[&str] = &[
     "focus_silk",
     "focus_mask",
 ];
-const DFM_HIDDEN: &[&str] = &[
-    "new",
-    "save",
-    "open",
-    "import",
-    "origins",
-    "undo",
-    "redo",
-    "move",
-    "copy",
-    "rotate",
-    "mirror",
-    "delete",
-    "align",
-    "fit",
-    "fit_window",
-    "pour",
-];
+const DFM_HIDDEN: &str = concat!(
+    "new,save,open,import,origins,undo,redo,move,copy,rotate,",
+    "mirror,delete,align,fit,fit_window,pour,draw_flash,recognise,",
+    "parts,film,find,save_as,export,print,workspaces,preferences",
+);
 const PANEL_ORDER: &[&str] = &[
     "undo",
     "redo",
@@ -99,7 +90,11 @@ const PANEL_ORDER: &[&str] = &[
     "rotate_tabs",
     "delete_tabs",
 ];
-const PANEL_HIDDEN: &[&str] = &["new", "save", "open", "import", "fit", "fit_window", "dfm"];
+const PANEL_HIDDEN: &str = concat!(
+    "new,save,open,import,fit,fit_window,dfm,draw_flash,add_flash,",
+    "add_text,add_polygon,add_circle,add_ellipse,add_arc,recognise,",
+    "parts,film,find,save_as,export,print,workspaces,preferences",
+);
 const STENCIL_ORDER: &[&str] = &[
     "undo",
     "redo",
@@ -124,18 +119,14 @@ const STENCIL_ORDER: &[&str] = &[
     "save_recipe",
     "labels",
 ];
-const STENCIL_HIDDEN: &[&str] = &[
-    "new",
-    "save",
-    "open",
-    "import",
-    "fit",
-    "fit_window",
-    "new_aperture",
-    "fiducial_layer",
-];
+const STENCIL_HIDDEN: &str = concat!(
+    "new,save,open,import,fit,fit_window,new_aperture,",
+    "fiducial_layer,draw_flash,add_flash,add_text,add_polygon,",
+    "add_circle,add_ellipse,add_arc,recognise,parts,film,find,",
+    "save_as,export,print,workspaces,preferences",
+);
 
-const FACTORIES: [(Mode, &[&str], &[&str]); 4] = [
+const FACTORIES: [(Mode, &[&str], &str); 4] = [
     (Mode::Cam, CAM_ORDER, CAM_HIDDEN),
     (Mode::Dfm, DFM_ORDER, DFM_HIDDEN),
     (Mode::Panelize, PANEL_ORDER, PANEL_HIDDEN),
@@ -144,6 +135,10 @@ const FACTORIES: [(Mode, &[&str], &[&str]); 4] = [
 
 fn owned(keys: &[&str]) -> Vec<String> {
     keys.iter().map(|key| (*key).to_owned()).collect()
+}
+
+fn split_hidden(list: &str) -> Vec<&str> {
+    list.split(',').filter(|key| !key.is_empty()).collect()
 }
 
 #[test]
@@ -157,7 +152,7 @@ fn every_mode_starts_from_the_owners_arrangement() {
         );
         assert_eq!(
             arrangement.hidden,
-            owned(hidden),
+            owned(&split_hidden(hidden)),
             "{mode:?} stores the owner's factory hidden set"
         );
         let listed: Vec<String> = default_order(mode)
@@ -175,7 +170,8 @@ fn every_mode_starts_from_the_owners_arrangement() {
 #[test]
 fn the_factory_hidden_set_is_switched_off_on_a_fresh_install() {
     let layout = Layout::default();
-    for (mode, order, hidden_keys) in FACTORIES {
+    for (mode, order, hidden_list) in FACTORIES {
+        let hidden_keys = split_hidden(hidden_list);
         let drawn: Vec<String> = actions(&actions_for(&layout, mode))
             .iter()
             .map(|entry| entry.key().to_owned())

@@ -483,7 +483,9 @@ impl Shell {
         {
             match command {
                 Command::Stackup => self.menus.show_stackup = true,
-                Command::Workspaces => self.menus.show_workspaces = true,
+                Command::Workspaces => {
+                    self.open_ribbon_window(crate::ribbon::RibbonWindow::Workspaces);
+                }
                 Command::ResetLayout => {
                     // The menu opens the same guarded question the Preferences
                     // footer draws; a single click never discards a setting.

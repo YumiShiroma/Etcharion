@@ -121,7 +121,7 @@ impl Shell {
             )
             .clicked()
         {
-            self.preferences.open = true;
+            self.open_ribbon_window(crate::ribbon::RibbonWindow::Preferences);
             ui.close();
         }
     }

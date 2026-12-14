@@ -380,7 +380,7 @@ pub(crate) enum Armed {
     /// A polygon or contour being drawn click by click.
     Polygon,
     /// A circle, ellipse or arc being drawn click by click.
-    Round,
+    Round(round::RoundKind),
     /// Add flash, waiting for a board click.
     Flash,
     /// Add text, waiting for a box or with its dialog open.

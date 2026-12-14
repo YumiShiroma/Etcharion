@@ -30,8 +30,6 @@ pub(crate) enum PaletteAction {
     Left,
     /// Collapse or reopen the right stack.
     Right,
-    /// Open the workspace manager.
-    Workspaces,
     /// Drop whatever owns the next click.
     Cancel,
 }
@@ -83,7 +81,7 @@ const ORIGIN_KINDS: [OriginKind; 5] = [
 
 /// The rows the ribbon does not carry: window commands, the expanded mirror
 /// axes, the anticlockwise turn and the two menu commands.
-const EXTRA_ROWS: [PaletteRow; 9] = [
+const EXTRA_ROWS: [PaletteRow; 7] = [
     PaletteRow {
         key: "help",
         label_key: "action-help",
@@ -104,13 +102,6 @@ const EXTRA_ROWS: [PaletteRow; 9] = [
         shortcut: Some(Shortcut::RightStack),
         mode: None,
         action: PaletteAction::Right,
-    },
-    PaletteRow {
-        key: "workspaces",
-        label_key: "action-workspaces",
-        shortcut: None,
-        mode: None,
-        action: PaletteAction::Workspaces,
     },
     PaletteRow {
         key: "mirror_x",
@@ -139,13 +130,6 @@ const EXTRA_ROWS: [PaletteRow; 9] = [
         shortcut: None,
         mode: None,
         action: PaletteAction::Arm(Command::DeletePart),
-    },
-    PaletteRow {
-        key: "draw_flash",
-        label_key: "action-draw-flash",
-        shortcut: None,
-        mode: None,
-        action: PaletteAction::Arm(Command::DrawFlash),
     },
 ];
 
@@ -228,7 +212,6 @@ pub(crate) fn row_armed(action: PaletteAction, armed: Option<Armed>) -> bool {
         | PaletteAction::Help
         | PaletteAction::Left
         | PaletteAction::Right
-        | PaletteAction::Workspaces
         | PaletteAction::Cancel => false,
     }
 }
@@ -255,7 +238,6 @@ impl Shell {
             PaletteAction::Help => self.menus.show_help = true,
             PaletteAction::Left => self.layout.left.collapsed = !self.layout.left.collapsed,
             PaletteAction::Right => self.layout.right.collapsed = !self.layout.right.collapsed,
-            PaletteAction::Workspaces => self.menus.show_workspaces = true,
             PaletteAction::Cancel => self.disarm_all(),
         }
     }

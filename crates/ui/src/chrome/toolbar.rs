@@ -4,7 +4,7 @@ use crate::preferences::PrefTopic;
 use crate::*;
 
 use crate::icons::Icon;
-use crate::ribbon::{self, RibbonAction};
+use crate::ribbon::{self, RibbonAction, RibbonWindow};
 
 impl Shell {
     /// The ribbon for the current mode.
@@ -182,7 +182,10 @@ impl Shell {
         let label = self.localizer.tr(action.label_key());
         let hint = match action {
             RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
-            _ => self.shortcut_hint_or_blank(action.shortcut()),
+            _ => match action.hint_key() {
+                Some(key) => self.localizer.tr(key),
+                None => self.shortcut_hint_or_blank(action.shortcut()),
+            },
         };
         let clicked = super::ribbon_cell::cell(
             ui,
@@ -215,6 +218,13 @@ impl Shell {
     fn ribbon_active(&self, action: RibbonAction) -> bool {
         match action {
             RibbonAction::Tool(tool) => self.tool_active(tool),
+            RibbonAction::Recognise => self.ui.recognition.open,
+            RibbonAction::Parts => self.ui.parts_open,
+            RibbonAction::Film => self.menus.show_film,
+            RibbonAction::Export => self.ui.export.open,
+            RibbonAction::Print => self.ui.print.open,
+            RibbonAction::Workspaces => self.menus.show_workspaces,
+            RibbonAction::Preferences => self.preferences.open,
             _ => armed_action(action, self.armed()),
         }
     }
@@ -233,7 +243,38 @@ impl Shell {
             RibbonAction::Oversize => self.open_oversize(),
             RibbonAction::QuickPart => self.arm_command(Command::QuickPart),
             RibbonAction::Report => self.open_reports(),
+            RibbonAction::DrawFlash => self.arm_command(Command::DrawFlash),
+            RibbonAction::AddFlash => self.arm_flash_place(),
+            RibbonAction::AddText => self.arm_text_tool(),
+            RibbonAction::AddPolygon => self.arm_polygon(self.ui.polygon.mode),
+            RibbonAction::AddCircle => self.arm_round(crate::round::RoundKind::Circle),
+            RibbonAction::AddEllipse => self.arm_round(crate::round::RoundKind::Ellipse),
+            RibbonAction::AddArc => self.arm_round(crate::round::RoundKind::Arc),
+            RibbonAction::Recognise
+            | RibbonAction::Parts
+            | RibbonAction::Film
+            | RibbonAction::Workspaces
+            | RibbonAction::Preferences => {
+                if let Some(window) = action.window() {
+                    self.open_ribbon_window(window);
+                }
+            }
+            RibbonAction::Find => self.focus_find(),
+            RibbonAction::SaveAs => self.start_dialog(FileDialog::Save),
+            RibbonAction::Export => self.open_export(),
+            RibbonAction::Print => self.open_print(),
             RibbonAction::Origins | RibbonAction::Mirror => {}
+        }
+    }
+
+    /// Opens a window by the flag both the menu and the ribbon set.
+    pub(crate) fn open_ribbon_window(&mut self, window: RibbonWindow) {
+        match window {
+            RibbonWindow::Recognition => self.ui.recognition.open = true,
+            RibbonWindow::Parts => self.ui.parts_open = true,
+            RibbonWindow::Film => self.menus.show_film = true,
+            RibbonWindow::Workspaces => self.menus.show_workspaces = true,
+            RibbonWindow::Preferences => self.preferences.open = true,
         }
     }
 
@@ -406,6 +447,13 @@ pub(crate) fn armed_action(action: RibbonAction, armed: Option<Armed>) -> bool {
         RibbonAction::Align => armed == Some(Armed::Pending(Pending::Align)),
         RibbonAction::Oversize => armed == Some(Armed::Pending(Pending::Oversize)),
         RibbonAction::QuickPart => armed == Some(Armed::Pending(Pending::QuickPart)),
+        RibbonAction::DrawFlash => armed == Some(Armed::Pending(Pending::DrawFlash)),
+        RibbonAction::AddFlash => armed == Some(Armed::Flash),
+        RibbonAction::AddText => armed == Some(Armed::Text),
+        RibbonAction::AddPolygon => armed == Some(Armed::Polygon),
+        RibbonAction::AddCircle => armed == Some(Armed::Round(crate::round::RoundKind::Circle)),
+        RibbonAction::AddEllipse => armed == Some(Armed::Round(crate::round::RoundKind::Ellipse)),
+        RibbonAction::AddArc => armed == Some(Armed::Round(crate::round::RoundKind::Arc)),
         _ => false,
     }
 }

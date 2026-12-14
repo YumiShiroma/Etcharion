@@ -372,7 +372,7 @@ impl Shell {
             .on_hover_text(self.localizer.tr("recognise-hint"))
             .clicked()
         {
-            self.ui.recognition.open = true;
+            self.open_ribbon_window(crate::ribbon::RibbonWindow::Recognition);
         }
         if self
             .menu_item(
@@ -458,7 +458,7 @@ impl Shell {
                 )
                 .clicked()
             {
-                self.ui.parts_open = true;
+                self.open_ribbon_window(crate::ribbon::RibbonWindow::Parts);
             }
             ui.separator();
             if self
@@ -471,7 +471,7 @@ impl Shell {
                 .menu_item(ui, Some(Icon::Film), self.localizer.tr("panel-film"), None)
                 .clicked()
             {
-                self.menus.show_film = true;
+                self.open_ribbon_window(crate::ribbon::RibbonWindow::Film);
             }
         }
     }

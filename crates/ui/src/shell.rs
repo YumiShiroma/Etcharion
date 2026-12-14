@@ -141,7 +141,7 @@ impl Shell {
             measure: self.tool_mode == ToolMode::Measure,
             trace: self.ui.trace.layer.is_some(),
             polygon: self.ui.polygon.layer.is_some(),
-            round: self.ui.round.layer.is_some(),
+            round: self.ui.round.layer.map(|_| self.ui.round.kind),
             flash: self.ui.flash.layer.is_some(),
             text: self.ui.text.layer.is_some() || self.ui.text.open,
             library: self.ui.library_place.armed(),
