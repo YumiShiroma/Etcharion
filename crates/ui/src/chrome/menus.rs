@@ -72,12 +72,15 @@ pub(super) const EDIT_ROTATE_ROWS: [(&str, Shortcut, f64); 2] = [
     ("action-rotate-ccw", Shortcut::RotateAnticlockwise, -90.0),
 ];
 
-/// Draws both rotate directions and returns the angle the clicked row arms.
+/// Draws both right-angle rows and the custom-angle controls, returning the
+/// signed angle the clicked control arms.
 fn rotate_menu_items(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     icons: &icons::IconPack,
     shortcut: impl Fn(Shortcut) -> Option<String>,
+    angle_deg: &mut f32,
+    clockwise: &mut bool,
 ) -> Option<f64> {
     let mut chosen = None;
     for &(label_key, shortcut_key, degrees) in &EDIT_ROTATE_ROWS {
@@ -96,6 +99,37 @@ fn rotate_menu_items(
         {
             chosen = Some(degrees);
         }
+    }
+    ui.separator();
+    ui.horizontal(|ui| {
+        ui.label(localizer.tr("rotate-angle"));
+        ui.add(
+            egui::DragValue::new(angle_deg)
+                .range(0.0..=360.0)
+                .speed(1.0)
+                .suffix(localizer.tr("rotate-degrees-suffix")),
+        );
+    });
+    *angle_deg = crate::rotate::clamp_angle(*angle_deg);
+    ui.horizontal(|ui| {
+        ui.radio_value(clockwise, true, localizer.tr("rotate-direction-cw"));
+        ui.radio_value(clockwise, false, localizer.tr("rotate-direction-ccw"));
+    });
+    let signed = crate::rotate::signed_degrees(*angle_deg, *clockwise);
+    let action = crate::rotate::rotate_label(localizer, signed);
+    let label = localizer.tr_args("rotate-apply-angle", &[("action", action)]);
+    if ui
+        .add(item_button(
+            ui.ctx(),
+            icons,
+            Some(Icon::Rotate),
+            label,
+            None,
+        ))
+        .on_hover_text(localizer.tr("hint-tool-pick"))
+        .clicked()
+    {
+        chosen = Some(signed);
     }
     chosen
 }
@@ -288,12 +322,7 @@ impl Shell {
                 self.arm_command(Command::Copy);
                 ui.close();
             }
-            if let Some(degrees) = rotate_menu_items(ui, &self.localizer, &self.icons, |key| {
-                self.shortcut_hint(key)
-            }) {
-                self.arm_rotate(degrees);
-                ui.close();
-            }
+            self.rotate_items(ui);
             self.edit_mirror_menu(ui);
             if self
                 .menu_item(
@@ -362,6 +391,29 @@ impl Shell {
             .clicked()
         {
             self.arm_command(Command::MirrorY);
+            ui.close();
+        }
+    }
+
+    /// The rotation controls, shared by the Edit menu and the ribbon.
+    pub(crate) fn rotate_items(&mut self, ui: &mut egui::Ui) {
+        let mut angle = self.layout.rotate_angle_deg;
+        let mut clockwise = self.layout.rotate_clockwise;
+        let chosen = {
+            let shortcut = |key| self.shortcut_hint(key);
+            rotate_menu_items(
+                ui,
+                &self.localizer,
+                &self.icons,
+                shortcut,
+                &mut angle,
+                &mut clockwise,
+            )
+        };
+        self.layout.rotate_angle_deg = crate::rotate::clamp_angle(angle);
+        self.layout.rotate_clockwise = clockwise;
+        if let Some(degrees) = chosen {
+            self.arm_rotate(degrees);
             ui.close();
         }
     }
@@ -577,9 +629,9 @@ mod tests {
             assert_eq!(
                 localizer.tr("action-rotate"),
                 if locale == "en" {
-                    "Rotate 90°"
+                    "Rotate…"
                 } else {
-                    "Повернуть на 90°"
+                    "Повернуть…"
                 }
             );
         }
@@ -625,10 +677,17 @@ mod tests {
                 .build_ui_state(
                     |ui, chosen: &mut Option<f64>| {
                         Theme::Dark.apply(ui.ctx());
+                        let mut angle = 90.0_f32;
+                        let mut clockwise = true;
                         ui.menu_button(localizer.tr("menu-edit"), |ui| {
-                            if let Some(armed) =
-                                rotate_menu_items(ui, &localizer, &icon_set, shortcut_hint)
-                            {
+                            if let Some(armed) = rotate_menu_items(
+                                ui,
+                                &localizer,
+                                &icon_set,
+                                shortcut_hint,
+                                &mut angle,
+                                &mut clockwise,
+                            ) {
                                 *chosen = Some(armed);
                                 ui.close();
                             }
@@ -640,18 +699,58 @@ mod tests {
             harness.get_by_label(&localizer.tr("menu-edit")).click();
             harness.run();
             let row = harness
-                .query_by_label_contains(&label)
-                .unwrap_or_else(|| panic!("{locale}: the Edit menu lacks {label}"));
-            assert!(
-                row.accesskit_node()
-                    .label()
-                    .is_some_and(|text| text.contains(shortcut_text)),
-                "{locale}: {label} does not show {shortcut_text}"
-            );
+                .query_all_by_label_contains(&label)
+                .into_iter()
+                .find(|node| {
+                    node.accesskit_node()
+                        .label()
+                        .is_some_and(|text| text.contains(shortcut_text))
+                })
+                .unwrap_or_else(|| {
+                    panic!("{locale}: the Edit menu lacks {label} with {shortcut_text}")
+                });
             row.click();
             harness.run();
             assert_eq!(*harness.state(), Some(degrees), "{locale}: {label}");
             assert_eq!(shortcut_hint(shortcut_key).as_deref(), Some(shortcut_text));
         }
+    }
+
+    #[test]
+    fn the_custom_rotate_controls_apply_the_signed_angle() {
+        let localizer = crate::test_support::english();
+        let icon_set = icons::IconPack::at(None);
+        let mut harness = Harness::builder()
+            .with_size(egui::vec2(360.0, 260.0))
+            .build_ui_state(
+                |ui, chosen: &mut Option<f64>| {
+                    Theme::Dark.apply(ui.ctx());
+                    let mut angle = 45.0_f32;
+                    let mut clockwise = false;
+                    ui.menu_button(localizer.tr("menu-edit"), |ui| {
+                        if let Some(armed) = rotate_menu_items(
+                            ui,
+                            &localizer,
+                            &icon_set,
+                            shortcut_hint,
+                            &mut angle,
+                            &mut clockwise,
+                        ) {
+                            *chosen = Some(armed);
+                            ui.close();
+                        }
+                    });
+                },
+                None,
+            );
+        harness.run();
+        harness.get_by_label(&localizer.tr("menu-edit")).click();
+        harness.run();
+        let row = harness
+            .query_by_label_contains("Apply Rotate 45° anticlockwise")
+            .expect("the custom angle control names its signed angle");
+        row.click();
+        harness.run();
+        assert_eq!(*harness.state(), Some(-45.0));
     }
 }

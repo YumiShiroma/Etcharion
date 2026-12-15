@@ -208,7 +208,7 @@ fn rotating_a_subset_leaves_other_flashes_on_the_same_code() {
 }
 
 #[test]
-fn a_single_layer_rotate_and_a_non_right_angle_keep_their_aperture_rules() {
+fn a_single_layer_rotate_turns_its_aperture_at_right_and_arbitrary_angles() {
     let mut board = flash_board(
         &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
         &[(10, 1_000_000, 0)],
@@ -220,7 +220,9 @@ fn a_single_layer_rotate_and_a_non_right_angle_keep_their_aperture_rules() {
     history.undo(&mut board).unwrap();
 
     rotate(&mut board, &mut history, 0, &[0], Point::ORIGIN, 45.0).unwrap();
-    assert_eq!(board.layers[0].objects[0].aperture, 10);
+    let angled = board.layers[0].objects[0].aperture;
+    assert_ne!(angled, 10);
+    assert!((rotation_of(&board.layers[0].apertures[&angled].shape) - 45.0).abs() < 1e-9);
 }
 
 #[test]
@@ -687,4 +689,77 @@ fn widen_changes_every_collected_object_in_one_step() {
     history.undo(&mut board).unwrap();
     assert_eq!(board.layers[0].objects[0].width, Nm::new(200_000));
     assert_eq!(board.layers[1].objects[0].width, Nm::new(300_000));
+}
+
+#[test]
+fn rotating_a_rectangle_flash_by_forty_five_degrees_turns_its_aperture() {
+    let mut board = flash_board(
+        &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
+        &[(10, 1_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    rotate_many(&mut board, &mut history, &[(0, 0)], Point::ORIGIN, 45.0).unwrap();
+    let code = board.layers[0].objects[0].aperture;
+    assert_ne!(code, 10);
+    let shape = &board.layers[0].apertures[&code].shape;
+    assert!((rotation_of(shape) - 45.0).abs() < 1e-9, "{shape:?}");
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
+    assert_eq!(
+        board.layers[0].apertures[&10].shape,
+        rectangle(2_000_000, 1_000_000, 0.0)
+    );
+}
+
+#[test]
+fn rotating_an_outline_flash_by_an_arbitrary_angle_turns_its_boundary() {
+    let outline = ApertureShape::Outline {
+        points: vec![
+            Point::new(Nm::new(1_000_000), Nm::ZERO),
+            Point::new(Nm::ZERO, Nm::new(1_000_000)),
+            Point::new(Nm::new(-1_000_000), Nm::ZERO),
+        ],
+    };
+    let mut board = flash_board(&[(10, outline.clone())], &[(10, 0, 0)]);
+    let mut history = History::new(10);
+    rotate_many(&mut board, &mut history, &[(0, 0)], Point::ORIGIN, 30.0).unwrap();
+    let code = board.layers[0].objects[0].aperture;
+    assert_ne!(code, 10);
+    let ApertureShape::Outline { points } = &board.layers[0].apertures[&code].shape else {
+        panic!("the outline changed family");
+    };
+    assert_eq!(points[0], Point::new(Nm::new(866_025), Nm::new(500_000)));
+    assert_eq!(
+        outline.rotated_by(30.0).outline(),
+        board.layers[0].apertures[&code].shape.outline()
+    );
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
+}
+
+#[test]
+fn rotating_a_macro_flash_by_an_arbitrary_angle_turns_its_parts() {
+    let macro_shape = ApertureShape::Macro {
+        shapes: vec![etcharion_model::MacroShape::Rectangle {
+            centre: Point::new(Nm::new(1_000_000), Nm::ZERO),
+            width: Nm::new(2_000_000),
+            height: Nm::new(1_000_000),
+            rotation: Deg::new(10.0),
+        }],
+    };
+    let mut board = flash_board(&[(10, macro_shape)], &[(10, 0, 0)]);
+    let mut history = History::new(10);
+    rotate_many(&mut board, &mut history, &[(0, 0)], Point::ORIGIN, 30.0).unwrap();
+    let code = board.layers[0].objects[0].aperture;
+    let ApertureShape::Macro { shapes } = &board.layers[0].apertures[&code].shape else {
+        panic!("the macro changed family");
+    };
+    let etcharion_model::MacroShape::Rectangle {
+        centre, rotation, ..
+    } = &shapes[0]
+    else {
+        panic!("the macro part changed family");
+    };
+    assert_eq!(*centre, Point::new(Nm::new(866_025), Nm::new(500_000)));
+    assert!((rotation.get() - 40.0).abs() < 1e-9);
 }

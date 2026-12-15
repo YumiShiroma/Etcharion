@@ -14,24 +14,15 @@ const RECT_SIDE_TOL_NM: i64 = 200;
 /// Rectangle angles closer than this (degrees) are the same aperture.
 const RECT_ANGLE_TOL_DEG: f64 = 0.05;
 
-/// The quarter turns a rotation asks for, when it is a multiple of 90°.
-pub(super) fn quarter_turns(degrees: f64) -> Option<i32> {
-    let turns = (degrees / 90.0).round();
-    if turns.is_finite() && (degrees - turns * 90.0).abs() <= 1e-9 {
-        Some(turns as i32)
-    } else {
-        None
-    }
-}
-
-/// Rotates one flash's aperture on the working table, returning its new code.
+/// Rotates one flash's aperture by degrees on the working table, returning its
+/// new code.
 pub(super) fn turn_aperture(
     apertures: &mut BTreeMap<u32, Aperture>,
     code: u32,
-    quarter: i32,
+    degrees: f64,
 ) -> Option<u32> {
     let original = apertures.get(&code)?.shape.clone();
-    let turned = original.rotated(quarter);
+    let turned = original.rotated_by(degrees);
     if turned == original {
         return Some(code);
     }

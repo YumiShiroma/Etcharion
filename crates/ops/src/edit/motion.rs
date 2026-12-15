@@ -8,12 +8,12 @@ use super::flash::{mirror_aperture, turn_aperture};
 use super::*;
 
 /// What a point transform does to each `Flash` aperture.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(super) enum ShapeTransform {
     /// Leave apertures as they are.
     None,
-    /// Turn each aperture by quarter turns, both for right-angle rotations.
-    Rotate(i32),
+    /// Turn each aperture by signed degrees.
+    Rotate(f64),
     /// Reflect each aperture across the given axis.
     Mirror(Mirror),
 }
@@ -23,12 +23,12 @@ pub(super) enum ShapeTransform {
 /// `flips_arc` says the transform reverses orientation, which a mirror does:
 /// the arc hint has to follow its samples or the arc reopens as chords.
 ///
-/// `shape` turns or reflects each `Flash` aperture with the points: a
-/// right-angle rotation or any mirror changes a pad's opening, while a
-/// non-multiple of 90° rotation leaves the aperture as it was. New shapes are
-/// allocated on a working copy of each affected layer's table and written back
-/// once; undo restores the old D-code, and the created aperture stays unused in
-/// the table like `draw_to_flash` documents.
+/// `shape` turns or reflects each `Flash` aperture with the points: any
+/// rotation or mirror changes a pad's opening, including arbitrary angles for
+/// shapes with a rotation field and for outlines and macros whose points turn.
+/// New shapes are allocated on a working copy of each affected layer's table
+/// and written back once; undo restores the old D-code, and the created aperture
+/// stays unused in the table like `draw_to_flash` documents.
 pub(super) fn transform_targets(
     board: &mut Board,
     history: &mut History,
@@ -67,8 +67,8 @@ pub(super) fn transform_targets(
                 .or_insert_with(|| board.layers[layer_index].apertures.clone());
             let code = match shape {
                 ShapeTransform::None => Some(before.object.aperture),
-                ShapeTransform::Rotate(quarter) => {
-                    turn_aperture(table, before.object.aperture, quarter)
+                ShapeTransform::Rotate(degrees) => {
+                    turn_aperture(table, before.object.aperture, degrees)
                 }
                 ShapeTransform::Mirror(axis) => {
                     mirror_aperture(table, before.object.aperture, axis)

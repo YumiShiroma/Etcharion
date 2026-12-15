@@ -43,6 +43,8 @@ impl Default for Layout {
             snap_object: true,
             snap_step_mm: default_snap_step(),
             layer_visibility: std::collections::BTreeMap::new(),
+            rotate_angle_deg: default_rotate_angle(),
+            rotate_clockwise: true,
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
             export_format: 0,

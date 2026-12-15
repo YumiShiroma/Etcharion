@@ -166,6 +166,12 @@ pub struct Layout {
     /// Which layers are on, by name, as the user last left them.
     #[serde(default)]
     pub layer_visibility: std::collections::BTreeMap<String, bool>,
+    /// Custom rotation angle from the Rotate menu, in degrees.
+    #[serde(default = "default_rotate_angle")]
+    pub rotate_angle_deg: f32,
+    /// Whether the Rotate menu's custom angle turns clockwise.
+    #[serde(default = "yes")]
+    pub rotate_clockwise: bool,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,
@@ -472,6 +478,11 @@ impl Layout {
             NORMAL_ICON_SCALE
         };
         let ratio = layout.panel_ratio_tolerance.clamp(0.0, 100.0);
+        let rotate_angle = if layout.rotate_angle_deg.is_finite() {
+            layout.rotate_angle_deg.clamp(0.0, 360.0)
+        } else {
+            default_rotate_angle()
+        };
         let topic = layout
             .preferences_topic
             .min(crate::preferences::PrefTopic::ALL.len() - 1);
@@ -481,6 +492,7 @@ impl Layout {
             || scale != layout.ui_scale
             || icon_scale != layout.icon_scale
             || ratio != layout.panel_ratio_tolerance
+            || rotate_angle != layout.rotate_angle_deg
             || topic != layout.preferences_topic
             || migrated
             || adopted
@@ -493,6 +505,7 @@ impl Layout {
             layout.ui_scale = scale;
             layout.icon_scale = icon_scale;
             layout.panel_ratio_tolerance = ratio;
+            layout.rotate_angle_deg = rotate_angle;
             layout.preferences_topic = topic;
             let _ = layout.save_to(path);
         }
@@ -801,6 +814,11 @@ fn default_msaa_samples() -> u32 {
 /// The colours a part overlay starts with: the neutral mechanical set.
 fn parts_colours() -> etcharion_model::LayerColors {
     etcharion_model::LayerColors::PARTS
+}
+
+/// Default custom rotation angle: a quarter turn.
+pub(crate) fn default_rotate_angle() -> f32 {
+    90.0
 }
 
 fn default_panel_ratio_tolerance() -> f64 {

@@ -147,7 +147,6 @@ pub use via::place_via;
 pub use voltage::{NetVoltagesEdit, set_net_voltage};
 pub use width::widen_many;
 
-use flash::quarter_turns;
 use motion::{ShapeTransform, transform_targets};
 use replay::{Direction, replay};
 
@@ -640,7 +639,7 @@ pub fn rotate_many(
     pivot: Point,
     degrees: f64,
 ) -> Result<usize, EditError> {
-    let shape = quarter_turns(degrees).map_or(ShapeTransform::None, ShapeTransform::Rotate);
+    let shape = ShapeTransform::Rotate(degrees);
     transform_targets(board, history, "rotate", targets, false, shape, |point| {
         rotate_point(point, pivot, degrees)
     })
@@ -689,7 +688,7 @@ pub fn rotate(
     pivot: Point,
     degrees: f64,
 ) -> Result<usize, EditError> {
-    let shape = quarter_turns(degrees).map_or(ShapeTransform::None, ShapeTransform::Rotate);
+    let shape = ShapeTransform::Rotate(degrees);
     transform(board, history, "rotate", layer, objects, shape, |point| {
         rotate_point(point, pivot, degrees)
     })

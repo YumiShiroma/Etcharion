@@ -574,6 +574,8 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "snap_object",
     "snap_step_mm",
     "layer_visibility",
+    "rotate_angle_deg",
+    "rotate_clockwise",
     "vsync",
     "panel_scene_limit",
     "export_format",

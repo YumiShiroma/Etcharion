@@ -18,123 +18,50 @@ impl ApertureShape {
     /// angle, not a bearing: it does not turn.
     #[must_use]
     pub fn rotated(&self, quarter: i32) -> Self {
-        let turn = |rotation: Deg| turn_angle(rotation, quarter);
-        match self {
-            Self::Circle { .. } | Self::Unsupported => self.clone(),
-            Self::Rectangle {
-                width,
-                height,
-                rotation,
-                corner,
-                mirror,
-                corner_size,
-            } => Self::Rectangle {
-                width: *width,
-                height: *height,
-                rotation: turn(*rotation),
-                corner: *corner,
-                mirror: *mirror,
-                corner_size: *corner_size,
-            },
-            Self::RoundedRectangle {
-                width,
-                height,
-                radius,
-                rotation,
-            } => Self::RoundedRectangle {
-                width: *width,
-                height: *height,
-                radius: *radius,
-                rotation: turn(*rotation),
-            },
-            Self::Obround {
-                width,
-                height,
-                rotation,
-            } => Self::Obround {
-                width: *width,
-                height: *height,
-                rotation: turn(*rotation),
-            },
-            Self::Polygon {
-                diameter,
-                vertices,
-                rotation,
-            } => Self::Polygon {
-                diameter: *diameter,
-                vertices: *vertices,
-                rotation: turn(*rotation),
-            },
-            Self::Outline { points } => Self::Outline {
-                points: points
-                    .iter()
-                    .map(|point| turn_point(*point, quarter))
-                    .collect(),
-            },
-            Self::Macro { shapes } => Self::Macro {
-                shapes: shapes.iter().map(|shape| shape.rotated(quarter)).collect(),
-            },
-            Self::Donut {
-                width,
-                height,
-                thickness,
-                rotation,
-            } => Self::Donut {
-                width: *width,
-                height: *height,
-                thickness: *thickness,
-                rotation: turn(*rotation),
-            },
-            Self::Thermal {
-                outer,
-                inner,
-                spokes,
-                spoke_angle,
-                gap,
-                rotation,
-            } => Self::Thermal {
-                outer: *outer,
-                inner: *inner,
-                spokes: *spokes,
-                spoke_angle: *spoke_angle,
-                gap: *gap,
-                rotation: turn(*rotation),
-            },
-            Self::DPack {
-                width,
-                height,
-                gap_x,
-                gap_y,
-                columns,
-                rows,
-                corner,
-                rotation,
-            } => Self::DPack {
-                width: *width,
-                height: *height,
-                gap_x: *gap_x,
-                gap_y: *gap_y,
-                columns: *columns,
-                rows: *rows,
-                corner: *corner,
-                rotation: turn(*rotation),
-            },
-            Self::HomePlate {
-                width,
-                height,
-                cut,
-                corner_radius,
-                rotation,
-                variant,
-            } => Self::HomePlate {
-                width: *width,
-                height: *height,
-                cut: *cut,
-                corner_radius: *corner_radius,
-                rotation: turn(*rotation),
-                variant: *variant,
-            },
+        self.rotated_by(f64::from(quarter.rem_euclid(4)) * 90.0)
+    }
+
+    /// The same shape turned by an arbitrary angle in degrees, counter-clockwise.
+    ///
+    /// Shapes with a rotation field add to it and normalise into `[0, 360)`;
+    /// outlines and macro polygons turn their points around the flash origin.
+    /// A non-finite angle leaves the shape untouched.
+    #[must_use]
+    pub fn rotated_by(&self, degrees: f64) -> Self {
+        if !degrees.is_finite() {
+            return self.clone();
         }
+        let quarter = whole_quarters(degrees);
+        let turn = |rotation: Deg| match quarter {
+            Some(quarter) => turn_angle(rotation, quarter),
+            None => Deg::new(rotation.get() + degrees).normalized(),
+        };
+        let rotate_point = |point: Point| match quarter {
+            Some(quarter) => turn_point(point, quarter),
+            None => turn_point_degrees(point, degrees),
+        };
+        let mut turned = self.clone();
+        match &mut turned {
+            Self::Circle { .. } | Self::Unsupported => {}
+            Self::Rectangle { rotation, .. }
+            | Self::RoundedRectangle { rotation, .. }
+            | Self::Obround { rotation, .. }
+            | Self::Polygon { rotation, .. }
+            | Self::Donut { rotation, .. }
+            | Self::Thermal { rotation, .. }
+            | Self::DPack { rotation, .. }
+            | Self::HomePlate { rotation, .. } => *rotation = turn(*rotation),
+            Self::Outline { points } => {
+                *points = points.iter().map(|point| rotate_point(*point)).collect();
+            }
+            Self::Macro { shapes } => {
+                *shapes = shapes
+                    .iter()
+                    .map(|shape| shape.rotated_by(degrees))
+                    .collect();
+            }
+        }
+        turned
     }
 }
 
@@ -142,10 +69,28 @@ impl MacroShape {
     /// The same shape turned by `quarter` right angles, counter-clockwise.
     #[must_use]
     pub fn rotated(&self, quarter: i32) -> Self {
-        let turn = |rotation: Deg| turn_angle(rotation, quarter);
+        self.rotated_by(f64::from(quarter.rem_euclid(4)) * 90.0)
+    }
+
+    /// The same shape turned by an arbitrary angle in degrees around the flash
+    /// origin.
+    #[must_use]
+    pub fn rotated_by(&self, degrees: f64) -> Self {
+        if !degrees.is_finite() {
+            return self.clone();
+        }
+        let quarter = whole_quarters(degrees);
+        let turn = |rotation: Deg| match quarter {
+            Some(quarter) => turn_angle(rotation, quarter),
+            None => Deg::new(rotation.get() + degrees).normalized(),
+        };
+        let rotate_point = |point: Point| match quarter {
+            Some(quarter) => turn_point(point, quarter),
+            None => turn_point_degrees(point, degrees),
+        };
         match self {
             Self::Circle { centre, diameter } => Self::Circle {
-                centre: turn_point(*centre, quarter),
+                centre: rotate_point(*centre),
                 diameter: *diameter,
             },
             Self::Rectangle {
@@ -154,19 +99,22 @@ impl MacroShape {
                 height,
                 rotation,
             } => Self::Rectangle {
-                centre: turn_point(*centre, quarter),
+                centre: rotate_point(*centre),
                 width: *width,
                 height: *height,
                 rotation: turn(*rotation),
             },
             Self::Polygon { points } => Self::Polygon {
-                points: points
-                    .iter()
-                    .map(|point| turn_point(*point, quarter))
-                    .collect(),
+                points: points.iter().map(|point| rotate_point(*point)).collect(),
             },
         }
     }
+}
+
+/// The whole quarter turns an angle names, when it is a multiple of 90°.
+fn whole_quarters(degrees: f64) -> Option<i32> {
+    let turns = (degrees / 90.0).round();
+    (turns.is_finite() && (degrees - turns * 90.0).abs() <= 1e-9).then_some(turns as i32)
 }
 
 /// Adds `quarter` right angles to an angle and normalises it into `[0, 360)`.
@@ -184,6 +132,18 @@ fn turn_point(point: Point, quarter: i32) -> Point {
         _ => (x, y),
     };
     Point::new(Nm::new(x), Nm::new(y))
+}
+
+/// Turns a point around the origin by any angle in degrees, rounding to nm.
+fn turn_point_degrees(point: Point, degrees: f64) -> Point {
+    let angle = degrees.to_radians();
+    let (sin, cos) = angle.sin_cos();
+    let x = point.x.get() as f64;
+    let y = point.y.get() as f64;
+    Point::new(
+        Nm::new((x * cos - y * sin).round() as i64),
+        Nm::new((x * sin + y * cos).round() as i64),
+    )
 }
 
 #[cfg(test)]
@@ -565,5 +525,92 @@ mod rotation_tests {
             panic!("the shape changed");
         };
         assert_eq!(points[0], Point::new(Nm::ZERO, Nm::new(1_000_000)));
+    }
+    #[test]
+    fn an_arbitrary_angle_turns_a_rectangle_by_its_degrees() {
+        let turned = rectangle(10.0).rotated_by(35.0);
+        assert!((rotation_of(&turned) - 45.0).abs() < 1e-9);
+        let backwards = rectangle(10.0).rotated_by(-30.0);
+        assert!((rotation_of(&backwards) - 340.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_outline_turns_by_any_angle_around_the_origin() {
+        let shape = ApertureShape::Outline {
+            points: vec![Point::new(Nm::new(1_000_000), Nm::ZERO)],
+        };
+        let ApertureShape::Outline { points } = shape.rotated_by(30.0) else {
+            panic!("the shape changed");
+        };
+        assert_eq!(points[0].x.get(), 866_025);
+        assert_eq!(points[0].y.get(), 500_000);
+        let ApertureShape::Outline { points } = shape.rotated_by(90.0) else {
+            panic!("the shape changed");
+        };
+        assert_eq!(points[0], Point::new(Nm::ZERO, Nm::new(1_000_000)));
+    }
+
+    #[test]
+    fn a_macro_turns_its_centres_rotations_and_polygons() {
+        let macro_shape = ApertureShape::Macro {
+            shapes: vec![
+                MacroShape::Circle {
+                    centre: Point::new(Nm::new(1_000_000), Nm::ZERO),
+                    diameter: Nm::new(1_000_000),
+                },
+                MacroShape::Rectangle {
+                    centre: Point::new(Nm::new(1_000_000), Nm::ZERO),
+                    width: Nm::new(2_000_000),
+                    height: Nm::new(1_000_000),
+                    rotation: Deg::new(10.0),
+                },
+                MacroShape::Polygon {
+                    points: vec![Point::new(Nm::new(1_000_000), Nm::ZERO)],
+                },
+            ],
+        };
+        let ApertureShape::Macro { shapes } = macro_shape.rotated_by(30.0) else {
+            panic!("the macro changed family");
+        };
+        let MacroShape::Circle { centre, .. } = &shapes[0] else {
+            panic!("the first shape changed family");
+        };
+        assert_eq!(centre.x.get(), 866_025);
+        assert_eq!(centre.y.get(), 500_000);
+        let MacroShape::Rectangle {
+            centre, rotation, ..
+        } = &shapes[1]
+        else {
+            panic!("the second shape changed family");
+        };
+        assert_eq!(centre.x.get(), 866_025);
+        assert_eq!(centre.y.get(), 500_000);
+        assert!((rotation.get() - 40.0).abs() < 1e-9);
+        let MacroShape::Polygon { points } = &shapes[2] else {
+            panic!("the third shape changed family");
+        };
+        assert_eq!(points[0].x.get(), 866_025);
+        assert_eq!(points[0].y.get(), 500_000);
+    }
+
+    #[test]
+    fn rotated_by_a_right_angle_matches_the_quarter_turn() {
+        for shape in [
+            rectangle(10.0),
+            ApertureShape::Outline {
+                points: vec![Point::new(Nm::new(1_000_000), Nm::new(2_000_000))],
+            },
+            ApertureShape::Macro {
+                shapes: vec![MacroShape::Rectangle {
+                    centre: Point::new(Nm::new(1_000_000), Nm::new(2_000_000)),
+                    width: Nm::new(2_000_000),
+                    height: Nm::new(1_000_000),
+                    rotation: Deg::new(10.0),
+                }],
+            },
+        ] {
+            assert_eq!(shape.rotated(1), shape.rotated_by(90.0));
+        }
+        assert_eq!(rectangle(0.0), rectangle(0.0).rotated_by(f64::NAN));
     }
 }

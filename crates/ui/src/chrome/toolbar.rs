@@ -118,9 +118,13 @@ impl Shell {
     /// two rows did nothing when the ribbon was too narrow.
     fn ribbon_more_entry(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
         let label = self.localizer.tr(action.label_key());
-        if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
+        if matches!(
+            action,
+            RibbonAction::Origins | RibbonAction::Mirror | RibbonAction::Rotate
+        ) {
             ui.menu_button(label, |ui| match action {
                 RibbonAction::Origins => self.origins_items(ui),
+                RibbonAction::Rotate => self.rotate_items(ui),
                 _ => self.mirror_items(ui),
             });
             return;
@@ -162,15 +166,20 @@ impl Shell {
     /// Draws one entry and, on a click, runs it.
     fn ribbon_action(&mut self, ui: &mut egui::Ui, action: RibbonAction) {
         let metrics = self.ribbon_metrics();
-        if matches!(action, RibbonAction::Origins | RibbonAction::Mirror) {
+        if matches!(
+            action,
+            RibbonAction::Origins | RibbonAction::Mirror | RibbonAction::Rotate
+        ) {
+            let active = self.ribbon_active(action);
             self.cam_menu(
                 ui,
                 metrics,
                 action.icon(),
                 action.label_key(),
-                "",
+                active,
                 |shell, ui| match action {
                     RibbonAction::Origins => shell.origins_items(ui),
+                    RibbonAction::Rotate => shell.rotate_items(ui),
                     _ => shell.mirror_items(ui),
                 },
             );
@@ -233,7 +242,13 @@ impl Shell {
             RibbonAction::Open => self.start_dialog(FileDialog::Open),
             RibbonAction::Import => self.start_dialog(FileDialog::Import),
             RibbonAction::Copy => self.arm_command(Command::Copy),
-            RibbonAction::Rotate => self.arm_rotate(90.0),
+            RibbonAction::Rotate => {
+                let degrees = crate::rotate::signed_degrees(
+                    self.layout.rotate_angle_deg,
+                    self.layout.rotate_clockwise,
+                );
+                self.arm_rotate(degrees);
+            }
             RibbonAction::Measure => self.toggle_measure(),
             RibbonAction::Align => self.open_align(),
             RibbonAction::Oversize => self.open_oversize(),
@@ -284,7 +299,7 @@ impl Shell {
         metrics: layout::RibbonMetrics,
         icon: Icon,
         key: &str,
-        hint: &str,
+        active: bool,
         items: impl FnOnce(&mut Self, &mut egui::Ui),
     ) {
         let theme = self.theme;
@@ -295,9 +310,9 @@ impl Shell {
             &self.icons,
             icon,
             &label,
-            hint,
+            "",
             super::ribbon_cell::CellState {
-                active: false,
+                active,
                 enabled: true,
                 metrics,
             },
@@ -570,8 +585,8 @@ mod tests {
     fn the_rotate_cell_hint_names_both_directions_in_both_locales() {
         assert_eq!(RibbonAction::Rotate.hint_key(), Some("hint-rotate"));
         for (locale, caption, clockwise, anticlockwise) in [
-            ("en", "Rotate 90°", "clockwise", "anticlockwise"),
-            ("ru", "Повернуть на 90°", "по часовой", "против часовой"),
+            ("en", "Rotate…", "clockwise", "anticlockwise"),
+            ("ru", "Повернуть…", "по часовой", "против часовой"),
         ] {
             let localizer = Localizer::new(locale).expect("the test locale loads");
             assert!(localizer.has("hint-rotate"), "{locale} lacks hint-rotate");

@@ -102,6 +102,17 @@ pub(crate) fn pending_key(pending: Pending) -> &'static str {
     }
 }
 
+/// The localised name an armed pending command prints.
+///
+/// Rotation with the usual right angle keeps its 90° labels; any other angle
+/// names the actual magnitude and direction.
+pub(crate) fn pending_label(localizer: &Localizer, pending: Pending) -> String {
+    match pending {
+        Pending::Rotate(degrees) => crate::rotate::rotate_label(localizer, degrees),
+        other => localizer.tr(pending_key(other)),
+    }
+}
+
 /// The one line an armed stencil aperture writes in the status bar.
 ///
 /// The command counts pads, not objects, and names the button that builds the
@@ -355,14 +366,16 @@ impl Shell {
 
     /// The generic armed command's line: its name, the count and the way out.
     fn pending_status(&self, ui: &mut egui::Ui, pending: Pending) {
-        let key = pending_key(pending);
         // The armed command names itself, then says what it still waits
         // for and how the set is finished.
         let picked = self.pending_prompt(pending);
         ui.label(
-            egui::RichText::new(format!("{}: {picked}", self.localizer.tr(key)))
-                .size(12.0)
-                .color(self.theme.accent_strong()),
+            egui::RichText::new(format!(
+                "{}: {picked}",
+                pending_label(&self.localizer, pending)
+            ))
+            .size(12.0)
+            .color(self.theme.accent_strong()),
         );
         ui.label(
             egui::RichText::new(format!(
@@ -568,6 +581,28 @@ mod tests {
         assert_eq!(
             ru.tr(pending_key(Pending::Rotate(-90.0))),
             "Повернуть на 90° против часовой"
+        );
+    }
+
+    #[test]
+    fn a_custom_rotate_angle_shows_its_magnitude_and_direction() {
+        let en = crate::test_support::english();
+        let ru = Localizer::new("ru").expect("the test locale loads");
+        assert_eq!(
+            pending_label(&en, Pending::Rotate(45.0)),
+            "Rotate 45° clockwise"
+        );
+        assert_eq!(
+            pending_label(&en, Pending::Rotate(-30.0)),
+            "Rotate 30° anticlockwise"
+        );
+        assert_eq!(
+            pending_label(&ru, Pending::Rotate(45.0)),
+            "Повернуть на 45° по часовой"
+        );
+        assert_eq!(
+            pending_label(&ru, Pending::Rotate(-30.0)),
+            "Повернуть на 30° против часовой"
         );
     }
 

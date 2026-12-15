@@ -44,6 +44,7 @@ mod net_cache;
 mod netlist_ui;
 mod object_marks;
 mod ribbon;
+mod rotate;
 
 mod api;
 mod armed;
