@@ -3,7 +3,10 @@
 
 use super::super::*;
 use super::support::board;
-use etcharion_model::{Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
+use etcharion_model::{
+    Aperture, ApertureShape, CornerStyle, Deg, Layer, LayerKind, LayerSide, Mirror, Nm, ObjectKind,
+    Point,
+};
 
 #[test]
 fn translate_moves_points_and_undo_restores_them() {
@@ -47,6 +50,177 @@ fn rotate_is_exact_for_right_angles() {
 
     let end = board.layers[0].object_points(&board.layers[0].objects[0])[1];
     assert_eq!(end, Point::new(Nm::new(0), Nm::new(1_000_000)));
+}
+
+fn rectangle(width: i64, height: i64, rotation: f64) -> ApertureShape {
+    ApertureShape::Rectangle {
+        width: Nm::new(width),
+        height: Nm::new(height),
+        rotation: Deg::new(rotation),
+        corner: CornerStyle::Square,
+        mirror: Mirror::None,
+        corner_size: Nm::ZERO,
+    }
+}
+
+fn flash_board(apertures: &[(u32, ApertureShape)], flashes: &[(u32, i64, i64)]) -> Board {
+    let mut layer = Layer::new("top", LayerKind::Copper, LayerSide::Top);
+    for (code, shape) in apertures {
+        layer.apertures.insert(
+            *code,
+            Aperture {
+                code: *code,
+                shape: shape.clone(),
+            },
+        );
+    }
+    for &(code, x, y) in flashes {
+        layer.add_object(
+            ObjectKind::Flash,
+            code,
+            Nm::ZERO,
+            &[Point::new(Nm::new(x), Nm::new(y))],
+            &[],
+        );
+    }
+    let mut board = Board::new();
+    board.push(layer);
+    board
+}
+
+fn rotation_of(shape: &ApertureShape) -> f64 {
+    match shape {
+        ApertureShape::Rectangle { rotation, .. }
+        | ApertureShape::RoundedRectangle { rotation, .. }
+        | ApertureShape::Obround { rotation, .. }
+        | ApertureShape::Polygon { rotation, .. }
+        | ApertureShape::Donut { rotation, .. }
+        | ApertureShape::Thermal { rotation, .. }
+        | ApertureShape::DPack { rotation, .. }
+        | ApertureShape::HomePlate { rotation, .. } => rotation.get(),
+        _ => panic!("the aperture is not a rotated shape"),
+    }
+}
+
+#[test]
+fn rotating_a_rectangle_flash_turns_its_aperture() {
+    let mut board = flash_board(
+        &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
+        &[(10, 1_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    rotate_many(&mut board, &mut history, &[(0, 0)], Point::ORIGIN, 90.0).unwrap();
+
+    let code = board.layers[0].objects[0].aperture;
+    assert_ne!(code, 10, "the flash needs a turned aperture");
+    let shape = &board.layers[0].apertures[&code].shape;
+    assert!((rotation_of(shape) - 90.0).abs() < 1e-9);
+    let ApertureShape::Rectangle { width, height, .. } = shape else {
+        panic!("the rectangle changed family");
+    };
+    assert_eq!(*width, Nm::new(2_000_000));
+    assert_eq!(*height, Nm::new(1_000_000));
+}
+
+#[test]
+fn four_quarter_turns_return_the_original_aperture() {
+    let original = rectangle(2_000_000, 1_000_000, 0.0);
+    let mut board = flash_board(&[(10, original.clone())], &[(10, 1_000_000, 0)]);
+    let mut history = History::new(10);
+    for _ in 0..4 {
+        rotate_many(&mut board, &mut history, &[(0, 0)], Point::ORIGIN, 90.0).unwrap();
+    }
+
+    let code = board.layers[0].objects[0].aperture;
+    assert_eq!(board.layers[0].apertures[&code].shape, original);
+}
+
+#[test]
+fn a_mixed_layer_turns_every_non_symmetric_flash_and_keeps_the_circle() {
+    let circle = ApertureShape::Circle {
+        diameter: Nm::new(500_000),
+    };
+    let rect = rectangle(2_000_000, 1_000_000, 0.0);
+    let obround = ApertureShape::Obround {
+        width: Nm::new(2_000_000),
+        height: Nm::new(1_000_000),
+        rotation: Deg::ZERO,
+    };
+    let mut board = flash_board(
+        &[(10, circle), (11, rect), (12, obround)],
+        &[(10, 1_000_000, 0), (11, 2_000_000, 0), (12, 3_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    rotate_many(
+        &mut board,
+        &mut history,
+        &[(0, 0), (0, 1), (0, 2)],
+        Point::ORIGIN,
+        90.0,
+    )
+    .unwrap();
+
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
+    for object in [&board.layers[0].objects[1], &board.layers[0].objects[2]] {
+        assert_ne!(object.aperture, 10);
+        assert_ne!(object.aperture, 11);
+        assert_ne!(object.aperture, 12);
+        let shape = &board.layers[0].apertures[&object.aperture].shape;
+        assert!((rotation_of(shape) - 90.0).abs() < 1e-9);
+    }
+}
+
+#[test]
+fn rotating_a_subset_leaves_other_flashes_on_the_same_code() {
+    let original = rectangle(2_000_000, 1_000_000, 0.0);
+    let mut board = flash_board(
+        &[(10, original.clone())],
+        &[(10, 0, 0), (10, 1_000_000, 0), (10, 2_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    rotate_many(&mut board, &mut history, &[(0, 1)], Point::ORIGIN, 90.0).unwrap();
+
+    let turned = board.layers[0].objects[1].aperture;
+    assert_ne!(turned, 10);
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
+    assert_eq!(board.layers[0].objects[2].aperture, 10);
+    assert_eq!(board.layers[0].apertures[&10].shape, original);
+    assert!((rotation_of(&board.layers[0].apertures[&turned].shape) - 90.0).abs() < 1e-9);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::ZERO, Nm::new(1_000_000))
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[1].aperture, 10);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::new(1_000_000), Nm::ZERO)
+    );
+    assert_eq!(board.layers[0].apertures[&10].shape, original);
+
+    history.redo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[1].aperture, turned);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::ZERO, Nm::new(1_000_000))
+    );
+}
+
+#[test]
+fn a_single_layer_rotate_and_a_non_right_angle_keep_their_aperture_rules() {
+    let mut board = flash_board(
+        &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
+        &[(10, 1_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    rotate(&mut board, &mut history, 0, &[0], Point::ORIGIN, 90.0).unwrap();
+    let turned = board.layers[0].objects[0].aperture;
+    assert_ne!(turned, 10);
+    history.undo(&mut board).unwrap();
+
+    rotate(&mut board, &mut history, 0, &[0], Point::ORIGIN, 45.0).unwrap();
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
 }
 
 #[test]

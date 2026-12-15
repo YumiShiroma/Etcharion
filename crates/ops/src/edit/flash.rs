@@ -6,6 +6,33 @@
 
 use super::*;
 
+/// The quarter turns a rotation asks for, when it is a multiple of 90°.
+pub(super) fn quarter_turns(degrees: f64) -> Option<i32> {
+    let turns = (degrees / 90.0).round();
+    if turns.is_finite() && (degrees - turns * 90.0).abs() <= 1e-9 {
+        Some(turns as i32)
+    } else {
+        None
+    }
+}
+
+/// Rotates one flash's aperture on the working table, returning its new code.
+pub(super) fn turn_aperture(
+    apertures: &mut BTreeMap<u32, Aperture>,
+    code: u32,
+    quarter: i32,
+) -> Option<u32> {
+    let original = apertures.get(&code)?.shape.clone();
+    let turned = original.rotated(quarter);
+    if turned == original {
+        return Some(code);
+    }
+    if let Some(existing) = apertures.values().find(|aperture| aperture.shape == turned) {
+        return Some(existing.code);
+    }
+    Some(etcharion_model::alloc_aperture(apertures, turned))
+}
+
 /// Turns drawn polygons into flashes of an aperture built from their outline.
 ///
 /// The objects that need this are graphics: a filled region carries no D-code,

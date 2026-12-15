@@ -18,8 +18,7 @@ impl ApertureShape {
     /// angle, not a bearing: it does not turn.
     #[must_use]
     pub fn rotated(&self, quarter: i32) -> Self {
-        let turn =
-            |rotation: Deg| Deg::new(rotation.get() + f64::from(quarter.rem_euclid(4)) * 90.0);
+        let turn = |rotation: Deg| turn_angle(rotation, quarter);
         match self {
             Self::Circle { .. } | Self::Unsupported => self.clone(),
             Self::Rectangle {
@@ -143,8 +142,7 @@ impl MacroShape {
     /// The same shape turned by `quarter` right angles, counter-clockwise.
     #[must_use]
     pub fn rotated(&self, quarter: i32) -> Self {
-        let turn =
-            |rotation: Deg| Deg::new(rotation.get() + f64::from(quarter.rem_euclid(4)) * 90.0);
+        let turn = |rotation: Deg| turn_angle(rotation, quarter);
         match self {
             Self::Circle { centre, diameter } => Self::Circle {
                 centre: turn_point(*centre, quarter),
@@ -169,6 +167,11 @@ impl MacroShape {
             },
         }
     }
+}
+
+/// Adds `quarter` right angles to an angle and normalises it into `[0, 360)`.
+fn turn_angle(rotation: Deg, quarter: i32) -> Deg {
+    Deg::new(rotation.get() + f64::from(quarter.rem_euclid(4)) * 90.0).normalized()
 }
 
 /// Turns a point around the origin by `quarter` right angles.
