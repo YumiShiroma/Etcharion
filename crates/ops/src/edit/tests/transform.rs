@@ -224,6 +224,137 @@ fn a_single_layer_rotate_and_a_non_right_angle_keep_their_aperture_rules() {
 }
 
 #[test]
+fn mirroring_a_mixed_layer_mirrors_non_symmetric_flashes_and_keeps_the_circle() {
+    let circle = ApertureShape::Circle {
+        diameter: Nm::new(500_000),
+    };
+    let rect = rectangle(2_000_000, 1_000_000, 0.0);
+    let obround = ApertureShape::Obround {
+        width: Nm::new(2_000_000),
+        height: Nm::new(1_000_000),
+        rotation: Deg::new(30.0),
+    };
+    let originals = [circle.clone(), rect.clone(), obround.clone()];
+    let mut board = flash_board(
+        &[(10, circle), (11, rect), (12, obround)],
+        &[(10, 1_000_000, 0), (11, 2_000_000, 0), (12, 3_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    mirror_many(
+        &mut board,
+        &mut history,
+        &[(0, 0), (0, 1), (0, 2)],
+        Point::ORIGIN,
+        false,
+    )
+    .unwrap();
+
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
+    assert_eq!(board.layers[0].apertures[&10].shape, originals[0]);
+    for (object, code) in [(1, 11), (2, 12)] {
+        let mirrored = board.layers[0].objects[object].aperture;
+        assert_ne!(mirrored, code);
+        assert_eq!(
+            board.layers[0].apertures[&mirrored].shape,
+            originals[object].mirrored(Mirror::X)
+        );
+    }
+    for (object, x) in [(0, -1_000_000), (1, -2_000_000), (2, -3_000_000)] {
+        assert_eq!(
+            board.layers[0].object_points(&board.layers[0].objects[object])[0],
+            Point::new(Nm::new(x), Nm::ZERO)
+        );
+    }
+}
+
+#[test]
+fn mirroring_a_subset_leaves_other_flashes_on_the_same_code() {
+    let original = rectangle(2_000_000, 1_000_000, 20.0);
+    let mut board = flash_board(
+        &[(10, original.clone())],
+        &[(10, 1_000_000, 0), (10, 2_000_000, 0), (10, 3_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    mirror(&mut board, &mut history, 0, &[1], Point::ORIGIN, false).unwrap();
+
+    let mirrored = board.layers[0].objects[1].aperture;
+    assert_ne!(mirrored, 10);
+    assert_eq!(board.layers[0].objects[0].aperture, 10);
+    assert_eq!(board.layers[0].objects[2].aperture, 10);
+    assert_eq!(board.layers[0].apertures[&10].shape, original);
+    assert_eq!(
+        board.layers[0].apertures[&mirrored].shape,
+        original.mirrored(Mirror::X)
+    );
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::new(-2_000_000), Nm::ZERO)
+    );
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[0])[0],
+        Point::new(Nm::new(1_000_000), Nm::ZERO)
+    );
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[2])[0],
+        Point::new(Nm::new(3_000_000), Nm::ZERO)
+    );
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[1].aperture, 10);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::new(2_000_000), Nm::ZERO)
+    );
+    assert_eq!(board.layers[0].apertures[&10].shape, original);
+
+    history.redo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects[1].aperture, mirrored);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::new(-2_000_000), Nm::ZERO)
+    );
+}
+
+#[test]
+fn a_double_mirror_returns_the_original_aperture_and_code() {
+    for horizontal in [false, true] {
+        let axis = if horizontal { Mirror::Y } else { Mirror::X };
+        let original = rectangle(2_000_000, 1_000_000, 20.0);
+        let mut board = flash_board(&[(10, original.clone())], &[(10, 1_000_000, 0)]);
+        let mut history = History::new(10);
+        mirror_many(
+            &mut board,
+            &mut history,
+            &[(0, 0)],
+            Point::ORIGIN,
+            horizontal,
+        )
+        .unwrap();
+        let once = board.layers[0].objects[0].aperture;
+        assert_ne!(once, 10);
+        assert_eq!(
+            board.layers[0].apertures[&once].shape,
+            original.mirrored(axis)
+        );
+
+        mirror_many(
+            &mut board,
+            &mut history,
+            &[(0, 0)],
+            Point::ORIGIN,
+            horizontal,
+        )
+        .unwrap();
+        assert_eq!(board.layers[0].objects[0].aperture, 10);
+        assert_eq!(board.layers[0].apertures[&10].shape, original);
+        assert_eq!(
+            board.layers[0].object_points(&board.layers[0].objects[0])[0],
+            Point::new(Nm::new(1_000_000), Nm::ZERO)
+        );
+    }
+}
+
+#[test]
 fn delete_empties_the_object_and_keeps_the_index() {
     let mut board = board();
     let mut history = History::new(4);

@@ -33,6 +33,26 @@ pub(super) fn turn_aperture(
     Some(etcharion_model::alloc_aperture(apertures, turned))
 }
 
+/// Mirrors one flash's aperture on the working table, returning its new code.
+pub(super) fn mirror_aperture(
+    apertures: &mut BTreeMap<u32, Aperture>,
+    code: u32,
+    axis: Mirror,
+) -> Option<u32> {
+    let original = apertures.get(&code)?.shape.clone();
+    let mirrored = original.mirrored(axis);
+    if mirrored == original {
+        return Some(code);
+    }
+    if let Some(existing) = apertures
+        .values()
+        .find(|aperture| aperture.shape == mirrored)
+    {
+        return Some(existing.code);
+    }
+    Some(etcharion_model::alloc_aperture(apertures, mirrored))
+}
+
 /// Turns drawn polygons into flashes of an aperture built from their outline.
 ///
 /// The objects that need this are graphics: a filled region carries no D-code,

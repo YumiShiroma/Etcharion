@@ -24,6 +24,7 @@ pub mod layer_colour;
 mod layer_merge;
 mod layer_type;
 pub mod library;
+mod mirror;
 pub mod net;
 mod object;
 pub mod origins;

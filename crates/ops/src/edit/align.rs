@@ -56,7 +56,7 @@ pub fn align_layer(
         "align layers",
         &targets,
         false,
-        None,
+        super::ShapeTransform::None,
         |point| Point::new(point.x + shift.dx, point.y + shift.dy),
     )?;
     Ok(Some(shift))

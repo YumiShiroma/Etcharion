@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, VecDeque};
 
 use etcharion_model::{
     Aperture, ArcSpec, Board, Component, ComponentPin, DrillTool, Extent, GraphicObject, Layer,
-    LayerColors, LayerKind, LayerSide, Library, Nm, ObjectKind, Point,
+    LayerColors, LayerKind, LayerSide, Library, Mirror, Nm, ObjectKind, Point,
 };
 
 use crate::panel::PanelSpec;
@@ -122,6 +122,7 @@ mod cut;
 mod error;
 mod flash;
 mod layer;
+mod motion;
 mod net;
 mod oversize;
 mod part;
@@ -146,7 +147,8 @@ pub use via::place_via;
 pub use voltage::{NetVoltagesEdit, set_net_voltage};
 pub use width::widen_many;
 
-use flash::{quarter_turns, turn_aperture};
+use flash::quarter_turns;
+use motion::{ShapeTransform, transform_targets};
 use replay::{Direction, replay};
 
 pub use layer::{
@@ -562,93 +564,6 @@ fn capture_in(board: &Board, layer: usize, object: usize) -> Result<(&Layer, Sna
     Ok((layer_ref, before))
 }
 
-/// Applies a pure point transform to objects on any layer, as one commit.
-///
-/// `flips_arc` says the transform reverses orientation, which a mirror does:
-/// the arc hint has to follow its samples or the arc reopens as chords.
-///
-/// `quarter` turns each `Flash` aperture with the points when it is set: a
-/// right-angle rotation changes a pad's opening, while a non-multiple of 90°
-/// leaves the aperture as it was. New shapes are allocated on a working copy of
-/// each affected layer's table and written back once; undo restores the old
-/// D-code, and the created aperture stays unused in the table like
-/// `draw_to_flash` documents.
-fn transform_targets(
-    board: &mut Board,
-    history: &mut History,
-    label: &str,
-    targets: &[(usize, usize)],
-    flips_arc: bool,
-    quarter: Option<i32>,
-    apply: impl Fn(Point) -> Point,
-) -> Result<usize, EditError> {
-    let mut changes = Vec::with_capacity(targets.len());
-    let mut apertures: BTreeMap<usize, BTreeMap<u32, Aperture>> = BTreeMap::new();
-    for &(layer_index, object) in targets {
-        let (_, before) = capture_in(board, layer_index, object)?;
-        let points = before
-            .points
-            .iter()
-            .copied()
-            .map(&apply)
-            .collect::<Vec<_>>();
-        let holes = before
-            .holes
-            .iter()
-            .map(|ring| ring.iter().copied().map(&apply).collect::<Vec<_>>())
-            .collect::<Vec<_>>();
-        let arc = before.object.arc.map(|spec| ArcSpec {
-            centre: apply(spec.centre),
-            clockwise: spec.clockwise != flips_arc,
-        });
-        let mut after_object = GraphicObject {
-            arc,
-            ..before.object
-        };
-        if let Some(quarter) = quarter
-            && before.object.kind == ObjectKind::Flash
-        {
-            let table = apertures
-                .entry(layer_index)
-                .or_insert_with(|| board.layers[layer_index].apertures.clone());
-            if let Some(code) = turn_aperture(table, before.object.aperture, quarter) {
-                after_object.aperture = code;
-            }
-        }
-
-        let after = Snapshot {
-            object: after_object,
-            points,
-            holes,
-        };
-        changes.push(Change {
-            layer: layer_index,
-            object,
-            before,
-            after,
-        });
-    }
-
-    for (layer_index, table) in apertures {
-        if let Some(layer) = board.layers.get_mut(layer_index) {
-            layer.apertures = table;
-        }
-    }
-    for change in &changes {
-        if let Some(layer) = board.layers.get_mut(change.layer) {
-            change.after.restore(layer, change.object);
-        }
-    }
-
-    let count = changes.len();
-    history.push(Commit {
-        label: label.to_owned(),
-        changes,
-        ..Commit::default()
-    });
-    Ok(count)
-}
-
 /// Applies a point transform to objects of one layer.
 fn transform(
     board: &mut Board,
@@ -656,14 +571,14 @@ fn transform(
     label: &str,
     layer_index: usize,
     objects: &[usize],
-    quarter: Option<i32>,
+    shape: ShapeTransform,
     apply: impl Fn(Point) -> Point,
 ) -> Result<usize, EditError> {
     let targets = objects
         .iter()
         .map(|&object| (layer_index, object))
         .collect::<Vec<_>>();
-    transform_targets(board, history, label, &targets, false, quarter, apply)
+    transform_targets(board, history, label, &targets, false, shape, apply)
 }
 
 /// Translates objects by a delta in nanometres.
@@ -679,9 +594,15 @@ pub fn translate(
     dx: Nm,
     dy: Nm,
 ) -> Result<usize, EditError> {
-    transform(board, history, "move", layer, objects, None, |point| {
-        Point::new(point.x + dx, point.y + dy)
-    })
+    transform(
+        board,
+        history,
+        "move",
+        layer,
+        objects,
+        ShapeTransform::None,
+        |point| Point::new(point.x + dx, point.y + dy),
+    )
 }
 
 /// Translates objects from any layer, as one undo step.
@@ -696,9 +617,15 @@ pub fn translate_many(
     dx: Nm,
     dy: Nm,
 ) -> Result<usize, EditError> {
-    transform_targets(board, history, "move", targets, false, None, |point| {
-        Point::new(point.x + dx, point.y + dy)
-    })
+    transform_targets(
+        board,
+        history,
+        "move",
+        targets,
+        false,
+        ShapeTransform::None,
+        |point| Point::new(point.x + dx, point.y + dy),
+    )
 }
 
 /// Rotates objects from any layer around a pivot, as one undo step.
@@ -713,15 +640,10 @@ pub fn rotate_many(
     pivot: Point,
     degrees: f64,
 ) -> Result<usize, EditError> {
-    transform_targets(
-        board,
-        history,
-        "rotate",
-        targets,
-        false,
-        quarter_turns(degrees),
-        |point| rotate_point(point, pivot, degrees),
-    )
+    let shape = quarter_turns(degrees).map_or(ShapeTransform::None, ShapeTransform::Rotate);
+    transform_targets(board, history, "rotate", targets, false, shape, |point| {
+        rotate_point(point, pivot, degrees)
+    })
 }
 
 /// Mirrors objects from any layer, as one undo step.
@@ -736,13 +658,22 @@ pub fn mirror_many(
     pivot: Point,
     horizontal: bool,
 ) -> Result<usize, EditError> {
-    transform_targets(board, history, "mirror", targets, true, None, |point| {
-        if horizontal {
-            Point::new(point.x, Nm::new(2 * pivot.y.get() - point.y.get()))
-        } else {
-            Point::new(Nm::new(2 * pivot.x.get() - point.x.get()), point.y)
-        }
-    })
+    let axis = if horizontal { Mirror::Y } else { Mirror::X };
+    transform_targets(
+        board,
+        history,
+        "mirror",
+        targets,
+        true,
+        ShapeTransform::Mirror(axis),
+        |point| {
+            if horizontal {
+                Point::new(point.x, Nm::new(2 * pivot.y.get() - point.y.get()))
+            } else {
+                Point::new(Nm::new(2 * pivot.x.get() - point.x.get()), point.y)
+            }
+        },
+    )
 }
 
 /// Rotates objects around a pivot.
@@ -758,15 +689,10 @@ pub fn rotate(
     pivot: Point,
     degrees: f64,
 ) -> Result<usize, EditError> {
-    transform(
-        board,
-        history,
-        "rotate",
-        layer,
-        objects,
-        quarter_turns(degrees),
-        |point| rotate_point(point, pivot, degrees),
-    )
+    let shape = quarter_turns(degrees).map_or(ShapeTransform::None, ShapeTransform::Rotate);
+    transform(board, history, "rotate", layer, objects, shape, |point| {
+        rotate_point(point, pivot, degrees)
+    })
 }
 
 /// Mirrors objects across a vertical (`horizontal == false`) or horizontal axis
