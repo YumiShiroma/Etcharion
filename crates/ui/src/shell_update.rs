@@ -46,14 +46,12 @@ impl eframe::App for Shell {
         self.editors.ppp = pixels_per_point;
         if self.frame.last_screen != Some(screen) {
             self.frame.last_screen = Some(screen);
-            self.frame.needs_fit = true;
+            self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
         }
-        // A fit on a window the compositor has not sized yet, or on a board that
-        // has not arrived, leaves a scale for nothing: wait for both.
-        if self.frame.needs_fit && crate::canvas::fit_ready(self.frame.bounds, visible) {
-            self.fit();
-            self.frame.needs_fit = false;
-        }
+        // A fit on a window the compositor has not sized yet, on a board that
+        // has not arrived, or while the scene worker is still building the
+        // edit waits for all three instead of fitting stale bounds.
+        self.apply_pending_fit(visible);
 
         // The canvas and its grid live on the background layer, under every
         // panel and under the board callback.

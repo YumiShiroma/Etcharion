@@ -122,7 +122,7 @@ pub use options::ViewOptions;
 use panels::{ApertureRows, FindingCounts, FindingGroups, PartSearch, StencilApertures};
 pub use part_frame::{PartFrame, part_frame};
 use recipe::{RecipeBook, StencilRecipe};
-use shell_state::{EditorState, FrameState, MenuState};
+use shell_state::{EditorState, FitRequest, FrameState, MenuState};
 use shortcuts::shortcuts_with;
 pub(crate) use trim::TrimMode;
 use windows::StackupView;

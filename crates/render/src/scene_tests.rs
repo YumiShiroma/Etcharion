@@ -181,6 +181,113 @@ fn a_rotated_pad_reaches_the_instance() {
 }
 
 #[test]
+fn a_rotated_box_flash_uses_its_rotated_bounds() {
+    let shapes = [
+        ApertureShape::Rectangle {
+            width: Nm::new(10_000_000),
+            height: Nm::new(2_000_000),
+            rotation: etcharion_model::Deg::new(90.0),
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        },
+        ApertureShape::RoundedRectangle {
+            width: Nm::new(10_000_000),
+            height: Nm::new(2_000_000),
+            radius: Nm::new(300_000),
+            rotation: etcharion_model::Deg::new(90.0),
+        },
+        ApertureShape::Obround {
+            width: Nm::new(10_000_000),
+            height: Nm::new(2_000_000),
+            rotation: etcharion_model::Deg::new(90.0),
+        },
+    ];
+    for shape in shapes {
+        let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            10,
+            Aperture {
+                code: 10,
+                shape: shape.clone(),
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 10, Nm::new(0), &[point(0, 0)], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let scene = Scene::build(&board);
+        let bounds = scene.bounds;
+        assert!(
+            (bounds[0] + 1.0).abs() < 1e-4
+                && (bounds[1] + 5.0).abs() < 1e-4
+                && (bounds[2] - 1.0).abs() < 1e-4
+                && (bounds[3] - 5.0).abs() < 1e-4,
+            "{shape:?} bounds were {bounds:?}, expected ±[1, 5]"
+        );
+        assert!(
+            (bounds[0] + 5.0).abs() > 1.0,
+            "{shape:?} kept the unrotated ±[5, 1] box"
+        );
+    }
+}
+
+#[test]
+fn a_rotated_pad_at_an_edge_stretches_the_bounds_past_the_outline() {
+    let mut outline = Layer::new("Edge.Cuts", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[
+            point(0, 0),
+            point(10_000_000, 0),
+            point(10_000_000, 5_000_000),
+            point(0, 5_000_000),
+            point(0, 0),
+        ],
+        &[],
+    );
+    let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+    copper.apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: ApertureShape::Rectangle {
+                width: Nm::new(10_000_000),
+                height: Nm::new(2_000_000),
+                rotation: etcharion_model::Deg::new(90.0),
+                corner: etcharion_model::CornerStyle::Square,
+                mirror: etcharion_model::Mirror::None,
+                corner_size: Nm::ZERO,
+            },
+        },
+    );
+    copper.add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[point(10_000_000, 2_500_000)],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(outline);
+    board.push(copper);
+    let scene = Scene::build(&board);
+    let bounds = scene.bounds;
+    assert!(
+        bounds[0].abs() < 0.01
+            && (bounds[1] + 2.5).abs() < 0.01
+            && (bounds[2] - 11.0).abs() < 0.01
+            && (bounds[3] - 7.5).abs() < 0.01,
+        "bounds were {bounds:?}, expected about [0, -2.5, 11, 7.5]"
+    );
+    assert!(
+        (bounds[2] - 15.0).abs() > 0.1,
+        "the pad's old unrotated width stretched x to 15"
+    );
+}
+
+#[test]
 fn flashes_and_draws_take_their_own_colour() {
     let mut layer = Layer::new("t", LayerKind::Copper, LayerSide::Top);
     layer.colors.flash = [255, 0, 0, 255];

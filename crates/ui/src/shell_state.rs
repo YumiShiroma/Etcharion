@@ -50,6 +50,15 @@ impl TransitionCache {
     }
 }
 
+/// A fit waiting for the scene worker to install the board's latest bounds.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) enum FitRequest {
+    /// Fit the free stage (`F` or the Fit button).
+    Stage,
+    /// Fit the whole window (`Shift+F` or Fit window).
+    Window,
+}
+
 /// What the frame measured: its timing, the counters the GPU reported and the
 /// viewport they were measured in.
 ///
@@ -78,8 +87,8 @@ pub(crate) struct FrameState {
     /// The free area the last fit targeted and the scale it produced.
     pub(crate) fit_target: egui::Rect,
     pub(crate) fit_scale: f32,
-    /// The board still has to be fitted to the window.
-    pub(crate) needs_fit: bool,
+    /// Which fit the frame still owes, waiting for the scene worker when busy.
+    pub(crate) pending_fit: Option<FitRequest>,
     /// The free area of the previous frame, for a resize.
     pub(crate) last_screen: Option<egui::Rect>,
     /// Frames drawn and their durations, for the average and the exit count.
@@ -133,6 +142,36 @@ pub(crate) fn median_duration(times: &mut [Duration]) -> Option<Duration> {
 }
 
 impl FrameState {
+    /// Whether a fit can run now, or queues behind a busy scene worker.
+    ///
+    /// A fit requested while the edit's geometry is still being built records
+    /// the request instead of using the previous bounds; the queued request is
+    /// consumed by [`Self::take_ready_fit`] once the new geometry is installed.
+    pub(crate) fn request_fit(&mut self, request: FitRequest, busy: bool) -> bool {
+        if busy {
+            self.pending_fit = Some(request);
+            false
+        } else {
+            self.pending_fit = None;
+            true
+        }
+    }
+
+    /// Takes the queued fit when the worker is idle and the stage is measurable.
+    pub(crate) fn take_ready_fit(
+        &mut self,
+        busy: bool,
+        bounds: [f32; 4],
+        target: egui::Rect,
+    ) -> Option<FitRequest> {
+        let request = self.pending_fit?;
+        if busy || !crate::canvas::fit_ready(bounds, target) {
+            return None;
+        }
+        self.pending_fit = None;
+        Some(request)
+    }
+
     /// The median of the most recent [`HUD_FRAME_SAMPLES`] frame times.
     ///
     /// The samples are copied to a fixed buffer before the sort, so the HUD
@@ -182,7 +221,7 @@ impl Default for FrameState {
             viewport: [1600.0, 900.0],
             fit_target: egui::Rect::NOTHING,
             fit_scale: 0.0,
-            needs_fit: true,
+            pending_fit: Some(FitRequest::Stage),
             last_screen: None,
             frames: 0,
             frame_times: VecDeque::new(),

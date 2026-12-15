@@ -604,7 +604,7 @@ impl Shell {
         // sight, which reads as an empty window with the layers listed.
         self.ui.documents.source_camera = None;
         self.ui.documents.source_view = None;
-        self.frame.needs_fit = true;
+        self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
         // The pointer that was on the old board has not touched this one: a
         // warp pending from there must not land on the loaded geometry.
         self.disarm_warp();

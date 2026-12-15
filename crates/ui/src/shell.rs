@@ -465,7 +465,7 @@ impl Shell {
     /// Centres the camera on a point without changing the zoom.
     pub(crate) fn focus_point(&mut self, point: etcharion_model::Point) {
         self.camera.centre = [point.x.get() as f32 / 1e6, point.y.get() as f32 / 1e6];
-        self.frame.needs_fit = false;
+        self.frame.pending_fit = None;
         self.refresh_overlay();
     }
 

@@ -129,7 +129,7 @@ pub(crate) struct ViewSnapshot {
     bounds: [f32; 4],
     active_layer: Option<usize>,
     nets: Option<usize>,
-    needs_fit: bool,
+    pending_fit: Option<crate::shell_state::FitRequest>,
 }
 
 impl ViewSnapshot {
@@ -144,7 +144,7 @@ impl ViewSnapshot {
             bounds,
             active_layer: None,
             nets: None,
-            needs_fit: true,
+            pending_fit: Some(crate::shell_state::FitRequest::Stage),
         }
     }
 
@@ -156,7 +156,7 @@ impl ViewSnapshot {
             bounds: shell.frame.bounds,
             active_layer: shell.active_layer,
             nets: shell.nets.take(),
-            needs_fit: shell.frame.needs_fit,
+            pending_fit: shell.frame.pending_fit,
         }
     }
 
@@ -167,7 +167,7 @@ impl ViewSnapshot {
         shell.frame.bounds = self.bounds;
         shell.active_layer = self.active_layer;
         shell.nets = self.nets;
-        shell.frame.needs_fit = self.needs_fit;
+        shell.frame.pending_fit = self.pending_fit;
         shell.filter.layers.resize(shell.layers.len(), true);
     }
 }
@@ -388,9 +388,9 @@ impl Shell {
         };
         if let Some(camera) = camera {
             self.camera = camera;
-            self.frame.needs_fit = false;
+            self.frame.pending_fit = None;
         } else {
-            self.frame.needs_fit = true;
+            self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
         }
         self.clear_selection();
         self.disarm_warp();
@@ -490,7 +490,7 @@ impl Shell {
             self.ui.documents.stencil_camera = None;
             self.clear_selection();
             self.rebuild();
-            self.frame.needs_fit = true;
+            self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
         } else {
             self.ui.documents.stencil = Some(fresh);
             let slot = DocumentId::Stencil.slot();

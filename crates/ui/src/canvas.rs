@@ -36,6 +36,42 @@ impl Shell {
     }
 
     pub(crate) fn fit(&mut self) {
+        if !self
+            .frame
+            .request_fit(FitRequest::Stage, self.frame.scene_worker.busy())
+        {
+            return;
+        }
+        self.fit_stage_now();
+    }
+
+    /// Fits the board into the whole window, under the chrome.
+    pub(crate) fn fit_window(&mut self) {
+        if !self
+            .frame
+            .request_fit(FitRequest::Window, self.frame.scene_worker.busy())
+        {
+            return;
+        }
+        self.fit_window_now();
+    }
+
+    /// Applies the queued fit once the scene worker has installed fresh bounds.
+    pub(crate) fn apply_pending_fit(&mut self, target: egui::Rect) {
+        let Some(request) =
+            self.frame
+                .take_ready_fit(self.frame.scene_worker.busy(), self.frame.bounds, target)
+        else {
+            return;
+        };
+        match request {
+            FitRequest::Stage => self.fit_stage_now(),
+            FitRequest::Window => self.fit_window_now(),
+        }
+    }
+
+    /// Fits the free stage on the bounds currently installed.
+    fn fit_stage_now(&mut self) {
         let target = self.frame.fit_target;
         if !fit_ready(self.frame.bounds, target) {
             // The board is not loaded or the window is not laid out yet. A fit
@@ -61,8 +97,8 @@ impl Shell {
         self.frame.fit_scale = self.camera.scale;
     }
 
-    /// Fits the board into the whole window, under the chrome.
-    pub(crate) fn fit_window(&mut self) {
+    /// Fits the whole window on the bounds currently installed.
+    fn fit_window_now(&mut self) {
         if !fit_ready(self.frame.bounds, self.frame.fit_target) {
             return;
         }
@@ -580,5 +616,98 @@ mod tests {
     fn an_empty_board_has_no_centre() {
         let board = etcharion_model::Board::default();
         assert_eq!(geometry_centre(&board, &[]), None);
+    }
+
+    fn wait_worker<T: Send + 'static>(worker: &mut crate::refresh::Worker<T>) {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while worker.busy() && std::time::Instant::now() < deadline {
+            let _ = worker.poll();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        assert!(!worker.busy(), "the stub worker did not answer");
+    }
+
+    #[test]
+    fn a_fit_requested_while_the_scene_worker_is_busy_waits_for_the_new_bounds() {
+        use crate::refresh::Worker;
+        use crate::shared::SharedBoard;
+        use crate::shell_state::{FitRequest, FrameState};
+
+        for request in [FitRequest::Stage, FitRequest::Window] {
+            let mut frame = FrameState {
+                pending_fit: None,
+                bounds: [0.0, 0.0, 100.0, 50.0],
+                ..FrameState::default()
+            };
+            let canvas = stage(900.0, 600.0);
+            let mut worker: Worker<u8> = Worker::default();
+            worker
+                .start(
+                    "fit-race",
+                    SharedBoard::new(etcharion_model::Board::new()).key(),
+                    |_| {
+                        std::thread::sleep(std::time::Duration::from_millis(30));
+                        Ok(1)
+                    },
+                )
+                .expect("the stub worker starts");
+            assert!(worker.busy());
+            assert!(
+                !frame.request_fit(request, worker.busy()),
+                "a busy worker must queue {request:?}"
+            );
+            assert_eq!(frame.pending_fit, Some(request));
+            assert_eq!(
+                frame.take_ready_fit(worker.busy(), frame.bounds, canvas),
+                None,
+                "the old bounds must not be fitted while the worker runs"
+            );
+
+            wait_worker(&mut worker);
+            // The rotated board's bounds arrive with the new geometry.
+            frame.bounds = [-50.0, 0.0, 0.0, 100.0];
+            let ready = frame
+                .take_ready_fit(worker.busy(), frame.bounds, canvas)
+                .expect("the queued fit runs once the worker is done");
+            assert_eq!(ready, request);
+            assert_eq!(frame.pending_fit, None);
+            let (centre, _) = camera_after_fit(frame.bounds, canvas, canvas, 1.0);
+            assert!((centre[0] + 25.0).abs() < 0.001, "centre {centre:?}");
+            assert!((centre[1] - 50.0).abs() < 0.001, "centre {centre:?}");
+            let (old, _) = camera_after_fit([0.0, 0.0, 100.0, 50.0], canvas, canvas, 1.0);
+            assert!(
+                (centre[0] - old[0]).abs() > 5.0,
+                "the fit used the old bounds"
+            );
+        }
+    }
+
+    #[test]
+    fn a_fit_after_the_worker_is_done_is_immediate() {
+        use crate::refresh::Worker;
+        use crate::shell_state::{FitRequest, FrameState};
+
+        let mut frame = FrameState {
+            pending_fit: None,
+            bounds: [-50.0, 0.0, 0.0, 100.0],
+            ..FrameState::default()
+        };
+        let canvas = stage(900.0, 600.0);
+        let worker: Worker<u8> = Worker::default();
+        assert!(!worker.busy());
+        for request in [FitRequest::Stage, FitRequest::Window] {
+            assert!(
+                frame.request_fit(request, worker.busy()),
+                "{request:?} runs now when the worker is idle"
+            );
+            assert_eq!(frame.pending_fit, None, "{request:?} left a queued fit");
+            let (centre, _) = camera_after_fit(frame.bounds, canvas, canvas, 1.0);
+            assert!((centre[0] + 25.0).abs() < 0.001, "centre {centre:?}");
+            assert!((centre[1] - 50.0).abs() < 0.001, "centre {centre:?}");
+            assert_eq!(
+                frame.take_ready_fit(worker.busy(), frame.bounds, canvas),
+                None
+            );
+        }
     }
 }

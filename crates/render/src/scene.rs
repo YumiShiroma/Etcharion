@@ -635,8 +635,14 @@ fn push_flash(
         | ApertureShape::Unsupported => return,
     };
 
-    grow(bounds, x - half[0], y - half[1]);
-    grow(bounds, x + half[0], y + half[1]);
+    // The shader turns the box, so the bounds must turn with it: a 10×2 pad
+    // rotated by 90° reaches 1 mm in x and 5 mm in y, not 5 and 1. The outer
+    // rectangle of the rounded box has the same half extents as the box.
+    let cos = rotation.cos().abs();
+    let sin = rotation.sin().abs();
+    let extent = [half[0] * cos + half[1] * sin, half[0] * sin + half[1] * cos];
+    grow(bounds, x - extent[0], y - extent[1]);
+    grow(bounds, x + extent[0], y + extent[1]);
     out.push(ShapeInstance {
         centre: [x, y],
         half,

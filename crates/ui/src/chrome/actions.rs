@@ -287,7 +287,7 @@ impl Shell {
                 self.menus.show_dfm = false;
                 self.rebuild();
                 self.forget_stale_nets();
-                self.frame.needs_fit = true;
+                self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
                 // The panel is the document in front now, so an open report
                 // reads the array rather than the source it came from.
                 self.refresh_open_report();
