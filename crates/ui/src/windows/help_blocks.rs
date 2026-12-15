@@ -499,6 +499,17 @@ const FILES: Page = p(
             ],
             &[],
         ),
+        b(
+            "help-files-import-title",
+            "help-files-import-body",
+            &[
+                "help-files-import-step-1",
+                "help-files-import-step-2",
+                "help-files-import-step-3",
+                "help-files-import-step-4",
+            ],
+            &[],
+        ),
     ],
     &[],
     Some("help-files-check"),

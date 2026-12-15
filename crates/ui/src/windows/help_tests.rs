@@ -886,3 +886,74 @@ fn the_whole_text_fits_the_pane_at_620_and_at_the_minimum() {
         }
     }
 }
+
+#[test]
+fn the_guide_names_the_current_panel_and_import_behaviour() {
+    let guide = en();
+    let panel = topic_text(&guide, HelpTopic::Panel);
+    for phrase in [
+        "inner rails",
+        "columns",
+        "rows",
+        "cross",
+        "0 to 20 mm",
+        "panel_ring",
+        "cells",
+        "this one",
+        "rebuild panel",
+        "reset the panel?",
+        "own lower-left origin",
+    ] {
+        assert!(
+            panel.contains(phrase),
+            "the Panel page no longer says {phrase:?}"
+        );
+    }
+    assert!(
+        !panel.contains("bridge"),
+        "the Panel page mentions the removed Bridge tool"
+    );
+    let files = topic_text(&guide, HelpTopic::Files);
+    for phrase in [
+        "cp1251",
+        "`.szdrl`",
+        "`.pthrou`",
+        "gerber named drill",
+        "mask coverage",
+        "convex hull",
+        "circular apertures stay traces",
+    ] {
+        assert!(
+            files.contains(phrase),
+            "the Files page no longer says {phrase:?}"
+        );
+    }
+    let prefs = topic_text(&guide, HelpTopic::Prefs);
+    for phrase in [
+        "small` 0.8",
+        "large` 1.25",
+        "autosave",
+        "export defaults",
+        "draw to flash",
+        "recognise apertures",
+        "start hidden",
+    ] {
+        assert!(
+            prefs.contains(phrase),
+            "the Preferences page no longer says {phrase:?}"
+        );
+    }
+    let edit = topic_text(&guide, HelpTopic::Edit);
+    for phrase in ["draw to flash", "add flash", "add polygon"] {
+        assert!(
+            edit.contains(phrase),
+            "the Edit page no longer says {phrase:?}"
+        );
+    }
+    let origins = topic_text(&guide, HelpTopic::Origins);
+    assert!(origins.contains("own lower-left origin"));
+    assert!(origins.contains("closes the window"));
+    let limits = topic_text(&guide, HelpTopic::Limits);
+    assert!(limits.contains("nc mill"));
+    assert!(limits.contains("saved in the project as its own document"));
+}
