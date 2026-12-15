@@ -62,6 +62,7 @@ impl Shell {
         ) {
             // A click flips the gate and nothing else: the flags are the state.
             self.filter.kinds[index] = !self.filter.kinds[index];
+            self.drop_filtered_selection();
         }
         ui.horizontal_wrapped(|ui| {
             // The same chip the mode row and the units use: a filled chip means
@@ -265,21 +266,17 @@ impl Shell {
 
     /// Drops a selection the filter no longer allows.
     fn drop_filtered_selection(&mut self) {
-        let allows = |hit: &Hit| {
-            self.board.layers.get(hit.layer).is_some_and(|layer| {
-                let code = layer
-                    .objects
-                    .get(hit.object)
-                    .map_or(0, |object| object.aperture);
-                self.filter.allows_layer(hit.layer, layer.kind())
-                    && self.filter.allows_aperture(code)
-            })
-        };
-        if self.selection.is_some_and(|hit| !allows(&hit)) {
+        if self.selection.is_some_and(|hit| !self.hit_allowed(hit)) {
             self.selection = None;
         }
         let before = self.multi_selection.len();
-        self.multi_selection.retain(allows);
+        let kept: Vec<Hit> = self
+            .multi_selection
+            .iter()
+            .copied()
+            .filter(|hit| self.hit_allowed(*hit))
+            .collect();
+        self.multi_selection = kept;
         if self.selection.is_none() && before != self.multi_selection.len() {
             self.selection = self.multi_selection.first().copied();
         }
@@ -449,6 +446,7 @@ impl Shell {
         let stencil = self.mode == Mode::Stencil;
         let height = row_height(ui);
         let mut shown = 0usize;
+        let mut filter_changed = false;
         for (index, row) in self.layers.iter().enumerate() {
             if stencil && !row.on_stencil() {
                 continue;
@@ -467,6 +465,7 @@ impl Shell {
                         self.filter.layers.resize(index + 1, true);
                     }
                     self.filter.layers[index] = on;
+                    filter_changed = true;
                 }
                 let [r, g, b, _] = layer_colour(row.kind(), etcharion_model::LayerSide::None);
                 let (rect, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
@@ -504,6 +503,9 @@ impl Shell {
                     );
                 });
             });
+        }
+        if filter_changed {
+            self.drop_filtered_selection();
         }
         if shown == 0 && !needle.is_empty() {
             ui.weak(self.localizer.tr("panel-no-match"));
@@ -574,6 +576,7 @@ impl Shell {
         let height = row_height(ui);
         let (range, leading, trailing) = band(ui, sizes.len());
         ui.add_space(leading);
+        let mut filter_changed = false;
         for (id, count) in sizes.iter().enumerate().skip(range.start).take(range.len()) {
             striped_row(ui, height, id % 2 == 1, |ui| {
                 let mut on = self.filter.allows_net(Some(id as u32));
@@ -583,8 +586,12 @@ impl Shell {
                     } else {
                         self.filter.nets_off.insert(id as u32);
                     }
+                    filter_changed = true;
                 }
             });
+        }
+        if filter_changed {
+            self.drop_filtered_selection();
         }
         ui.add_space(trailing);
     }

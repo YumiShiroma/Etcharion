@@ -109,69 +109,12 @@ impl Shell {
             [0.0, 0.0]
         };
 
-        let mut hits = self.multi_selection.clone();
-        if let Some(hit) = self.selection
-            && !hits.contains(&hit)
-        {
-            hits.push(hit);
-        }
-        // Thousands of individual frames are noise and a large upload; past a
-        // limit one frame around the whole set tells the same story for less.
-        const MAX_OUTLINES: usize = 2_000;
-        if hits.len() > MAX_OUTLINES {
-            let mut min = [f32::MAX; 2];
-            let mut max = [f32::MIN; 2];
-            for hit in &hits {
-                let Some(layer) = self.board.layers.get(hit.layer) else {
-                    continue;
-                };
-                let Some(object) = layer.objects.get(hit.object) else {
-                    continue;
-                };
-                let Some(bounds) = layer.object_bounds_geometry(object) else {
-                    continue;
-                };
-                let low = [
-                    bounds.min().x.get() as f32 / 1_000_000.0,
-                    bounds.min().y.get() as f32 / 1_000_000.0,
-                ];
-                let high = [
-                    bounds.max().x.get() as f32 / 1_000_000.0,
-                    bounds.max().y.get() as f32 / 1_000_000.0,
-                ];
-                min[0] = min[0].min(low[0]);
-                min[1] = min[1].min(low[1]);
-                max[0] = max[0].max(high[0]);
-                max[1] = max[1].max(high[1]);
-            }
-            if min[0] <= max[0] {
-                min[0] += shift[0];
-                min[1] += shift[1];
-                max[0] += shift[0];
-                max[1] += shift[1];
-                lines.push(([min[0], min[1]], [max[0], min[1]]));
-                lines.push(([max[0], min[1]], [max[0], max[1]]));
-                lines.push(([max[0], max[1]], [min[0], max[1]]));
-                lines.push(([min[0], max[1]], [min[0], min[1]]));
-            }
-        } else {
-            for hit in hits {
-                let Some(layer) = self.board.layers.get(hit.layer) else {
-                    continue;
-                };
-                let Some(object) = layer.objects.get(hit.object) else {
-                    continue;
-                };
-                let offset = if self.cursor.move_from.is_some() {
-                    shift
-                } else {
-                    [0.0, 0.0]
-                };
-                lines.extend(crate::object_marks::outline::segments(
-                    layer, object, offset,
-                ));
-            }
-        }
+        let hits = self.selected_hits();
+        lines.extend(crate::object_marks::outline::selection_segments(
+            &self.board,
+            &hits,
+            shift,
+        ));
 
         // The measurement reads as a dashed line: from the first point to the
         // pointer while the pair is open, and between the two once it is placed.

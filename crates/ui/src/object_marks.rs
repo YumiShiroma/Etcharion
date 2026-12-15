@@ -381,7 +381,7 @@ pub(crate) fn highlight_shapes(
     colour: egui::Color32,
 ) -> Vec<egui::Shape> {
     let mut shapes = Vec::new();
-    for hit in hits.iter().take(MAX_MARKS) {
+    for hit in hits {
         let Some(layer) = board.layers.get(hit.layer) else {
             continue;
         };
@@ -783,6 +783,40 @@ mod tests {
             egui::Color32::YELLOW,
         );
         assert!(!shapes.is_empty(), "a clicked object paints at a fit zoom");
+    }
+
+    #[test]
+    fn a_large_selection_is_highlighted_object_by_object_past_the_finding_cap() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        const COUNT: usize = MAX_MARKS + 6;
+        for index in 0..COUNT {
+            let y = index as f64 * 0.01;
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(20_000),
+                &[point(0.0, y), point(0.5, y)],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let hits = (0..COUNT)
+            .map(|object| Hit { layer: 0, object })
+            .collect::<Vec<_>>();
+        let view = View::new(
+            etcharion_render::Camera {
+                centre: [0.0, 0.0],
+                scale: 40.0,
+            },
+            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0)),
+            1.0,
+        );
+        let shapes = highlight_shapes(&board, &hits, &view, egui::Color32::YELLOW);
+        assert!(
+            shapes.len() >= COUNT * 2,
+            "every selected object keeps its outline and tint, not only {MAX_MARKS}"
+        );
     }
 
     #[test]

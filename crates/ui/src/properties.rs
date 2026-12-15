@@ -14,24 +14,33 @@ impl Shell {
         Picks::from_selection(self.selection, self.multi_selection.clone())
     }
 
+    /// Whether a hit still passes the layer, aperture and net filters.
+    ///
+    /// The selection and its highlight read this one answer, so filtering an
+    /// aperture, layer type, layer row or net removes the same objects from
+    /// commands and from what is drawn.
+    pub(crate) fn hit_allowed(&self, hit: Hit) -> bool {
+        self.board.layers.get(hit.layer).is_some_and(|layer| {
+            let code = layer
+                .objects
+                .get(hit.object)
+                .map_or(0, |object| object.aperture);
+            self.filter.allows_layer(hit.layer, layer.kind())
+                && self.filter.allows_aperture(code)
+                && self
+                    .filter
+                    .allows_net(self.net_cache.net_of(hit.layer, hit.object))
+        })
+    }
+
     /// Every selected object as `(layer, object)`, primary first.
     ///
     /// Multi-selection can span layers, so commands that move geometry take the
     /// list rather than a single layer.
     pub(crate) fn selection_list(&self) -> Vec<(usize, usize)> {
-        self.picks()
-            .targets()
+        self.selected_hits()
             .into_iter()
-            .filter(|(layer_index, object)| {
-                self.board.layers.get(*layer_index).is_some_and(|layer| {
-                    let code = layer.objects.get(*object).map_or(0, |item| item.aperture);
-                    self.filter.allows_layer(*layer_index, layer.kind())
-                        && self.filter.allows_aperture(code)
-                        && self
-                            .filter
-                            .allows_net(self.net_cache.net_of(*layer_index, *object))
-                })
-            })
+            .map(|hit| (hit.layer, hit.object))
             .collect()
     }
 

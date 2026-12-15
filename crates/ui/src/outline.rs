@@ -11,7 +11,8 @@
 //! the pair draws as a dot at the end of the pad, which reads as a dotted
 //! remnant of an outline that is not there.
 
-use etcharion_model::{GraphicObject, Layer, ObjectKind, Point};
+use etcharion_model::{Board, GraphicObject, Layer, ObjectKind, Point};
+use etcharion_render::Hit;
 
 /// Whether a ring is stroked back to its first point.
 ///
@@ -27,10 +28,12 @@ pub(crate) fn closed(kind: ObjectKind) -> bool {
 /// position. An empty ring is dropped; a single point is kept because a trace
 /// can be a dot, which the mark draws as one.
 pub(crate) fn rings(layer: &Layer, object: &GraphicObject) -> Vec<Vec<[f32; 2]>> {
-    layer
-        .object_rings(object)
+    let outer = layer.object_rings(object);
+    outer
         .iter()
-        .filter_map(|ring| clean(ring))
+        .map(Vec::as_slice)
+        .chain(layer.object_holes(object))
+        .filter_map(clean)
         .collect()
 }
 
@@ -51,6 +54,28 @@ fn clean(ring: &[Point]) -> Option<Vec<[f32; 2]>> {
             .map(|point| [point.x.to_mm() as f32, point.y.to_mm() as f32])
             .collect()
     })
+}
+
+/// The outline segments of every selected object, moved by `shift`.
+///
+/// Every hit is outlined by its own geometry; there is no size at which the
+/// selection collapses to one box around the set.
+pub(crate) fn selection_segments(
+    board: &Board,
+    hits: &[Hit],
+    shift: [f32; 2],
+) -> Vec<([f32; 2], [f32; 2])> {
+    let mut lines = Vec::new();
+    for hit in hits {
+        let Some(layer) = board.layers.get(hit.layer) else {
+            continue;
+        };
+        let Some(object) = layer.objects.get(hit.object) else {
+            continue;
+        };
+        lines.extend(segments(layer, object, shift));
+    }
+    lines
 }
 
 /// The outline of one object as line segments, moved by `shift`.
@@ -226,6 +251,177 @@ mod tests {
             rings(&board.layers[0], &board.layers[0].objects[0]).len(),
             quads.len(),
             "every quad of the ring is kept"
+        );
+    }
+
+    #[test]
+    fn every_supported_flash_shape_outlines_its_contour() {
+        let shapes = [
+            ApertureShape::Rectangle {
+                width: Nm::new(4_000_000),
+                height: Nm::new(2_000_000),
+                rotation: Deg::new(90.0),
+                corner: etcharion_model::CornerStyle::Square,
+                mirror: etcharion_model::Mirror::None,
+                corner_size: Nm::ZERO,
+            },
+            ApertureShape::Rectangle {
+                width: Nm::new(4_000_000),
+                height: Nm::new(2_000_000),
+                rotation: Deg::new(30.0),
+                corner: etcharion_model::CornerStyle::Chamfer,
+                mirror: etcharion_model::Mirror::X,
+                corner_size: Nm::new(300_000),
+            },
+            ApertureShape::RoundedRectangle {
+                width: Nm::new(4_000_000),
+                height: Nm::new(2_000_000),
+                radius: Nm::new(300_000),
+                rotation: Deg::new(30.0),
+            },
+            ApertureShape::Obround {
+                width: Nm::new(4_000_000),
+                height: Nm::new(2_000_000),
+                rotation: Deg::new(45.0),
+            },
+            ApertureShape::Polygon {
+                diameter: Nm::new(3_000_000),
+                vertices: 5,
+                rotation: Deg::new(15.0),
+            },
+            ApertureShape::Outline {
+                points: vec![
+                    point(-1.0, -1.0),
+                    point(2.0, -1.0),
+                    point(2.0, 1.0),
+                    point(-1.0, 1.0),
+                ],
+            },
+            ApertureShape::Macro {
+                shapes: vec![
+                    etcharion_model::MacroShape::Circle {
+                        centre: point(0.0, 1.0),
+                        diameter: Nm::new(1_000_000),
+                    },
+                    etcharion_model::MacroShape::Rectangle {
+                        centre: point(1.0, 0.0),
+                        width: Nm::new(2_000_000),
+                        height: Nm::new(1_000_000),
+                        rotation: Deg::new(20.0),
+                    },
+                    etcharion_model::MacroShape::Polygon {
+                        points: vec![point(-1.0, 0.0), point(0.0, 1.0), point(0.0, -1.0)],
+                    },
+                ],
+            },
+            ApertureShape::Donut {
+                width: Nm::new(3_000_000),
+                height: Nm::new(3_000_000),
+                thickness: Nm::new(500_000),
+                rotation: Deg::new(20.0),
+            },
+            ApertureShape::Thermal {
+                outer: Nm::new(3_000_000),
+                inner: Nm::new(2_000_000),
+                spokes: 4,
+                spoke_angle: Deg::new(45.0),
+                gap: Nm::new(200_000),
+                rotation: Deg::new(20.0),
+            },
+            ApertureShape::DPack {
+                width: Nm::new(600_000),
+                height: Nm::new(800_000),
+                gap_x: Nm::new(200_000),
+                gap_y: Nm::new(200_000),
+                columns: 2,
+                rows: 2,
+                corner: Nm::new(100_000),
+                rotation: Deg::new(30.0),
+            },
+            ApertureShape::HomePlate {
+                width: Nm::new(3_000_000),
+                height: Nm::new(2_000_000),
+                cut: Nm::new(500_000),
+                corner_radius: Nm::ZERO,
+                rotation: Deg::new(20.0),
+                variant: etcharion_model::HomePlateVariant::Plain,
+            },
+        ];
+        for shape in shapes {
+            let board = flash_board(shape.clone());
+            let lines = segments(&board.layers[0], &board.layers[0].objects[0], [0.0, 0.0]);
+            assert!(!lines.is_empty(), "{shape:?} has no selection outline");
+            on_contour(&lines, &shape);
+            no_zero_length(&lines);
+        }
+        let unsupported = flash_board(ApertureShape::Unsupported);
+        assert!(
+            segments(
+                &unsupported.layers[0],
+                &unsupported.layers[0].objects[0],
+                [0.0, 0.0]
+            )
+            .is_empty(),
+            "an unsupported aperture has no contour geometry to outline"
+        );
+    }
+
+    #[test]
+    fn a_region_with_a_hole_outlines_both_rings() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        let outer = [
+            point(0.0, 0.0),
+            point(4.0, 0.0),
+            point(4.0, 4.0),
+            point(0.0, 4.0),
+        ];
+        let hole = [
+            point(1.0, 1.0),
+            point(3.0, 1.0),
+            point(3.0, 3.0),
+            point(1.0, 3.0),
+        ];
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &outer, &[&hole]);
+        let lines = segments(&layer, &layer.objects[0], [0.0, 0.0]);
+        assert_eq!(lines.len(), 8, "four outer edges and four hole edges");
+        assert!(
+            lines.contains(&([1.0, 1.0], [3.0, 1.0])),
+            "the hole ring is outlined too"
+        );
+        assert_eq!(rings(&layer, &layer.objects[0]).len(), 2);
+    }
+
+    #[test]
+    fn more_than_two_thousand_selected_objects_keep_their_own_outlines() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        const COUNT: usize = 2_100;
+        for index in 0..COUNT {
+            let x = index as f64 * 0.01;
+            layer.add_object(
+                ObjectKind::Trace,
+                0,
+                Nm::new(100_000),
+                &[point(x, 0.0), point(x, 0.5)],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let hits = (0..COUNT)
+            .map(|object| etcharion_render::Hit { layer: 0, object })
+            .collect::<Vec<_>>();
+        let lines = selection_segments(&board, &hits, [0.0, 0.0]);
+        assert_eq!(lines.len(), COUNT, "one segment per selected trace");
+        assert!(
+            lines.len() > 4,
+            "the selection did not collapse to one bounding box"
+        );
+        assert_eq!(lines[0], ([0.0, 0.0], [0.0, 0.5]));
+        let last_x = (COUNT - 1) as f32 * 0.01;
+        assert_eq!(
+            lines[COUNT - 1],
+            ([last_x, 0.0], [last_x, 0.5]),
+            "the last object keeps its own outline"
         );
     }
 

@@ -366,7 +366,11 @@ impl Shell {
 
     /// The current selection, primary first and without duplicates.
     pub(crate) fn selected_hits(&self) -> Vec<Hit> {
-        self.picks().hits()
+        self.picks()
+            .hits()
+            .into_iter()
+            .filter(|hit| self.hit_allowed(*hit))
+            .collect()
     }
 
     /// Findings that pass the checklist's filter and search, in report order.

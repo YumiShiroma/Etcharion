@@ -101,6 +101,52 @@ pub(crate) fn additive(ctx: &egui::Context) -> bool {
     })
 }
 
+/// The objects the Apertures tab's Select checked button collects.
+///
+/// Every checked D-code selects the objects carrying it. When every D-code is
+/// checked, objects without an aperture (regions, pours and other zero-code
+/// geometry) are selected too: the tab has no row for them, so leaving them out
+/// made a full selection look partial. With some codes unchecked those objects
+/// are skipped and the flag reports it, so the caller can say so.
+pub(crate) fn aperture_selection_hits(
+    board: &etcharion_model::Board,
+    visible: &[bool],
+    filter: &crate::SelectionFilter,
+    net_of: impl Fn(usize, usize) -> Option<u32>,
+) -> (Vec<Hit>, bool) {
+    let every_code_checked = filter.apertures_off.is_empty();
+    let mut hits = Vec::new();
+    let mut skipped_without_code = false;
+    for (layer_index, layer) in board.layers.iter().enumerate() {
+        if !visible.get(layer_index).copied().unwrap_or(true)
+            || !filter.allows_layer(layer_index, layer.kind())
+        {
+            continue;
+        }
+        for (object_index, object) in layer.objects.iter().enumerate() {
+            if !filter.allows_net(net_of(layer_index, object_index)) {
+                continue;
+            }
+            if object.aperture == 0 {
+                if every_code_checked {
+                    hits.push(Hit {
+                        layer: layer_index,
+                        object: object_index,
+                    });
+                } else {
+                    skipped_without_code = true;
+                }
+            } else if filter.allows_aperture(object.aperture) {
+                hits.push(Hit {
+                    layer: layer_index,
+                    object: object_index,
+                });
+            }
+        }
+    }
+    (hits, skipped_without_code)
+}
+
 impl Shell {
     /// Sets the space origin when the Coords panel asked for one.
     fn place_origin(&mut self, world: [f32; 2]) -> bool {
@@ -406,35 +452,26 @@ impl Shell {
 
     /// Selects every object whose aperture is enabled in the selection filter.
     ///
-    /// Regions and zero-code objects are left out: the Apertures tab lists
-    /// D-codes, and "checked" only means a code that appears there.
+    /// With every aperture checked, objects without a D-code are included;
+    /// when only some codes are checked they are skipped and the status line
+    /// says so.
     pub(crate) fn select_checked_apertures(&mut self) {
         let visible = self.visible_flags();
-        let mut hits = Vec::new();
-        for (index, layer) in self.board.layers.iter().enumerate() {
-            if !visible.get(index).copied().unwrap_or(true)
-                || !self.filter.allows_layer(index, layer.kind())
-            {
-                continue;
-            }
-            for (object_index, object) in layer.objects.iter().enumerate() {
-                if object.aperture != 0
-                    && self.filter.allows_aperture(object.aperture)
-                    && self
-                        .filter
-                        .allows_net(self.net_cache.net_of(index, object_index))
-                {
-                    hits.push(Hit {
-                        layer: index,
-                        object: object_index,
-                    });
-                }
-            }
-        }
+        let (mut hits, skipped_without_code) =
+            aperture_selection_hits(&self.board, &visible, &self.filter, |layer, object| {
+                self.net_cache.net_of(layer, object)
+            });
         hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
         self.pick_cycle = PickCycle::default();
         self.selection = hits.first().copied();
+        let count = hits.len();
         self.multi_selection = hits;
+        if skipped_without_code {
+            self.saved = Some(self.localizer.tr_args(
+                "tab-select-apertures-partial",
+                &[("count", count.to_string())],
+            ));
+        }
         self.refresh_overlay();
     }
 
@@ -655,305 +692,5 @@ fn point_in_ring(points: &[etcharion_model::Point], x: i64, y: i64) -> bool {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::commands::Picks;
-    use etcharion_model::LayerSide;
-
-    #[test]
-    fn a_pick_set_grows_across_the_board_and_drops_on_a_second_click() {
-        let first = Hit {
-            layer: 0,
-            object: 1,
-        };
-        let second = Hit {
-            layer: 3,
-            object: 7,
-        };
-        let mut primary = None;
-        let mut multi = Vec::new();
-
-        toggle_hit(&mut primary, &mut multi, first);
-        assert_eq!(primary, Some(first), "the first pick becomes the primary");
-        assert!(multi.is_empty());
-
-        toggle_hit(&mut primary, &mut multi, second);
-        assert_eq!(primary, Some(second));
-        assert_eq!(multi, vec![first], "a pick in another place joins the set");
-
-        toggle_hit(&mut primary, &mut multi, second);
-        assert_eq!(primary, Some(first), "a second click takes it back out");
-        assert!(multi.is_empty());
-
-        toggle_hit(&mut primary, &mut multi, first);
-        assert_eq!(primary, None);
-        assert!(multi.is_empty(), "an empty set has no primary");
-    }
-
-    /// A layer with one object, for the band tests.
-    fn one(kind: ObjectKind, points: &[(f64, f64)]) -> etcharion_model::Layer {
-        let mut layer = etcharion_model::Layer::new(
-            "F.Cu",
-            etcharion_model::LayerKind::Copper,
-            etcharion_model::LayerSide::Top,
-        );
-        let points: Vec<etcharion_model::Point> = points
-            .iter()
-            .map(|(x, y)| {
-                etcharion_model::Point::new(
-                    etcharion_model::Nm::new((x * 1e6) as i64),
-                    etcharion_model::Nm::new((y * 1e6) as i64),
-                )
-            })
-            .collect();
-        layer.add_object(kind, 0, etcharion_model::Nm::new(100_000), &points, &[]);
-        layer
-    }
-
-    /// A band in millimetres as the nanometre tuple the selection uses.
-    fn band(x0: f64, y0: f64, x1: f64, y1: f64) -> (i64, i64, i64, i64) {
-        (
-            (x0 * 1e6) as i64,
-            (y0 * 1e6) as i64,
-            (x1 * 1e6) as i64,
-            (y1 * 1e6) as i64,
-        )
-    }
-
-    #[test]
-    fn a_band_ignores_a_trace_it_does_not_touch() {
-        // The box of this diagonal covers the band, the line does not: the old
-        // bounding-box test caught it.
-        let layer = one(ObjectKind::Trace, &[(0.0, 0.0), (10.0, 10.0)]);
-        let object = &layer.objects[0];
-        assert!(
-            !object_meets_band(&layer, object, band(4.0, 0.0, 6.0, 1.0)),
-            "a trace beside the band stays out"
-        );
-        assert!(
-            object_meets_band(&layer, object, band(4.0, 4.0, 6.0, 6.0)),
-            "a band the line crosses takes it"
-        );
-    }
-
-    #[test]
-    fn a_band_takes_a_trace_that_crosses_it() {
-        let layer = one(ObjectKind::Trace, &[(4.0, -1.0), (4.0, 2.0)]);
-        assert!(object_meets_band(
-            &layer,
-            &layer.objects[0],
-            band(4.0, 0.0, 6.0, 1.0)
-        ));
-    }
-
-    #[test]
-    fn a_region_that_surrounds_the_band_is_taken() {
-        let layer = one(
-            ObjectKind::Region,
-            &[(0.0, 0.0), (10.0, 0.0), (10.0, 10.0), (0.0, 10.0)],
-        );
-        assert!(object_meets_band(
-            &layer,
-            &layer.objects[0],
-            band(4.0, 4.0, 6.0, 6.0)
-        ));
-        assert!(!object_meets_band(
-            &layer,
-            &layer.objects[0],
-            band(20.0, 20.0, 22.0, 22.0)
-        ));
-    }
-
-    #[test]
-    fn a_band_ignores_an_object_outside_it() {
-        let layer = one(ObjectKind::Trace, &[(20.0, 20.0), (22.0, 22.0)]);
-        assert!(!object_meets_band(
-            &layer,
-            &layer.objects[0],
-            band(4.0, 0.0, 6.0, 1.0)
-        ));
-    }
-
-    #[test]
-    fn a_switched_off_aperture_is_out_of_reach() {
-        let mut filter = crate::SelectionFilter::default();
-        assert!(filter.allows_aperture(167));
-        filter.apertures_off.insert(167);
-        assert!(!filter.allows_aperture(167));
-        assert!(filter.allows_aperture(168));
-        assert!(filter.allows_aperture(0), "regions stay reachable");
-    }
-
-    fn boxed(layer: usize, object: usize, kind: ObjectKind) -> BoxHit {
-        BoxHit {
-            hit: Hit { layer, object },
-            kind,
-            layer: commands::LayerClass {
-                kind: LayerKind::Copper,
-                side: LayerSide::Top,
-            },
-        }
-    }
-
-    fn boxed_on(
-        layer: usize,
-        object: usize,
-        kind: ObjectKind,
-        kind_of_layer: LayerKind,
-        side: LayerSide,
-    ) -> BoxHit {
-        BoxHit {
-            hit: Hit { layer, object },
-            kind,
-            layer: commands::LayerClass {
-                kind: kind_of_layer,
-                side,
-            },
-        }
-    }
-
-    fn count(primary: Option<Hit>, multi: Vec<Hit>) -> usize {
-        Picks::from_selection(primary, multi).count()
-    }
-
-    #[test]
-    fn a_box_with_delete_armed_collects_every_kind_it_caught() {
-        let found = vec![
-            boxed(0, 0, ObjectKind::Trace),
-            boxed(0, 1, ObjectKind::Trace),
-            boxed(1, 0, ObjectKind::Polygon),
-        ];
-        let (mut primary, mut multi) = (None, Vec::new());
-        let added = apply_boxed(
-            &mut primary,
-            &mut multi,
-            found,
-            Some(Pending::Delete),
-            false,
-        );
-        assert_eq!(added, 3, "the box put all three in the command's set");
-        let picks = Picks::from_selection(primary, multi);
-        assert_eq!(picks.count(), 3);
-        assert!(
-            picks.targets().contains(&(1, 0)),
-            "the polygon on the other layer is a mark too"
-        );
-    }
-
-    #[test]
-    fn a_box_with_the_object_trim_armed_takes_only_what_it_can_cut() {
-        let found = vec![
-            boxed(0, 0, ObjectKind::Flash),
-            boxed(0, 1, ObjectKind::Trace),
-            boxed(1, 0, ObjectKind::Polygon),
-        ];
-        let (mut primary, mut multi) = (None, Vec::new());
-        let added = apply_boxed(
-            &mut primary,
-            &mut multi,
-            found,
-            Some(Pending::Trim(TrimMode::Object)),
-            false,
-        );
-        assert_eq!(added, 1);
-        assert_eq!(
-            primary,
-            Some(Hit {
-                layer: 0,
-                object: 1
-            })
-        );
-        assert!(multi.is_empty(), "the pad and the polygon were passed over");
-    }
-
-    #[test]
-    fn a_box_armed_for_the_stencil_aperture_takes_only_outer_copper_flashes() {
-        let found = vec![
-            boxed_on(0, 0, ObjectKind::Flash, LayerKind::Copper, LayerSide::Top),
-            boxed_on(
-                1,
-                0,
-                ObjectKind::Flash,
-                LayerKind::Copper,
-                LayerSide::Bottom,
-            ),
-            boxed_on(2, 0, ObjectKind::Flash, LayerKind::Copper, LayerSide::Inner),
-            boxed_on(3, 0, ObjectKind::Flash, LayerKind::Paste, LayerSide::Top),
-            boxed_on(4, 0, ObjectKind::Trace, LayerKind::Copper, LayerSide::Top),
-        ];
-        let (mut primary, mut multi) = (None, Vec::new());
-        let added = apply_boxed(
-            &mut primary,
-            &mut multi,
-            found,
-            Some(Pending::StencilAperture),
-            false,
-        );
-        assert_eq!(added, 2, "only the two outer pads joined the set");
-        let picks = Picks::from_selection(primary, multi);
-        assert_eq!(picks.count(), 2);
-        assert!(picks.targets().contains(&(0, 0)));
-        assert!(picks.targets().contains(&(1, 0)));
-    }
-
-    #[test]
-    fn a_box_that_catches_nothing_keeps_the_command_set() {
-        let marked = Hit {
-            layer: 2,
-            object: 5,
-        };
-        let (mut primary, mut multi) = (Some(marked), Vec::new());
-        let added = apply_boxed(
-            &mut primary,
-            &mut multi,
-            Vec::<BoxHit>::new(),
-            Some(Pending::Delete),
-            false,
-        );
-        assert_eq!(added, 0);
-        assert_eq!(primary, Some(marked));
-        assert!(multi.is_empty());
-    }
-
-    #[test]
-    fn a_second_box_joins_the_command_set_without_doubling() {
-        let first = boxed(0, 0, ObjectKind::Trace);
-        let (mut primary, mut multi) = (None, Vec::new());
-        apply_boxed(
-            &mut primary,
-            &mut multi,
-            vec![first],
-            Some(Pending::Delete),
-            false,
-        );
-        let added = apply_boxed(
-            &mut primary,
-            &mut multi,
-            vec![first, boxed(0, 1, ObjectKind::Trace)],
-            Some(Pending::Delete),
-            false,
-        );
-        assert_eq!(added, 1, "the object already in the set is not added twice");
-        assert_eq!(count(primary, multi), 2);
-    }
-
-    #[test]
-    fn a_box_without_a_command_still_replaces_the_selection() {
-        let found = vec![
-            boxed(0, 0, ObjectKind::Trace),
-            boxed(0, 1, ObjectKind::Trace),
-            boxed(1, 0, ObjectKind::Polygon),
-        ];
-        let (mut primary, mut multi) = (None, Vec::new());
-        let added = apply_boxed(&mut primary, &mut multi, found, None, false);
-        assert_eq!(added, 3);
-        assert_eq!(
-            primary,
-            Some(Hit {
-                layer: 0,
-                object: 0
-            })
-        );
-        assert_eq!(multi.len(), 3, "a plain box keeps the whole area");
-    }
-}
+#[path = "picking_tests.rs"]
+mod tests;
