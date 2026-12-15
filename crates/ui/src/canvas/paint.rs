@@ -74,10 +74,11 @@ impl Shell {
             ui,
             ..
         } = self;
+        let active_layer = self.active_layer;
         let (anchors, set) = label_cache.anchors(
             board,
             &visible,
-            hidden,
+            (hidden, active_layer),
             etcharion_render::Camera { centre, scale },
             self.frame.viewport,
             |min, max| {
@@ -86,8 +87,8 @@ impl Shell {
                     index,
                     &visible,
                     &ui.drill.hidden,
-                    min,
-                    max,
+                    active_layer,
+                    (min, max),
                     crate::label_cache::LabelSize {
                         pixels_per_mm: scale,
                         pixels_per_point: self.editors.ppp,

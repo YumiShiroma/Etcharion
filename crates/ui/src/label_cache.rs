@@ -55,26 +55,28 @@ pub(crate) struct LabelSize {
 /// The D-code anchors inside a world box, one per pad, in a stable order.
 ///
 /// A mask opening, a paste pad and the copper pad under them sit on the same
-/// centre with three different D-codes. Copper is the pad the technician reads,
-/// so it wins the position; the rest of the tie-break keeps the result stable
-/// from frame to frame. Two labels closer than a glyph box read as one smear, so
-/// a spot takes one label and its neighbours give way — the threshold is in
-/// world millimetres, which is a screen distance scaled by the zoom.
+/// centre with three different D-codes. The active layer wins the position so a
+/// technician working on paste reads paste codes rather than the copper code
+/// hidden under them; copper wins next, and the rest of the tie-break keeps the
+/// result stable from frame to frame. Two labels closer than a glyph box read as
+/// one smear, so a spot takes one label and its neighbours give way — the
+/// threshold is in world millimetres, which is a screen distance scaled by the
+/// zoom.
 pub(crate) fn collect_anchors(
     board: &etcharion_model::Board,
     index: &etcharion_render::PickIndex,
     visible: &[bool],
     hidden: &std::collections::BTreeMap<String, std::collections::BTreeSet<u32>>,
-    min: Point,
-    max: Point,
+    active_layer: Option<usize>,
+    bounds: (Point, Point),
     size: LabelSize,
 ) -> Vec<LabelAnchor> {
     let scale = size.pixels_per_mm.max(0.000_1);
     let pixels_per_point = size.pixels_per_point;
     let mut hits = index.query(
         board,
-        min,
-        max,
+        bounds.0,
+        bounds.1,
         visible,
         Some(ObjectKind::Flash),
         // No cap here: the spacing rule below is what bounds the buffer, and a
@@ -85,6 +87,7 @@ pub(crate) fn collect_anchors(
     hits.sort_by_key(|hit| {
         let layer = &board.layers[hit.layer];
         (
+            Some(hit.layer) != active_layer,
             layer.kind() != LayerKind::Copper,
             layer.ty.render_rank(),
             layer.objects[hit.object].aperture,
@@ -219,6 +222,8 @@ struct Key {
     visible: Vec<bool>,
     /// Fingerprint of the drill dock's hidden tools.
     hidden: u64,
+    /// Layer whose codes own their positions first.
+    active: Option<usize>,
     /// The camera scale, as bits, because the glyph box depends on it.
     scale: u32,
     /// The snapped query box, in nanometres.
@@ -247,7 +252,7 @@ impl LabelCache {
         &mut self,
         board: &SharedBoard,
         visible: &[bool],
-        hidden: u64,
+        focus: (u64, Option<usize>),
         camera: etcharion_render::Camera,
         viewport: [f32; 2],
         build: impl FnOnce(Point, Point) -> Vec<LabelAnchor>,
@@ -257,7 +262,8 @@ impl LabelCache {
             identity: board.identity(),
             revision: board.revision(),
             visible: visible.to_vec(),
-            hidden,
+            hidden: focus.0,
+            active: focus.1,
             scale: camera.scale.to_bits(),
             min: (min.x.get(), min.y.get()),
             max: (max.x.get(), max.y.get()),
@@ -403,10 +409,17 @@ mod tests {
         // starts in the middle of one so it has 4 mm of room on each side.
         for step in 0..8 {
             let centre = [4.0 + step as f32 * 0.1, 4.0];
-            cache.anchors(&board, &visible, 0, cam(centre, SCALE), VIEW, |_, _| {
-                built += 1;
-                vec![anchor(1.0)]
-            });
+            cache.anchors(
+                &board,
+                &visible,
+                (0, None),
+                cam(centre, SCALE),
+                VIEW,
+                |_, _| {
+                    built += 1;
+                    vec![anchor(1.0)]
+                },
+            );
         }
         assert_eq!(cache.builds, 1, "one query for a pan inside one cell");
         assert_eq!(built, 1);
@@ -417,14 +430,19 @@ mod tests {
         let board = board();
         let visible = [true];
         let mut cache = LabelCache::default();
-        cache.anchors(&board, &visible, 0, cam([0.0, 0.0], SCALE), VIEW, |_, _| {
-            vec![anchor(0.0)]
-        });
+        cache.anchors(
+            &board,
+            &visible,
+            (0, None),
+            cam([0.0, 0.0], SCALE),
+            VIEW,
+            |_, _| vec![anchor(0.0)],
+        );
         // A cell is 1280 × 0.25 / 40 = 8 mm; 20 mm is more than two of them.
         cache.anchors(
             &board,
             &visible,
-            0,
+            (0, None),
             cam([20.0, 0.0], SCALE),
             VIEW,
             |_, _| vec![anchor(20.0)],
@@ -442,9 +460,14 @@ mod tests {
         assert!(covers(min, max, [15.9, 8.9]), "the corner of the view");
         assert!(covers(min, max, [16.0 + 7.9, 0.0]), "a label past the edge");
         assert!(covers(min, max, [-7.9, -8.0]), "and on the other side");
-        cache.anchors(&board, &visible, 0, cam([0.0, 0.0], SCALE), VIEW, |_, _| {
-            Vec::new()
-        });
+        cache.anchors(
+            &board,
+            &visible,
+            (0, None),
+            cam([0.0, 0.0], SCALE),
+            VIEW,
+            |_, _| Vec::new(),
+        );
     }
 
     #[test]
@@ -457,7 +480,7 @@ mod tests {
                 cache.anchors(
                     board,
                     visible,
-                    hidden,
+                    (hidden, None),
                     cam([0.0, 0.0], scale),
                     VIEW,
                     |_, _| vec![anchor(0.0)],
@@ -483,6 +506,62 @@ mod tests {
         board.layers.clear();
         view(&mut cache, &board, &[false], SCALE * 2.0, 7);
         assert_eq!(cache.builds, 5, "an edit changes the flashes");
+    }
+
+    #[test]
+    fn the_active_layer_wins_the_label_at_a_stacked_pad() {
+        use etcharion_model::{Aperture, ApertureShape, ObjectKind};
+        let mut copper = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        copper.apertures.insert(
+            26,
+            Aperture {
+                code: 26,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(400_000),
+                },
+            },
+        );
+        copper.add_object(ObjectKind::Flash, 26, Nm::ZERO, &[Point::ORIGIN], &[]);
+        let mut paste = Layer::new("F.Paste", LayerKind::Paste, LayerSide::Top);
+        paste.apertures.insert(
+            30,
+            Aperture {
+                code: 30,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(300_000),
+                },
+            },
+        );
+        paste.add_object(ObjectKind::Flash, 30, Nm::ZERO, &[Point::ORIGIN], &[]);
+        let mut board = Board::new();
+        board.push(copper);
+        board.push(paste);
+        let index = etcharion_render::PickIndex::build(&board);
+        let visible = [true, true];
+        let hidden = std::collections::BTreeMap::new();
+        let labels_at = |active_layer| {
+            collect_anchors(
+                &board,
+                &index,
+                &visible,
+                &hidden,
+                active_layer,
+                (
+                    Point::new(Nm::new(-1_000_000), Nm::new(-1_000_000)),
+                    Point::new(Nm::new(1_000_000), Nm::new(1_000_000)),
+                ),
+                LabelSize {
+                    pixels_per_mm: SCALE,
+                    pixels_per_point: 1.0,
+                },
+            )
+            .iter()
+            .map(|anchor| anchor.code)
+            .collect::<Vec<_>>()
+        };
+        assert_eq!(labels_at(None), vec![26], "copper wins by default");
+        assert_eq!(labels_at(Some(1)), vec![30], "the active paste layer wins");
+        assert_eq!(labels_at(Some(0)), vec![26], "the active copper layer wins");
     }
 
     /// A dense pad field: one copper flash every half millimetre.
@@ -544,8 +623,8 @@ mod tests {
                 &index,
                 &visible,
                 &hidden,
-                min,
-                max,
+                None,
+                (min, max),
                 LabelSize {
                     pixels_per_mm: SCALE,
                     pixels_per_point: 1.0,
@@ -575,7 +654,7 @@ mod tests {
             let (anchors, set) = cache.anchors(
                 &board,
                 &visible,
-                drill_hidden_key(&hidden),
+                (drill_hidden_key(&hidden), None),
                 cam(camera(step), SCALE),
                 VIEW,
                 |min, max| {
@@ -584,8 +663,8 @@ mod tests {
                         &index,
                         &visible,
                         &hidden,
-                        min,
-                        max,
+                        None,
+                        (min, max),
                         LabelSize {
                             pixels_per_mm: SCALE,
                             pixels_per_point: 1.0,
@@ -625,13 +704,23 @@ mod tests {
         let visible = [true];
         let mut first = LabelCache::default();
         let mut second = LabelCache::default();
-        let (_, one) = first.anchors(&board, &visible, 0, cam([0.0, 0.0], SCALE), VIEW, |_, _| {
-            vec![anchor(1.0), anchor(2.0)]
-        });
+        let (_, one) = first.anchors(
+            &board,
+            &visible,
+            (0, None),
+            cam([0.0, 0.0], SCALE),
+            VIEW,
+            |_, _| vec![anchor(1.0), anchor(2.0)],
+        );
         // A different pan and a different cell, the same anchors.
-        let (_, two) = second.anchors(&board, &visible, 0, cam([3.0, 0.0], SCALE), VIEW, |_, _| {
-            vec![anchor(1.0), anchor(2.0)]
-        });
+        let (_, two) = second.anchors(
+            &board,
+            &visible,
+            (0, None),
+            cam([3.0, 0.0], SCALE),
+            VIEW,
+            |_, _| vec![anchor(1.0), anchor(2.0)],
+        );
         assert_eq!(one, two, "the buffer key follows the labels, not the view");
     }
 }
