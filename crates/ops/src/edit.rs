@@ -134,7 +134,7 @@ mod voltage;
 mod width;
 
 pub use align::{AlignShift, align_layer};
-pub use copy::{duplicate, duplicate_many};
+pub use copy::{copy_many_to, duplicate, duplicate_many};
 pub use cut::{cut_region, cut_trace};
 pub use error::EditError;
 pub use flash::{draw_to_flash, place_flash};

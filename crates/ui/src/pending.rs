@@ -56,7 +56,7 @@ impl Shell {
         self.note_action(format!("command: {command:?}"));
         self.pending = None;
         match command {
-            Pending::Copy => self.copy_selected(),
+            Pending::Copy => self.begin_copy_flow(),
             Pending::Rotate(degrees) => self.edit_selected(EditAction::Rotate(degrees), 0.0),
             Pending::MirrorX => self.edit_selected(EditAction::MirrorX, 0.0),
             Pending::MirrorY => self.edit_selected(EditAction::MirrorY, 0.0),

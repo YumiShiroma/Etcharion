@@ -309,19 +309,7 @@ impl Shell {
                 self.arm_move();
                 ui.close();
             }
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Copy),
-                    self.localizer.tr("action-copy"),
-                    self.shortcut_hint(Shortcut::Copy).as_deref(),
-                )
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                self.arm_command(Command::Copy);
-                ui.close();
-            }
+            self.edit_copy_menu(ui);
             self.rotate_items(ui);
             self.edit_mirror_menu(ui);
             if self
@@ -351,6 +339,76 @@ impl Shell {
             self.origins_menu(ui);
             self.preferences_item(ui);
         });
+    }
+
+    /// The Edit menu's Copy submenu: target layer and the arm row.
+    fn edit_copy_menu(&mut self, ui: &mut egui::Ui) {
+        let shortcut = self.shortcut_hint(Shortcut::Copy);
+        let button = self.menu_sub(
+            ui.ctx(),
+            Some(Icon::Copy),
+            self.localizer.tr("action-copy"),
+            shortcut.as_deref(),
+        );
+        let _ = egui::containers::menu::SubMenuButton::from_button(button)
+            .ui(ui, |ui| self.copy_items(ui));
+    }
+
+    /// The Copy target-layer selector and the row that arms Copy.
+    pub(crate) fn copy_items(&mut self, ui: &mut egui::Ui) {
+        let title = self.localizer.tr("copy-target-layer");
+        ui.label(
+            egui::RichText::new(title)
+                .small()
+                .strong()
+                .color(self.theme.text_tertiary()),
+        );
+        let mut chosen = self.ui.move_copy.copy_target;
+        let same = self.localizer.tr("copy-target-same");
+        if radio(ui, chosen == crate::move_copy::CopyTarget::Same, same).clicked() {
+            chosen = crate::move_copy::CopyTarget::Same;
+        }
+        let active = self.localizer.tr("copy-target-active");
+        if radio(ui, chosen == crate::move_copy::CopyTarget::Active, active).clicked() {
+            chosen = crate::move_copy::CopyTarget::Active;
+        }
+        let layers: Vec<(usize, String)> = self
+            .board
+            .layers
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| !self.layer_locked(*index))
+            .map(|(index, layer)| (index, layer.name.clone()))
+            .collect();
+        egui::ScrollArea::vertical()
+            .id_salt("copy-target-layers")
+            .max_height(180.0)
+            .show(ui, |ui| {
+                for (index, name) in layers {
+                    if radio(
+                        ui,
+                        chosen == crate::move_copy::CopyTarget::Layer(index),
+                        name,
+                    )
+                    .clicked()
+                    {
+                        chosen = crate::move_copy::CopyTarget::Layer(index);
+                    }
+                }
+            });
+        self.ui.move_copy.copy_target = chosen;
+        ui.separator();
+        let shortcut = self.shortcut_hint(Shortcut::Copy);
+        let label = self.localizer.tr("action-copy");
+        let hint = self.localizer.tr("hint-copy");
+        if self
+            .menu_item(ui, Some(Icon::Copy), label, shortcut.as_deref())
+            .on_hover_text(hint)
+            .clicked()
+        {
+            self.arm_command(Command::Copy);
+            ui.close();
+        }
     }
 
     /// The Edit menu's Mirror submenu: the two axes.

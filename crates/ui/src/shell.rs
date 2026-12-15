@@ -133,11 +133,17 @@ impl Shell {
 
     /// The one state that owns the next canvas click.
     pub(crate) fn armed(&self) -> Option<Armed> {
+        if let Some(kind) = self.ui.move_copy.kind {
+            return Some(match kind {
+                crate::move_copy::TransformKind::Move => Armed::Move,
+                crate::move_copy::TransformKind::Copy => Armed::Pending(Pending::Copy),
+            });
+        }
         armed::Owners {
             panel: self.ui.tab.armed_tool(),
             pending: self.pending,
             trim_object: self.ui.trim_object.armed || self.ui.trim_object.open,
-            move_tool: self.cursor.move_mode || self.cursor.move_from.is_some(),
+            move_tool: false,
             measure: self.tool_mode == ToolMode::Measure,
             trace: self.ui.trace.layer.is_some(),
             polygon: self.ui.polygon.layer.is_some(),
@@ -219,8 +225,7 @@ impl Shell {
             return;
         }
         self.disarm_all();
-        self.clear_selection();
-        self.cursor.move_mode = true;
+        self.start_move_flow();
     }
 
     /// How many objects the collection holds, primary included.
@@ -330,37 +335,6 @@ impl Shell {
             // A region builds an aperture from its outline; a line needs one
             // already, and this selection had nothing convertible.
             self.saved = Some(self.localizer.tr("status-draw-flash-none"));
-        }
-    }
-
-    /// Duplicates the collected set in place as one undo step.
-    ///
-    /// Every copy is selected, so the move mode starts on the whole set the
-    /// operator just made instead of only the last object.
-    pub(crate) fn copy_selected(&mut self) {
-        if self.panel_read_only() {
-            return;
-        }
-        let targets = self.selection_list();
-        if targets.is_empty() {
-            self.arm_pending(Pending::Copy);
-            return;
-        }
-        match etcharion_ops::duplicate_many(&mut self.board, &mut self.history, &targets) {
-            Ok(copies) if !copies.is_empty() => {
-                let mut hits: Vec<Hit> = copies
-                    .into_iter()
-                    .map(|(layer, object)| Hit { layer, object })
-                    .collect();
-                self.selection = hits.pop();
-                self.multi_selection = hits;
-                self.cursor.move_mode = true;
-                self.tool_mode = ToolMode::Select;
-                self.rebuild();
-                self.saved = Some(self.localizer.tr("status-copied"));
-            }
-            Ok(_) => {}
-            Err(error) => self.saved = Some(error.to_string()),
         }
     }
 

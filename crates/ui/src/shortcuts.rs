@@ -593,7 +593,7 @@ impl Shell {
             self.leave_measure();
         } else if self.tool_mode == ToolMode::Pan {
             self.tool_mode = ToolMode::Select;
-        } else if self.cursor.move_mode || self.cursor.move_from.is_some() {
+        } else if self.ui.move_copy.active() {
             self.cancel_move();
         } else {
             self.clear_selection();

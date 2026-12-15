@@ -120,11 +120,15 @@ impl Shell {
         let label = self.localizer.tr(action.label_key());
         if matches!(
             action,
-            RibbonAction::Origins | RibbonAction::Mirror | RibbonAction::Rotate
+            RibbonAction::Origins
+                | RibbonAction::Mirror
+                | RibbonAction::Rotate
+                | RibbonAction::Copy
         ) {
             ui.menu_button(label, |ui| match action {
                 RibbonAction::Origins => self.origins_items(ui),
                 RibbonAction::Rotate => self.rotate_items(ui),
+                RibbonAction::Copy => self.copy_items(ui),
                 _ => self.mirror_items(ui),
             });
             return;
@@ -168,7 +172,10 @@ impl Shell {
         let metrics = self.ribbon_metrics();
         if matches!(
             action,
-            RibbonAction::Origins | RibbonAction::Mirror | RibbonAction::Rotate
+            RibbonAction::Origins
+                | RibbonAction::Mirror
+                | RibbonAction::Rotate
+                | RibbonAction::Copy
         ) {
             let active = self.ribbon_active(action);
             self.cam_menu(
@@ -180,6 +187,7 @@ impl Shell {
                 |shell, ui| match action {
                     RibbonAction::Origins => shell.origins_items(ui),
                     RibbonAction::Rotate => shell.rotate_items(ui),
+                    RibbonAction::Copy => shell.copy_items(ui),
                     _ => shell.mirror_items(ui),
                 },
             );

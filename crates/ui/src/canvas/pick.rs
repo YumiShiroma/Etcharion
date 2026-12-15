@@ -14,12 +14,6 @@ pub(crate) struct Cursor {
     pub(crate) world: Option<[f32; 2]>,
     /// Object the position is attached to, when object snapping found one.
     pub(crate) snap: Option<Snap>,
-    /// Move tool armed: dragging translates the selection.
-    pub(crate) move_mode: bool,
-    /// World point where the move drag started.
-    pub(crate) move_from: Option<[f32; 2]>,
-    /// Current move offset in world millimetres.
-    pub(crate) move_delta: [f32; 2],
     /// A right-button press already confirmed an armed command; its release
     /// must not be read as a pick.
     pub(crate) confirm_release: bool,
@@ -240,14 +234,6 @@ impl Shell {
             })
     }
 
-    /// Leaves the move tool and drops any preview offset.
-    pub(crate) fn cancel_move(&mut self) {
-        self.cursor.move_mode = false;
-        self.cursor.move_from = None;
-        self.cursor.move_delta = [0.0, 0.0];
-        self.refresh_overlay();
-    }
-
     /// Drops the selection and its overlay.
     ///
     /// A highlighted part is part of the selection: `Esc` after picking a row
@@ -404,91 +390,6 @@ impl Shell {
                     let additive = crate::picking::additive(ui.ctx());
                     self.select_area(start, end, rect, pixels_per_point, additive);
                 }
-            }
-        }
-    }
-
-    /// Drags the selection while the move tool is armed.
-    ///
-    /// Move is a tool, not a one-shot command: it stays armed until Escape or
-    /// another tool, and the order is the one every command follows here —
-    /// arm the tool first, then pick or box the objects, then drag them. A drag
-    /// that starts off the selection is still a rubber band, so selection and
-    /// movement share the left button.
-    ///
-    /// The preview is the selection frames shifted by the pointer; the board is
-    /// edited once on release, so the whole move is one undo step.
-    pub(super) fn move_tool(&mut self, response: &egui::Response, rect: egui::Rect, ppp: f32) {
-        if !self.cursor.move_mode {
-            return;
-        }
-        let world_at =
-            |shell: &Self, point: egui::Pos2| View::new(*shell.camera, rect, ppp).world(point);
-        // The drop lands on a grid node: the grabbed point keeps its offset
-        // from the pointer and the pointer's snapped figure is where that point
-        // goes. Object snap is not used here on purpose — the selection is
-        // still in the pick index during the drag, so its own vertices would
-        // grab the pointer and the objects would jump between themselves
-        // instead of following the grid.
-        let grid_at = |shell: &Self, point: egui::Pos2| {
-            let raw = world_at(shell, point);
-            if !shell.layout.snap_grid || shell.layout.snap_step_mm <= 0.0 {
-                return raw;
-            }
-            let grid = shell.board.origins.grid();
-            crate::camera::snap_to_grid(
-                raw,
-                [grid.x.to_mm() as f32, grid.y.to_mm() as f32],
-                shell.layout.snap_step_mm,
-            )
-        };
-        if response.drag_started_by(egui::PointerButton::Primary) {
-            let Some(press) = response.interact_pointer_pos() else {
-                return;
-            };
-            let raw = world_at(self, press);
-            if !self.over_selection(raw) {
-                // Off the selection: the drag belongs to the rubber band.
-                return;
-            }
-            // The grab keeps the point the operator took hold of; the drop is
-            // what snaps, so the grabbed point lands on a node.
-            self.cursor.move_from = Some(raw);
-            self.cursor.move_delta = [0.0, 0.0];
-        }
-        if response.dragged_by(egui::PointerButton::Primary)
-            && let Some(now) = response.interact_pointer_pos().map(|p| grid_at(self, p))
-            && let Some(from) = self.cursor.move_from
-        {
-            self.cursor.move_delta = [now[0] - from[0], now[1] - from[1]];
-            self.refresh_overlay();
-        }
-        if response.drag_stopped_by(egui::PointerButton::Primary) {
-            if self.panel_read_only() {
-                self.cursor.move_from = None;
-                self.cursor.move_delta = [0.0, 0.0];
-                self.refresh_overlay();
-                return;
-            }
-            let delta = self.cursor.move_delta;
-            self.cursor.move_from = None;
-            self.cursor.move_delta = [0.0, 0.0];
-            let targets = self.selection_list();
-            if delta != [0.0, 0.0]
-                && !targets.is_empty()
-                && etcharion_ops::translate_many(
-                    &mut self.board,
-                    &mut self.history,
-                    &targets,
-                    Nm::new((f64::from(delta[0]) * 1e6) as i64),
-                    Nm::new((f64::from(delta[1]) * 1e6) as i64),
-                )
-                .is_ok()
-            {
-                // The tool stays armed, so the next drag moves again.
-                self.rebuild();
-            } else {
-                self.refresh_overlay();
             }
         }
     }

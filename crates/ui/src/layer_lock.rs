@@ -138,9 +138,7 @@ impl Shell {
             self.selection = self.multi_selection.pop();
         }
         self.pick_cycle = canvas::PickCycle::default();
-        if self.selection_list().is_empty()
-            && (self.cursor.move_mode || self.cursor.move_from.is_some())
-        {
+        if self.selection_list().is_empty() && self.ui.move_copy.active() {
             self.cancel_move();
         }
     }

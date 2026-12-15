@@ -228,6 +228,19 @@ impl Shell {
             self.cursor.confirm_release = !released;
             return;
         }
+        if confirm && self.ui.move_copy.active() {
+            match self.ui.move_copy.stage {
+                crate::move_copy::TransformStage::Select => self.confirm_move_selection(),
+                crate::move_copy::TransformStage::Place => {
+                    if let Some(world) = self.cursor.world {
+                        self.place_transform(world);
+                    }
+                }
+                crate::move_copy::TransformStage::PickBase => {}
+            }
+            self.cursor.confirm_release = !released;
+            return;
+        }
         // The release of the confirming press is not a pick.
         if released && self.cursor.confirm_release {
             self.cursor.confirm_release = false;
@@ -290,6 +303,12 @@ impl Shell {
     /// placement all take the buttons before an object is picked; the order is
     /// the order the arms are checked in and must not change.
     fn tool_owns_click(&mut self, secondary: bool, raw: [f32; 2], world: [f32; 2]) -> bool {
+        if self.transform_owns_click() {
+            if !secondary {
+                self.click_transform(world);
+            }
+            return true;
+        }
         // Every panel tool owns both buttons: left picks or stages, the right
         // one confirms the set and leaves the tool.
         if let Some(tool) = self.ui.tab.armed_tool() {

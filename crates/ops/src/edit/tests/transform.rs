@@ -763,3 +763,125 @@ fn rotating_a_macro_flash_by_an_arbitrary_angle_turns_its_parts() {
     assert_eq!(*centre, Point::new(Nm::new(866_025), Nm::new(500_000)));
     assert!((rotation.get() - 40.0).abs() < 1e-9);
 }
+
+#[test]
+fn copy_many_to_another_layer_remaps_the_aperture_attributes_and_offset() {
+    let mut board = flash_board(
+        &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
+        &[(10, 1_000_000, 0)],
+    );
+    let attributes = std::collections::BTreeMap::from([(".N".to_owned(), "GND".to_owned())]);
+    let id = board.layers[0].intern_attributes(&attributes);
+    board.layers[0].assign_attributes(0, id);
+    board.layers[0].apertures.insert(
+        10,
+        Aperture {
+            code: 10,
+            shape: rectangle(2_000_000, 1_000_000, 0.0),
+        },
+    );
+    board.push(Layer::new("bottom", LayerKind::Copper, LayerSide::Bottom));
+    let mut history = History::new(10);
+
+    let copies = copy_many_to(
+        &mut board,
+        &mut history,
+        &[(0, 0)],
+        Some(1),
+        Nm::new(500_000),
+        Nm::new(-250_000),
+    )
+    .unwrap();
+    assert_eq!(copies, vec![(1, 0)]);
+    assert_eq!(board.layers[0].objects.len(), 1, "the source stays put");
+    assert_eq!(board.layers[1].objects.len(), 1);
+    let copied = &board.layers[1].objects[0];
+    assert_ne!(copied.aperture, 0, "the copy keeps an aperture");
+    let shape = &board.layers[1].apertures[&copied.aperture].shape;
+    assert_eq!(*shape, rectangle(2_000_000, 1_000_000, 0.0));
+    assert_eq!(
+        board.layers[1].object_points(copied)[0],
+        Point::new(Nm::new(1_500_000), Nm::new(-250_000))
+    );
+    let attrs = board.layers[1]
+        .object_attributes(copied)
+        .expect("the attribute set followed the copy");
+    assert_eq!(attrs.get(".N").map(String::as_str), Some("GND"));
+
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[1].objects.len(), 0);
+    assert_eq!(board.layers[0].objects.len(), 1);
+    history.redo(&mut board).unwrap();
+    assert_eq!(board.layers[1].objects.len(), 1);
+    let redone = &board.layers[1].objects[0];
+    assert_eq!(
+        board.layers[1].object_points(redone)[0],
+        Point::new(Nm::new(1_500_000), Nm::new(-250_000))
+    );
+    assert!(
+        board.layers[1]
+            .object_attributes(redone)
+            .is_some_and(|attrs| attrs.get(".N").is_some_and(|net| net == "GND"))
+    );
+}
+
+#[test]
+fn copy_many_to_reuses_an_identical_aperture_on_the_target_layer() {
+    let mut board = flash_board(
+        &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
+        &[(10, 1_000_000, 0)],
+    );
+    let shape = rectangle(2_000_000, 1_000_000, 0.0);
+    let mut target = Layer::new("bottom", LayerKind::Copper, LayerSide::Bottom);
+    target.apertures.insert(
+        42,
+        Aperture {
+            code: 42,
+            shape: shape.clone(),
+        },
+    );
+    board.push(target);
+    let mut history = History::new(10);
+    let copies = copy_many_to(
+        &mut board,
+        &mut history,
+        &[(0, 0)],
+        Some(1),
+        Nm::ZERO,
+        Nm::ZERO,
+    )
+    .unwrap();
+    assert_eq!(copies, vec![(1, 0)]);
+    assert_eq!(board.layers[1].objects[0].aperture, 42);
+    assert_eq!(
+        board.layers[1].apertures.len(),
+        1,
+        "no extra D-code was made"
+    );
+}
+
+#[test]
+fn copy_many_to_the_same_layer_keeps_the_code_and_applies_the_offset() {
+    let mut board = flash_board(
+        &[(10, rectangle(2_000_000, 1_000_000, 0.0))],
+        &[(10, 1_000_000, 0)],
+    );
+    let mut history = History::new(10);
+    let copies = copy_many_to(
+        &mut board,
+        &mut history,
+        &[(0, 0)],
+        None,
+        Nm::new(250_000),
+        Nm::new(300_000),
+    )
+    .unwrap();
+    assert_eq!(copies, vec![(0, 1)]);
+    assert_eq!(board.layers[0].objects[1].aperture, 10);
+    assert_eq!(
+        board.layers[0].object_points(&board.layers[0].objects[1])[0],
+        Point::new(Nm::new(1_250_000), Nm::new(300_000))
+    );
+    history.undo(&mut board).unwrap();
+    assert_eq!(board.layers[0].objects.len(), 1);
+}

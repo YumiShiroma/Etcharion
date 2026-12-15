@@ -279,24 +279,10 @@ impl Shell {
         self.cut_status(ui);
         self.origin_status(ui);
         self.trace_status_line(ui);
-        if self.cursor.move_mode {
+        if self.ui.move_copy.active() {
             ui.separator();
-            // Armed, then live while the pointer drags: the offset is the one
-            // the drop will commit.
-            let text = if self.cursor.move_from.is_some() {
-                format!(
-                    "{}  Δ {:.3} × {:.3} mm",
-                    self.localizer.tr("status-moving"),
-                    self.cursor.move_delta[0],
-                    self.cursor.move_delta[1]
-                )
-            } else if !self.selection_list().is_empty() {
-                self.localizer.tr("status-move")
-            } else {
-                self.localizer.tr("status-move-pick")
-            };
             ui.label(
-                egui::RichText::new(text)
+                egui::RichText::new(self.move_copy_status())
                     .size(12.0)
                     .color(self.theme.accent()),
             );

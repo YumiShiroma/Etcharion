@@ -45,13 +45,6 @@ impl Shell {
             .collect()
     }
 
-    /// Whether the point lands on an object that is already selected.
-    pub(crate) fn over_selection(&self, world: [f32; 2]) -> bool {
-        self.pick_hits(world)
-            .iter()
-            .any(|hit| self.multi_selection.contains(hit) || Some(*hit) == self.selection)
-    }
-
     /// Name, purpose and side of the layer under the selection.
     pub(crate) fn layer_properties(&mut self, ui: &mut egui::Ui) {
         let Some(index) = self

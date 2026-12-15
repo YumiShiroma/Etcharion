@@ -102,13 +102,9 @@ impl Shell {
 
     pub(crate) fn refresh_overlay(&mut self) {
         let mut lines: Vec<([f32; 2], [f32; 2])> = Vec::new();
-        // While the move tool drags, the frames follow the pointer before the
-        // board is edited; the edit itself is one commit on release.
-        let shift = if self.cursor.move_from.is_some() {
-            self.cursor.move_delta
-        } else {
-            [0.0, 0.0]
-        };
+        // While Move or Copy is placing, the frames follow the snapped pointer
+        // relative to the reference point; the edit is one commit on placement.
+        let shift = self.ui.move_copy.delta(self.cursor.world);
 
         let hits = self.selected_hits();
         lines.extend(crate::object_marks::outline::selection_segments(

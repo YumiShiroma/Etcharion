@@ -59,6 +59,7 @@ mod layer_row;
 mod layout;
 mod layout_io;
 mod library_place;
+mod move_copy;
 mod object_info;
 mod options;
 mod oriented;
@@ -801,6 +802,8 @@ struct ShellUi {
     pub(crate) colour_step_open: bool,
     /// The layer the Layers minus button asked to delete, waiting for its answer.
     pub(crate) layer_delete: Option<usize>,
+    /// The Move/Copy selection-to-placement flow and its copy target layer.
+    pub(crate) move_copy: move_copy::MoveCopy,
     /// A close or open that is waiting for the unsaved-edits question.
     pub(crate) unsaved: unsaved::UnsavedPrompt,
 }

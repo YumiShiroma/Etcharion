@@ -189,19 +189,20 @@ impl Shell {
                     if self.armed() == Some(Armed::Measure) && self.measure.len() == 1 {
                         self.refresh_overlay();
                     }
+                    // A Move/Copy placement preview follows the snapped point.
+                    if self.ui.move_copy.place_ready() && self.ui.move_copy.preview != Some(world) {
+                        self.ui.move_copy.preview = Some(world);
+                        self.refresh_overlay();
+                    }
                     if let Some(factor) = zoom {
                         let anchor = self.zoom_anchor(pointer, rect, pixels_per_point, viewport);
                         self.camera.zoom_at(anchor, viewport, factor);
                     }
                 }
 
-                self.move_tool(&response, rect, pixels_per_point);
-
                 // The armed tool names the pointer: one table for a pick, a cut,
-                // a measure, a placement, a move and a panel's tab tool. The
-                // move tool keeps grabbing through a drag that leaves the
-                // canvas, because the gesture still owns the pointer.
-                let dragging_move = self.cursor.move_from.is_some();
+                // a measure, a placement, a move and a panel's tab tool.
+                let dragging_move = self.ui.move_copy.place_ready();
                 if (over_canvas || dragging_move)
                     && let Some(icon) = crate::armed::cursor(self.armed(), dragging_move)
                 {
@@ -237,7 +238,7 @@ impl Shell {
         pixels_per_point: f32,
     ) {
         self.drag_tab(response, rect, pixels_per_point);
-        if self.cursor.move_from.is_none() && !self.ui.tab.dragging() {
+        if !self.transform_owns_click() && !self.ui.tab.dragging() {
             self.select_drag(ui, response, rect, pixels_per_point);
         }
     }
@@ -249,17 +250,14 @@ impl Shell {
     /// preview and the rubber band would stay on screen for ever, and the
     /// canvas would go on answering the wheel wherever the pointer went.
     fn drop_orphan_drag(&mut self, ctx: &egui::Context) {
-        if self.cursor.move_from.is_none() && self.drag_select.is_none() {
+        if self.drag_select.is_none() {
             return;
         }
         // The release frame is the gesture's own end: `drag_stopped` is read
-        // later in this same frame, by the move tool and the rubber band. Only
-        // a button that vanished without a release is an orphan.
+        // later in this same frame, by the rubber band. Only a button that
+        // vanished without a release is an orphan.
         if ctx.input(|input| input.pointer.primary_down() || input.pointer.primary_released()) {
             return;
-        }
-        if self.cursor.move_from.take().is_some() {
-            self.cursor.move_delta = [0.0, 0.0];
         }
         self.drag_select = None;
         self.refresh_overlay();
