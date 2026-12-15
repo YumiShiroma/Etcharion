@@ -413,8 +413,17 @@ pub(crate) fn highlight_shapes(
                         shapes.push(egui::Shape::closed_line(points.clone(), stroke));
                         shapes.push(egui::Shape::closed_line(points, body));
                     } else {
+                        // A trace renders with round caps, so a butt-capped
+                        // egui line left the rounded ends of an oblong pad
+                        // unhighlighted.
+                        let outer = (stroke.width * 0.5).max(2.0);
+                        let caps = (points[0], *points.last().unwrap_or(&points[0]));
                         shapes.push(egui::Shape::line(points.clone(), stroke));
+                        shapes.push(egui::Shape::circle_filled(caps.0, outer, colour));
+                        shapes.push(egui::Shape::circle_filled(caps.1, outer, colour));
                         shapes.push(egui::Shape::line(points, body));
+                        shapes.push(egui::Shape::circle_filled(caps.0, ink * 0.5, tint(colour)));
+                        shapes.push(egui::Shape::circle_filled(caps.1, ink * 0.5, tint(colour)));
                     }
                 }
             }
@@ -817,6 +826,51 @@ mod tests {
             shapes.len() >= COUNT * 2,
             "every selected object keeps its outline and tint, not only {MAX_MARKS}"
         );
+    }
+
+    #[test]
+    fn a_selected_trace_highlights_its_round_end_caps() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(500_000),
+            &[point(0.0, 0.0), point(0.0, 1.0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let view = View::new(
+            etcharion_render::Camera {
+                centre: [0.0, 0.5],
+                scale: 40.0,
+            },
+            egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(800.0, 600.0)),
+            1.0,
+        );
+        let shapes = highlight_shapes(
+            &board,
+            &[Hit {
+                layer: 0,
+                object: 0,
+            }],
+            &view,
+            egui::Color32::YELLOW,
+        );
+        let radius = 0.5 * 40.0 * 0.5;
+        let start = view.screen([0.0, 0.0]);
+        let end = view.screen([0.0, 1.0]);
+        for cap in [start, end] {
+            assert!(
+                shapes.iter().any(|shape| matches!(
+                    shape,
+                    egui::Shape::Circle(circle)
+                        if (circle.center - cap).length() < 0.01
+                            && (circle.radius - radius).abs() < 0.01
+                )),
+                "the trace cap at {cap:?} was not highlighted"
+            );
+        }
     }
 
     #[test]
