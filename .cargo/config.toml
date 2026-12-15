@@ -1,6 +1,18 @@
 [alias]
 xtask = "run --package xtask --"
 
+# Two physical cores (four threads) also run the desktop: cap rustc at three
+# parallel jobs so a build leaves one logical CPU for the interface instead of
+# starving it.
+[build]
+jobs = 3
+
+# Same cap for the test runner: libtest reads RUST_TEST_THREADS, and cargo
+# passes the [env] table to the test binaries and `cargo run` children. Not
+# forced, so a real environment variable still overrides it (CI may want more).
+[env]
+RUST_TEST_THREADS = "3"
+
 # A Windows package must start on a machine without the Visual C++
 # redistributable: link the CRT into the executable instead of importing
 # VCRUNTIME140.dll and the api-ms-win-crt-* forwarders.
