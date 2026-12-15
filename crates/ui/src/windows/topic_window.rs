@@ -244,6 +244,17 @@ mod tests {
     }
 
     #[test]
+    fn a_default_sized_help_left_at_the_edge_opens_centred() {
+        let monitor = screen();
+        let rect = topic_window_rect(Some([70.0, 146.5, 860.0, 700.0]), monitor);
+        assert_eq!(
+            rect.size(),
+            egui::vec2(TOPIC_WINDOW_SIZE[0], TOPIC_WINDOW_SIZE[1])
+        );
+        assert_eq!(rect.center(), monitor.center());
+    }
+
+    #[test]
     fn a_remembered_size_the_owner_chose_is_left_alone() {
         let monitor = screen();
         for kept in [[40.0, 60.0, 620.0, 500.0], [40.0, 60.0, 1000.0, 900.0]] {

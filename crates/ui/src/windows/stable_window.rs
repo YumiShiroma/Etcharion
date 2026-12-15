@@ -214,13 +214,14 @@ pub(crate) fn stable_rect(
         clamp_side(saved_w, min[0], max[0], screen.width()),
         clamp_side(saved_h, min[1], max[1], screen.height()),
     );
-    let size = if (clamped.x - default.x).abs() <= SIZE_SNAP
-        && (clamped.y - default.y).abs() <= SIZE_SNAP
-    {
-        default
-    } else {
-        clamped
-    };
+    // A size that is the default within a few points is not a choice the owner
+    // made, so it opens at the default and centred wherever it was last left —
+    // including an exact default saved at a moved origin, which used to keep the
+    // origin because it compared equal to itself.
+    if (clamped.x - default.x).abs() <= SIZE_SNAP && (clamped.y - default.y).abs() <= SIZE_SNAP {
+        return egui::Rect::from_center_size(screen.center(), default);
+    }
+    let size = clamped;
     if size == egui::vec2(saved_w, saved_h) {
         egui::Rect::from_min_size(clamp_origin(egui::pos2(x, y), size, screen), size)
     } else {
@@ -355,6 +356,17 @@ mod tests {
         let rect = probe().open_rect(Some([10.0, 20.0, 475.0, 536.0]), screen());
         assert_eq!(rect.size(), egui::vec2(470.0, 540.0));
         assert_eq!(rect.center(), screen().center());
+    }
+
+    #[test]
+    fn an_exact_default_size_saved_off_centre_opens_centred() {
+        let rect = probe().open_rect(Some([10.0, 20.0, 470.0, 540.0]), screen());
+        assert_eq!(rect.size(), egui::vec2(470.0, 540.0));
+        assert_eq!(
+            rect.center(),
+            screen().center(),
+            "the default size at a moved origin did not recentre"
+        );
     }
 
     /// A probe that runs the force-and-keep flow of a real window.
