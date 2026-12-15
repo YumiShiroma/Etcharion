@@ -58,6 +58,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("trace-needs-layer"));
             return;
         };
+        if self.refuse_locked(armed.layer) {
+            return;
+        }
         // One draw tool at a time: the previous gesture must not keep the
         // clicks the strip and the status line now describe.
         self.disarm_all();
@@ -100,6 +103,9 @@ impl Shell {
         let Some(layer) = self.ui.trace.layer else {
             return;
         };
+        if self.refuse_locked(layer) {
+            return;
+        }
         if self.ui.trace.points.len() < 2 {
             self.saved = Some(self.localizer.tr("trace-needs-two"));
             return;

@@ -1682,6 +1682,13 @@ panel-uses = Использовано
 
 
 panel-filter = Фильтр слоёв…
+layer-lock-hint = Заблокировать слой для редактирования
+layer-unlock-hint = Разблокировать слой для редактирования
+layer-locked-action = Слой заблокирован; снимите замок для редактирования
+layer-locked-status = Слой "{ $name }" заблокирован; снимите замок для редактирования
+layer-locked-done = Слой "{ $name }" заблокирован
+layer-unlocked-done = Слой "{ $name }" разблокирован
+tab-select-apertures-locked = Пропущено объектов на заблокированных слоях: { $count }
 action-layer-add = Добавить слой
 action-layer-delete = Удалить активный слой
 layer-delete-confirm = Удалить слой «{ $name }» и его объекты ({ $count })?

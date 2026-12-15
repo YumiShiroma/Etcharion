@@ -1682,6 +1682,13 @@ panel-uses = Uses
 
 
 panel-filter = Filter job data…
+layer-lock-hint = Lock this layer against editing
+layer-unlock-hint = Unlock this layer for editing
+layer-locked-action = Layer is locked; unlock it to edit
+layer-locked-status = Layer "{ $name }" is locked; unlock it to edit
+layer-locked-done = Layer "{ $name }" locked
+layer-unlocked-done = Layer "{ $name }" unlocked
+tab-select-apertures-locked = Skipped { $count } objects on locked layers
 action-layer-add = Add a layer
 action-layer-delete = Delete the active layer
 layer-delete-confirm = Delete layer "{ $name }" and its { $count } objects?

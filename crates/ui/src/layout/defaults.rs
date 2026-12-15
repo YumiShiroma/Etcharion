@@ -45,6 +45,7 @@ impl Default for Layout {
             layer_visibility: std::collections::BTreeMap::new(),
             rotate_angle_deg: default_rotate_angle(),
             rotate_clockwise: true,
+            layer_locks: std::collections::BTreeMap::new(),
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
             export_format: 0,

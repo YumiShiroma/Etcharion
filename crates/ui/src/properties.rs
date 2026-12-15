@@ -25,7 +25,8 @@ impl Shell {
                 .objects
                 .get(hit.object)
                 .map_or(0, |object| object.aperture);
-            self.filter.allows_layer(hit.layer, layer.kind())
+            !self.layer_locked(hit.layer)
+                && self.filter.allows_layer(hit.layer, layer.kind())
                 && self.filter.allows_aperture(code)
                 && self
                     .filter
@@ -112,6 +113,9 @@ impl Shell {
         });
 
         if apply && !self.panel_read_only() {
+            if self.refuse_locked(index) {
+                return;
+            }
             match etcharion_ops::set_layer_properties(
                 &mut self.board,
                 &mut self.history,

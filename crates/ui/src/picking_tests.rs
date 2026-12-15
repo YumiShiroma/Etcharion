@@ -434,6 +434,24 @@ fn select_checked_apertures_respects_the_kind_and_net_filters() {
 }
 
 #[test]
+fn aperture_selection_skips_locked_layers_and_reports_them() {
+    let mut board = aperture_board();
+    let mut second = board.layers[0].clone();
+    second.name = "locked".to_owned();
+    board.push(second);
+    let filter = crate::SelectionFilter::default();
+    let (hits, skipped_without, skipped_locked) =
+        aperture_selection_hits_locked(&board, &[true, true], &[false, true], &filter, |_, _| None);
+    assert_eq!(hits.len(), 4, "the unlocked layer keeps every object");
+    assert!(hits.iter().all(|hit| hit.layer == 0));
+    assert!(!skipped_without);
+    assert_eq!(
+        skipped_locked, 4,
+        "the locked layer's four objects are counted"
+    );
+}
+
+#[test]
 fn a_box_without_a_command_still_replaces_the_selection() {
     let found = vec![
         boxed(0, 0, ObjectKind::Trace),

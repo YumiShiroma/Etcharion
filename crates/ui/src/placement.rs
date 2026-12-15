@@ -82,6 +82,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("flash-needs-layer"));
             return;
         };
+        if self.refuse_locked(layer) {
+            return;
+        }
         // One tool at a time: a draw gesture, a command or another placement
         // must not keep the clicks the flash strip now describes.
         self.disarm_all();
@@ -139,6 +142,9 @@ impl Shell {
         let Some(index) = self.ui.flash.layer else {
             return;
         };
+        if self.refuse_locked(index) {
+            return;
+        }
         let draft = self.layout.flash_draft;
         let Some(layer) = self.board.layers.get_mut(index) else {
             return;
@@ -159,6 +165,9 @@ impl Shell {
         let (Some(layer), Some(code)) = (self.ui.flash.layer, self.ui.flash.code) else {
             return;
         };
+        if self.refuse_locked(layer) {
+            return;
+        }
         match etcharion_ops::place_flash(&mut self.board, &mut self.history, layer, code, at) {
             Ok(_) => {
                 let name = self

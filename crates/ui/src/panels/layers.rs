@@ -198,6 +198,9 @@ impl Shell {
             return;
         };
         if let Some((layer, target)) = step.layer {
+            if self.refuse_locked(layer) {
+                return;
+            }
             if etcharion_ops::move_layer(&mut self.board, &mut self.history, layer, target).is_err()
             {
                 return;
@@ -500,7 +503,11 @@ impl Shell {
                         .or_else(|| self.layer_selection.iter().next_back().copied())
                     && !self.panel_read_only()
                 {
-                    self.ui.layer_delete = Some(index);
+                    if self.refuse_locked(index) {
+                        // The locked layer stays; the status names why.
+                    } else {
+                        self.ui.layer_delete = Some(index);
+                    }
                 }
                 if ui
                     .small_button(fonts::ICON_PLUS)
@@ -522,8 +529,13 @@ impl Shell {
                     .small_button(fonts::ICON_PENCIL)
                     .on_hover_text(self.localizer.tr("action-layer-rename"))
                     .clicked()
+                    && let Some(index) = self.active_layer
                 {
-                    self.renaming = self.active_layer;
+                    if self.refuse_locked(index) {
+                        // Locked layers keep their name.
+                    } else {
+                        self.renaming = Some(index);
+                    }
                 }
                 if ui
                     .small_button(fonts::ICON_EYE_OFF)
@@ -577,6 +589,11 @@ impl Shell {
             } else {
                 vec![index]
             };
+        if let Some(&locked) = targets.iter().find(|target| self.layer_locked(**target)) {
+            self.saved = Some(self.layer_locked_note(locked));
+            self.ui.layer_delete = None;
+            return;
+        }
         let count: usize = targets
             .iter()
             .filter_map(|target| self.layers.get(*target))
@@ -711,6 +728,10 @@ impl Shell {
                     && from != to
                     && !self.panel_read_only()
                 {
+                    if self.refuse_locked(from) {
+                        self.cursor.drop_row = None;
+                        return;
+                    }
                     match etcharion_ops::move_layer(&mut self.board, &mut self.history, from, to) {
                         Ok(()) => {
                             self.active_layer = Some(to);

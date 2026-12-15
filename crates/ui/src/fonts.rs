@@ -57,6 +57,12 @@ pub(crate) const ICON_HEART: &str = "\u{f004}";
 /// A pair of overlapping plates, for a button that copies a value.
 pub(crate) const ICON_COPY: &str = "\u{f24d}";
 
+/// A closed padlock, for a locked layer.
+pub(crate) const ICON_LOCK: &str = "\u{f023}";
+
+/// An open padlock, for an unlocked layer.
+pub(crate) const ICON_UNLOCK: &str = "\u{f09c}";
+
 /// The Font Awesome arrow, used by the browser's "up" button.
 pub(crate) fn arrow_up() -> &'static str {
     "\u{f062}"
@@ -187,6 +193,8 @@ mod tests {
             ICON_EXTERNAL,
             ICON_HEART,
             ICON_COPY,
+            ICON_LOCK,
+            ICON_UNLOCK,
             arrow_down(),
         ] {
             let code = icon.chars().next().expect("an icon is one character");
@@ -285,5 +293,17 @@ mod coverage {
     fn the_copy_button_uses_the_icon_face() {
         let code = crate::fonts::ICON_COPY.chars().next().unwrap();
         assert!(('\u{f000}'..='\u{f2ff}').contains(&code));
+    }
+    #[test]
+    fn the_lock_icons_are_in_the_bundled_font() {
+        let faces = faces();
+        for icon in [ICON_LOCK, ICON_UNLOCK] {
+            let character = icon.chars().next().expect("an icon is one character");
+            assert!(
+                draws(&faces, character),
+                "U+{:04X} is not in the bundled faces",
+                u32::from(character)
+            );
+        }
     }
 }

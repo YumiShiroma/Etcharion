@@ -35,13 +35,22 @@ impl Shell {
         // before it; the two objects are picked after the layers are chosen.
         self.disarm_all();
         self.clear_selection();
+        let unlocked: Vec<usize> = (0..self.board.layers.len())
+            .filter(|index| !self.layer_locked(*index))
+            .collect();
+        if unlocked.len() < 2 {
+            self.saved = Some(self.localizer.tr("align-needs-two"));
+            return;
+        }
         let reference = self
             .active_layer
-            .filter(|index| *index < self.board.layers.len())
-            .unwrap_or(0);
-        let source = (0..self.board.layers.len())
+            .filter(|index| unlocked.contains(index))
+            .unwrap_or(unlocked[0]);
+        let source = unlocked
+            .iter()
+            .copied()
             .find(|index| *index != reference)
-            .unwrap_or(0);
+            .unwrap_or(unlocked[0]);
         self.ui.align.reference = Some(reference);
         self.ui.align.source = Some(source);
         self.ui.align.reference_object = None;
@@ -60,6 +69,7 @@ impl Shell {
             .layers
             .iter()
             .enumerate()
+            .filter(|(index, _)| !self.layer_locked(*index))
             .map(|(index, layer)| (index, layer.name.clone()))
             .collect::<Vec<_>>();
         window_above_chrome(self.localizer.tr("align-title"))
@@ -226,6 +236,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("align-pick-more"));
             return;
         };
+        if self.refuse_locked(source) || self.refuse_locked(reference) {
+            return;
+        }
         match etcharion_ops::align_layer(
             &mut self.board,
             &mut self.history,

@@ -45,6 +45,7 @@ impl Shell {
                 .layers
                 .get(index)
                 .is_some_and(|layer| layer.kind() == LayerKind::Copper)
+                && !self.layer_locked(index)
                 && visible.get(index).copied().unwrap_or(true)
         };
         let target = self
@@ -160,6 +161,16 @@ impl Shell {
     /// again, and the release gate can record them as they were used.
     pub(crate) fn film_compensate(&mut self) {
         if self.panel_read_only() {
+            return;
+        }
+        if let Some(index) = (0..self.board.layers.len()).find(|index| {
+            self.board
+                .layers
+                .get(*index)
+                .is_some_and(|layer| layer.kind() == LayerKind::Copper)
+                && self.layer_locked(*index)
+        }) {
+            self.saved = Some(self.layer_locked_note(index));
             return;
         }
         let spec = self.editors.film_spec.clone();

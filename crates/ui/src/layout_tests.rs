@@ -220,7 +220,6 @@ fn the_export_folder_a_user_used_survives_a_restart() {
     let json = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&json).unwrap();
     assert_eq!(back.export_folder, "/tmp/gerbers");
-
     let mut json = serde_json::to_value(Layout::default()).unwrap();
     json.as_object_mut().unwrap().remove("export_folder");
     let old: Layout = serde_json::from_value(json).unwrap();
@@ -576,6 +575,7 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "layer_visibility",
     "rotate_angle_deg",
     "rotate_clockwise",
+    "layer_locks",
     "vsync",
     "panel_scene_limit",
     "export_format",

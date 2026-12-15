@@ -128,15 +128,26 @@ impl Shell {
         // instead of swallowed: a Delete that does nothing and says nothing is
         // indistinguishable from a broken key.
         let (live, skipped) = live_targets(&self.board, &picks);
-        let live = Picks::from_selection(
-            None,
-            live.iter()
-                .map(|(layer, object)| Hit {
-                    layer: *layer,
-                    object: *object,
-                })
-                .collect(),
-        );
+        let locked = self.locked_flags();
+        let locked_hit = live
+            .iter()
+            .find(|(layer, _)| locked.get(*layer).copied().unwrap_or(false))
+            .map(|(layer, _)| *layer);
+        let live_hits: Vec<Hit> = live
+            .iter()
+            .filter(|(layer, _)| !locked.get(*layer).copied().unwrap_or(false))
+            .map(|(layer, object)| Hit {
+                layer: *layer,
+                object: *object,
+            })
+            .collect();
+        if live_hits.is_empty() {
+            if let Some(layer) = locked_hit {
+                self.saved = Some(self.layer_locked_note(layer));
+            }
+            return false;
+        }
+        let live = Picks::from_selection(None, live_hits);
         let deleted = match delete_picks(&mut self.board, &mut self.history, &live) {
             Ok(deleted) => deleted,
             Err(error) => {
@@ -155,6 +166,8 @@ impl Shell {
                     ("skipped", skipped.to_string()),
                 ],
             ));
+        } else if let Some(layer) = locked_hit {
+            self.saved = Some(self.layer_locked_note(layer));
         } else {
             self.saved = Some(delete_report(&self.localizer, deleted));
         }

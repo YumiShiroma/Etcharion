@@ -54,6 +54,7 @@ pub use jobs::Progress;
 pub(crate) use jobs::{IoResult, IoStart, JobKind, JobResult};
 mod label_cache;
 mod language;
+mod layer_lock;
 mod layer_row;
 mod layout;
 mod layout_io;
@@ -972,16 +973,13 @@ struct Shell {
     /// The draft state of the manufacturing editors.
     editors: EditorState,
 }
-
 /// One millimetre in mils: a mil is a thousandth of an inch, so a millimetre is
 /// almost forty of them.
 pub(crate) const MIL_PER_MM: f64 = 1000.0 / 25.4;
-
 /// Multiplier from millimetres to the unit the interface is read in.
 pub(crate) fn unit_scale(units_mil: bool) -> f64 {
     if units_mil { MIL_PER_MM } else { 1.0 }
 }
-
 /// Seconds since the Unix epoch, for the `created` field of a waiver.
 ///
 /// A clock before 1970, which a real machine does not have, records zero rather
@@ -991,10 +989,8 @@ pub(crate) fn now_secs() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs())
 }
-
 /// Build-channel predicates; they live beside the shell's constructor.
 pub(crate) use shell_build::{allowed_in_build, dev_build};
-
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;

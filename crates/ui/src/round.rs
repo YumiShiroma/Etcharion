@@ -133,6 +133,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("round-needs-layer"));
             return;
         };
+        if self.refuse_locked(armed.layer) {
+            return;
+        }
         self.disarm_all();
         self.ui.round = RoundUi {
             kind,
@@ -187,6 +190,9 @@ impl Shell {
         let Some(layer) = self.ui.round.layer else {
             return;
         };
+        if self.refuse_locked(layer) {
+            return;
+        }
         let kind = self.ui.round.kind;
         let points = self.ui.round.points.clone();
         let width_mm = self.ui.round.width_mm;

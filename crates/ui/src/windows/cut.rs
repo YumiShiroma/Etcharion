@@ -155,7 +155,7 @@ impl Shell {
         let layers: Vec<usize> = visible
             .iter()
             .enumerate()
-            .filter(|(_, shown)| **shown)
+            .filter(|(index, shown)| **shown && !self.layer_locked(*index))
             .map(|(index, _)| index)
             .collect();
         match etcharion_ops::trim_span_on(
@@ -313,6 +313,9 @@ impl Shell {
     /// Applies the region cut through the two points the tool collected.
     fn apply_region_cut(&mut self, gap: Nm) {
         if self.panel_read_only() {
+            return;
+        }
+        if self.refuse_locked(self.ui.trim_object.layer) {
             return;
         }
         let point = |world: [f32; 2]| {

@@ -75,6 +75,16 @@ impl Shell {
             });
         self.ui.net.open = open && !cancel;
         if apply {
+            if let Some(hit) = self
+                .ui
+                .net
+                .targets
+                .iter()
+                .find(|hit| self.layer_locked(hit.layer))
+            {
+                self.saved = Some(self.layer_locked_note(hit.layer));
+                return;
+            }
             let targets = self
                 .ui
                 .net

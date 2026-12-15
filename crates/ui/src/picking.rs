@@ -108,35 +108,57 @@ pub(crate) fn additive(ctx: &egui::Context) -> bool {
 /// geometry) are selected too: the tab has no row for them, so leaving them out
 /// made a full selection look partial. With some codes unchecked those objects
 /// are skipped and the flag reports it, so the caller can say so.
+#[cfg(test)]
 pub(crate) fn aperture_selection_hits(
     board: &etcharion_model::Board,
     visible: &[bool],
     filter: &crate::SelectionFilter,
     net_of: impl Fn(usize, usize) -> Option<u32>,
 ) -> (Vec<Hit>, bool) {
+    let (hits, skipped_without_code, _) =
+        aperture_selection_hits_locked(board, visible, &[], filter, net_of);
+    (hits, skipped_without_code)
+}
+
+/// The same collection, skipping objects on locked layers and counting them.
+pub(crate) fn aperture_selection_hits_locked(
+    board: &etcharion_model::Board,
+    visible: &[bool],
+    locked: &[bool],
+    filter: &crate::SelectionFilter,
+    net_of: impl Fn(usize, usize) -> Option<u32>,
+) -> (Vec<Hit>, bool, usize) {
     let every_code_checked = filter.apertures_off.is_empty();
     let mut hits = Vec::new();
     let mut skipped_without_code = false;
+    let mut skipped_locked = 0usize;
     for (layer_index, layer) in board.layers.iter().enumerate() {
         if !visible.get(layer_index).copied().unwrap_or(true)
             || !filter.allows_layer(layer_index, layer.kind())
         {
             continue;
         }
+        let layer_locked = locked.get(layer_index).copied().unwrap_or(false);
         for (object_index, object) in layer.objects.iter().enumerate() {
             if !filter.allows_net(net_of(layer_index, object_index)) {
                 continue;
             }
-            if object.aperture == 0 {
+            let selected = if object.aperture == 0 {
                 if every_code_checked {
-                    hits.push(Hit {
-                        layer: layer_index,
-                        object: object_index,
-                    });
+                    true
                 } else {
                     skipped_without_code = true;
+                    false
                 }
-            } else if filter.allows_aperture(object.aperture) {
+            } else {
+                filter.allows_aperture(object.aperture)
+            };
+            if !selected {
+                continue;
+            }
+            if layer_locked {
+                skipped_locked += 1;
+            } else {
                 hits.push(Hit {
                     layer: layer_index,
                     object: object_index,
@@ -144,7 +166,7 @@ pub(crate) fn aperture_selection_hits(
             }
         }
     }
-    (hits, skipped_without_code)
+    (hits, skipped_without_code, skipped_locked)
 }
 
 impl Shell {
@@ -382,6 +404,12 @@ impl Shell {
 
     pub(crate) fn pick_at(&mut self, world: [f32; 2], additive: bool) {
         let hits = self.pick_hits(world);
+        if hits.is_empty()
+            && let Some(hit) = self.locked_hit_at(world)
+        {
+            self.saved = Some(self.layer_locked_note(hit.layer));
+            return;
+        }
         let same = self.pick_cycle.is_same(world, *self.camera);
         let index = next_pick_index(same, self.pick_cycle.index, hits.len());
         self.pick_cycle.at = Some(world);
@@ -457,10 +485,14 @@ impl Shell {
     /// says so.
     pub(crate) fn select_checked_apertures(&mut self) {
         let visible = self.visible_flags();
-        let (mut hits, skipped_without_code) =
-            aperture_selection_hits(&self.board, &visible, &self.filter, |layer, object| {
-                self.net_cache.net_of(layer, object)
-            });
+        let locked = self.locked_flags();
+        let (mut hits, skipped_without_code, skipped_locked) = aperture_selection_hits_locked(
+            &self.board,
+            &visible,
+            &locked,
+            &self.filter,
+            |layer, object| self.net_cache.net_of(layer, object),
+        );
         hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
         self.pick_cycle = PickCycle::default();
         self.selection = hits.first().copied();
@@ -470,6 +502,11 @@ impl Shell {
             self.saved = Some(self.localizer.tr_args(
                 "tab-select-apertures-partial",
                 &[("count", count.to_string())],
+            ));
+        } else if skipped_locked > 0 {
+            self.saved = Some(self.localizer.tr_args(
+                "tab-select-apertures-locked",
+                &[("count", skipped_locked.to_string())],
             ));
         }
         self.refresh_overlay();
@@ -519,12 +556,14 @@ impl Shell {
 
         let visible = self.visible_flags();
         let mut hits = Vec::new();
+        let mut locked_note = None;
         for (index, layer) in self.board.layers.iter().enumerate() {
             if !visible.get(index).copied().unwrap_or(true)
                 || !self.filter.allows_layer(index, layer.kind())
             {
                 continue;
             }
+            let locked = self.layer_locked(index);
             for (object_index, object) in layer.objects.iter().enumerate() {
                 let Some(bounds) = layer.object_bounds_geometry(object) else {
                     continue;
@@ -545,10 +584,14 @@ impl Shell {
                         .filter
                         .allows_net(self.net_cache.net_of(index, object_index))
                 {
-                    hits.push(Hit {
-                        layer: index,
-                        object: object_index,
-                    });
+                    if locked {
+                        locked_note.get_or_insert_with(|| self.layer_locked_note(index));
+                    } else {
+                        hits.push(Hit {
+                            layer: index,
+                            object: object_index,
+                        });
+                    }
                 }
             }
         }
@@ -556,6 +599,7 @@ impl Shell {
         // mask layer that happens to come first in the board.
         hits.sort_by_key(|hit| self.index.rank(&self.board, *hit));
         self.pick_cycle = PickCycle::default();
+        let unlocked_any = !hits.is_empty();
         // The command decides which kinds may join, so the band carries the
         // kind of every object it caught.
         let found: Vec<BoxHit> = hits
@@ -580,6 +624,9 @@ impl Shell {
             self.pending,
             additive,
         );
+        if !unlocked_any && let Some(note) = locked_note {
+            self.saved = Some(note);
+        }
         self.refresh_overlay();
     }
 }

@@ -45,6 +45,11 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
+        if let Some(index) = etcharion_ops::fiducial_layer(&self.board)
+            && self.refuse_locked(index)
+        {
+            return;
+        }
         let created = etcharion_ops::fiducial_layer(&self.board).is_none();
         let index = etcharion_ops::ensure_fiducial_layer(&mut self.board, &mut self.history);
         self.select_fiducial_layer(index);
@@ -105,9 +110,20 @@ impl Shell {
 
     /// Copies the collected flashes onto the source board's fiducial layer.
     pub(crate) fn collect_fiducial_picks(&mut self) {
-        let picks = self.picks().targets();
+        let locked = self.locked_flags();
+        let picks: Vec<(usize, usize)> = self
+            .picks()
+            .targets()
+            .into_iter()
+            .filter(|(layer, _)| !locked.get(*layer).copied().unwrap_or(false))
+            .collect();
         if picks.is_empty() {
             self.saved = Some(self.localizer.tr("fiducial-needs-flash").to_owned());
+            return;
+        }
+        if let Some(index) = etcharion_ops::fiducial_layer(&self.board)
+            && self.refuse_locked(index)
+        {
             return;
         }
         // Confirming the picks makes the layer when it is not there yet: the

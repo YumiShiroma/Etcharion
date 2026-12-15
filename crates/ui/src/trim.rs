@@ -148,7 +148,7 @@ impl Shell {
         let layers: Vec<usize> = visible
             .iter()
             .enumerate()
-            .filter(|(_, shown)| **shown)
+            .filter(|(index, shown)| **shown && !self.layer_locked(*index))
             .map(|(index, _)| index)
             .collect();
         let report = etcharion_ops::trim_line_on(

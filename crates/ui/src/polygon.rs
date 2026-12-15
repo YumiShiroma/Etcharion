@@ -106,6 +106,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("polygon-needs-layer"));
             return;
         };
+        if self.refuse_locked(armed.layer) {
+            return;
+        }
         // A polygon must not inherit another draw tool's clicks, and a command
         // waiting for objects must not take its right button.
         self.disarm_all();
@@ -165,6 +168,9 @@ impl Shell {
         let Some(layer) = self.ui.polygon.layer else {
             return;
         };
+        if self.refuse_locked(layer) {
+            return;
+        }
         let ring = self.ui.polygon.points.clone();
         let mode = self.ui.polygon.mode;
         let width_mm = self.ui.polygon.width_mm;

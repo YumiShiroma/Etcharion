@@ -7,6 +7,9 @@
 
 use super::*;
 
+/// The lock button's column, in points.
+const LOCK_WIDTH: f32 = 14.0;
+
 impl Shell {
     /// One layer in a single row: visibility, type, name and two colours.
     ///
@@ -63,8 +66,10 @@ impl Shell {
             }
 
             self.layer_type_picker(ui, index, ty, columns.ty);
-
-            let name_rect = if self.layer_rename_field(ui, index, columns.name) {
+            self.layer_lock_button(ui, index);
+            let gap = ui.spacing().item_spacing.x;
+            let name_width = (columns.name - LOCK_WIDTH - gap).max(0.0);
+            let name_rect = if self.layer_rename_field(ui, index, name_width) {
                 egui::Rect::NOTHING
             } else {
                 let text = egui::RichText::new(&name).size(11.5);
@@ -76,7 +81,7 @@ impl Shell {
                 // A plain label leaves the clicks to the row interaction; the
                 // active row is framed, not filled, so the colours and the
                 // visibility dot keep their contrast.
-                layer_name_cell(ui, &name, text, columns.name).rect
+                layer_name_cell(ui, &name, text, name_width).rect
             };
 
             self.layer_row_trailing(ui, index, trailing.colours, trailing.objects);
@@ -119,6 +124,30 @@ impl Shell {
             );
         }
         scaffold.rect
+    }
+
+    /// The closed/open padlock that locks the layer against editing.
+    fn layer_lock_button(&mut self, ui: &mut egui::Ui, index: usize) {
+        let locked = self.layer_locked(index);
+        let (glyph, key, colour) = if locked {
+            (fonts::ICON_LOCK, "layer-unlock-hint", self.theme.warn())
+        } else {
+            (
+                fonts::ICON_UNLOCK,
+                "layer-lock-hint",
+                self.theme.text_tertiary(),
+            )
+        };
+        let hint = self.localizer.tr(key);
+        let response = ui
+            .add_sized(
+                [LOCK_WIDTH, 18.0],
+                egui::Button::new(egui::RichText::new(glyph).size(9.5).color(colour)).frame(false),
+            )
+            .on_hover_text(hint);
+        if response.clicked() {
+            self.set_layer_locked(index, !locked);
+        }
     }
 
     /// The object count and the two swatches at a layer row's right edge.
@@ -197,12 +226,21 @@ impl Shell {
             })
             .response
             .on_hover_text(crate::object_info::layer_type_name(&self.localizer, ty));
-        if let Some(candidate) = picked
-            && !self.panel_read_only()
-            && etcharion_ops::set_layer_type(&mut self.board, &mut self.history, index, candidate)
+        if let Some(candidate) = picked {
+            if self.refuse_locked(index) {
+                return;
+            }
+            if !self.panel_read_only()
+                && etcharion_ops::set_layer_type(
+                    &mut self.board,
+                    &mut self.history,
+                    index,
+                    candidate,
+                )
                 .is_ok()
-        {
-            self.rebuild();
+            {
+                self.rebuild();
+            }
         }
     }
 
@@ -239,6 +277,9 @@ impl Shell {
                 // than renaming a layer that is no longer there.
                 return true;
             };
+            if self.refuse_locked(index) {
+                return true;
+            }
             if !self.panel_read_only()
                 && etcharion_ops::set_layer_properties(
                     &mut self.board,
@@ -268,6 +309,18 @@ impl Shell {
             return;
         };
         let stored = layer.colors;
+        if self.layer_locked(index) {
+            let hint = self.localizer.tr("layer-locked-action");
+            let mut draw = colour32(stored.draw);
+            let mut flash = colour32(stored.flash);
+            ui.add_enabled_ui(false, |ui| {
+                ui.color_edit_button_srgba(&mut draw)
+                    .on_hover_text(hint.as_str());
+                ui.color_edit_button_srgba(&mut flash)
+                    .on_hover_text(hint.as_str());
+            });
+            return;
+        }
         // A picker reports every frame of a drag; the frames belong to the step
         // the drag began, so they are coalesced while the pointer is down.
         let coalesce = self.colour_coalesce(ui);

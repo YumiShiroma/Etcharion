@@ -158,6 +158,9 @@ impl Shell {
             );
         }
         if apply {
+            if self.refuse_locked(self.ui.connect.layer) {
+                return;
+            }
             let width = Nm::from_mm(self.ui.connect.width_mm as f64);
             let points = [
                 Point::new(

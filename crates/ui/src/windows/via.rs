@@ -131,6 +131,17 @@ impl Shell {
             });
         self.ui.via.open = open && !cancel;
         if apply {
+            if let Some(layer) = self
+                .ui
+                .via
+                .layers
+                .iter()
+                .copied()
+                .find(|layer| self.layer_locked(*layer))
+            {
+                self.saved = Some(self.layer_locked_note(layer));
+                return;
+            }
             let Some([x, y]) = position else {
                 self.ui.via.open = false;
                 return;

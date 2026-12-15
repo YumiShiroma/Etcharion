@@ -198,7 +198,8 @@ impl Shell {
                 .objects
                 .get(hit.object)
                 .map_or(0, |object| object.aperture);
-            self.filter.allows_layer(hit.layer, layer.kind())
+            !self.layer_locked(hit.layer)
+                && self.filter.allows_layer(hit.layer, layer.kind())
                 && self.filter.allows_aperture(code)
                 && self
                     .filter
@@ -206,6 +207,37 @@ impl Shell {
                 && !self.tool_hidden(&layer.name, code)
         });
         hits
+    }
+
+    /// The locked object under the click, when no unlocked one was hit.
+    ///
+    /// Used only to say why a click selected nothing: a locked layer stays on
+    /// screen but never becomes a pick.
+    pub(crate) fn locked_hit_at(&self, world: [f32; 2]) -> Option<Hit> {
+        let point = Point::new(
+            Nm::new((world[0] * 1_000_000.0) as i64),
+            Nm::new((world[1] * 1_000_000.0) as i64),
+        );
+        let tolerance = ((4.0 / self.camera.scale.max(0.000_1)) * 1_000_000.0) as i64;
+        self.index
+            .pick_all(&self.board, point, tolerance, &self.visible_flags())
+            .into_iter()
+            .find(|hit| {
+                let Some(layer) = self.board.layers.get(hit.layer) else {
+                    return false;
+                };
+                let code = layer
+                    .objects
+                    .get(hit.object)
+                    .map_or(0, |object| object.aperture);
+                self.layer_locked(hit.layer)
+                    && self.filter.allows_layer(hit.layer, layer.kind())
+                    && self.filter.allows_aperture(code)
+                    && self
+                        .filter
+                        .allows_net(self.net_cache.net_of(hit.layer, hit.object))
+                    && !self.tool_hidden(&layer.name, code)
+            })
     }
 
     /// Leaves the move tool and drops any preview offset.
@@ -258,16 +290,18 @@ impl Shell {
             .index
             .pick_all(&self.board, point, tolerance, &self.visible_flags());
         hits.retain(|hit| {
-            self.board
-                .layers
-                .get(hit.layer)
-                .zip(
-                    self.board
-                        .layers
-                        .get(hit.layer)
-                        .and_then(|layer| layer.objects.get(hit.object)),
-                )
-                .is_none_or(|(layer, object)| !self.tool_hidden(&layer.name, object.aperture))
+            !self.layer_locked(hit.layer)
+                && self
+                    .board
+                    .layers
+                    .get(hit.layer)
+                    .zip(
+                        self.board
+                            .layers
+                            .get(hit.layer)
+                            .and_then(|layer| layer.objects.get(hit.object)),
+                    )
+                    .is_none_or(|(layer, object)| !self.tool_hidden(&layer.name, object.aperture))
         });
         if hits.is_empty() {
             return;

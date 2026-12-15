@@ -172,6 +172,11 @@ pub struct Layout {
     /// Whether the Rotate menu's custom angle turns clockwise.
     #[serde(default = "yes")]
     pub rotate_clockwise: bool,
+    /// Layers locked against editing, by layer name.
+    ///
+    /// Old layouts lack the key and open every layer unlocked.
+    #[serde(default)]
+    pub layer_locks: std::collections::BTreeMap<String, bool>,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,

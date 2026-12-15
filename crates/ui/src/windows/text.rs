@@ -57,6 +57,9 @@ impl Shell {
             self.saved = Some(self.localizer.tr("text-needs-layer"));
             return;
         };
+        if self.refuse_locked(layer) {
+            return;
+        }
         self.disarm_all();
         self.ui.text = TextUi {
             layer: Some(layer),
@@ -250,6 +253,9 @@ impl Shell {
         let (Some(layer), Some(area)) = (self.ui.text.layer, self.ui.text.area) else {
             return false;
         };
+        if self.refuse_locked(layer) {
+            return false;
+        }
         let content = self.ui.text.text.trim().to_owned();
         if content.is_empty() {
             self.saved = Some(self.localizer.tr("text-empty"));

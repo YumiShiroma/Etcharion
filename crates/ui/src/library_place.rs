@@ -158,6 +158,11 @@ impl Shell {
             return;
         }
         let layer = self.target_layer();
+        if let Some(index) = layer
+            && self.refuse_locked(index)
+        {
+            return;
+        }
         let place = match LibraryPlace::new(choice.as_deref(), layer, missing) {
             Ok(place) => place,
             Err(key) => {
@@ -195,6 +200,11 @@ impl Shell {
     /// Places the armed row at a world point; `confirm` also drops the tool.
     pub(crate) fn place_library_at(&mut self, world: [f32; 2], confirm: bool) {
         if self.panel_read_only() {
+            return;
+        }
+        if let Some(layer) = self.ui.library_place.layer()
+            && self.refuse_locked(layer)
+        {
             return;
         }
         let at = Point::new(
