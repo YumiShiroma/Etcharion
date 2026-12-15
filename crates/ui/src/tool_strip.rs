@@ -195,6 +195,7 @@ fn flash_row_width() -> f32 {
     }
     total += ITEM_GAP + text_width(5, LABEL_SIZE) + ITEM_GAP + DRAG_W;
     total += ITEM_GAP + text_width(5, LABEL_SIZE) + ITEM_GAP + DRAG_W;
+    total += ITEM_GAP + text_width(5, LABEL_SIZE) + ITEM_GAP + DRAG_W;
     total + ITEM_GAP + button_width(10, BUTTON_SIZE)
 }
 
@@ -360,6 +361,11 @@ impl FlashShape {
     pub(crate) const fn needs_height(self) -> bool {
         matches!(self, Self::Rectangle | Self::Obround)
     }
+
+    /// Whether the shape carries a rotation angle.
+    pub(crate) const fn has_rotation(self) -> bool {
+        !matches!(self, Self::Circle)
+    }
 }
 
 /// The new-aperture fields the flash strip keeps between sessions.
@@ -371,6 +377,9 @@ pub(crate) struct FlashDraft {
     pub(crate) width_mm: f32,
     /// Full height of a rectangle or obround, in millimetres.
     pub(crate) height_mm: f32,
+    /// Counter-clockwise aperture rotation, degrees.
+    #[serde(default)]
+    pub(crate) rotation_deg: f32,
 }
 
 impl Default for FlashDraft {
@@ -379,6 +388,7 @@ impl Default for FlashDraft {
             shape: FlashShape::Circle,
             width_mm: 1.5,
             height_mm: 1.0,
+            rotation_deg: 0.0,
         }
     }
 }
@@ -388,12 +398,17 @@ impl FlashDraft {
     pub(crate) fn aperture_shape(self) -> ApertureShape {
         let width = size_nm(self.width_mm);
         let height = size_nm(self.height_mm);
+        let rotation = if self.rotation_deg.is_finite() {
+            Deg::new(f64::from(self.rotation_deg.clamp(-360.0, 360.0)))
+        } else {
+            Deg::ZERO
+        };
         match self.shape {
             FlashShape::Circle => ApertureShape::Circle { diameter: width },
             FlashShape::Rectangle => ApertureShape::Rectangle {
                 width,
                 height,
-                rotation: Deg::ZERO,
+                rotation,
                 corner: CornerStyle::Square,
                 mirror: Mirror::None,
                 corner_size: Nm::ZERO,
@@ -401,12 +416,12 @@ impl FlashDraft {
             FlashShape::Obround => ApertureShape::Obround {
                 width,
                 height,
-                rotation: Deg::ZERO,
+                rotation,
             },
             FlashShape::Polygon => ApertureShape::Polygon {
                 diameter: width,
                 vertices: 8,
-                rotation: Deg::ZERO,
+                rotation,
             },
         }
     }
@@ -735,6 +750,26 @@ impl Shell {
             let mut height = self.layout.flash_draft.height_mm * scale;
             if self.size_field(ui, "strip-flash-height", &mut height) {
                 self.layout.flash_draft.height_mm = height / scale;
+            }
+        }
+        if self.layout.flash_draft.shape.has_rotation() {
+            let mut angle = self.layout.flash_draft.rotation_deg;
+            ui.label(
+                egui::RichText::new(self.localizer.tr("strip-flash-angle"))
+                    .size(10.0)
+                    .color(theme.text_tertiary()),
+            );
+            if ui
+                .add(
+                    egui::DragValue::new(&mut angle)
+                        .speed(1.0)
+                        .range(-360.0..=360.0)
+                        .max_decimals(1)
+                        .suffix("°"),
+                )
+                .changed()
+            {
+                self.layout.flash_draft.rotation_deg = angle;
             }
         }
         if ui

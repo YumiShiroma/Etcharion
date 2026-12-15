@@ -124,6 +124,7 @@ fn the_flash_draft_builds_each_offered_shape() {
         shape: FlashShape::Circle,
         width_mm: 1.5,
         height_mm: 0.8,
+        rotation_deg: 45.0,
     };
     assert!(matches!(
         circle.aperture_shape(),
@@ -133,27 +134,34 @@ fn the_flash_draft_builds_each_offered_shape() {
         shape: FlashShape::Rectangle,
         width_mm: 1.6,
         height_mm: 0.8,
+        rotation_deg: 30.0,
     };
     assert!(matches!(
         plate.aperture_shape(),
-        ApertureShape::Rectangle { width, height, .. }
-            if width == Nm::new(1_600_000) && height == Nm::new(800_000)
+        ApertureShape::Rectangle { width, height, rotation, .. }
+            if width == Nm::new(1_600_000)
+                && height == Nm::new(800_000)
+                && rotation == Deg::new(30.0)
     ));
     let stadium = FlashDraft {
         shape: FlashShape::Obround,
+        rotation_deg: 45.0,
         ..circle
     };
     assert!(matches!(
         stadium.aperture_shape(),
-        ApertureShape::Obround { width, .. } if width == Nm::new(1_500_000)
+        ApertureShape::Obround { width, rotation, .. }
+            if width == Nm::new(1_500_000) && rotation == Deg::new(45.0)
     ));
     let polygon = FlashDraft {
         shape: FlashShape::Polygon,
+        rotation_deg: -15.0,
         ..circle
     };
     assert!(matches!(
         polygon.aperture_shape(),
-        ApertureShape::Polygon { vertices: 8, .. }
+        ApertureShape::Polygon { vertices: 8, rotation, .. }
+            if rotation == Deg::new(-15.0)
     ));
 }
 
@@ -164,8 +172,16 @@ fn a_zero_draft_size_is_made_usable_before_it_reaches_the_layer() {
         height_mm: f32::NAN,
         ..FlashDraft::default()
     };
-    let shape = draft.aperture_shape();
-    assert_eq!(shape.stroke_width(), Nm::new(50_000));
+    assert_eq!(draft.aperture_shape().stroke_width(), Nm::new(50_000));
+    let rotated = FlashDraft {
+        shape: FlashShape::Rectangle,
+        rotation_deg: f32::NAN,
+        ..FlashDraft::default()
+    };
+    assert!(matches!(
+        rotated.aperture_shape(),
+        ApertureShape::Rectangle { rotation, .. } if rotation == Deg::ZERO
+    ));
 }
 
 #[test]
@@ -220,4 +236,11 @@ fn a_screen_narrower_than_the_content_keeps_the_clamped_width_and_a_bar() {
         content > drawn,
         "a screen this narrow leaves the hidden bar as the fallback"
     );
+}
+
+#[test]
+fn an_old_flash_draft_opens_unrotated() {
+    let draft: FlashDraft =
+        serde_json::from_str(r#"{"shape":"rectangle","width_mm":1.6,"height_mm":0.8}"#).unwrap();
+    assert_eq!(draft.rotation_deg, 0.0);
 }

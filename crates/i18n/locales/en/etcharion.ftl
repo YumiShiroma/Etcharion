@@ -591,6 +591,7 @@ strip-flash-shape = Shape
 strip-flash-size = Size
 strip-flash-width = Width
 strip-flash-height = Height
+strip-flash-angle = Angle
 strip-flash-circle = circle
 strip-flash-rectangle = rectangle
 strip-flash-obround = obround

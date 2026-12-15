@@ -591,6 +591,7 @@ strip-flash-shape = Форма
 strip-flash-size = Размер
 strip-flash-width = Ширина
 strip-flash-height = Высота
+strip-flash-angle = Угол
 strip-flash-circle = круг
 strip-flash-rectangle = прямоугольник
 strip-flash-obround = овбойд

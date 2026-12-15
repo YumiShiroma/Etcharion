@@ -684,6 +684,7 @@ fn per_tool_strip_values_survive_a_restart() {
         shape: crate::tool_strip::FlashShape::Rectangle,
         width_mm: 1.6,
         height_mm: 0.8,
+        rotation_deg: 25.0,
     };
     let text = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&text).unwrap();
@@ -694,6 +695,7 @@ fn per_tool_strip_values_survive_a_restart() {
     assert_eq!(back.flash_code, Some(12));
     assert_eq!(back.flash_draft.width_mm, 1.6);
     assert_eq!(back.flash_draft.height_mm, 0.8);
+    assert_eq!(back.flash_draft.rotation_deg, 25.0);
     assert_eq!(
         back.flash_draft.shape,
         crate::tool_strip::FlashShape::Rectangle
