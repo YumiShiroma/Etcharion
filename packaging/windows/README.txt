@@ -19,7 +19,12 @@ Uninstall: Settings > Apps > Installed apps > Etcharion, or
            %LOCALAPPDATA%\Programs\Etcharion\uninstall.exe
            A portable copy has no uninstaller; delete its folder.
 
-Settings are kept when the program is uninstalled. Delete the
+Installing a newer version first removes the previous installation completely
+(program files, shortcuts and registry entries). User settings in
+%APPDATA%\etcharion are then checked against the new build: a compatible
+layout.json is kept as it is, while an incompatible or damaged one is
+overwritten with the new defaults. The other settings files keep their readable
+entries. Settings are kept when the program is uninstalled. Delete the
 %APPDATA%\etcharion folder by hand if you want a clean slate.
 
 Licence and source

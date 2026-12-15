@@ -79,6 +79,22 @@ pub(crate) fn state_folder() -> Option<PathBuf> {
         })
 }
 
+/// Matches saved user settings to this build during Windows installation.
+///
+/// A compatible `layout.json` is kept as it is; an incompatible, older or
+/// damaged one is overwritten with this build's defaults. Returns `kept`,
+/// `reset`, `defaults` or `no-config`.
+///
+/// # Errors
+///
+/// Returns the path and the reason when the defaults could not be written.
+pub fn adopt_installed_settings() -> Result<&'static str, String> {
+    let Some(path) = crate::layout::config_path() else {
+        return Ok("no-config");
+    };
+    crate::layout::Layout::adopt_installed_at(&path)
+}
+
 /// Starts a fresh log and records the launch that is about to happen.
 ///
 /// The previous log is truncated: the file describes this launch, not a

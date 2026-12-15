@@ -140,6 +140,7 @@ fn run(name: &str, args: &[String]) -> i32 {
         "compare-netlist" => cli::netlist_compare(args),
         "bom" => cli::bom(args),
         "positions" => cli::positions(args),
+        "settings-install" => cli::settings_install(),
         other => {
             eprintln!("etcharion: unknown command `{other}`");
             usage();

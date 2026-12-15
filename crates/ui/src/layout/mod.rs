@@ -544,6 +544,32 @@ impl Layout {
         config_path().map_or(Ok(()), |path| self.save_to(&path))
     }
 
+    /// Keeps a layout compatible with this build, otherwise writes defaults.
+    ///
+    /// The Windows installer calls this after unpacking a new version. A valid
+    /// file at this build's schema revision is left byte-for-byte alone; an
+    /// older, newer, unreadable or invalid file is removed together with its
+    /// `.prev` copy and replaced by this build's defaults. Returns `kept`,
+    /// `reset` or `defaults`.
+    ///
+    /// # Errors
+    ///
+    /// Returns the path and the reason when the defaults could not be written.
+    pub(crate) fn adopt_installed_at(path: &std::path::Path) -> Result<&'static str, String> {
+        let compatible = std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| Self::from_json(&text).ok())
+            .is_some_and(|layout| layout.version == LAYOUT_VERSION);
+        if compatible {
+            return Ok("kept");
+        }
+        let replaced = path.exists();
+        let _ = std::fs::remove_file(path);
+        let _ = std::fs::remove_file(crate::layout_io::previous_path(path));
+        Self::default().save_to(path)?;
+        Ok(if replaced { "reset" } else { "defaults" })
+    }
+
     /// The layout as it is written, with the private folders removed.
     pub(crate) fn to_json(&self, privacy: &Privacy) -> Option<String> {
         serde_json::to_string_pretty(&privacy.scrub_layout(self)).ok()

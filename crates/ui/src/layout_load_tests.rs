@@ -330,3 +330,64 @@ fn the_icon_step_defaults_to_normal_and_clamps_to_its_range() {
         );
     }
 }
+
+#[test]
+fn an_install_keeps_a_compatible_layout_byte_for_byte() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let layout = Layout {
+        theme: "light".to_owned(),
+        ..Layout::default()
+    };
+    layout.save_to(&path).unwrap();
+    let before = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(Layout::adopt_installed_at(&path).unwrap(), "kept");
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), before);
+}
+
+#[test]
+fn an_install_replaces_old_broken_and_future_layouts_with_defaults() {
+    let dir = tempfile::tempdir().unwrap();
+    let old = Layout {
+        version: 0,
+        theme: "light".to_owned(),
+        ..Layout::default()
+    };
+    let future = Layout {
+        version: u32::MAX,
+        theme: "light".to_owned(),
+        ..Layout::default()
+    };
+    for (name, text) in [
+        ("old", serde_json::to_string(&old).unwrap()),
+        ("broken", "{ this is not a layout".to_owned()),
+        ("future", serde_json::to_string(&future).unwrap()),
+    ] {
+        let path = dir.path().join(format!("{name}.json"));
+        let kept = crate::layout_io::previous_path(&path);
+        std::fs::write(&path, &text).unwrap();
+        std::fs::write(&kept, "stale previous copy").unwrap();
+        assert_eq!(
+            Layout::adopt_installed_at(&path).unwrap(),
+            "reset",
+            "{name} was not replaced"
+        );
+        assert!(!kept.exists(), "{name} left its previous copy behind");
+        let text = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(
+            Layout::from_json(&text).unwrap(),
+            Layout::default(),
+            "{name} did not become defaults"
+        );
+        assert!(!text.contains("light"));
+    }
+}
+
+#[test]
+fn an_install_writes_defaults_when_no_layout_exists() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    assert_eq!(Layout::adopt_installed_at(&path).unwrap(), "defaults");
+    let text = std::fs::read_to_string(&path).unwrap();
+    assert_eq!(Layout::from_json(&text).unwrap(), Layout::default());
+}

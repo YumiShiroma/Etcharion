@@ -13,6 +13,9 @@
 
 Unicode true
 !include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "StrFunc.nsh"
+${Using:StrFunc} StrStr
 
 !ifndef VERSION
   !define VERSION "0.0.1"
@@ -53,20 +56,55 @@ VIAddVersionKey "LegalCopyright" "Copyright (C) 2026 Etcharion. GPL-3.0-or-later
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_LANGUAGE "English"
 
-; An upgrade, not a second copy: the previous installation's own uninstaller
-; removes exactly the files it wrote, and it is written to leave the settings in
-; %APPDATA%\etcharion and the projects in Documents alone. Running it first also
-; clears the shortcuts and the registry entry, so the sections below rebuild one
-; installation instead of two.
+; An upgrade is a clean replacement, not a second copy. Stop a running copy
+; first because Windows locks its executable, then remove every previous
+; installation tree completely, together with its shortcuts and registry rows.
+; Settings in %APPDATA%\etcharion stay for the compatibility pass after the new
+; executable is unpacked: compatible settings are kept, incompatible or damaged
+; ones are replaced by this build's defaults there. Projects in Documents are
+; never touched.
 Section "-Previous version"
+  nsExec::ExecToStack 'tasklist /FI "IMAGENAME eq Etcharion.exe" /NH'
+  Pop $0
+  Pop $1
+  ${StrStr} $2 $1 "Etcharion.exe"
+  StrCmp $2 "" previous_inactive
+    MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "Etcharion is running and will be closed before installing the new version. Continue?" IDOK previous_kill
+    Abort
+  previous_kill:
+    nsExec::Exec 'taskkill /IM Etcharion.exe /F'
+    Sleep 500
+  previous_inactive:
+
   ReadRegStr $R0 HKCU "${REGAPP}" "InstallDir"
-  StrCmp $R0 "" previous_done
-  IfFileExists "$R0\uninstall.exe" 0 previous_done
-  DetailPrint "Removing the previous installation in $R0"
-  ExecWait '"$R0\uninstall.exe" /S _?=$R0'
-  Delete "$R0\uninstall.exe"
-  RMDir "$R0"
-previous_done:
+  ReadRegStr $R1 HKCU "${REGKEY}" "InstallLocation"
+  StrCmp $R0 "" 0 previous_have_app_dir
+    StrCpy $R0 "$LOCALAPPDATA\Programs\Etcharion"
+  previous_have_app_dir:
+
+  StrCmp $R0 "" previous_first_done
+    DetailPrint "Removing the previous installation in $R0"
+    IfFileExists "$R0\uninstall.exe" 0 previous_tree_first
+      ExecWait '"$R0\uninstall.exe" /S _?=$R0'
+      Sleep 300
+    previous_tree_first:
+    RMDir /r "$R0"
+  previous_first_done:
+
+  StrCmp $R1 "" previous_second_done
+  StrCmp $R1 $R0 previous_second_done
+    DetailPrint "Removing the previous installation in $R1"
+    IfFileExists "$R1\uninstall.exe" 0 previous_tree_second
+      ExecWait '"$R1\uninstall.exe" /S _?=$R1'
+      Sleep 300
+    previous_tree_second:
+    RMDir /r "$R1"
+  previous_second_done:
+
+  Delete "$SMPROGRAMS\Etcharion.lnk"
+  Delete "$DESKTOP\Etcharion.lnk"
+  DeleteRegKey HKCU "${REGKEY}"
+  DeleteRegKey HKCU "${REGAPP}"
 SectionEnd
 
 Section "Etcharion" SecMain
@@ -76,6 +114,11 @@ Section "Etcharion" SecMain
   File /oname=README.txt "..\..\dist\windows\staging\README.txt"
   File /oname=LICENSE "..\..\dist\windows\staging\LICENSE"
   File /oname=THIRD-PARTY.md "..\..\dist\windows\staging\THIRD-PARTY.md"
+  ; Match the saved settings to this build: keep a compatible layout.json,
+  ; overwrite an incompatible or damaged one (and stale previous copy) with
+  ; the defaults this executable ships.
+  DetailPrint "Checking saved settings against this version"
+  ExecWait '"$INSTDIR\Etcharion.exe" settings-install' $0
   WriteUninstaller "$INSTDIR\uninstall.exe"
 
   CreateShortCut "$SMPROGRAMS\Etcharion.lnk" "$INSTDIR\Etcharion.exe" "" \
@@ -102,9 +145,10 @@ Section "Uninstall"
   Delete "$INSTDIR\LICENSE"
   Delete "$INSTDIR\THIRD-PARTY.md"
   Delete "$INSTDIR\uninstall.exe"
-  RMDir "$INSTDIR"
+  RMDir /r "$INSTDIR"
 
   DeleteRegKey HKCU "${REGKEY}"
   DeleteRegKey HKCU "${REGAPP}"
-  ; Settings in %APPDATA%\etcharion are left alone on purpose.
+  ; Settings in %APPDATA%\etcharion are left alone on purpose; the installer of
+  ; the next version checks them for compatibility.
 SectionEnd

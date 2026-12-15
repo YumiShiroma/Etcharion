@@ -41,6 +41,20 @@ pub(crate) use schema::schema;
 #[cfg(test)]
 mod tests;
 
+/// The `settings-install` command: matches saved settings to this build.
+pub(crate) fn settings_install() -> i32 {
+    match etcharion_ui::startup::adopt_installed_settings() {
+        Ok(outcome) => {
+            println!("settings: {outcome}");
+            0
+        }
+        Err(error) => {
+            eprintln!("settings: {error}");
+            1
+        }
+    }
+}
+
 /// Loads a profile by store identifier or name, then by JSON file path.
 ///
 /// The store is the one the window writes; a file remains the explicit
