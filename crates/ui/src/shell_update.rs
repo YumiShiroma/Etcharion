@@ -915,9 +915,6 @@ impl Shell {
         self.layout.theme = self.theme.name().to_owned();
         self.layout.mode = self.mode;
         self.layout.panel_spec = self.editors.panel_spec.clone();
-        // The filter is edited from the dock and from the canvas, so one copy
-        // at the end of the frame is what the file keeps.
-        self.layout.selection_filter = self.filter.clone();
         let now = ui.ctx().input(|input| input.time);
         match crate::layout_io::save_when_settled(
             &self.layout,

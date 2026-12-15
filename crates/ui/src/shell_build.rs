@@ -13,12 +13,12 @@ fn saved_status(options: &ViewOptions, localizer: &Localizer) -> Option<String> 
         .then(|| localizer.tr("status-no-board"))
 }
 
-/// The saved filter fitted to the stack the window is opening.
+/// The fresh filter for the stack the window is opening.
 ///
-/// A flag for a layer this board no longer has is dropped; a new layer is
-/// pickable until the user says otherwise.
-fn fitted_filter(layout: &Layout, layers: usize) -> SelectionFilter {
-    let mut filter = layout.selection_filter.clone();
+/// A saved filter belongs to the document it was set on; a new project starts
+/// with every category, layer, code and net pickable.
+fn fresh_filter(layers: usize) -> SelectionFilter {
+    let mut filter = SelectionFilter::default();
     filter.fit_layers(layers);
     filter
 }
@@ -166,7 +166,7 @@ impl Shell {
         layout.show_labels |= options.labels;
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         let (saved, buffers) = (saved_status(options, &localizer), Some(gpu.buffers()));
-        let filter = fitted_filter(&layout, layers.len());
+        let filter = fresh_filter(layers.len());
         let max_samples = canvas_samples(render_state);
         let render_state = Self::install_gpu(render_state, gpu);
         let mut shell = Self {

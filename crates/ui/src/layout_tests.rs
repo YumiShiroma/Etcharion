@@ -335,38 +335,35 @@ fn the_section_line_survives_a_restart() {
 }
 
 #[test]
-fn a_selection_filter_survives_and_drops_layers_the_board_no_longer_has() {
-    let mut layout = Layout::default();
-    layout.selection_filter.kinds[2] = false;
-    layout.selection_filter.layers = vec![true, false, true, false];
-    layout.selection_filter.apertures_off.insert(12);
-    layout.selection_filter.nets_off.insert(3);
-
+fn a_stale_selection_filter_in_the_layout_is_not_carried_to_another_board() {
+    let mut json = serde_json::to_value(Layout::default()).unwrap();
+    json["selection_filter"] = serde_json::json!({
+        "kinds": [true, false, true, true, true, true, true, true],
+        "layers": [true, false, true], "apertures_off": [12], "nets_off": [3],
+    });
+    let layout: Layout = serde_json::from_value(json).unwrap();
     let text = serde_json::to_string(&layout).unwrap();
-    let back: Layout = serde_json::from_str(&text).unwrap();
-    assert_eq!(
-        back.selection_filter, layout.selection_filter,
-        "the saved filter changed on the way to disk"
-    );
-    assert!(
-        !back
-            .selection_filter
-            .allows(etcharion_model::LayerKind::Silkscreen)
-    );
-    assert_eq!(back.selection_filter.layers, vec![true, false, true, false]);
+    assert!(!text.contains("selection_filter"), "{text}");
+}
 
-    // A filter naming more layers than the opened board has keeps the flags
-    // of the layers that exist and drops the rest.
-    let mut fitted = back.selection_filter;
-    fitted.fit_layers(2);
-    assert_eq!(fitted.layers, vec![true, false]);
-    assert_eq!(
-        fitted.apertures_off,
-        std::collections::BTreeSet::from([12]),
-        "a D-code is not a layer index and must survive the fit"
-    );
-    assert_eq!(fitted.nets_off, std::collections::BTreeSet::from([3]));
-    assert!(!fitted.allows(etcharion_model::LayerKind::Silkscreen));
+#[test]
+fn opening_a_board_starts_with_every_selection_gate_open() {
+    let mut filter = crate::SelectionFilter::default();
+    filter.kinds[1] = false;
+    filter.layers = vec![true, false, true];
+    filter.apertures_off.insert(12);
+    filter.nets_off.insert(3);
+    assert!(filter.is_active());
+
+    filter.reset_for_board(4);
+    assert!(!filter.is_active());
+    assert_eq!(filter.layers, vec![true; 4]);
+    assert!(filter.allows(etcharion_model::LayerKind::SolderMask));
+    assert!(filter.allows_layer(1, etcharion_model::LayerKind::Copper));
+    assert!(filter.allows_aperture(12));
+    assert!(filter.allows_net(Some(3)));
+    filter.fit_layers(2);
+    assert_eq!(filter.layers, vec![true; 2]);
 }
 
 #[test]
@@ -577,7 +574,6 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "snap_object",
     "snap_step_mm",
     "layer_visibility",
-    "selection_filter",
     "vsync",
     "panel_scene_limit",
     "export_format",

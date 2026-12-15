@@ -166,13 +166,6 @@ pub struct Layout {
     /// Which layers are on, by name, as the user last left them.
     #[serde(default)]
     pub layer_visibility: std::collections::BTreeMap<String, bool>,
-    /// What a click or a rubber band could pick, as the user last left it.
-    ///
-    /// The category flags and the two code sets are kept whole; the per-layer
-    /// flags are fitted to the stack that opens, so a removed layer's flag is
-    /// dropped and a new layer stays pickable.
-    #[serde(default)]
-    pub(crate) selection_filter: crate::SelectionFilter,
     /// Whether the swap chain waits for vertical blank.
     #[serde(default = "yes")]
     pub vsync: bool,

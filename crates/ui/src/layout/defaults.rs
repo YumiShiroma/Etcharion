@@ -43,7 +43,6 @@ impl Default for Layout {
             snap_object: true,
             snap_step_mm: default_snap_step(),
             layer_visibility: std::collections::BTreeMap::new(),
-            selection_filter: crate::SelectionFilter::default(),
             vsync: true,
             panel_scene_limit: default_panel_scene_limit(),
             export_format: 0,

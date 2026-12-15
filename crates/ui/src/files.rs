@@ -594,6 +594,7 @@ impl Shell {
         self.ui.netlist.clear();
         self.set_dfm(None);
         self.install_restored_panel(rebuilt);
+        self.filter.reset_for_board(self.board.layers.len());
         self.rebuild_layers();
         self.apply_layer_visibility();
         // The net answers name objects of the board that just went away, and a

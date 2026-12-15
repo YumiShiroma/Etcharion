@@ -168,7 +168,7 @@ impl ViewSnapshot {
         shell.active_layer = self.active_layer;
         shell.nets = self.nets;
         shell.frame.pending_fit = self.pending_fit;
-        shell.filter.layers.resize(shell.layers.len(), true);
+        shell.filter.reset_for_board(shell.layers.len());
     }
 }
 
@@ -489,6 +489,7 @@ impl Shell {
             self.ui.documents.stencil_view = None;
             self.ui.documents.stencil_camera = None;
             self.clear_selection();
+            self.filter.reset_for_board(self.board.layers.len());
             self.rebuild();
             self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
         } else {

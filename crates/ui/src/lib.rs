@@ -212,6 +212,21 @@ impl SelectionFilter {
     pub(crate) fn fit_layers(&mut self, layers: usize) {
         self.layers.resize(layers, true);
     }
+
+    /// Resets every gate to open for a newly opened board.
+    pub(crate) fn reset_for_board(&mut self, layers: usize) {
+        *self = Self::default();
+        self.layers.resize(layers, true);
+    }
+    /// Whether any gate is closed, so the panel header can say so.
+    #[must_use]
+    pub(crate) fn is_active(&self) -> bool {
+        self.kinds.contains(&false)
+            || self.layers.contains(&false)
+            || !self.apertures_off.is_empty()
+            || !self.nets_off.is_empty()
+    }
+
     /// The buckets, in the order the panel lists them.
     pub(crate) const KINDS: [LayerKind; 8] = [
         LayerKind::Copper,

@@ -29,7 +29,12 @@ impl Shell {
     /// the Show checkboxes are the selection filter, so the panel is both the
     /// data table and the gate.
     pub(crate) fn data_panel(&mut self, ui: &mut egui::Ui) {
-        self.panel_header(ui, "panel-selection-filter", "");
+        let filter_meta = if self.filter.is_active() {
+            self.localizer.tr("filter-active")
+        } else {
+            String::new()
+        };
+        self.panel_header(ui, "panel-selection-filter", &filter_meta);
         // The row is a whole row tall and the field fills it: the strip of
         // dock above the glyphs used to answer no click, and the owner had to
         // hit the text itself to search.
