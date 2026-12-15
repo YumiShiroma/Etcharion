@@ -250,33 +250,7 @@ impl Shell {
         value: &str,
         selected: bool,
     ) -> egui::Response {
-        let height = 19.0;
-        let (rect, response) = ui.allocate_exact_size(
-            egui::vec2(ui.available_width(), height),
-            egui::Sense::click(),
-        );
-        if selected {
-            ui.painter()
-                .rect_filled(rect, 0.0, self.theme.accent_soft());
-        } else if index % 2 == 1 || response.hovered() {
-            ui.painter().rect_filled(rect, 0.0, self.theme.field());
-        }
-        let padding = 6.0;
-        ui.painter().text(
-            egui::pos2(rect.left() + padding, rect.center().y),
-            egui::Align2::LEFT_CENTER,
-            label,
-            egui::FontId::proportional(10.5),
-            self.theme.text_tertiary(),
-        );
-        ui.painter().text(
-            egui::pos2(rect.right() - padding, rect.center().y),
-            egui::Align2::RIGHT_CENTER,
-            value,
-            egui::FontId::monospace(11.5),
-            self.theme.text(),
-        );
-        response
+        crate::panels::inspector_field_row(ui, &self.theme, index, label, value, selected)
     }
 
     /// Count, a compact list and a clear button for a rubber-band selection.
@@ -337,20 +311,12 @@ impl Shell {
                 egui::CollapsingHeader::new(self.localizer.tr("panel-selected-list"))
                     .id_salt("selection-list")
                     .show(ui, |ui| {
-                        let row = ui.text_style_height(&egui::TextStyle::Body).max(18.0);
-                        egui::ScrollArea::vertical().max_height(120.0).show_rows(
-                            ui,
-                            row,
-                            entries.len(),
-                            |ui, range| {
-                                for (hit, label) in &entries[range] {
-                                    let selected = self.selection == Some(*hit);
-                                    if ui.selectable_label(selected, label).clicked() && !selected {
-                                        promote = Some(*hit);
-                                    }
-                                }
-                            },
-                        );
+                        for (hit, label) in &entries {
+                            let selected = self.selection == Some(*hit);
+                            if ui.selectable_label(selected, label).clicked() && !selected {
+                                promote = Some(*hit);
+                            }
+                        }
                         if total > entries.len() {
                             ui.label(
                                 egui::RichText::new(format!("+{}", total - entries.len()))

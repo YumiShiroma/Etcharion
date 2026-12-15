@@ -2,6 +2,229 @@
 
 use crate::*;
 
+/// Issues one Stencil Info panel lists before the "+N more" line.
+///
+/// The panel has one scroll surface: a nested scroll list inside the outer
+/// inspector scroll captured the wheel and hid the selected object's fields
+/// below it. A short bounded list keeps the summary, issues and selection in
+/// one vertical flow.
+pub(crate) const STENCIL_ISSUE_ROWS: usize = 8;
+
+/// The issues shown and the count left off the list.
+fn visible_stencil_issues(
+    issues: &[etcharion_ops::StencilIssue],
+) -> (&[etcharion_ops::StencilIssue], usize) {
+    let shown = issues.len().min(STENCIL_ISSUE_ROWS);
+    (&issues[..shown], issues.len() - shown)
+}
+
+/// The Stencil paste summary, its issues and the clicked issue, if any.
+///
+/// Kept free of `Shell` so a Kittest probe can lay the real body out inside
+/// the inspector while no shell or GPU exists.
+pub(crate) fn stencil_summary_body(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    localizer: &Localizer,
+    summary: &etcharion_ops::StencilSummary,
+) -> Option<Point> {
+    let ratio = summary.min_area_ratio;
+    let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
+        theme.warn()
+    } else {
+        theme.ok()
+    };
+    inspector_hero_card(
+        ui,
+        theme,
+        &format!(
+            "{} {}",
+            summary.pads,
+            localizer.tr_count("unit-pad", summary.pads as i64)
+        ),
+        &format!(
+            "{} {} · {:.2}",
+            summary.layers,
+            localizer.tr_count("unit-layer", summary.layers as i64),
+            ratio
+        ),
+        &[(
+            if summary.below_area > 0 || summary.below_aspect > 0 {
+                format!(
+                    "{}: {}",
+                    localizer.tr("panel-below-count"),
+                    summary.below_area + summary.below_aspect
+                )
+            } else {
+                "OK".to_owned()
+            },
+            colour,
+        )],
+    );
+    egui::Grid::new("stencil-summary")
+        .num_columns(2)
+        .spacing([8.0, 3.0])
+        .show(ui, |ui| {
+            ui.label(localizer.tr("panel-min-area"));
+            ui.label(format!("{:.2}", summary.min_area_ratio));
+            ui.end_row();
+            ui.label(localizer.tr("panel-below-area"));
+            ui.label(format!("{}", summary.below_area));
+            ui.end_row();
+            ui.label(localizer.tr("panel-below-aspect"));
+            ui.label(format!("{}", summary.below_aspect));
+            ui.end_row();
+        });
+    ui.add_space(4.0);
+    ui.separator();
+    let mut clicked = None;
+    if !summary.issues.is_empty() {
+        ui.label(
+            egui::RichText::new(localizer.tr("stencil-paste-below"))
+                .size(9.5)
+                .color(theme.warn()),
+        );
+        let (visible, more) = visible_stencil_issues(&summary.issues);
+        for issue in visible {
+            let text = format!(
+                "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
+                issue.area_ratio,
+                issue.aspect_ratio,
+                issue.point.x.to_mm(),
+                issue.point.y.to_mm()
+            );
+            if ui.selectable_label(false, text).clicked() {
+                clicked = Some(issue.point);
+            }
+        }
+        if more > 0 {
+            ui.label(
+                egui::RichText::new(
+                    localizer.tr_args("stencil-paste-more", &[("count", more.to_string())]),
+                )
+                .size(9.5)
+                .color(theme.text_tertiary()),
+            );
+        }
+        ui.add_space(4.0);
+        ui.separator();
+    }
+    clicked
+}
+
+/// The top card of the inspector: identity, context and state badges.
+pub(crate) fn inspector_hero_card(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    title: &str,
+    subtitle: &str,
+    badges: &[(String, egui::Color32)],
+) {
+    egui::Frame::NONE
+        .fill(theme.field())
+        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+        .corner_radius(egui::CornerRadius::same(6))
+        .inner_margin(egui::Margin::same(10))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                let (rect, _) =
+                    ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
+                ui.painter()
+                    .rect_filled(rect, egui::CornerRadius::same(6), theme.accent_soft());
+                ui.painter().rect_stroke(
+                    rect,
+                    egui::CornerRadius::same(6),
+                    egui::Stroke::new(1.0, theme.accent_line()),
+                    egui::StrokeKind::Inside,
+                );
+                ui.painter().circle_stroke(
+                    rect.center(),
+                    9.0,
+                    egui::Stroke::new(1.2, theme.accent()),
+                );
+                ui.painter()
+                    .circle_filled(rect.center(), 2.5, theme.accent());
+                ui.add_space(4.0);
+                ui.vertical(|ui| {
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(title)
+                                .size(16.0)
+                                .strong()
+                                .color(theme.text()),
+                        )
+                        .truncate(),
+                    );
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(subtitle)
+                                .size(11.0)
+                                .color(theme.text_tertiary()),
+                        )
+                        .truncate(),
+                    );
+                    inspector_badges(ui, badges);
+                });
+            });
+        });
+    ui.add_space(6.0);
+}
+
+/// State badges under the hero title.
+fn inspector_badges(ui: &mut egui::Ui, badges: &[(String, egui::Color32)]) {
+    if badges.is_empty() {
+        return;
+    }
+    ui.horizontal(|ui| {
+        for (text, colour) in badges {
+            egui::Frame::NONE
+                .fill(colour.gamma_multiply(0.16))
+                .corner_radius(egui::CornerRadius::same(3))
+                .inner_margin(egui::Margin::symmetric(5, 1))
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new(text).size(8.5).color(*colour));
+                });
+        }
+    });
+}
+
+/// Draws one striped field row; shared with the inspector layout probe.
+pub(crate) fn inspector_field_row(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    index: usize,
+    label: &str,
+    value: &str,
+    selected: bool,
+) -> egui::Response {
+    let height = 19.0;
+    let (rect, response) = ui.allocate_exact_size(
+        egui::vec2(ui.available_width(), height),
+        egui::Sense::click(),
+    );
+    if selected {
+        ui.painter().rect_filled(rect, 0.0, theme.accent_soft());
+    } else if index % 2 == 1 || response.hovered() {
+        ui.painter().rect_filled(rect, 0.0, theme.field());
+    }
+    let padding = 6.0;
+    ui.painter().text(
+        egui::pos2(rect.left() + padding, rect.center().y),
+        egui::Align2::LEFT_CENTER,
+        label,
+        egui::FontId::proportional(10.5),
+        theme.text_tertiary(),
+    );
+    ui.painter().text(
+        egui::pos2(rect.right() - padding, rect.center().y),
+        egui::Align2::RIGHT_CENTER,
+        value,
+        egui::FontId::monospace(11.5),
+        theme.text(),
+    );
+    response
+}
+
 impl Shell {
     /// Right-hand top: what is selected, or what the mode is about.
     pub(crate) fn inspector_panel(&mut self, ui: &mut egui::Ui) {
@@ -191,89 +414,16 @@ impl Shell {
 
     /// Stencil generation summary, above the object the pointer picked.
     fn stencil_inspector(&mut self, ui: &mut egui::Ui) {
-        if self.mode == Mode::Stencil
-            && let Some(summary) = &self.editors.stencil
-        {
-            let ratio = summary.min_area_ratio;
-            let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
-                self.theme.warn()
-            } else {
-                self.theme.ok()
-            };
-            self.inspector_hero(
-                ui,
-                &format!(
-                    "{} {}",
-                    summary.pads,
-                    self.localizer.tr_count("unit-pad", summary.pads as i64)
-                ),
-                &format!(
-                    "{} {} · {:.2}",
-                    summary.layers,
-                    self.localizer.tr_count("unit-layer", summary.layers as i64),
-                    ratio
-                ),
-                &[(
-                    if summary.below_area > 0 || summary.below_aspect > 0 {
-                        format!(
-                            "{}: {}",
-                            self.localizer.tr("panel-below-count"),
-                            summary.below_area + summary.below_aspect
-                        )
-                    } else {
-                        "OK".to_owned()
-                    },
-                    colour,
-                )],
-            );
-            egui::Grid::new("stencil-summary")
-                .num_columns(2)
-                .spacing([8.0, 3.0])
-                .show(ui, |ui| {
-                    ui.label(self.localizer.tr("panel-min-area"));
-                    ui.label(format!("{:.2}", summary.min_area_ratio));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-below-area"));
-                    ui.label(format!("{}", summary.below_area));
-                    ui.end_row();
-                    ui.label(self.localizer.tr("panel-below-aspect"));
-                    ui.label(format!("{}", summary.below_aspect));
-                    ui.end_row();
-                });
-            ui.add_space(4.0);
-            ui.separator();
-        }
-        let issues = self
-            .editors
-            .stencil
-            .as_ref()
-            .map(|summary| summary.issues.clone())
-            .unwrap_or_default();
-        if issues.is_empty() {
+        if self.mode != Mode::Stencil {
             return;
         }
-        ui.label(
-            egui::RichText::new(self.localizer.tr("stencil-paste-below"))
-                .size(9.5)
-                .color(self.theme.warn()),
-        );
-        egui::ScrollArea::vertical()
-            .id_salt("stencil-issues")
-            .max_height(180.0)
-            .show(ui, |ui| {
-                for issue in &issues {
-                    let text = format!(
-                        "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
-                        issue.area_ratio,
-                        issue.aspect_ratio,
-                        issue.point.x.to_mm(),
-                        issue.point.y.to_mm()
-                    );
-                    if ui.selectable_label(false, text).clicked() {
-                        self.focus_point(issue.point);
-                    }
-                }
+        let clicked =
+            self.editors.stencil.as_ref().and_then(|summary| {
+                stencil_summary_body(ui, &self.theme, &self.localizer, summary)
             });
+        if let Some(point) = clicked {
+            self.focus_point(point);
+        }
     }
 
     /// One DFM finding.
@@ -410,74 +560,7 @@ impl Shell {
         subtitle: &str,
         badges: &[(String, egui::Color32)],
     ) {
-        egui::Frame::NONE
-            .fill(self.theme.field())
-            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::same(10))
-            .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    let (rect, _) =
-                        ui.allocate_exact_size(egui::vec2(34.0, 34.0), egui::Sense::hover());
-                    ui.painter().rect_filled(
-                        rect,
-                        egui::CornerRadius::same(6),
-                        self.theme.accent_soft(),
-                    );
-                    ui.painter().rect_stroke(
-                        rect,
-                        egui::CornerRadius::same(6),
-                        egui::Stroke::new(1.0, self.theme.accent_line()),
-                        egui::StrokeKind::Inside,
-                    );
-                    ui.painter().circle_stroke(
-                        rect.center(),
-                        9.0,
-                        egui::Stroke::new(1.2, self.theme.accent()),
-                    );
-                    ui.painter()
-                        .circle_filled(rect.center(), 2.5, self.theme.accent());
-                    ui.add_space(4.0);
-                    ui.vertical(|ui| {
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(title)
-                                    .size(16.0)
-                                    .strong()
-                                    .color(self.theme.text()),
-                            )
-                            .truncate(),
-                        );
-                        ui.add(
-                            egui::Label::new(
-                                egui::RichText::new(subtitle)
-                                    .size(11.0)
-                                    .color(self.theme.text_tertiary()),
-                            )
-                            .truncate(),
-                        );
-                        if !badges.is_empty() {
-                            self.inspector_badges(ui, badges);
-                        }
-                    });
-                });
-            });
-        ui.add_space(6.0);
-    }
-
-    /// State badges under the hero title.
-    fn inspector_badges(&self, ui: &mut egui::Ui, badges: &[(String, egui::Color32)]) {
-        ui.horizontal(|ui| {
-            for (text, colour) in badges {
-                egui::Frame::NONE
-                    .fill(colour.gamma_multiply(0.16))
-                    .corner_radius(egui::CornerRadius::same(3))
-                    .inner_margin(egui::Margin::symmetric(5, 1))
-                    .show(ui, |ui| {
-                        ui.label(egui::RichText::new(text).size(8.5).color(*colour));
-                    });
-            }
-        });
+        inspector_hero_card(ui, &self.theme, title, subtitle, badges);
     }
 }
 
@@ -604,272 +687,5 @@ fn size_text(bounds: etcharion_model::BBox, units_mil: bool) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use etcharion_model::{Layer, LayerSide, ObjectKind, Point};
-
-    fn trace(layer: &mut Layer, points: &[(i64, i64)]) {
-        let points: Vec<Point> = points
-            .iter()
-            .map(|&(x, y)| Point::new(Nm::new(x), Nm::new(y)))
-            .collect();
-        layer.add_object(ObjectKind::Trace, 0, Nm::ZERO, &points, &[]);
-    }
-
-    fn outlined_board() -> Board {
-        let mut board = Board::new();
-        let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
-        trace(
-            &mut outline,
-            &[(0, 0), (10_000_000, 0), (10_000_000, 5_000_000)],
-        );
-        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-        trace(
-            &mut copper,
-            &[(0, 0), (12_000_000, 0), (12_000_000, 5_000_000)],
-        );
-        board.push(outline);
-        board.push(copper);
-        board
-    }
-
-    /// The rows the empty inspector would print for a board.
-    fn sizes(board: Board, units_mil: bool) -> Vec<(String, String)> {
-        let shared = crate::shared::SharedBoard::new(board);
-        let mut cache = BoardSizes::default();
-        cache.refresh(&shared);
-        cache.rows(units_mil, "Board", "Drawing")
-    }
-
-    /// A board with one placed part that has a single pin.
-    struct PinProbe {
-        board: crate::shared::SharedBoard,
-        localizer: Localizer,
-    }
-
-    fn pin_probe() -> PinProbe {
-        let mut component = etcharion_model::Component::new(
-            "R1",
-            "10k",
-            "0603",
-            LayerSide::Top,
-            Point::ORIGIN,
-            etcharion_model::Deg::ZERO,
-        );
-        component
-            .pins
-            .push(etcharion_model::ComponentPin::new("1", Point::ORIGIN));
-        let mut board = crate::shared::SharedBoard::new(outlined_board());
-        board.edit_components(|board| board.components.push(component));
-        PinProbe {
-            board,
-            localizer: crate::test_support::english(),
-        }
-    }
-
-    #[test]
-    fn drawing_the_pin_net_field_does_not_move_the_revision() {
-        let mut harness = egui_kittest::Harness::new_ui_state(
-            |ui, probe: &mut PinProbe| {
-                crate::Theme::Dark.apply(ui.ctx());
-                pin_net_field(
-                    ui,
-                    crate::Theme::Dark,
-                    &probe.localizer,
-                    &mut probe.board,
-                    0,
-                    0,
-                );
-            },
-            pin_probe(),
-        );
-        for _ in 0..3 {
-            harness.run();
-        }
-        assert_eq!(
-            harness.state().board.revision(),
-            0,
-            "a drawn pin editor is read-only"
-        );
-        #[cfg(debug_assertions)]
-        assert!(
-            harness.state().board.last_bump_site().is_none(),
-            "no frame took a mutable borrow of the board"
-        );
-    }
-
-    #[test]
-    fn a_pin_net_edit_is_one_component_epoch_and_no_revision() {
-        let mut probe = pin_probe();
-        let revision = probe.board.revision();
-        let epoch = probe.board.components_epoch();
-        probe.board.edit_component(0, |component| {
-            component.pins[0].net = Some("GND".to_owned());
-        });
-        assert_eq!(
-            probe.board.revision(),
-            revision,
-            "a net name is not geometry"
-        );
-        assert_eq!(
-            probe.board.components_epoch(),
-            epoch + 1,
-            "one pin edit is one epoch, not two"
-        );
-        assert_eq!(
-            probe.board.components[0].pins[0].net.as_deref(),
-            Some("GND")
-        );
-    }
-
-    #[test]
-    fn the_summary_reads_the_board_and_its_drawing_apart() {
-        let rows = sizes(outlined_board(), false);
-        assert_eq!(rows.len(), 2, "a drawing past the edge is a second row");
-        assert_eq!(
-            rows[0],
-            ("Board".to_owned(), "10.000 × 5.000 mm".to_owned())
-        );
-        assert_eq!(
-            rows[1],
-            ("Drawing".to_owned(), "12.000 × 5.000 mm".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_board_without_an_outline_reads_as_its_drawing() {
-        let mut board = Board::new();
-        let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-        trace(
-            &mut copper,
-            &[(1_000_000, 2_000_000), (4_000_000, 6_000_000)],
-        );
-        board.push(copper);
-        let rows = sizes(board, false);
-        assert_eq!(
-            rows,
-            vec![("Drawing".to_owned(), "3.000 × 4.000 mm".to_owned())]
-        );
-    }
-
-    #[test]
-    fn an_empty_board_shows_neither_size() {
-        let rows = sizes(Board::new(), false);
-        assert!(rows.is_empty());
-    }
-
-    #[test]
-    fn the_size_follows_the_unit_switch() {
-        let mut board = Board::new();
-        let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
-        trace(
-            &mut outline,
-            &[(0, 0), (10_000_000, 0), (10_000_000, 5_000_000)],
-        );
-        board.push(outline);
-        let rows = sizes(board, true);
-        assert_eq!(rows.len(), 1, "an outline is its own drawing");
-        assert_eq!(rows[0].1, "393.701 × 196.850 mil");
-    }
-
-    #[test]
-    fn the_sizes_are_measured_once_per_board() {
-        let mut shared = crate::shared::SharedBoard::new(outlined_board());
-        let mut cache = BoardSizes::default();
-
-        cache.refresh(&shared);
-        assert_eq!(cache.measured, 1, "the first frame measures the board");
-        let rows = cache.rows(false, "Board", "Drawing");
-        // A pan or a zoom asks again with the board unchanged: no walk, and the
-        // same answer.
-        cache.refresh(&shared);
-        cache.refresh(&shared);
-        assert_eq!(cache.measured, 0, "an unchanged board measures nothing");
-        assert_eq!(cache.rows(false, "Board", "Drawing"), rows);
-
-        // An edit that moves the drawing is a different board.
-        let mut copper = Layer::new("F.CU2", LayerKind::Copper, LayerSide::Top);
-        trace(
-            &mut copper,
-            &[(0, 0), (20_000_000, 0), (20_000_000, 5_000_000)],
-        );
-        shared.push(copper);
-        cache.refresh(&shared);
-        assert_eq!(cache.measured, 1, "a new revision is measured once");
-        assert_eq!(
-            cache.rows(false, "Board", "Drawing")[1],
-            ("Drawing".to_owned(), "20.000 × 5.000 mm".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_component_edit_keeps_the_measured_sizes() {
-        // A part is not drawn geometry: it adds no object, so the drawing is the
-        // same box and the revision deliberately stays put.
-        let mut shared = crate::shared::SharedBoard::new(outlined_board());
-        let mut cache = BoardSizes::default();
-        cache.refresh(&shared);
-        shared.edit_components(|board| {
-            board.components.push(etcharion_model::Component::new(
-                "R1",
-                "10k",
-                "0603",
-                LayerSide::Top,
-                Point::ORIGIN,
-                etcharion_model::Deg::ZERO,
-            ));
-        });
-        cache.refresh(&shared);
-        assert_eq!(cache.measured, 0, "the outline did not move");
-    }
-
-    /// The measurement behind `docs/metrics-log.md` 0.0.711.
-    ///
-    /// The drawing's box is the whole board, so this is the cost of the empty
-    /// Info panel per frame before the cache and per board after it. The board is
-    /// synthetic and shaped like the working project: 11 layers, 38 060 objects.
-    #[test]
-    #[ignore]
-    fn a_large_drawing_measures_its_bounds_once() {
-        let mut board = Board::new();
-        for layer in 0..11 {
-            let mut copper = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
-            for object in 0..3_460_i64 {
-                let x = (object * 50_000) % 190_000_000;
-                trace(&mut copper, &[(x, layer * 1_000_000), (x + 100_000, 0)]);
-            }
-            board.push(copper);
-        }
-        let objects: usize = board.layers.iter().map(|layer| layer.objects.len()).sum();
-        println!("objects: {objects}");
-
-        let mut before = Vec::new();
-        for _ in 0..10 {
-            let start = std::time::Instant::now();
-            for _ in 0..10 {
-                let bounds = (board.outline_bounds(), board.drawing_bounds());
-                std::hint::black_box(bounds);
-            }
-            before.push(start.elapsed().as_secs_f64() * 100.0);
-        }
-        before.sort_by(f64::total_cmp);
-        println!("bounds, per frame: {:.3} ms", before[5]);
-
-        let shared = crate::shared::SharedBoard::new(board);
-        let mut cache = BoardSizes::default();
-        cache.refresh(&shared);
-        let mut after = Vec::new();
-        for _ in 0..10 {
-            let start = std::time::Instant::now();
-            for _ in 0..10 {
-                cache.refresh(&shared);
-            }
-            after.push(start.elapsed().as_secs_f64() * 100.0);
-        }
-        after.sort_by(f64::total_cmp);
-        println!(
-            "bounds, per frame, cached: {:.5} ms, {} measured",
-            after[5], cache.measured
-        );
-    }
-}
+#[path = "inspector_tests.rs"]
+mod tests;

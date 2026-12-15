@@ -1083,6 +1083,7 @@ stencil-paste-offset = Offset
 stencil-paste-scale = Scale/Resize
 stencil-paste-heel-toe = Heel & toe
 stencil-paste-below = openings below the release threshold
+stencil-paste-more = …and { $count } more
 panel-paste-warning = paste on the panel is lost when it is rebuilt
 stencil-paste-design-title = Stencil aperture
 stencil-paste-design-source = Source

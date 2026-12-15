@@ -22,7 +22,7 @@ mod tables;
 
 pub(crate) use coords::{axis_slot, card_min_height};
 pub(crate) use drill::{DrillRows, DrillUi};
-pub(crate) use inspector::BoardSizes;
+pub(crate) use inspector::{BoardSizes, inspector_field_row};
 pub(crate) use modes::StencilApertures;
 pub(crate) use net::NetVoltageUi;
 pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps, PanelTool, TabTool};
