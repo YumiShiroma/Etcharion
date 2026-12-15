@@ -76,6 +76,32 @@ pub(crate) fn stage_hint(
     })
 }
 
+/// The localisation key an armed pending command prints as its own name.
+///
+/// Rotation names the direction being armed: clockwise for a non-negative
+/// angle and anticlockwise otherwise.
+pub(crate) fn pending_key(pending: Pending) -> &'static str {
+    match pending {
+        Pending::Copy => "action-copy",
+        Pending::Rotate(degrees) if degrees >= 0.0 => "action-rotate-cw",
+        Pending::Rotate(_) => "action-rotate-ccw",
+        Pending::MirrorX => "action-mirror-x",
+        Pending::MirrorY => "action-mirror-y",
+        Pending::Delete => "action-delete",
+        Pending::DeletePart => "part-delete",
+        Pending::DrawFlash => "action-draw-flash",
+        Pending::Oversize => "action-oversize",
+        Pending::Align => "action-align",
+        Pending::QuickPart => "action-quick-part",
+        Pending::Connect => "action-connect",
+        Pending::Net => "action-net",
+        Pending::Via => "action-via",
+        Pending::Trim(_) => "action-trim",
+        Pending::StencilAperture => "action-stencil-aperture",
+        Pending::CollectFiducials => "action-collect-fiducials",
+    }
+}
+
 /// The one line an armed stencil aperture writes in the status bar.
 ///
 /// The command counts pads, not objects, and names the button that builds the
@@ -329,24 +355,7 @@ impl Shell {
 
     /// The generic armed command's line: its name, the count and the way out.
     fn pending_status(&self, ui: &mut egui::Ui, pending: Pending) {
-        let key = match pending {
-            Pending::Copy => "action-copy",
-            Pending::Rotate(_) => "action-rotate",
-            Pending::MirrorX => "action-mirror-x",
-            Pending::MirrorY => "action-mirror-y",
-            Pending::Delete => "action-delete",
-            Pending::DeletePart => "part-delete",
-            Pending::DrawFlash => "action-draw-flash",
-            Pending::Oversize => "action-oversize",
-            Pending::Align => "action-align",
-            Pending::QuickPart => "action-quick-part",
-            Pending::Connect => "action-connect",
-            Pending::Net => "action-net",
-            Pending::Via => "action-via",
-            Pending::Trim(_) => "action-trim",
-            Pending::StencilAperture => "action-stencil-aperture",
-            Pending::CollectFiducials => "action-collect-fiducials",
-        };
+        let key = pending_key(pending);
         // The armed command names itself, then says what it still waits
         // for and how the set is finished.
         let picked = self.pending_prompt(pending);
@@ -536,6 +545,31 @@ impl Shell {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_armed_rotate_names_its_direction_in_both_locales() {
+        assert_eq!(pending_key(Pending::Rotate(90.0)), "action-rotate-cw");
+        assert_eq!(pending_key(Pending::Rotate(-90.0)), "action-rotate-ccw");
+        assert_eq!(pending_key(Pending::Rotate(0.0)), "action-rotate-cw");
+        let en = crate::test_support::english();
+        assert_eq!(
+            en.tr(pending_key(Pending::Rotate(90.0))),
+            "Rotate 90° clockwise"
+        );
+        assert_eq!(
+            en.tr(pending_key(Pending::Rotate(-90.0))),
+            "Rotate 90° anticlockwise"
+        );
+        let ru = Localizer::new("ru").expect("the test locale loads");
+        assert_eq!(
+            ru.tr(pending_key(Pending::Rotate(90.0))),
+            "Повернуть на 90° по часовой"
+        );
+        assert_eq!(
+            ru.tr(pending_key(Pending::Rotate(-90.0))),
+            "Повернуть на 90° против часовой"
+        );
+    }
 
     #[test]
     fn the_hint_band_grows_by_one_line_at_the_narrowest_width() {

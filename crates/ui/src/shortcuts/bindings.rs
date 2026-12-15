@@ -289,13 +289,13 @@ pub(crate) const BINDINGS: &[Binding] = &[
     },
     Binding {
         keys: &["Ctrl+R"],
-        help: "help-rotate",
+        help: "help-rotate-cw",
         group: "shortcut-group-edit",
         shortcut: Shortcut::RotateClockwise,
     },
     Binding {
         keys: &["Shift+Ctrl+R"],
-        help: "help-rotate",
+        help: "help-rotate-ccw",
         group: "shortcut-group-edit",
         shortcut: Shortcut::RotateAnticlockwise,
     },

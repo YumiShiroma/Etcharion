@@ -180,13 +180,9 @@ impl Shell {
         let active = self.ribbon_active(action);
         let theme = self.theme;
         let label = self.localizer.tr(action.label_key());
-        let hint = match action {
-            RibbonAction::Tool(tool) => self.localizer.tr(tool_hint(tool)),
-            _ => match action.hint_key() {
-                Some(key) => self.localizer.tr(key),
-                None => self.shortcut_hint_or_blank(action.shortcut()),
-            },
-        };
+        let hint = ribbon_hint(action, &self.localizer, || {
+            self.shortcut_hint_or_blank(action.shortcut())
+        });
         let clicked = super::ribbon_cell::cell(
             ui,
             theme,
@@ -549,9 +545,58 @@ fn tool_hint(tool: Tool) -> &'static str {
     }
 }
 
+/// The second line a ribbon cell shows in its tooltip.
+///
+/// A tool answers with its own explanation, an action with its `hint_key` when
+/// it has one, and otherwise with its binding text.
+fn ribbon_hint(
+    action: RibbonAction,
+    localizer: &Localizer,
+    shortcut: impl FnOnce() -> String,
+) -> String {
+    match action {
+        RibbonAction::Tool(tool) => localizer.tr(tool_hint(tool)),
+        _ => match action.hint_key() {
+            Some(key) => localizer.tr(key),
+            None => shortcut(),
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_rotate_cell_hint_names_both_directions_in_both_locales() {
+        assert_eq!(RibbonAction::Rotate.hint_key(), Some("hint-rotate"));
+        for (locale, caption, clockwise, anticlockwise) in [
+            ("en", "Rotate 90°", "clockwise", "anticlockwise"),
+            ("ru", "Повернуть на 90°", "по часовой", "против часовой"),
+        ] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            assert!(localizer.has("hint-rotate"), "{locale} lacks hint-rotate");
+            let hint = ribbon_hint(RibbonAction::Rotate, &localizer, String::new);
+            assert_eq!(hint, localizer.tr("hint-rotate"));
+            assert!(
+                hint.contains("Ctrl+R"),
+                "{locale} hint lacks Ctrl+R: {hint}"
+            );
+            assert!(
+                hint.contains("Shift+Ctrl+R"),
+                "{locale} hint lacks Shift+Ctrl+R: {hint}"
+            );
+            assert!(
+                hint.contains(clockwise),
+                "{locale} hint lacks {clockwise}: {hint}"
+            );
+            assert!(
+                hint.contains(anticlockwise),
+                "{locale} hint lacks {anticlockwise}: {hint}"
+            );
+            assert_eq!(localizer.tr("action-rotate"), caption);
+        }
+    }
+
     #[test]
     fn a_pending_command_lights_its_own_ribbon_action() {
         let cases = [

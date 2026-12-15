@@ -207,6 +207,34 @@ fn the_mirror_axes_and_the_anticlockwise_turn_run_their_commands() {
 }
 
 #[test]
+fn the_palette_names_the_anticlockwise_turn_in_both_locales() {
+    let rows = catalogue();
+    let anticlockwise = rows
+        .iter()
+        .find(|row| row.key == "rotate_ccw")
+        .expect("rotate_ccw has a row");
+    assert_eq!(anticlockwise.label_key, "action-rotate-ccw");
+    assert_eq!(anticlockwise.action, PaletteAction::RotateCcw);
+    let clockwise = rows
+        .iter()
+        .find(|row| row.key == "rotate")
+        .expect("the ribbon Rotate row exists");
+    assert_eq!(clockwise.label_key, "action-rotate");
+    for (locale, label) in [
+        ("en", "Rotate 90° anticlockwise"),
+        ("ru", "Повернуть на 90° против часовой"),
+    ] {
+        let localizer = Localizer::new(locale).expect("the test locale loads");
+        assert_eq!(localizer.tr(anticlockwise.label_key), label);
+        assert_ne!(
+            localizer.tr(clockwise.label_key),
+            label,
+            "{locale} gives both palette rows the same name"
+        );
+    }
+}
+
+#[test]
 fn the_stencil_datum_is_offered_in_every_mode() {
     let has_stencil = |rows: Vec<PaletteRow>| {
         rows.iter()

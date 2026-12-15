@@ -552,7 +552,38 @@ fn a_search_matches_the_action_name() {
         .collect();
     assert!(helps.contains(&"help-save"), "{helps:?}");
     assert!(helps.contains(&"action-save-as"), "{helps:?}");
-    assert!(!helps.contains(&"help-rotate"), "{helps:?}");
+    assert!(!helps.contains(&"help-rotate-cw"), "{helps:?}");
+    assert!(!helps.contains(&"help-rotate-ccw"), "{helps:?}");
+}
+
+#[test]
+fn the_rotate_bindings_have_their_own_descriptions_in_both_locales() {
+    let binding = |shortcut| {
+        BINDINGS
+            .iter()
+            .find(|binding| binding.shortcut == shortcut)
+            .expect("the rotate binding is in the table")
+    };
+    let clockwise = binding(Shortcut::RotateClockwise);
+    let anticlockwise = binding(Shortcut::RotateAnticlockwise);
+    assert_eq!(clockwise.help, "help-rotate-cw");
+    assert_eq!(anticlockwise.help, "help-rotate-ccw");
+    for locale in ["en", "ru"] {
+        let localizer = etcharion_i18n::Localizer::new(locale).expect("the test locale loads");
+        assert!(
+            localizer.has(clockwise.help),
+            "{locale} lacks clockwise help"
+        );
+        assert!(
+            localizer.has(anticlockwise.help),
+            "{locale} lacks anticlockwise help"
+        );
+        assert_ne!(
+            localizer.tr(clockwise.help),
+            localizer.tr(anticlockwise.help),
+            "{locale} gives both directions one sentence"
+        );
+    }
 }
 
 #[test]

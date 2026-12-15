@@ -333,6 +333,7 @@ impl RibbonAction {
     /// The hint a ribbon cell shows instead of the shortcut.
     pub(crate) fn hint_key(self) -> Option<&'static str> {
         match self {
+            Self::Rotate => Some("hint-rotate"),
             Self::DrawFlash => Some("hint-tool-pick"),
             Self::AddFlash => Some("flash-hint"),
             Self::AddText => Some("text-hint"),

@@ -66,6 +66,40 @@ pub(super) fn check(ui: &mut egui::Ui, value: &mut bool, label: String) -> egui:
     .inner
 }
 
+/// The two rotate rows of the Edit menu: label key, binding and armed angle.
+pub(super) const EDIT_ROTATE_ROWS: [(&str, Shortcut, f64); 2] = [
+    ("action-rotate-cw", Shortcut::RotateClockwise, 90.0),
+    ("action-rotate-ccw", Shortcut::RotateAnticlockwise, -90.0),
+];
+
+/// Draws both rotate directions and returns the angle the clicked row arms.
+fn rotate_menu_items(
+    ui: &mut egui::Ui,
+    localizer: &Localizer,
+    icons: &icons::IconPack,
+    shortcut: impl Fn(Shortcut) -> Option<String>,
+) -> Option<f64> {
+    let mut chosen = None;
+    for &(label_key, shortcut_key, degrees) in &EDIT_ROTATE_ROWS {
+        let label = localizer.tr(label_key);
+        let hint = shortcut(shortcut_key);
+        if ui
+            .add(item_button(
+                ui.ctx(),
+                icons,
+                Some(Icon::Rotate),
+                label,
+                hint.as_deref(),
+            ))
+            .on_hover_text(localizer.tr("hint-tool-pick"))
+            .clicked()
+        {
+            chosen = Some(degrees);
+        }
+    }
+    chosen
+}
+
 impl Shell {
     /// Draws one row of a menu with this shell's pack and theme.
     pub(super) fn menu_item(
@@ -254,17 +288,10 @@ impl Shell {
                 self.arm_command(Command::Copy);
                 ui.close();
             }
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Rotate),
-                    self.localizer.tr("action-rotate"),
-                    self.shortcut_hint(Shortcut::RotateClockwise).as_deref(),
-                )
-                .on_hover_text(self.localizer.tr("hint-tool-pick"))
-                .clicked()
-            {
-                self.arm_rotate(90.0);
+            if let Some(degrees) = rotate_menu_items(ui, &self.localizer, &self.icons, |key| {
+                self.shortcut_hint(key)
+            }) {
+                self.arm_rotate(degrees);
                 ui.close();
             }
             self.edit_mirror_menu(ui);
@@ -513,5 +540,118 @@ impl Shell {
             gap,
             egui::Atom::from(egui::WidgetText::from(text)),
         )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::{NodeT, Queryable};
+
+    fn shortcut_hint(shortcut: Shortcut) -> Option<String> {
+        let text = crate::shortcuts::label(shortcut, &std::collections::BTreeMap::new());
+        (!text.is_empty()).then_some(text)
+    }
+
+    #[test]
+    fn the_edit_menu_offers_both_rotate_directions_with_their_keys() {
+        assert_eq!(
+            EDIT_ROTATE_ROWS,
+            [
+                ("action-rotate-cw", Shortcut::RotateClockwise, 90.0),
+                ("action-rotate-ccw", Shortcut::RotateAnticlockwise, -90.0),
+            ]
+        );
+        for (locale, cw, ccw) in [
+            ("en", "Rotate 90° clockwise", "Rotate 90° anticlockwise"),
+            (
+                "ru",
+                "Повернуть на 90° по часовой",
+                "Повернуть на 90° против часовой",
+            ),
+        ] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            assert_eq!(localizer.tr("action-rotate-cw"), cw);
+            assert_eq!(localizer.tr("action-rotate-ccw"), ccw);
+            assert_eq!(
+                localizer.tr("action-rotate"),
+                if locale == "en" {
+                    "Rotate 90°"
+                } else {
+                    "Повернуть на 90°"
+                }
+            );
+        }
+    }
+
+    #[test]
+    fn clicking_each_edit_menu_rotate_row_arms_its_direction() {
+        for (locale, label_key, shortcut_key, shortcut_text, degrees) in [
+            (
+                "en",
+                "action-rotate-cw",
+                Shortcut::RotateClockwise,
+                "Ctrl+R",
+                90.0,
+            ),
+            (
+                "en",
+                "action-rotate-ccw",
+                Shortcut::RotateAnticlockwise,
+                "Shift+Ctrl+R",
+                -90.0,
+            ),
+            (
+                "ru",
+                "action-rotate-cw",
+                Shortcut::RotateClockwise,
+                "Ctrl+R",
+                90.0,
+            ),
+            (
+                "ru",
+                "action-rotate-ccw",
+                Shortcut::RotateAnticlockwise,
+                "Shift+Ctrl+R",
+                -90.0,
+            ),
+        ] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            let icon_set = icons::IconPack::at(None);
+            let label = localizer.tr(label_key);
+            let mut harness = Harness::builder()
+                .with_size(egui::vec2(360.0, 220.0))
+                .build_ui_state(
+                    |ui, chosen: &mut Option<f64>| {
+                        Theme::Dark.apply(ui.ctx());
+                        ui.menu_button(localizer.tr("menu-edit"), |ui| {
+                            if let Some(armed) =
+                                rotate_menu_items(ui, &localizer, &icon_set, shortcut_hint)
+                            {
+                                *chosen = Some(armed);
+                                ui.close();
+                            }
+                        });
+                    },
+                    None,
+                );
+            harness.run();
+            harness.get_by_label(&localizer.tr("menu-edit")).click();
+            harness.run();
+            let row = harness
+                .query_by_label_contains(&label)
+                .unwrap_or_else(|| panic!("{locale}: the Edit menu lacks {label}"));
+            assert!(
+                row.accesskit_node()
+                    .label()
+                    .is_some_and(|text| text.contains(shortcut_text)),
+                "{locale}: {label} does not show {shortcut_text}"
+            );
+            row.click();
+            harness.run();
+            assert_eq!(*harness.state(), Some(degrees), "{locale}: {label}");
+            assert_eq!(shortcut_hint(shortcut_key).as_deref(), Some(shortcut_text));
+        }
     }
 }
