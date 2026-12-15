@@ -85,8 +85,9 @@ fn drawing_to_flash_turns_a_region_into_a_pad_with_its_own_aperture() {
 }
 
 #[test]
-fn drawing_to_flash_converts_a_line_that_has_a_d_code() {
+fn drawing_to_flash_turns_a_round_trace_into_an_obround_capsule() {
     let mut board = board();
+    board.layers[0].objects[0].width = Nm::new(200_000);
     board.layers[0].apertures.insert(
         10,
         etcharion_model::Aperture {
@@ -101,9 +102,56 @@ fn drawing_to_flash_converts_a_line_that_has_a_d_code() {
     assert_eq!(count, 1);
     let object = board.layers[0].objects[0];
     assert_eq!(object.kind, ObjectKind::Flash);
-    assert_eq!(object.aperture, 10, "the line keeps its own aperture");
+    assert_ne!(object.aperture, 10, "the capsule needs its own aperture");
+    assert!(matches!(
+        board.layers[0].apertures[&object.aperture].shape,
+        ApertureShape::Obround { width, height, rotation }
+            if width == Nm::new(1_200_000)
+                && height == Nm::new(200_000)
+                && rotation == Deg::ZERO
+    ));
     let centre = board.layers[0].object_points(&object)[0];
     assert_eq!(centre, Point::new(Nm::new(500_000), Nm::new(0)));
+}
+
+#[test]
+fn identical_vertical_round_traces_share_one_obround_aperture() {
+    let mut board = board();
+    board.layers[0].objects.clear();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(400_000),
+            },
+        },
+    );
+    for x in [0, 2_000_000] {
+        board.layers[0].add_object(
+            ObjectKind::Trace,
+            10,
+            Nm::new(400_000),
+            &[
+                Point::new(Nm::new(x), Nm::new(0)),
+                Point::new(Nm::new(x), Nm::new(1_000_000)),
+            ],
+            &[],
+        );
+    }
+    let mut history = History::new(10);
+    draw_to_flash(&mut board, &mut history, 0, &[0, 1]).unwrap();
+    let first = board.layers[0].objects[0].aperture;
+    let second = board.layers[0].objects[1].aperture;
+    assert_eq!(first, second, "the same capsule got two D-codes");
+    assert_eq!(first, 11);
+    assert!(matches!(
+        board.layers[0].apertures[&first].shape,
+        ApertureShape::Obround { width, height, rotation }
+            if width == Nm::new(1_400_000)
+                && height == Nm::new(400_000)
+                && rotation == Deg::new(90.0)
+    ));
 }
 
 #[test]

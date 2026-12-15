@@ -229,6 +229,7 @@ fn matching_aperture(apertures: &BTreeMap<u32, Aperture>, shape: &ApertureShape)
         .values()
         .find(|aperture| match (shape, &aperture.shape) {
             (ApertureShape::Rectangle { .. }, existing) => rectangles_match(existing, shape),
+            (ApertureShape::Obround { .. }, existing) => obrounds_match(existing, shape),
             (ApertureShape::Outline { points }, ApertureShape::Outline { points: existing }) => {
                 outlines_match(existing, points)
             }
@@ -237,15 +238,83 @@ fn matching_aperture(apertures: &BTreeMap<u32, Aperture>, shape: &ApertureShape)
         .map(|aperture| aperture.code)
 }
 
+/// Converts a straight trace drawn with a round aperture into a flash shape.
+///
+/// The rendered stroke is a capsule: two round ends joined by the stroke width,
+/// so a pad drawn as a vertical draw with a circular D-code is an obround pad,
+/// not a circle at the midpoint. A zero-length trace is the circle it already
+/// renders as.
+fn capsule_of_trace(
+    layer: &Layer,
+    object: &GraphicObject,
+    points: &[Point],
+) -> Option<ApertureShape> {
+    if object.kind != ObjectKind::Trace || points.len() != 2 {
+        return None;
+    }
+    let ApertureShape::Circle { diameter } = &layer.apertures.get(&object.aperture)?.shape else {
+        return None;
+    };
+    let stroke = if object.width.get() > 0 {
+        object.width
+    } else {
+        *diameter
+    };
+    if stroke.get() <= 0 {
+        return None;
+    }
+    let dx = (points[1].x.get() - points[0].x.get()) as f64;
+    let dy = (points[1].y.get() - points[0].y.get()) as f64;
+    let length = dx.hypot(dy);
+    if length <= POINT_TOL_NM as f64 {
+        return Some(ApertureShape::Circle {
+            diameter: Nm::new(stroke.get()),
+        });
+    }
+    let total = length.round() as i64 + stroke.get();
+    let rotation = dy.atan2(dx).to_degrees().rem_euclid(180.0);
+    Some(ApertureShape::Obround {
+        width: Nm::new(total),
+        height: Nm::new(stroke.get()),
+        rotation: Deg::new(rotation),
+    })
+}
+
+/// Whether two obround apertures agree within size and angle tolerance.
+fn obrounds_match(existing: &ApertureShape, wanted: &ApertureShape) -> bool {
+    let (
+        ApertureShape::Obround {
+            width: ew,
+            height: eh,
+            rotation: er,
+        },
+        ApertureShape::Obround {
+            width: ww,
+            height: wh,
+            rotation: wr,
+        },
+    ) = (existing, wanted)
+    else {
+        return false;
+    };
+    if (ew.get() - ww.get()).abs() > RECT_SIDE_TOL_NM
+        || (eh.get() - wh.get()).abs() > RECT_SIDE_TOL_NM
+    {
+        return false;
+    }
+    let diff = (er.get() - wr.get()).rem_euclid(180.0);
+    diff.min(180.0 - diff) <= RECT_ANGLE_TOL_DEG
+}
+
 /// Turns drawn polygons into flashes of an aperture built from their shape.
 ///
 /// The objects that need this are graphics: a filled region carries no D-code,
 /// so it cannot be a pad until an aperture exists for it. A four-cornered
 /// rectangle becomes a standard `Rectangle` with its width, height and rotation;
-/// any other region becomes an `Outline` relative to its centre. Identical
-/// shapes share one aperture even when their vertex order, starting corner or
-/// rounding differs slightly. A trace is a line and stays one — it has no area
-/// to turn into a pad.
+/// any other region becomes an `Outline` relative to its centre. A straight
+/// round-capped trace becomes an `Obround` of the stroke width and full
+/// capsule length. Identical shapes share one aperture even when their vertex
+/// order, starting corner or rounding differs slightly.
 ///
 /// The change is one commit. Undo restores the regions; the aperture the command
 /// created stays in the layer's table, unused and harmless, because the commit
@@ -311,6 +380,11 @@ pub fn draw_to_flash(
                     .collect::<Vec<_>>();
                 ApertureShape::Outline { points: outline }
             };
+            match matching_aperture(&apertures, &shape) {
+                Some(code) => code,
+                None => etcharion_model::alloc_aperture(&mut apertures, shape),
+            }
+        } else if let Some(shape) = capsule_of_trace(layer, &before.object, &ring) {
             match matching_aperture(&apertures, &shape) {
                 Some(code) => code,
                 None => etcharion_model::alloc_aperture(&mut apertures, shape),
