@@ -23,6 +23,8 @@ pub(super) enum ViewAction {
     IconSizeSmall,
     IconSizeNormal,
     IconSizeLarge,
+    LeftPanel,
+    RightPanel,
     Hud,
     Vsync,
     CompositingOver,
@@ -95,6 +97,9 @@ pub(super) const VIEW_MENU: [ViewGroup; 4] = [
             ViewRow::Action(ViewAction::IconSizeSmall),
             ViewRow::Action(ViewAction::IconSizeNormal),
             ViewRow::Action(ViewAction::IconSizeLarge),
+            ViewRow::Caption("view-panels"),
+            ViewRow::Action(ViewAction::LeftPanel),
+            ViewRow::Action(ViewAction::RightPanel),
             ViewRow::Action(ViewAction::Hud),
             ViewRow::Action(ViewAction::Vsync),
             ViewRow::Caption("view-compositing"),
@@ -168,6 +173,13 @@ enum Command {
 enum Side {
     Top,
     Bottom,
+}
+
+/// One side stack of the window.
+#[derive(Clone, Copy)]
+enum PanelSide {
+    Left,
+    Right,
 }
 
 impl Shell {
@@ -276,6 +288,8 @@ impl Shell {
             ViewAction::IconSizeSmall => self.view_icon_size(ui, 0),
             ViewAction::IconSizeNormal => self.view_icon_size(ui, 1),
             ViewAction::IconSizeLarge => self.view_icon_size(ui, 2),
+            ViewAction::LeftPanel => self.view_panel_toggle(ui, PanelSide::Left),
+            ViewAction::RightPanel => self.view_panel_toggle(ui, PanelSide::Right),
             ViewAction::Hud => {
                 check(
                     ui,
@@ -356,6 +370,41 @@ impl Shell {
         let scale = layout::ICON_SCALES[step];
         if self.view_radio(ui, self.layout.icon_scale, scale, key) {
             self.layout.icon_scale = scale;
+        }
+    }
+
+    /// One side stack's show/hide switch.
+    ///
+    /// The panel is hidden as a whole, width and gap included, so the canvas
+    /// takes its room; the edge stub, the binding and this row bring it back.
+    fn view_panel_toggle(&mut self, ui: &mut egui::Ui, side: PanelSide) {
+        let (key, shortcut, visible) = match side {
+            PanelSide::Left => (
+                "view-left-panel",
+                crate::shortcuts::Shortcut::LeftStack,
+                !self.layout.left.collapsed,
+            ),
+            PanelSide::Right => (
+                "view-right-panel",
+                crate::shortcuts::Shortcut::RightStack,
+                !self.layout.right.collapsed,
+            ),
+        };
+        let mut shown = visible;
+        let label = self.localizer.tr(key);
+        let response = check(ui, &mut shown, label);
+        let hint = self
+            .shortcut_hint(shortcut)
+            .map(|keys| self.localizer.tr_args("view-panel-hint", &[("keys", keys)]));
+        let response = match hint {
+            Some(hint) => response.on_hover_text(hint),
+            None => response,
+        };
+        if response.changed() {
+            match side {
+                PanelSide::Left => self.layout.left.collapsed = !shown,
+                PanelSide::Right => self.layout.right.collapsed = !shown,
+            }
         }
     }
 
@@ -561,6 +610,8 @@ mod tests {
             ViewAction::IconSizeSmall,
             ViewAction::IconSizeNormal,
             ViewAction::IconSizeLarge,
+            ViewAction::LeftPanel,
+            ViewAction::RightPanel,
             ViewAction::Hud,
             ViewAction::Vsync,
             ViewAction::CompositingOver,
@@ -603,6 +654,8 @@ mod tests {
                 ViewAction::IconSizeSmall,
                 ViewAction::IconSizeNormal,
                 ViewAction::IconSizeLarge,
+                ViewAction::LeftPanel,
+                ViewAction::RightPanel,
                 ViewAction::Hud,
                 ViewAction::Vsync,
                 ViewAction::CompositingOver,
