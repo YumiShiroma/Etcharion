@@ -5,6 +5,14 @@
 //! own outline and swaps the region for a flash of it.
 
 use super::*;
+use etcharion_model::{ApertureShape, CornerStyle, Deg};
+
+/// Coordinates closer than this are treated as the same point.
+const POINT_TOL_NM: i64 = 100;
+/// Rectangle sides closer than this are the same aperture.
+const RECT_SIDE_TOL_NM: i64 = 200;
+/// Rectangle angles closer than this (degrees) are the same aperture.
+const RECT_ANGLE_TOL_DEG: f64 = 0.05;
 
 /// The quarter turns a rotation asks for, when it is a multiple of 90°.
 pub(super) fn quarter_turns(degrees: f64) -> Option<i32> {
@@ -53,13 +61,191 @@ pub(super) fn mirror_aperture(
     Some(etcharion_model::alloc_aperture(apertures, mirrored))
 }
 
-/// Turns drawn polygons into flashes of an aperture built from their outline.
+/// Removes closing and consecutive repeated vertices from a ring.
+fn clean_ring(points: &[Point]) -> Vec<Point> {
+    let mut ring: Vec<Point> = Vec::with_capacity(points.len());
+    for point in points {
+        if ring
+            .last()
+            .is_none_or(|last| !near(*last, *point, POINT_TOL_NM))
+        {
+            ring.push(*point);
+        }
+    }
+    while ring.len() > 1 && near(ring[0], ring[ring.len() - 1], POINT_TOL_NM) {
+        ring.pop();
+    }
+    ring
+}
+
+/// Whether two points agree within `tolerance` nanometres on both axes.
+fn near(a: Point, b: Point, tolerance: i64) -> bool {
+    (a.x.get() - b.x.get()).abs() <= tolerance && (a.y.get() - b.y.get()).abs() <= tolerance
+}
+
+/// A rectangle whose sides follow its rotated axes.
+struct RectFit {
+    width: Nm,
+    height: Nm,
+    rotation: Deg,
+}
+
+/// Recognises a four-cornered region as a rectangle, rotation included.
+///
+/// The sides are measured in the rectangle's own frame, so a rotated pad is a
+/// standard `Rectangle` aperture with its width, height and angle instead of an
+/// anonymous outline. A square's angle is reduced modulo 90° because its four
+/// sides are interchangeable.
+fn rectangle_of(points: &[Point]) -> Option<RectFit> {
+    if points.len() != 4 {
+        return None;
+    }
+    let edges: Vec<(f64, f64)> = (0..4)
+        .map(|index| {
+            let from = points[index];
+            let to = points[(index + 1) % 4];
+            (
+                (to.x.get() - from.x.get()) as f64,
+                (to.y.get() - from.y.get()) as f64,
+            )
+        })
+        .collect();
+    let lengths: Vec<f64> = edges.iter().map(|(dx, dy)| dx.hypot(*dy)).collect();
+    if lengths.iter().any(|length| *length <= 1.0) {
+        return None;
+    }
+    let side_tol = 4.0 * POINT_TOL_NM as f64;
+    if (lengths[0] - lengths[2]).abs() > side_tol || (lengths[1] - lengths[3]).abs() > side_tol {
+        return None;
+    }
+    // Adjacent sides must be perpendicular within the rounding of the file.
+    for index in 0..4 {
+        let (ax, ay) = edges[index];
+        let (bx, by) = edges[(index + 1) % 4];
+        let dot = (ax * bx + ay * by).abs();
+        if dot > 0.003 * lengths[index] * lengths[(index + 1) % 4] {
+            return None;
+        }
+    }
+    let square = (lengths[0] - lengths[1]).abs() <= side_tol;
+    let (dx, dy) = if square || lengths[0] >= lengths[1] {
+        (edges[0].0 - edges[2].0, edges[0].1 - edges[2].1)
+    } else {
+        (edges[1].0 - edges[3].0, edges[1].1 - edges[3].1)
+    };
+    let norm = dx.hypot(dy);
+    if norm <= 0.0 {
+        return None;
+    }
+    let (ux, uy) = (dx / norm, dy / norm);
+    let mut min_x = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    for point in points {
+        let x = point.x.get() as f64 * ux + point.y.get() as f64 * uy;
+        let y = -point.x.get() as f64 * uy + point.y.get() as f64 * ux;
+        min_x = min_x.min(x);
+        max_x = max_x.max(x);
+        min_y = min_y.min(y);
+        max_y = max_y.max(y);
+    }
+    let width = ((max_x - min_x).round() as i64).max(1);
+    let height = ((max_y - min_y).round() as i64).max(1);
+    let mut rotation = dy.atan2(dx).to_degrees().rem_euclid(180.0);
+    if square {
+        rotation = rotation.rem_euclid(90.0);
+    }
+    Some(RectFit {
+        width: Nm::new(width),
+        height: Nm::new(height),
+        rotation: Deg::new(rotation),
+    })
+}
+
+/// Whether two outlines are the same cyclic polygon within the point tolerance.
+fn outlines_match(a: &[Point], b: &[Point]) -> bool {
+    let a = clean_ring(a);
+    let b = clean_ring(b);
+    if a.len() != b.len() || a.len() < 3 {
+        return false;
+    }
+    let cyclic = |b: &[Point]| {
+        (0..a.len()).any(|shift| {
+            a.iter()
+                .enumerate()
+                .all(|(index, point)| near(*point, b[(index + shift) % b.len()], POINT_TOL_NM))
+        })
+    };
+    if cyclic(&b) {
+        return true;
+    }
+    let mut reversed = b;
+    reversed.reverse();
+    cyclic(&reversed)
+}
+
+/// Whether an existing aperture is the same rectangle within size/angle noise.
+fn rectangles_match(existing: &ApertureShape, wanted: &ApertureShape) -> bool {
+    let (
+        ApertureShape::Rectangle {
+            width: ew,
+            height: eh,
+            rotation: er,
+            corner: ec,
+            mirror: em,
+            corner_size: es,
+        },
+        ApertureShape::Rectangle {
+            width: ww,
+            height: wh,
+            rotation: wr,
+            corner: wc,
+            mirror: wm,
+            corner_size: ws,
+        },
+    ) = (existing, wanted)
+    else {
+        return false;
+    };
+    if ec != wc || em != wm || es != ws {
+        return false;
+    }
+    if (ew.get() - ww.get()).abs() > RECT_SIDE_TOL_NM
+        || (eh.get() - wh.get()).abs() > RECT_SIDE_TOL_NM
+    {
+        return false;
+    }
+    let diff = (er.get() - wr.get()).rem_euclid(180.0);
+    diff.min(180.0 - diff) <= RECT_ANGLE_TOL_DEG
+}
+
+/// The D-code whose aperture already has this shape, exactly or within noise.
+fn matching_aperture(apertures: &BTreeMap<u32, Aperture>, shape: &ApertureShape) -> Option<u32> {
+    if let Some(found) = apertures.values().find(|aperture| &aperture.shape == shape) {
+        return Some(found.code);
+    }
+    apertures
+        .values()
+        .find(|aperture| match (shape, &aperture.shape) {
+            (ApertureShape::Rectangle { .. }, existing) => rectangles_match(existing, shape),
+            (ApertureShape::Outline { points }, ApertureShape::Outline { points: existing }) => {
+                outlines_match(existing, points)
+            }
+            _ => false,
+        })
+        .map(|aperture| aperture.code)
+}
+
+/// Turns drawn polygons into flashes of an aperture built from their shape.
 ///
 /// The objects that need this are graphics: a filled region carries no D-code,
-/// so it cannot be a pad until an aperture exists for it. Each region becomes a
-/// flash whose aperture is its own outline, taken relative to the region's
-/// centre; identical outlines share one aperture. A trace is a line and stays
-/// one — it has no area to turn into a pad.
+/// so it cannot be a pad until an aperture exists for it. A four-cornered
+/// rectangle becomes a standard `Rectangle` with its width, height and rotation;
+/// any other region becomes an `Outline` relative to its centre. Identical
+/// shapes share one aperture even when their vertex order, starting corner or
+/// rounding differs slightly. A trace is a line and stays one — it has no area
+/// to turn into a pad.
 ///
 /// The change is one commit. Undo restores the regions; the aperture the command
 /// created stays in the layer's table, unused and harmless, because the commit
@@ -83,38 +269,49 @@ pub fn draw_to_flash(
     let mut apertures = layer.apertures.clone();
     for &index in objects {
         let (_, before) = capture_in(board, layer_index, index)?;
-        // A region gets an aperture built from its outline. A line that already
+        // A region gets an aperture built from its shape. A line that already
         // carries one — a draw command with a round tool — becomes a flash of
         // that same aperture; a line without one has nothing to flash with.
         let is_region = before.object.kind == ObjectKind::Region;
         if !is_region && before.object.aperture == 0 {
             continue;
         }
-        if before.points.is_empty() || (is_region && before.points.len() < 3) {
+        let ring = if is_region {
+            clean_ring(&before.points)
+        } else {
+            before.points.clone()
+        };
+        if ring.is_empty() || (is_region && ring.len() < 3) {
             continue;
         }
-        let extent = Extent::of(&before.points);
+        let extent = Extent::of(&ring);
         let centre = Point::new(
             Nm::new(extent.min_x + (extent.max_x - extent.min_x) / 2),
             Nm::new(extent.min_y + (extent.max_y - extent.min_y) / 2),
         );
         let code = if is_region {
-            let outline = before
-                .points
-                .iter()
-                .map(|point| {
-                    Point::new(
-                        Nm::new(point.x.get() - centre.x.get()),
-                        Nm::new(point.y.get() - centre.y.get()),
-                    )
-                })
-                .collect::<Vec<_>>();
-            let shape = etcharion_model::ApertureShape::Outline { points: outline };
-            match apertures
-                .values()
-                .find(|aperture| aperture.shape == shape)
-                .map(|aperture| aperture.code)
-            {
+            let shape = if let Some(rect) = rectangle_of(&ring) {
+                ApertureShape::Rectangle {
+                    width: rect.width,
+                    height: rect.height,
+                    rotation: rect.rotation,
+                    corner: CornerStyle::Square,
+                    mirror: Mirror::None,
+                    corner_size: Nm::ZERO,
+                }
+            } else {
+                let outline = ring
+                    .iter()
+                    .map(|point| {
+                        Point::new(
+                            Nm::new(point.x.get() - centre.x.get()),
+                            Nm::new(point.y.get() - centre.y.get()),
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                ApertureShape::Outline { points: outline }
+            };
+            match matching_aperture(&apertures, &shape) {
                 Some(code) => code,
                 None => etcharion_model::alloc_aperture(&mut apertures, shape),
             }
