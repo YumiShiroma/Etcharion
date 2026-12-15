@@ -77,8 +77,13 @@ fn retype_contours(board: &mut Board, notes: &mut Vec<String>) {
             continue;
         }
         // One contour around the others is a profile with cutouts; separate
-        // loops are the milling path of several boards.
+        // loops are the milling path of several boards — unless the name says
+        // board outline outright, where separate contours are a panel of
+        // boards. A route-like `rout` name stays ambiguous and is demoted.
         if kind == LayerKind::Outline && closed.len() > 1 && !one_contains_all(&closed) {
+            if LayerType::looks_like_border(&layer.name) {
+                continue;
+            }
             layer.ty = LayerType::default_for(LayerKind::Mechanical, LayerSide::None);
             layer.side = LayerSide::None;
             notes.push(format!(

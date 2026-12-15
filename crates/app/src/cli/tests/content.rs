@@ -117,6 +117,57 @@ fn one_closed_contour_named_rout_is_the_profile() {
     assert!(board.outline_bounds().is_some());
 }
 
+/// A layer of separate closed rectangular contours.
+fn contours(name: &str, kind: LayerKind, boxes: &[(i64, i64, i64, i64)]) -> Layer {
+    let mut layer = Layer::new(name, kind, LayerSide::None);
+    let width = Nm::new(250_000);
+    for &(x0, y0, x1, y1) in boxes {
+        layer.add_object(ObjectKind::Trace, 0, width, &square(x0, y0, x1, y1), &[]);
+    }
+    layer
+}
+
+#[test]
+fn a_named_border_with_separate_contours_stays_the_outline() {
+    for name in ["Border", "Edge_Cuts", "layer_5.gko", "layer_5-gko"] {
+        let mut board = Board::new();
+        board.push(contours(
+            name,
+            LayerKind::Outline,
+            &[
+                (0, 0, 34_000_000, 70_000_000),
+                (40_000_000, 0, 74_000_000, 70_000_000),
+                (80_000_000, 0, 114_000_000, 70_000_000),
+            ],
+        ));
+
+        let notes = content::apply(&mut board);
+        assert_eq!(board.layers[0].kind(), LayerKind::Outline, "{name}");
+        assert_eq!(board.layers[0].ty, LayerType::Border, "{name}");
+        assert!(board.outline_bounds().is_some(), "{name}");
+        assert!(
+            !notes.iter().any(|note| note.contains("a route rather")),
+            "{name} was demoted"
+        );
+    }
+}
+
+#[test]
+fn a_fab_pthrou_panel_route_stays_mechanical() {
+    let mut board = Board::new();
+    let boxes = (0..15)
+        .map(|index| {
+            let x = index * 40_000_000;
+            (x, 0, x + 34_000_000, 70_000_000)
+        })
+        .collect::<Vec<_>>();
+    board.push(contours("panel.pthrou", LayerKind::Mechanical, &boxes));
+
+    content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Mechanical);
+    assert!(board.outline_bounds().is_none());
+}
+
 #[test]
 fn a_route_of_many_contours_is_not_the_profile() {
     let mut board = Board::new();

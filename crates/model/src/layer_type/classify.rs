@@ -93,6 +93,16 @@ impl LayerType {
         Some((found, side))
     }
 
+    /// Whether a name or extension stands for the board outline.
+    ///
+    /// A name that says Border, Edge_Cuts, Outline or Profile, or a `.gko`
+    /// keep-out extension, is unambiguous: several separate contours on such a
+    /// layer are a panel of boards, not a milling route.
+    #[must_use]
+    pub fn looks_like_border(name: &str) -> bool {
+        looks_like_border(&name.to_ascii_lowercase())
+    }
+
     /// The type a fabricator's file name stands for.
     ///
     /// Names are the weakest signal after the extension, but they are the only
@@ -107,9 +117,6 @@ impl LayerType {
         }
         // A Gerber extension says bottom only when it is one of the bottom
         // ones: `.gbr` starts with `.gb` and is not a bottom layer.
-        if looks_like_border(&lower) {
-            return Self::Border;
-        }
         let bottom = side == LayerSide::Bottom
             || lower.contains("_b_")
             || lower.contains("-b_")
@@ -323,6 +330,8 @@ fn looks_like_border(lower: &str) -> bool {
         "border",
         "profile",
         "outline",
+        ".gko",
+        "-gko",
     ]
     .iter()
     .any(|marker| lower.contains(marker))
