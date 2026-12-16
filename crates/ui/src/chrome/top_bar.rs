@@ -127,11 +127,12 @@ impl Shell {
             4,
         );
         if response.clicked() {
+            // The badge is a shortcut into DFM mode, not a Run button: the
+            // report starts only from the explicit Run DFM action, so a click
+            // here cannot count findings with a profile the operator did not
+            // choose for this session.
             self.set_mode(Mode::Dfm);
-            if self.dfm.is_none() {
-                self.run_dfm();
-                self.menus.show_dfm = false;
-            }
+            self.menus.show_dfm = false;
         }
     }
 
