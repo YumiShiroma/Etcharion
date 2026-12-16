@@ -3,9 +3,56 @@
 //! Split from the window: this is the half that talks to the model, and the
 //! two halving each other keeps both files under the size the style gate wants.
 
-use super::aperture_state::{FieldMarks, Loaded};
+use super::aperture_state::{FieldMarks, Loaded, resolved_corner_radius_mm};
 use crate::*;
 use etcharion_model::{Aperture, ApertureShape, Deg, Nm};
+
+/// The shape the editor opens on: a styled rectangle normalised, and a legacy
+/// rounded rectangle opened as a rectangle with round corners.
+fn normalised_for_editor(shape: &ApertureShape) -> ApertureShape {
+    let mm = |value: Nm| value.get() as f32 / 1e6;
+    match shape {
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } => ApertureShape::Rectangle {
+            width: *width,
+            height: *height,
+            rotation: *rotation,
+            corner: etcharion_model::CornerStyle::Round,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: *radius,
+        },
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            corner,
+            mirror,
+            corner_size,
+        } => {
+            let radius =
+                resolved_corner_radius_mm(*corner, mm(*corner_size), mm(*width), mm(*height));
+            let corner_size =
+                if *corner != etcharion_model::CornerStyle::Square && corner_size.get() <= 0 {
+                    Nm::from_mm(f64::from(radius))
+                } else {
+                    *corner_size
+                };
+            ApertureShape::Rectangle {
+                width: *width,
+                height: *height,
+                rotation: *rotation,
+                corner: *corner,
+                mirror: *mirror,
+                corner_size,
+            }
+        }
+        other => other.clone(),
+    }
+}
 
 impl Shell {
     /// Seeds the fields from the selected flash, once per opening.
@@ -130,29 +177,14 @@ impl Shell {
         // editor edits it as a rectangle with round corners, which draws the
         // same pad. The original is normalised the same way, so such an
         // aperture does not open as "already changed".
-        let normalised = match &aperture.shape {
-            ApertureShape::RoundedRectangle {
-                width,
-                height,
-                radius,
-                rotation,
-            } => ApertureShape::Rectangle {
-                width: *width,
-                height: *height,
-                rotation: *rotation,
-                corner: etcharion_model::CornerStyle::Round,
-                mirror: etcharion_model::Mirror::None,
-                corner_size: *radius,
-            },
-            other => other.clone(),
-        };
-        self.editors.aperture_state.original = Some(normalised);
-        self.editors.aperture_state.loaded = Loaded::from_shape(&aperture.shape);
+        let mm = |value: Nm| value.get() as f32 / 1e6;
+        let normalised = normalised_for_editor(&aperture.shape);
+        self.editors.aperture_state.original = Some(normalised.clone());
+        self.editors.aperture_state.loaded = Loaded::from_shape(&normalised);
         if self.load_extra_shape(&aperture.shape) {
             return;
         }
-        let mm = |value: Nm| value.get() as f32 / 1e6;
-        match &aperture.shape {
+        match &normalised {
             ApertureShape::Circle { diameter } => {
                 self.editors.aperture_shape = ShapeChoice::Circle;
                 self.editors.aperture_width_mm = mm(*diameter);

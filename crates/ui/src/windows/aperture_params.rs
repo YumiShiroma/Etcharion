@@ -4,6 +4,7 @@
 //! what the shape family adds on top. A row that moved shows the number it was
 //! loaded as, so an edit is compared with something rather than remembered.
 
+use super::aperture_state::resolved_corner_radius_mm;
 use crate::*;
 use etcharion_model::{Nm, Point};
 
@@ -437,6 +438,12 @@ impl Shell {
             }
         });
         self.editors.aperture_state.corner = corner;
+        self.editors.aperture_radius_mm = resolved_corner_radius_mm(
+            corner,
+            self.editors.aperture_radius_mm,
+            self.editors.aperture_width_mm,
+            self.editors.aperture_height_mm,
+        );
         if corner != etcharion_model::CornerStyle::Square {
             let label = self.localizer.tr("aperture-corner-size");
             let mut radius = self.editors.aperture_radius_mm;
@@ -921,6 +928,46 @@ mod tests {
         let (radius, moved) = legal_corner(0.0, 2.0, 1.0);
         assert_eq!(radius, 0.0);
         assert!(!moved);
+    }
+
+    #[test]
+    fn choosing_a_styled_corner_materialises_the_default_radius() {
+        use super::super::aperture_state::default_corner_radius_mm;
+        use etcharion_model::{ApertureShape, CornerStyle, Deg};
+        // The model's default for a square-cornered rectangle is a sixth of
+        // the shorter side; choosing round or chamfer fills that in.
+        let default = default_corner_radius_mm(6.0, 3.0);
+        assert!((default - 0.5).abs() < 1e-6);
+        assert!((resolved_corner_radius_mm(CornerStyle::Round, 0.0, 6.0, 3.0) - 0.5).abs() < 1e-6);
+        assert!(
+            (resolved_corner_radius_mm(CornerStyle::Chamfer, 0.0, 6.0, 3.0) - 0.5).abs() < 1e-6
+        );
+        assert_eq!(
+            resolved_corner_radius_mm(CornerStyle::Square, 0.0, 6.0, 3.0),
+            0.0
+        );
+        assert_eq!(
+            resolved_corner_radius_mm(CornerStyle::Round, 0.25, 6.0, 3.0),
+            0.25
+        );
+        let nm = |mm: f64| Nm::from_mm(mm);
+        let implicit = ApertureShape::Rectangle {
+            width: nm(6.0),
+            height: nm(3.0),
+            rotation: Deg::ZERO,
+            corner: CornerStyle::Round,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        };
+        let explicit = ApertureShape::Rectangle {
+            width: nm(6.0),
+            height: nm(3.0),
+            rotation: Deg::ZERO,
+            corner: CornerStyle::Round,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: nm(0.5),
+        };
+        assert_eq!(implicit.outline(), explicit.outline());
     }
 
     #[test]

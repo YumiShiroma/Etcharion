@@ -193,6 +193,32 @@ impl Loaded {
     }
 }
 
+/// The default corner radius of a styled rectangle, in millimetres.
+///
+/// The model rounds or chamfers a rectangle with `corner_size == 0` by a third
+/// of its shorter half-side, which is a sixth of the shorter full side.
+pub(crate) fn default_corner_radius_mm(width_mm: f32, height_mm: f32) -> f32 {
+    width_mm.max(0.0).min(height_mm.max(0.0)) / 6.0
+}
+
+/// The corner size the editor keeps after a corner choice.
+///
+/// A square rectangle may carry zero as "no corner size"; picking a round or
+/// chamfered corner materialises the model's default so the radius field does
+/// not stay at zero while the preview already rounds the pad.
+pub(crate) fn resolved_corner_radius_mm(
+    corner: etcharion_model::CornerStyle,
+    radius_mm: f32,
+    width_mm: f32,
+    height_mm: f32,
+) -> f32 {
+    if corner != etcharion_model::CornerStyle::Square && radius_mm <= 0.0 {
+        default_corner_radius_mm(width_mm, height_mm)
+    } else {
+        radius_mm
+    }
+}
+
 /// The parts of the editor that are not already shell fields.
 #[derive(Default)]
 pub(crate) struct ApertureState {
