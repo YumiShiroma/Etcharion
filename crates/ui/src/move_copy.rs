@@ -95,6 +95,8 @@ pub(crate) struct MoveCopy {
     pub(crate) base: Option<[f32; 2]>,
     /// Remembered Copy destination choice.
     pub(crate) copy_target: CopyTarget,
+    /// Objects the active Copy repeats from, kept after each placement.
+    pub(crate) source: Vec<Hit>,
     /// Last snapped pointer position the preview was refreshed for.
     pub(crate) preview: Option<[f32; 2]>,
 }
@@ -124,11 +126,12 @@ impl MoveCopy {
     }
 
     /// Starts the Copy placement after the selection was confirmed.
-    pub(crate) fn start_copy(&mut self) {
+    pub(crate) fn start_copy(&mut self, source: Vec<Hit>) {
         self.kind = Some(TransformKind::Copy);
         self.stage = TransformStage::PickBase;
         self.base = None;
         self.preview = None;
+        self.source = source;
     }
 
     /// Drops the flow; the Copy target choice stays for the next copy.
@@ -137,6 +140,23 @@ impl MoveCopy {
         self.stage = TransformStage::Select;
         self.base = None;
         self.preview = None;
+        self.source.clear();
+    }
+
+    /// The objects the placement preview outlines.
+    ///
+    /// Copy keeps its collected source after placing one copy, so the next
+    /// click places another copy of the same set while the new copies sit in
+    /// the selection; Move previews the objects it moves.
+    pub(crate) fn preview_hits<'a>(&'a self, selected: &'a [Hit]) -> &'a [Hit] {
+        if self.kind == Some(TransformKind::Copy)
+            && self.stage != TransformStage::Select
+            && !self.source.is_empty()
+        {
+            &self.source
+        } else {
+            selected
+        }
     }
 
     /// Confirms a non-empty selection and moves to the reference-point stage.
@@ -202,7 +222,8 @@ impl Shell {
         }
         self.pending = None;
         self.tool_mode = ToolMode::Select;
-        self.ui.move_copy.start_copy();
+        let source = self.selected_hits();
+        self.ui.move_copy.start_copy(source);
         self.saved = Some(self.move_copy_status());
         self.refresh_overlay();
     }
@@ -262,7 +283,16 @@ impl Shell {
             return;
         };
         let delta = [world[0] - base[0], world[1] - base[1]];
-        let targets = self.selection_list();
+        let targets = match self.ui.move_copy.kind {
+            Some(TransformKind::Copy) if !self.ui.move_copy.source.is_empty() => self
+                .ui
+                .move_copy
+                .source
+                .iter()
+                .map(|hit| (hit.layer, hit.object))
+                .collect(),
+            _ => self.selection_list(),
+        };
         if targets.is_empty() {
             self.saved = Some(self.localizer.tr("status-pending"));
             self.cancel_move();
@@ -336,7 +366,9 @@ impl Shell {
                         None => self.localizer.tr("status-copied"),
                     },
                 );
-                self.ui.move_copy.cancel();
+                // Stay in placement: the collected source is kept, so each
+                // further click pastes another copy until Esc cancels.
+                self.ui.move_copy.preview = Some(world);
             }
             Ok(_) => self.ui.move_copy.cancel(),
             Err(error) => self.saved = Some(self.edit_error_text(&error)),
@@ -445,7 +477,7 @@ mod tests {
             copy_target: CopyTarget::Active,
             ..MoveCopy::default()
         };
-        flow.start_copy();
+        flow.start_copy(vec![]);
         assert_eq!(flow.kind, Some(TransformKind::Copy));
         assert_eq!(flow.stage, TransformStage::PickBase);
         assert!(flow.pick_base([0.0, 0.0]));
@@ -457,6 +489,33 @@ mod tests {
             CopyTarget::Active,
             "cancelling keeps the remembered target layer"
         );
+    }
+
+    #[test]
+    fn copy_keeps_its_source_for_repeated_placements_until_it_cancels() {
+        let first = Hit {
+            layer: 0,
+            object: 1,
+        };
+        let second = Hit {
+            layer: 0,
+            object: 2,
+        };
+        let mut flow = MoveCopy::default();
+        flow.start_copy(vec![first, second]);
+        assert!(flow.pick_base([0.0, 0.0]));
+        let copies = [Hit {
+            layer: 1,
+            object: 5,
+        }];
+        assert_eq!(
+            flow.preview_hits(&copies),
+            &[first, second],
+            "the preview stays on the original source while placing"
+        );
+        flow.cancel();
+        assert!(flow.source.is_empty(), "cancelling drops the repeat source");
+        assert_eq!(flow.preview_hits(&copies), &copies);
     }
 
     #[test]

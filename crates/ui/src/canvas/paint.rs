@@ -106,10 +106,11 @@ impl Shell {
         // relative to the reference point; the edit is one commit on placement.
         let shift = self.ui.move_copy.delta(self.cursor.world);
 
-        let hits = self.selected_hits();
+        let selected = self.selected_hits();
+        let hits = self.ui.move_copy.preview_hits(&selected);
         lines.extend(crate::object_marks::outline::selection_segments(
             &self.board,
-            &hits,
+            hits,
             shift,
         ));
 
