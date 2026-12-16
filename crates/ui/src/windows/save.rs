@@ -317,7 +317,7 @@ fn save_heading(report: bool, problem: bool) -> (&'static str, &'static str) {
 ///
 /// A name is one component: no separator and no `..`. The caller keeps the
 /// field open and says why instead of creating something outside the view.
-fn folder_name(raw: &str) -> Option<&str> {
+pub(super) fn folder_name(raw: &str) -> Option<&str> {
     let name = raw.trim();
     if name.is_empty() || name == "." || name == ".." {
         return None;

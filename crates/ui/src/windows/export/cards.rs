@@ -50,44 +50,6 @@ pub(super) const FORMATS: [FormatInfo; 5] = [
     },
 ];
 
-/// Layers grouped the way the panel groups them.
-pub(super) const GROUPS: [LayerKind; 8] = [
-    LayerKind::Copper,
-    LayerKind::SolderMask,
-    LayerKind::Silkscreen,
-    LayerKind::Paste,
-    LayerKind::Drill,
-    LayerKind::Outline,
-    LayerKind::Mechanical,
-    LayerKind::Other,
-];
-
-/// The state of a group's selection.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Tri {
-    /// Nothing in the group is on.
-    None,
-    /// Some layers are on.
-    Partial,
-    /// Every layer is on.
-    All,
-}
-
-/// Reads the group's checkboxes into one tri-state.
-pub(super) fn tri_state(selected: &[bool], indices: &[usize]) -> Tri {
-    let on = indices
-        .iter()
-        .filter(|index| selected.get(**index).copied().unwrap_or(false))
-        .count();
-    if on == 0 {
-        Tri::None
-    } else if on == indices.len() {
-        Tri::All
-    } else {
-        Tri::Partial
-    }
-}
-
 /// Resizes a stale layer selection to the board on screen.
 pub(super) fn fit_selection(selected: &mut Vec<bool>, layers: usize) {
     if selected.len() != layers {
@@ -407,51 +369,6 @@ fn paint_badge(
     painter.rect_filled(rect, egui::CornerRadius::same(3), background);
     painter.galley(rect.left_top() + egui::vec2(5.0, 1.0), galley, foreground);
     rect
-}
-
-/// A group checkbox that shows all, some or none.
-pub(super) fn tri_box(ui: &mut egui::Ui, theme: Theme, state: Tri) -> egui::Response {
-    let (rect, response) = ui.allocate_exact_size(egui::vec2(14.0, 14.0), egui::Sense::click());
-    let painter = ui.painter_at(rect);
-    let radius = egui::CornerRadius::same(3);
-    painter.rect_filled(rect, radius, theme.field());
-    match state {
-        Tri::All => {
-            painter.rect_filled(rect, radius, theme.accent());
-            painter.add(egui::Shape::line(
-                vec![
-                    egui::pos2(rect.left() + 3.5, rect.center().y),
-                    egui::pos2(rect.left() + 6.0, rect.bottom() - 3.5),
-                    egui::pos2(rect.right() - 3.0, rect.top() + 3.5),
-                ],
-                egui::Stroke::new(1.4, theme.background()),
-            ));
-        }
-        Tri::Partial => {
-            painter.rect_stroke(
-                rect,
-                radius,
-                egui::Stroke::new(1.0, theme.accent_line()),
-                egui::StrokeKind::Inside,
-            );
-            painter.line_segment(
-                [
-                    egui::pos2(rect.left() + 3.5, rect.center().y),
-                    egui::pos2(rect.right() - 3.5, rect.center().y),
-                ],
-                egui::Stroke::new(1.5, theme.accent()),
-            );
-        }
-        Tri::None => {
-            painter.rect_stroke(
-                rect,
-                radius,
-                egui::Stroke::new(1.0, theme.panel_stroke()),
-                egui::StrokeKind::Inside,
-            );
-        }
-    }
-    response
 }
 
 #[cfg(test)]

@@ -15,9 +15,9 @@ mod cards;
 pub(crate) mod options;
 
 use cards::{
-    FORMATS, GROUPS, Tri, export_selection, file_count, fit_selection, folder_destination,
-    format_card, format_enabled, later_card, matches_query, per_layer, progress_units, run_enabled,
-    switched_path, tri_box, tri_state, wrote_note,
+    FORMATS, export_selection, file_count, fit_selection, folder_destination, format_card,
+    format_enabled, later_card, matches_query, per_layer, progress_units, run_enabled,
+    switched_path, wrote_note,
 };
 use options::{
     files_group, format_group, names_group, precision_group, slots_group, units_group, zeros_group,
@@ -41,6 +41,7 @@ pub(crate) const EXPORT_WINDOW: WindowSize =
 const OLD_DEFAULT_HEIGHT: f32 = 680.0;
 
 /// The exporter dialog and its choices.
+#[derive(Default)]
 pub(crate) struct ExportUi {
     /// Forces the computed rect while egui's remembered one differs.
     pub(crate) rect_force: RectForce,
@@ -54,36 +55,16 @@ pub(crate) struct ExportUi {
     pub(crate) path: String,
     /// Layer name filter.
     search: String,
-    /// Which groups are unfolded.
-    expanded: [bool; 8],
-    /// The folder picker shown under the destination.
+    /// The folder picker this dialog opens.
     pub(crate) browse: crate::browser::Browser,
     /// Whether the folder picker is open.
     pub(crate) browse_open: bool,
+    /// Inline folder-name field of the folder picker, when creating one.
+    new_folder: Option<String>,
     /// The scope the dialog was last opened in: board, panel or stencil.
     last_scope: String,
     /// The default path computed last time, so a typed path survives a scope change.
     last_default: String,
-}
-
-impl Default for ExportUi {
-    fn default() -> Self {
-        let mut expanded = [false; 8];
-        expanded[0] = true;
-        Self {
-            rect_force: RectForce::default(),
-            open: false,
-            format: 0,
-            selected: Vec::new(),
-            path: String::new(),
-            search: String::new(),
-            expanded,
-            browse: crate::browser::Browser::default(),
-            browse_open: false,
-            last_scope: String::new(),
-            last_default: String::new(),
-        }
-    }
 }
 
 /// The remembered rectangle, unless it is the size the dialog used to open at.
@@ -133,6 +114,7 @@ impl Shell {
         self.ui.export.last_default = default;
         self.ui.export.search.clear();
         self.ui.export.browse_open = false;
+        self.ui.export.new_folder = None;
         self.ui.export.open = true;
     }
 
@@ -213,6 +195,10 @@ impl Shell {
                 .max_height(height)
                 .auto_shrink([false, false])
                 .show(ui, |ui| {
+                    ui.set_width(crate::widgets::scroll_content_width(
+                        ui.available_width(),
+                        &ui.spacing().scroll,
+                    ));
                     ui.label(
                         egui::RichText::new(self.localizer.tr("export-format"))
                             .size(10.0)
@@ -248,6 +234,10 @@ impl Shell {
         }
         if close || !open {
             self.ui.export.open = false;
+            self.ui.export.browse_open = false;
+        }
+        if self.ui.export.open && self.ui.export.browse_open {
+            self.export_folder_window(ctx);
         }
     }
 
@@ -409,10 +399,7 @@ impl Shell {
         Some(layer)
     }
 
-    /// Groups of layer checkboxes with an all/partial/none header.
     fn export_layer_table(&mut self, ui: &mut egui::Ui) {
-        // A board can be opened while the dialog is still up; the old selection
-        // would index past the new layer list.
         fit_selection(&mut self.ui.export.selected, self.board.layers.len());
         let offered = self.offered_layers();
         let total = offered.len();
@@ -428,85 +415,42 @@ impl Shell {
                 .desired_width(240.0),
         );
         let query = self.ui.export.search.trim().to_lowercase();
-        let theme = self.theme;
-        let stencil = self.export_scope() == "stencil";
+        let rows = offered
+            .iter()
+            .filter_map(|&index| {
+                let layer = self.board.layers.get(index)?;
+                matches_query(&layer.name, &query).then(|| {
+                    (
+                        index,
+                        layer.name.clone(),
+                        crate::object_info::kind_key(layer.kind()),
+                    )
+                })
+            })
+            .collect::<Vec<_>>();
         egui::ScrollArea::vertical()
             .id_salt("export-layers")
             .max_height(200.0)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                for (group_index, kind) in GROUPS.iter().enumerate() {
-                    let all = self
-                        .board
-                        .layers
-                        .iter()
-                        .enumerate()
-                        .filter(|(_, layer)| {
-                            layer.kind() == *kind
-                                && (!stencil || crate::layer_row::in_stencil_scope(layer.ty))
-                        })
-                        .map(|(index, _)| index)
-                        .collect::<Vec<_>>();
-                    if all.is_empty() {
-                        continue;
-                    }
-                    let visible = all
-                        .iter()
-                        .copied()
-                        .filter(|index| matches_query(&self.board.layers[*index].name, &query))
-                        .collect::<Vec<_>>();
-                    if visible.is_empty() {
-                        continue;
-                    }
-                    let state = tri_state(&self.ui.export.selected, &all);
-                    let expanded = !query.is_empty() || self.ui.export.expanded[group_index];
+                ui.set_width(crate::widgets::scroll_content_width(
+                    ui.available_width(),
+                    &ui.spacing().scroll,
+                ));
+                for (index, name, kind) in rows {
                     ui.horizontal(|ui| {
-                        if tri_box(ui, theme, state).clicked() {
-                            let turn_on = state != Tri::All;
-                            for index in &all {
-                                self.ui.export.selected[*index] = turn_on;
-                            }
-                        }
-                        let arrow = if expanded {
-                            crate::fonts::ICON_CHEVRON_DOWN
-                        } else {
-                            crate::fonts::ICON_CHEVRON_RIGHT
-                        };
-                        if ui
-                            .selectable_label(
-                                false,
-                                format!(
-                                    "{arrow} {}",
-                                    self.localizer.tr(crate::object_info::kind_key(*kind))
-                                ),
-                            )
-                            .clicked()
-                            && query.is_empty()
-                        {
-                            self.ui.export.expanded[group_index] = !expanded;
+                        let mut on = self.ui.export.selected[index];
+                        if ui.checkbox(&mut on, name).changed() {
+                            self.ui.export.selected[index] = on;
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(
-                                egui::RichText::new(format!("{}", all.len()))
+                                egui::RichText::new(self.localizer.tr(kind))
                                     .size(9.5)
                                     .color(quiet),
                             );
                         });
                     });
-                    if expanded {
-                        for index in visible {
-                            ui.horizontal(|ui| {
-                                ui.add_space(24.0);
-                                let mut on = self.ui.export.selected[index];
-                                if ui
-                                    .checkbox(&mut on, &self.board.layers[index].name)
-                                    .changed()
-                                {
-                                    self.ui.export.selected[index] = on;
-                                }
-                            });
-                        }
-                    }
                 }
             });
     }
@@ -615,6 +559,7 @@ impl Shell {
                 self.ui.export.browse_open = true;
                 self.ui.export.browse.point_at(&self.ui.export.path);
                 self.ui.export.browse.selection.clear();
+                self.ui.export.new_folder = None;
             }
         });
         let hint = match self.ui.export.format {
@@ -629,10 +574,6 @@ impl Shell {
                 .size(9.5)
                 .color(quiet),
         );
-        // A destination that cannot be written is said here, before the run,
-        // instead of after a progress card and an operating-system message.
-        // An empty field is the state the dialog opens in after a clear, so it
-        // waits for the click rather than nagging under the field.
         let folder = folder_destination(self.ui.export.format);
         if let Some(fault) =
             typed_fault(&self.ui.export.path, folder).filter(|fault| *fault != Fault::Empty)
@@ -643,51 +584,128 @@ impl Shell {
                     .color(self.theme.warn()),
             );
         }
-        if self.ui.export.browse_open {
-            self.export_browse(ui);
-        }
     }
 
-    /// The shared browser, used only to choose the destination folder.
-    fn export_browse(&mut self, ui: &mut egui::Ui) {
-        ui.separator();
-        ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(self.localizer.tr("export-browse-title")).size(10.0));
-            if ui.small_button(self.localizer.tr("cancel")).clicked() {
-                self.ui.export.browse_open = false;
-            }
-        });
+    fn export_folder_window(&mut self, ctx: &egui::Context) {
+        let mut open = true;
+        let mut close = false;
         let mut chosen = None;
-        let theme = self.theme;
-        egui::Frame::NONE
-            .fill(theme.field())
-            .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-            .corner_radius(egui::CornerRadius::same(6))
-            .inner_margin(egui::Margin::same(6))
-            .show(ui, |ui| {
-                ui.set_height(200.0);
-                ui.set_min_width(480.0);
-                let _ = self.ui.export.browse.show(
-                    ui,
-                    theme,
-                    crate::browser::Look {
-                        localizer: &self.localizer,
-                        icons: &self.icons,
-                        privacy: &self.privacy,
-                    },
-                    false,
-                    &[],
-                    true,
-                );
-                if let Some(dir) = self.ui.export.browse.selection.first().cloned() {
-                    chosen = Some(dir);
-                }
+        let title = self.localizer.tr("export-browse-title");
+        egui::Window::new(title)
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .default_width(540.0)
+            .show(ctx, |ui| {
+                ui.set_width(520.0);
+                self.export_folder_body(ui, &mut chosen, &mut close);
             });
         if let Some(dir) = chosen {
             self.apply_export_dir(dir);
             self.ui.export.browse.selection.clear();
             self.ui.export.browse_open = false;
+            self.ui.export.new_folder = None;
+        } else if close || !open {
+            self.ui.export.browse_open = false;
+            self.ui.export.new_folder = None;
         }
+    }
+
+    fn export_folder_body(
+        &mut self,
+        ui: &mut egui::Ui,
+        chosen: &mut Option<std::path::PathBuf>,
+        close: &mut bool,
+    ) {
+        let theme = self.theme;
+        let dir = self.ui.export.browse.dir.clone();
+        let new_label = self.localizer.tr("save-new-folder");
+        if let Some(dir) = &dir
+            && self
+                .ui
+                .export
+                .browse
+                .breadcrumb(ui, theme, &self.localizer, dir, Some(&new_label))
+        {
+            self.ui.export.new_folder = Some(String::new());
+        }
+        if let Some(mut name) = self.ui.export.new_folder.clone() {
+            let hint = self.localizer.tr("save-folder-name");
+            let create = self.localizer.tr("save-create");
+            let cancel = self.localizer.tr("cancel");
+            ui.horizontal(|ui| {
+                let field = ui.add(
+                    egui::TextEdit::singleline(&mut name)
+                        .hint_text(hint)
+                        .desired_width(200.0),
+                );
+                let entered =
+                    field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
+                let made = ui.button(create).clicked() || entered;
+                if ui.button(cancel).clicked() {
+                    self.ui.export.new_folder = None;
+                } else if made && !name.trim().is_empty() {
+                    let Some(folder) = super::save::folder_name(&name) else {
+                        self.saved = Some(self.localizer.tr("save-folder-invalid"));
+                        self.ui.export.new_folder = Some(name.clone());
+                        return;
+                    };
+                    let target = self
+                        .ui
+                        .export
+                        .browse
+                        .dir
+                        .clone()
+                        .unwrap_or_else(|| std::path::PathBuf::from("."))
+                        .join(folder);
+                    match std::fs::create_dir_all(&target) {
+                        Ok(()) => {
+                            self.ui
+                                .export
+                                .browse
+                                .point_at(&target.display().to_string());
+                            self.ui.export.browse.selection.clear();
+                            self.ui.export.new_folder = None;
+                        }
+                        Err(error) => {
+                            self.saved = Some(format!("{}: {error}", target.display()));
+                            self.ui.export.new_folder = Some(name.clone());
+                        }
+                    }
+                } else {
+                    self.ui.export.new_folder = Some(name);
+                }
+            });
+        }
+        let picked = self.ui.export.browse.show(
+            ui,
+            theme,
+            crate::browser::Look {
+                localizer: &self.localizer,
+                icons: &self.icons,
+                privacy: &self.privacy,
+            },
+            false,
+            &[],
+            true,
+        );
+        if let Some(path) = picked.filter(|path| path.is_dir()) {
+            *chosen = Some(path);
+        } else if let Some(path) = self.ui.export.browse.selection.first().cloned() {
+            *chosen = Some(path);
+        }
+        ui.separator();
+        ui.horizontal(|ui| {
+            if ui.button(self.localizer.tr("import-use-folder")).clicked()
+                && let Some(dir) = self.ui.export.browse.dir.clone()
+            {
+                *chosen = Some(dir);
+            }
+            if ui.button(self.localizer.tr("cancel")).clicked() {
+                *close = true;
+            }
+        });
     }
 
     /// The summary line and the two actions.

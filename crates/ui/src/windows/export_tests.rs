@@ -191,15 +191,6 @@ fn formats_know_whether_they_write_a_folder() {
 }
 
 #[test]
-fn a_group_is_all_partial_or_none() {
-    let selected = [true, false, true];
-    assert_eq!(tri_state(&selected, &[0, 2]), Tri::All);
-    assert_eq!(tri_state(&selected, &[0, 1]), Tri::Partial);
-    assert_eq!(tri_state(&selected, &[1]), Tri::None);
-    assert_eq!(tri_state(&selected, &[]), Tri::None);
-}
-
-#[test]
 fn a_layer_matches_a_case_insensitive_query() {
     assert!(matches_query("Top copper", ""));
     assert!(matches_query("Top copper", "top"));
