@@ -89,7 +89,7 @@ const SIDE_MENU_GAP: f32 = 5.0;
 /// two rectangles, and the list closes under the hand that was reaching for it.
 const SIDE_MENU_SLACK: f32 = 4.0;
 
-/// A button whose list opens under it, outside a menu bar.
+/// A button whose list opens centred under it, outside a menu bar.
 ///
 /// `SubMenuButton` only holds together inside a menu: it measures the pointer
 /// against the enclosing menu's rectangle, and the ribbon is not a menu, so the
@@ -101,7 +101,6 @@ const SIDE_MENU_SLACK: f32 = 4.0;
 /// The caller draws the button and passes its response: a ribbon cell is
 /// painted rather than built as an [`egui::Button`], and the list has to open
 /// from the same response the click came from.
-///
 /// A list opened from the keyboard has no pointer to follow, so it waits for a
 /// click outside or Escape instead of closing under a parked mouse.
 pub(crate) fn side_menu(
@@ -142,7 +141,7 @@ pub(crate) fn side_menu(
     egui::Popup::from_response(&response)
         .id(id)
         .kind(egui::PopupKind::Menu)
-        .align(egui::RectAlign::BOTTOM_START)
+        .align(egui::RectAlign::BOTTOM)
         .gap(SIDE_MENU_GAP)
         .layout(egui::Layout::top_down_justified(egui::Align::Min))
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -851,7 +850,15 @@ mod tests {
     fn the_side_menu_stays_open_while_the_pointer_crosses_into_it() {
         let mut harness = Harness::builder()
             .with_size(egui::vec2(500.0, 300.0))
-            .build_ui_state(side_menu_probe, false);
+            .build_ui_state(
+                |ui, picked: &mut bool| {
+                    ui.horizontal(|ui| {
+                        ui.add_space(200.0);
+                        side_menu_probe(ui, picked);
+                    });
+                },
+                false,
+            );
         harness.run();
 
         harness.get_by_label("Origins").hover();
@@ -861,10 +868,14 @@ mod tests {
             "hovering the button did not open the list"
         );
         let button = harness.get_by_label("Origins").rect();
-        let list_top = harness.get_by_label("Space origin").rect().top();
+        let item = harness.get_by_label("Space origin").rect();
         assert!(
-            list_top >= button.bottom(),
+            item.top() >= button.bottom(),
             "the list opened beside the button"
+        );
+        assert!(
+            (item.center().x - button.center().x).abs() <= 1.0,
+            "the list is not centred under the button: {button:?} / {item:?}"
         );
 
         // Walk the pointer into the list instead of jumping: a diagonal or slow
