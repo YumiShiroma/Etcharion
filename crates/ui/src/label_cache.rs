@@ -73,7 +73,6 @@ pub(crate) fn collect_anchors(
 ) -> Vec<LabelAnchor> {
     let scale = size.pixels_per_mm.max(0.000_1);
     let pixels_per_point = size.pixels_per_point;
-    let font_points = etcharion_render::label_font_points(scale, pixels_per_point);
     let mut hits = index.query(
         board,
         bounds.0,
@@ -96,8 +95,8 @@ pub(crate) fn collect_anchors(
     });
     // One label per patch of screen wide enough for the text itself: a row of
     // pads with the same four-digit D-code otherwise printed a solid band of
-    // overlapping glyphs. The glyph advance is eleven points and a code is `D`
-    // plus its digits.
+    // overlapping glyphs. The gap is the label's fitted world box plus a small
+    // margin, so shrinking a label to its pad also lets tighter neighbours show.
     let mut spread = Spread::new(8.0 / scale);
     // One code belongs to one layer, but which layer that is depends on what is
     // visible: a code shared by the copper pad and a mask opening must label the
@@ -130,15 +129,18 @@ pub(crate) fn collect_anchors(
             centre.x.get() as f32 / 1_000_000.0,
             centre.y.get() as f32 / 1_000_000.0,
         ];
-        let digits = if object.aperture == 0 {
-            1.0
-        } else {
-            (object.aperture.ilog10() + 1) as f32
-        };
-        let near = (
-            (digits + 1.0) * font_points * pixels_per_point / scale + 2.0 / scale,
-            (font_points * 13.0 / 11.0) * pixels_per_point / scale,
-        );
+        let extent =
+            layer
+                .flash_bounds(object.aperture)
+                .map_or([f32::INFINITY; 2], |(min, max)| {
+                    [
+                        (max.x.get().saturating_sub(min.x.get())) as f32 / 1e6,
+                        (max.y.get().saturating_sub(min.y.get())) as f32 / 1e6,
+                    ]
+                });
+        let [label_width, label_height] =
+            etcharion_render::label_world_box(object.aperture, extent, scale, pixels_per_point);
+        let near = (label_width + 2.0 / scale, label_height * 13.0 / 11.0);
         if !spread.take(world, near) {
             continue;
         }
@@ -148,6 +150,7 @@ pub(crate) fn collect_anchors(
             position: world,
             code: object.aperture,
             colour: [r, g, b, 1.0],
+            extent,
         });
     }
     anchors
@@ -348,6 +351,7 @@ mod tests {
 
     fn anchor(at: f32) -> LabelAnchor {
         LabelAnchor {
+            extent: [f32::INFINITY; 2],
             position: [at, 0.0],
             code: 10,
             colour: [1.0, 1.0, 1.0, 1.0],

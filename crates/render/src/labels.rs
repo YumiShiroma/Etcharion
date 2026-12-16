@@ -19,6 +19,11 @@ pub struct LabelAnchor {
     pub code: u32,
     /// Layer colour.
     pub colour: [f32; 4],
+    /// Full width and height of the pad, in world millimetres.
+    ///
+    /// The glyph run is scaled down when needed so it stays inside the pad;
+    /// an infinite extent leaves the zoom-driven size alone.
+    pub extent: [f32; 2],
 }
 
 /// Minimum text height in points.
@@ -46,6 +51,52 @@ pub fn label_font_points(camera_scale: f32, pixels_per_point: f32) -> f32 {
 /// One glyph cell is four units wide, six tall, plus a two unit gap.
 const CELL: f32 = 6.0;
 const HEIGHT: f32 = 6.0;
+/// Fraction of the pad box a fitted label may use, leaving room for its halo.
+const FIT_MARGIN: f32 = 0.82;
+
+/// How many glyph cells one D-code uses: `D` plus its decimal digits.
+fn glyph_count(code: u32) -> usize {
+    let mut digits = 1;
+    let mut value = code;
+    while value >= 10 {
+        value /= 10;
+        digits += 1;
+    }
+    digits + 1
+}
+
+/// Glyph unit in millimetres after fitting the run inside its pad box.
+fn fitted_unit(code: u32, extent: [f32; 2], base_unit: f32) -> f32 {
+    let glyphs = glyph_count(code) as f32;
+    let fit = (extent[0].max(0.0) * FIT_MARGIN / (glyphs * CELL))
+        .min(extent[1].max(0.0) * FIT_MARGIN / HEIGHT);
+    if fit.is_finite() {
+        base_unit.min(fit)
+    } else {
+        base_unit
+    }
+}
+
+/// Full world width and height of a label run after fitting it to its pad.
+///
+/// `extent` is the pad's full width and height in millimetres; infinite
+/// extents disable fitting and leave the zoom-driven size alone. The anchor
+/// spacing uses the same box as the glyph builder so fitted labels are not
+/// dropped as if they still had their larger unfitted size.
+#[must_use]
+pub fn label_world_box(
+    code: u32,
+    extent: [f32; 2],
+    camera_scale: f32,
+    pixels_per_point: f32,
+) -> [f32; 2] {
+    let scale = camera_scale.max(0.000_1);
+    let ppp = pixels_per_point.max(0.1);
+    let font_points = label_font_points(scale, ppp);
+    let base_unit = font_points * ppp / (HEIGHT * scale);
+    let unit = fitted_unit(code, extent, base_unit);
+    [glyph_count(code) as f32 * CELL * unit, HEIGHT * unit]
+}
 
 type Seg = ([u8; 2], [u8; 2]);
 
@@ -126,9 +177,7 @@ pub fn label_segments(
     let scale = camera.scale.max(0.000_1);
     let ppp = pixels_per_point.max(0.1);
     let font_points = label_font_points(scale, ppp);
-    let unit = font_points * ppp / (HEIGHT * scale);
-    let advance = CELL * unit;
-    let half = 0.35 * (font_points / FONT_POINTS) * ppp / scale;
+    let base_unit = font_points * ppp / (HEIGHT * scale);
     // Text keeps one colour whatever the layer: white glyphs over a near-black
     // halo. Layer-coloured text vanishes on a pad of its own colour, and a light
     // theme turns silkscreen labels into smudges.
@@ -149,6 +198,11 @@ pub fn label_segments(
         // The label sits on the pad it names: centre the run of glyphs on the
         // flash origin instead of hanging it off the corner.
         let glyphs_count = len + 1;
+        // Fit the run inside the pad with a small margin; the halo shares the
+        // same glyph scale below.
+        let unit = fitted_unit(anchor.code, anchor.extent, base_unit);
+        let advance = CELL * unit;
+        let half = 0.35 * HEIGHT * unit / FONT_POINTS;
         let width = glyphs_count as f32 * advance;
         let height = HEIGHT * unit;
         let base = anchor.position[1] - height * 0.5;
@@ -202,6 +256,9 @@ pub fn anchor_set_key(anchors: &[LabelAnchor]) -> u64 {
         for channel in anchor.colour {
             channel.to_bits().hash(&mut hasher);
         }
+        for extent in anchor.extent {
+            extent.to_bits().hash(&mut hasher);
+        }
     }
     hasher.finish()
 }
@@ -230,7 +287,22 @@ mod tests {
             position: [x, 0.0],
             code,
             colour: [1.0, 1.0, 1.0, 1.0],
+            extent: [f32::INFINITY; 2],
         }
+    }
+
+    fn bounds(segments: &[SegmentInstance]) -> ([f32; 2], [f32; 2]) {
+        let mut low = [f32::MAX; 2];
+        let mut high = [f32::MIN; 2];
+        for segment in segments {
+            for point in [segment.a, segment.b] {
+                low[0] = low[0].min(point[0] - segment.half_width);
+                low[1] = low[1].min(point[1] - segment.half_width);
+                high[0] = high[0].max(point[0] + segment.half_width);
+                high[1] = high[1].max(point[1] + segment.half_width);
+            }
+        }
+        (low, high)
     }
 
     #[test]
@@ -253,6 +325,29 @@ mod tests {
         assert!(min_x < 0.0 && max_x > 0.0, "the run straddles the origin");
         assert!((min_x + max_x).abs() < 0.5, "the run is centred on x");
         assert!((min_y + max_y).abs() < 0.5, "the run is centred on y");
+    }
+
+    #[test]
+    fn a_label_run_fits_inside_its_pad_at_a_very_large_zoom() {
+        let camera = Camera {
+            centre: [0.0, 0.0],
+            scale: 400.0,
+        };
+        let mut small = anchor(0.0, 43);
+        small.extent = [0.28, 0.18];
+        let segments = label_segments(&[small], camera, 1.0);
+        let (low, high) = bounds(&segments);
+        assert!(
+            low[0] >= -0.14 && high[0] <= 0.14,
+            "label width escapes the pad: {low:?}..{high:?}"
+        );
+        assert!(
+            low[1] >= -0.09 && high[1] <= 0.09,
+            "label height escapes the pad: {low:?}..{high:?}"
+        );
+        let fit = label_world_box(43, small.extent, camera.scale, 1.0);
+        assert!(fit[0] <= 0.28 * FIT_MARGIN + 1e-5, "width box {fit:?}");
+        assert!(fit[1] <= 0.18 * FIT_MARGIN + 1e-5, "height box {fit:?}");
     }
 
     #[test]
