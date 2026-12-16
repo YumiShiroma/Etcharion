@@ -6,8 +6,7 @@ workstation. It is an early build: expect missing features and rough edges.
 
 Where things live
 -----------------
-Program:   %LOCALAPPDATA%\Programs\Etcharion\Etcharion.exe (installer), or
-           the folder you unpacked the portable zip into
+Program:   %LOCALAPPDATA%\Programs\Etcharion\Etcharion.exe
 Licence:   LICENSE and THIRD-PARTY.md beside the program
 Settings:  %APPDATA%\etcharion\
            layout.json, icons.zip, dfm-profiles.json, dfm-waivers.json,
@@ -17,7 +16,6 @@ Projects:  wherever you save an .etchio file; the first save defaults to
 Shortcuts: Start Menu and Desktop, created by the installer
 Uninstall: Settings > Apps > Installed apps > Etcharion, or
            %LOCALAPPDATA%\Programs\Etcharion\uninstall.exe
-           A portable copy has no uninstaller; delete its folder.
 
 Installing a newer version first removes the previous installation completely
 (program files, shortcuts and registry entries). User settings in
@@ -47,11 +45,11 @@ Requirements
 
 If nothing happens
 ------------------
-A downloaded portable zip carries the Mark of the Web, and Windows can block
-the extracted exe without a message. Right-click the zip, choose Properties,
-tick Unblock before extracting, or run this once from the unpacked folder:
+A downloaded setup carries the Mark of the Web, and Windows can block it
+without a message. Right-click the setup, choose Properties, tick Unblock before
+running it, or run this once from its folder:
 
-    powershell -NoProfile -Command "Unblock-File .\Etcharion.exe"
+    powershell -NoProfile -Command "Unblock-File .\Etcharion-*-x64-setup.exe"
 
 Then read %LOCALAPPDATA%\etcharion\startup.log: it records the startup step
 that failed, including every GPU adapter wgpu saw and the full error. If that

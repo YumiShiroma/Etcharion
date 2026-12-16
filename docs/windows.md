@@ -5,12 +5,14 @@ Windows 10/11 x64 build: how it is cross-compiled, what it expects from the GPU,
 where it stores state, and what the word "tested" means for it.
 
 The package contains `Etcharion.exe`, built from the same source as the Linux
-binary, `README.txt`, `LICENSE` and `THIRD-PARTY.md`. Two shapes are produced:
+binary, `README.txt`, `LICENSE` and `THIRD-PARTY.md`, delivered as a single
+installer:
 
 | File | What it is |
 |---|---|
 | `Etcharion-<version>-x64-setup.exe` | NSIS installer for the current user |
-| `Etcharion-<version>-x64-portable.zip` | the same program and notices, unpack anywhere |
+
+No portable zip is built.
 
 ## Building the target
 
@@ -29,8 +31,9 @@ and compiles it with `llvm-rc`, converts it to a COFF object with
 `llvm-cvtres`, and passes that object to the linker with
 `-C link-arg=...`. The resource block gives the executable its icon from
 `design/logo/icons/etcharion.ico` and its version strings. It then stages the
-payload in `dist/windows/staging`, writes the portable zip, and compiles
-`packaging/windows/etcharion.nsi` with `makensis`.
+payload in `dist/windows/staging` and compiles
+`packaging/windows/etcharion.nsi` with `makensis`. Only the setup is packaged;
+the script removes any portable files left by an older build.
 
 The Windows target links the C runtime statically
 (`-C target-feature=+crt-static`, set in `.cargo/config.toml` and repeated by
@@ -56,25 +59,22 @@ packaging/windows/build.sh --no-build
 
 Artifacts are written to `dist/windows/`, which is ignored by git: a build
 output is never committed. No CI job builds, signs or publishes this package:
-the owner runs `build.sh` on the Linux host and attaches the two files to the
+the owner runs `build.sh` on the Linux host and attaches the setup to the
 release by hand, so a tag alone produces nothing.
 
-## Portable package
+## Package payload
 
-The portable zip holds `Etcharion.exe`, `README.txt`, `LICENSE` and
-`THIRD-PARTY.md`, and nothing else. The NSIS installer writes those files plus
-its own `uninstall.exe`; only the 7-Zip SFX fallback adds `install.cmd` and
-`uninstall.cmd`, which the executable never loads. There
-is no icon, config seed or DLL beside the exe: the icons and fonts are compiled
-in, and settings are created under `%APPDATA%` on first use. A portable copy
-therefore does not depend on the install folder or the working directory, and
-the only files it can miss are the ones Windows supplies.
+The installer payload holds `Etcharion.exe`, `README.txt`, `LICENSE` and
+`THIRD-PARTY.md`; NSIS also adds its own `uninstall.exe`, and the 7-Zip SFX
+fallback adds `install.cmd` and `uninstall.cmd`, which the executable never
+loads. There is no icon, config seed or DLL beside the exe: the icons and fonts
+are compiled in, and settings are created under `%APPDATA%` on first use.
 
-A downloaded zip is marked as coming from the internet, and Windows may block
-the extracted exe with no message at all. Unblock the zip before extracting
-(Properties → Unblock) or run `powershell Unblock-File .\Etcharion.exe` once. If
-the process still exits before writing the startup log, the loader failed before
-`main`; the static CRT removes the usual cause.
+A downloaded setup is marked as coming from the internet, and Windows may block
+it with no message at all. Unblock it in Properties or run `powershell
+Unblock-File .\Etcharion-*-x64-setup.exe` once. If the process still exits before
+writing the startup log, the loader failed before `main`; the static CRT removes
+the usual cause.
 
 ## GPU backends
 
@@ -112,7 +112,6 @@ remote desktop session do not. The headless commands (`info`, `export`, `diff`,
 | Stencil recipes, frames, workspaces | `%APPDATA%\etcharion\stencil-recipes.json`, `stencil-frames.json`, `workspaces.json` |
 | New project default | `%USERPROFILE%\Documents\Etcharion\Projects\<name>\<name>.etchio` |
 | Program (installed) | `%LOCALAPPDATA%\Programs\Etcharion\` |
-| Program (portable) | wherever the zip was unpacked |
 
 Settings and projects are per-user files, not registry state. The uninstaller
 removes the program, the Start Menu and desktop shortcuts and the uninstall
@@ -212,7 +211,7 @@ unavailable on Windows: save the PDF and print it from a viewer.
 ## Rebuilding and reporting
 
 ```bash
-packaging/windows/build.sh            # exe, zip, setup.exe in dist/windows/
+packaging/windows/build.sh            # exe and setup.exe in dist/windows/
 packaging/windows/build.sh --no-build # re-package the existing exe
 ```
 

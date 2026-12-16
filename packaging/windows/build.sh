@@ -3,10 +3,9 @@
 #
 #   packaging/windows/build.sh [--no-build]
 #
-# Outputs, all in dist/windows/:
+# Output, in dist/windows/:
 #   Etcharion-<version>-x64-setup.exe       NSIS installer (7-Zip SFX fallback)
-#   Etcharion-<version>-x64-portable.zip    the same program, no installer
-#   staging/                                payload used by both
+#   staging/                                payload used by the installer
 #
 # Needs cargo-xwin, clang/lld (llvm-rc and llvm-cvtres), 7z and the MSVC target.
 # The installer is compiled by makensis, either the system one or the portable
@@ -42,7 +41,6 @@ esac
 TARGET=x86_64-pc-windows-msvc
 OUT="$ROOT/dist/windows"
 STAGE="$OUT/staging"
-PORTABLE="$OUT/portable"
 WORK="$OUT/.work"
 SETUP="$OUT/Etcharion-$VERSION-x64-setup.exe"
 NSIS="${MAKENSIS:-}"
@@ -55,11 +53,12 @@ for argument in "$@"; do
     esac
 done
 
-# Both payloads are rebuilt from scratch: a file left by an earlier layout
-# would otherwise be zipped or installed as if this build produced it.
-rm -rf "$STAGE" "$PORTABLE"
-mkdir -p "$STAGE" "$PORTABLE" "$WORK"
-rm -f "$SETUP"
+# The payload is rebuilt from scratch: a file left by an earlier layout would
+# otherwise be installed as if this build produced it. Remove any portable
+# files an older build script left behind so only the setup ships.
+rm -rf "$STAGE" "$OUT/portable"
+mkdir -p "$STAGE" "$WORK"
+rm -f "$SETUP" "$OUT/Etcharion-$VERSION-x64-portable.zip"
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "== resources =="
@@ -116,22 +115,6 @@ for file in README.txt install.cmd uninstall.cmd; do
     sed -i 's/\r$//; s/$/\r/' "$STAGE/$file"
 done
 
-# The portable payload is the same program, README and licence documents.
-# install.cmd and uninstall.cmd belong to the installer only; the exe loads
-# nothing beside itself, so leaving them out changes no runtime dependency.
-cp "$STAGE/Etcharion.exe" "$PORTABLE/Etcharion.exe"
-cp "$STAGE/README.txt" "$PORTABLE/README.txt"
-cp "$STAGE/LICENSE" "$PORTABLE/LICENSE"
-cp "$STAGE/THIRD-PARTY.md" "$PORTABLE/THIRD-PARTY.md"
-for required in Etcharion.exe README.txt LICENSE THIRD-PARTY.md; do
-    [ -f "$PORTABLE/$required" ] || { echo "portable payload lacks $required" >&2; exit 1; }
-done
-
-echo "== portable zip =="
-rm -f "$OUT/Etcharion-$VERSION-x64-portable.zip"
-( cd "$PORTABLE" && 7z a -tzip -mx=9 "$OUT/Etcharion-$VERSION-x64-portable.zip" \
-    ./Etcharion.exe ./README.txt ./LICENSE ./THIRD-PARTY.md >/dev/null )
-
 if [ -z "$NSIS" ]; then
     if command -v makensis >/dev/null 2>&1; then
         NSIS=$(command -v makensis)
@@ -182,4 +165,4 @@ if [ ! -f "$SETUP" ]; then
 fi
 
 echo
-ls -l "$SETUP" "$OUT/Etcharion-$VERSION-x64-portable.zip"
+ls -l "$SETUP"

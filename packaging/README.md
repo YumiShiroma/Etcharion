@@ -5,11 +5,11 @@ executables, archives and installers live in `dist/`, which is ignored by git.
 
 | Path | What it is |
 |---|---|
-| `windows/build.sh` | cross-builds the Windows x64 exe, stages the payload, writes the portable zip and compiles the NSIS installer |
+| `windows/build.sh` | cross-builds the Windows x64 exe, stages the payload and compiles the NSIS installer |
 | `windows/etcharion.nsi` | NSIS installer: per-user install, Start Menu and desktop shortcuts, uninstall entry |
 | `windows/etcharion.rc` | Windows resource script: executable icon and version block |
 | `windows/README.txt` | the `README.txt` shipped in the package; `@VERSION@` is substituted by `build.sh` |
-| `../LICENSE`, `../THIRD-PARTY.md` | the GPL text and the third-party notices staged into both payloads |
+| `../LICENSE`, `../THIRD-PARTY.md` | the GPL text and the third-party notices staged into the payload |
 | `windows/install.cmd`, `windows/uninstall.cmd` | the self-extracting 7-Zip fallback when no NSIS compiler exists |
 | `windows/sfx-config.txt` | configuration for that fallback |
 
@@ -30,10 +30,11 @@ Outputs:
 
 ```text
 dist/windows/Etcharion-<version>-x64-setup.exe
-dist/windows/Etcharion-<version>-x64-portable.zip
 dist/windows/staging/                 payload: Etcharion.exe, README.txt, LICENSE,
                                       THIRD-PARTY.md, install.cmd, uninstall.cmd
 ```
+
+Only the installer is built; there is no portable zip target.
 
 `build.sh` renders the resource script with the workspace version, compiles it and
 links the resulting object into the exe, so the icon and version strings are part
