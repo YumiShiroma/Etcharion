@@ -19,7 +19,7 @@ fn axis_readout(
 ) -> AxisField {
     ui.label(
         egui::RichText::new(letter)
-            .size(10.0)
+            .size(13.0)
             .strong()
             .color(theme.text_secondary()),
     );
@@ -66,7 +66,7 @@ impl Shell {
     /// card: a pad, a drill or a placement is checked against them, so they are
     /// what the eye should land on first. The unit is chosen on the card's
     /// header, and the grid step is the field beside this one.
-    pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui) {
+    pub(crate) fn cursor_status(&mut self, ui: &mut egui::Ui, slot: f32) {
         let scale = crate::unit_scale(self.units_mil) as f32;
         // Stencil reads from its own datum when one is set; every other mode
         // keeps the project origin.
@@ -102,9 +102,8 @@ impl Shell {
         let goto_hint = self.localizer.tr("panel-goto-hint");
         // Two figures and their letters share the card; a narrowed stack
         // squeezes the slots instead of the boxed figures running together.
-        // Each value keeps its own field box; the letters and the row itself
+        // Each value keeps its own field area; the letters and the row itself
         // stay outside so the border marks only the editable part.
-        let slot = crate::panels::axis_slot(ui.available_width());
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let x = axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);

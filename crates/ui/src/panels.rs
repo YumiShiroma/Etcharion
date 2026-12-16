@@ -21,7 +21,7 @@ mod table_cache;
 mod table_rows;
 mod tables;
 
-pub(crate) use coords::{axis_slot, card_min_height};
+pub(crate) use coords::card_min_height;
 pub(crate) use drill::{DrillRows, DrillUi};
 pub(crate) use fields::{INPUT_FIELD_PAD_X, field_area, field_box};
 pub(crate) use inspector::{BoardSizes, inspector_field_row};

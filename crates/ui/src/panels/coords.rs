@@ -15,7 +15,7 @@ use crate::*;
 const LABEL_W: f32 = 44.0;
 
 /// The narrowest card that holds the readout and the step on one line.
-const STEP_ROW_MIN: f32 = 408.0;
+const STEP_ROW_MIN: f32 = 460.0;
 
 /// The card frame's inner margin on both sides, in points.
 pub(crate) const CARD_PAD: f32 = 16.0;
@@ -144,6 +144,7 @@ pub(crate) fn grid_step_field(
     label: &str,
     step_mm: f32,
     mils: bool,
+    slot: f32,
 ) -> Option<f32> {
     let mut typed = if mils {
         f64::from(step_mm) * crate::MIL_PER_MM
@@ -154,17 +155,18 @@ pub(crate) fn grid_step_field(
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(label)
-                .size(12.0)
+                .size(13.0)
                 .color(theme.text_tertiary()),
         );
         crate::panels::field_area(ui, theme, |ui| {
             ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
             ui.style_mut()
                 .text_styles
-                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(16.0));
             // The field's range is in the unit shown; the millimetres are what
             // the snap code keeps.
-            let response = ui.add(
+            let response = ui.add_sized(
+                [slot, 24.0],
                 egui::DragValue::new(&mut typed)
                     .speed(if mils { 0.01 } else { 0.001 })
                     .range(0.000_1..=99_999.999_9)
@@ -207,15 +209,16 @@ impl Shell {
         // and moved in, so they share a line. On a card dragged narrow there is
         // no room for two fields, and the step takes the next line rather than
         // running past the edge.
+        let slot = axis_slot(ui.available_width());
         if ui.available_width() >= STEP_ROW_MIN {
             ui.horizontal(|ui| {
-                self.cursor_status(ui);
+                self.cursor_status(ui, slot);
                 ui.add_space(4.0);
-                self.coords_step(ui);
+                self.coords_step(ui, slot);
             });
         } else {
-            self.cursor_status(ui);
-            self.coords_step(ui);
+            self.cursor_status(ui, slot);
+            self.coords_step(ui, slot);
         }
         ui.add_space(2.0);
         self.coords_zoom(ui);
@@ -259,7 +262,7 @@ impl Shell {
     /// The spacing belongs to the grid, so the field is editable with grid
     /// snapping off: the Snap chips below decide what a click does, not how far
     /// apart the grid's lines are drawn.
-    fn coords_step(&mut self, ui: &mut egui::Ui) {
+    fn coords_step(&mut self, ui: &mut egui::Ui, slot: f32) {
         let label = self.localizer.tr("panel-grid-step");
         if let Some(mm) = grid_step_field(
             ui,
@@ -267,6 +270,7 @@ impl Shell {
             &label,
             self.layout.snap_step_mm,
             self.units_mil,
+            slot,
         ) {
             self.layout.snap_step_mm = mm;
         }
@@ -432,7 +436,14 @@ mod tests {
                     {
                         probe.snap_object = !probe.snap_object;
                     }
-                    grid_step_field(ui, crate::Theme::Dark, "Grid step", probe.step_mm, false);
+                    grid_step_field(
+                        ui,
+                        crate::Theme::Dark,
+                        "Grid step",
+                        probe.step_mm,
+                        false,
+                        AXIS_SLOT_MAX,
+                    );
                 },
                 probe,
             );
