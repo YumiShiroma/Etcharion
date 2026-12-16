@@ -19,7 +19,7 @@ fn axis_readout(
 ) -> AxisField {
     ui.label(
         egui::RichText::new(letter)
-            .size(13.0)
+            .size(crate::panels::COORD_LABEL_SIZE)
             .strong()
             .color(theme.text_secondary()),
     );

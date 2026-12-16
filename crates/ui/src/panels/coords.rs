@@ -14,8 +14,11 @@ use crate::*;
 /// Width of the row label column, in points.
 const LABEL_W: f32 = 44.0;
 
-/// The narrowest card that holds the readout and the step on one line.
-const STEP_ROW_MIN: f32 = 460.0;
+/// Size of the X, Y and Grid step captions beside their values.
+pub(crate) const COORD_LABEL_SIZE: f32 = 13.0;
+
+/// Width at which the height estimate treats the readout and step as one row.
+const STEP_ROW_MIN: f32 = 400.0;
 
 /// The card frame's inner margin on both sides, in points.
 pub(crate) const CARD_PAD: f32 = 16.0;
@@ -25,6 +28,15 @@ const AXIS_LETTER_W: f32 = 15.0;
 
 /// The gap between the X and Y fields.
 const AXIS_GAP: f32 = 10.0;
+
+/// Room the captions and gaps take in the one-line readout row, in points.
+///
+/// Covers both axis letter gaps, the spacing around the X/Y pair, the gap
+/// before the step and the step caption's gap to its field.
+const ROW_GAPS: f32 = 44.0;
+
+/// Horizontal padding on both sides of one coordinate field.
+const FIELD_CHROME_X: f32 = 2.0 * crate::panels::INPUT_FIELD_PAD_X;
 
 /// The fixed width the two coordinate fields take outside their value slots:
 /// both axis letters, both sides of both field boxes, and the gap between them.
@@ -76,6 +88,16 @@ const CONTROL_H: f32 = 22.0;
 pub(crate) fn axis_slot(available: f32) -> f32 {
     let free = available - READOUT_CHROME;
     (free * 0.5).clamp(AXIS_SLOT_MIN, AXIS_SLOT_MAX)
+}
+
+/// The common field width that fits X, Y and Grid step on one line.
+///
+/// `label_widths` are the three caption widths in order. `None` means even
+/// the minimum slots would not fit and the step has to take its own line.
+fn uniform_slot(available: f32, label_widths: [f32; 3]) -> Option<f32> {
+    let labels: f32 = label_widths.iter().sum();
+    let raw = (available - labels - 3.0 * FIELD_CHROME_X - ROW_GAPS) / 3.0;
+    (raw >= AXIS_SLOT_MIN).then(|| raw.floor().clamp(AXIS_SLOT_MIN, AXIS_SLOT_MAX))
 }
 
 /// The narrowest width each of the card's rows can take, in points.
@@ -155,7 +177,7 @@ pub(crate) fn grid_step_field(
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(label)
-                .size(13.0)
+                .size(COORD_LABEL_SIZE)
                 .color(theme.text_tertiary()),
         );
         crate::panels::field_area(ui, theme, |ui| {
@@ -209,14 +231,26 @@ impl Shell {
         // and moved in, so they share a line. On a card dragged narrow there is
         // no room for two fields, and the step takes the next line rather than
         // running past the edge.
-        let slot = axis_slot(ui.available_width());
-        if ui.available_width() >= STEP_ROW_MIN {
+        let step_label = self.localizer.tr("panel-grid-step");
+        let theme = self.theme;
+        let font = egui::FontId::proportional(COORD_LABEL_SIZE);
+        let text_width = |text: &str| {
+            ui.painter()
+                .layout_no_wrap(text.to_owned(), font.clone(), theme.text_secondary())
+                .size()
+                .x
+        };
+        let labels = [text_width("X"), text_width("Y"), text_width(&step_label)];
+        let available = ui.available_width();
+        if let Some(slot) = uniform_slot(available, labels) {
             ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 5.0;
                 self.cursor_status(ui, slot);
-                ui.add_space(4.0);
+                ui.add_space(2.0);
                 self.coords_step(ui, slot);
             });
         } else {
+            let slot = axis_slot(available);
             self.cursor_status(ui, slot);
             self.coords_step(ui, slot);
         }
@@ -388,6 +422,19 @@ mod tests {
             middle > AXIS_SLOT_MIN && middle < AXIS_SLOT_MAX,
             "a medium card keeps growing between the bounds: {middle}"
         );
+    }
+
+    #[test]
+    fn the_three_fields_share_one_row_width_when_it_fits() {
+        let labels = [9.0, 9.0, 55.0];
+        // At the default pane width all three fit one line with equal slots.
+        let default = uniform_slot(414.0, labels).expect("all three fit at the default width");
+        assert_eq!(default, 87.0);
+        // A wider pane grows them to the same cap as the old X/Y pair.
+        assert_eq!(uniform_slot(467.0, labels), Some(AXIS_SLOT_MAX));
+        // Too narrow to keep the minimum slot: the step takes its own line.
+        assert_eq!(uniform_slot(300.0, labels), None);
+        assert!((AXIS_SLOT_MIN..=AXIS_SLOT_MAX).contains(&default));
     }
 
     #[test]
