@@ -620,17 +620,7 @@ impl Shell {
         close: &mut bool,
     ) {
         let theme = self.theme;
-        let dir = self.ui.export.browse.dir.clone();
         let new_label = self.localizer.tr("save-new-folder");
-        if let Some(dir) = &dir
-            && self
-                .ui
-                .export
-                .browse
-                .breadcrumb(ui, theme, &self.localizer, dir, Some(&new_label))
-        {
-            self.ui.export.new_folder = Some(String::new());
-        }
         if let Some(mut name) = self.ui.export.new_folder.clone() {
             let hint = self.localizer.tr("save-folder-name");
             let create = self.localizer.tr("save-create");
@@ -689,7 +679,7 @@ impl Shell {
             },
             false,
             &[],
-            true,
+            false,
         );
         if let Some(path) = picked.filter(|path| path.is_dir()) {
             *chosen = Some(path);
@@ -698,6 +688,9 @@ impl Shell {
         }
         ui.separator();
         ui.horizontal(|ui| {
+            if ui.button(new_label.as_str()).clicked() {
+                self.ui.export.new_folder = Some(String::new());
+            }
             if ui.button(self.localizer.tr("import-use-folder")).clicked()
                 && let Some(dir) = self.ui.export.browse.dir.clone()
             {
