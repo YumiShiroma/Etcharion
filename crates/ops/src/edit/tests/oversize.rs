@@ -50,6 +50,83 @@ fn oversizing_thickens_a_trace_and_grows_a_pad_with_its_own_aperture() {
 }
 
 #[test]
+fn oversizing_keeps_the_turn_of_a_rotated_pad() {
+    use etcharion_model::{ApertureShape, Deg};
+    let mut board = board();
+    let shape = ApertureShape::Obround {
+        width: Nm::new(1_550_000),
+        height: Nm::new(350_000),
+        rotation: Deg::ZERO,
+    };
+    board.layers[0]
+        .apertures
+        .insert(10, etcharion_model::Aperture { code: 10, shape });
+    board.layers[0].add_object(
+        ObjectKind::Flash,
+        10,
+        Nm::ZERO,
+        &[Point::new(Nm::new(2_000_000), Nm::new(3_000_000))],
+        &[],
+    );
+    let mut history = History::new(10);
+    rotate_many(&mut board, &mut history, &[(0, 1)], Point::ORIGIN, 90.0).unwrap();
+    oversize(&mut board, &mut history, 0, &[1], Nm::new(100_000), 100.0).unwrap();
+    let code = board.layers[0].objects[1].aperture;
+    let shape = &board.layers[0].apertures[&code].shape;
+    let ApertureShape::Obround {
+        width,
+        height,
+        rotation,
+    } = shape
+    else {
+        panic!("the resized pad changed family");
+    };
+    assert_eq!(*width, Nm::new(1_650_000));
+    assert_eq!(*height, Nm::new(450_000));
+    assert!(
+        (rotation.get() - 90.0).abs() < 1e-9,
+        "the pad keeps its turn: {}",
+        rotation.get()
+    );
+}
+
+#[test]
+fn oversizing_a_rotated_home_plate_keeps_its_cut_and_turn() {
+    use etcharion_model::{ApertureShape, Deg, HomePlateVariant};
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: ApertureShape::HomePlate {
+                width: Nm::new(2_000_000),
+                height: Nm::new(1_000_000),
+                cut: Nm::new(200_000),
+                corner_radius: Nm::new(100_000),
+                rotation: Deg::new(30.0),
+                variant: HomePlateVariant::Plain,
+            },
+        },
+    );
+    board.layers[0].add_object(ObjectKind::Flash, 10, Nm::ZERO, &[Point::ORIGIN], &[]);
+    let mut history = History::new(10);
+    let count = oversize(&mut board, &mut history, 0, &[1], Nm::new(100_000), 100.0).unwrap();
+    assert_eq!(count, 1);
+    let code = board.layers[0].objects[1].aperture;
+    let ApertureShape::HomePlate {
+        width,
+        height,
+        rotation,
+        ..
+    } = &board.layers[0].apertures[&code].shape
+    else {
+        panic!("the resized plate changed family");
+    };
+    assert_eq!((*width, *height), (Nm::new(2_100_000), Nm::new(1_100_000)));
+    assert!((rotation.get() - 30.0).abs() < 1e-9);
+}
+
+#[test]
 fn oversizing_onto_a_new_layer_copies_the_positions_and_keeps_the_source() {
     let mut board = board();
     board.layers[0].apertures.insert(
