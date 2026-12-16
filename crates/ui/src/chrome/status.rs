@@ -23,16 +23,16 @@ fn axis_readout(
             .strong()
             .color(theme.text_secondary()),
     );
-    let response = crate::panels::field_box(ui, theme, |ui| {
+    let response = crate::panels::field_area(ui, theme, |ui| {
         ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
         ui.style_mut()
             .text_styles
-            .insert(egui::TextStyle::Monospace, egui::FontId::monospace(15.0));
+            .insert(egui::TextStyle::Monospace, egui::FontId::monospace(16.0));
         // A fixed slot: the figure changes width as the pointer crosses a
         // 9.9999/10.0000 boundary, and a box that hugs its content would
         // breathe with it while the pointer moves.
         ui.add_sized(
-            [slot, 20.0],
+            [slot, 24.0],
             egui::DragValue::new(value)
                 .speed(0.01)
                 .max_decimals(4)

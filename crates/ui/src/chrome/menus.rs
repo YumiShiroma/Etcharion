@@ -110,7 +110,7 @@ fn rotate_menu_items(
                 .text_styles
                 .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
             ui.add_sized(
-                [72.0, 22.0],
+                [52.0, 18.0],
                 egui::DragValue::new(angle_deg)
                     .range(0.0..=360.0)
                     .speed(1.0)

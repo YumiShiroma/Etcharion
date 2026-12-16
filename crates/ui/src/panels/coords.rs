@@ -15,7 +15,7 @@ use crate::*;
 const LABEL_W: f32 = 44.0;
 
 /// The narrowest card that holds the readout and the step on one line.
-const STEP_ROW_MIN: f32 = 372.0;
+const STEP_ROW_MIN: f32 = 408.0;
 
 /// The card frame's inner margin on both sides, in points.
 pub(crate) const CARD_PAD: f32 = 16.0;
@@ -32,10 +32,10 @@ const READOUT_CHROME: f32 =
     2.0 * (AXIS_LETTER_W + 2.0 * crate::panels::INPUT_FIELD_PAD_X) + AXIS_GAP;
 
 /// The widest a coordinate slot gets before the row's spare width is ignored.
-pub(crate) const AXIS_SLOT_MAX: f32 = 82.0;
+pub(crate) const AXIS_SLOT_MAX: f32 = 96.0;
 
 /// The narrowest a coordinate slot gets; below this the figure is clipped.
-pub(crate) const AXIS_SLOT_MIN: f32 = 64.0;
+pub(crate) const AXIS_SLOT_MIN: f32 = 72.0;
 
 /// Narrowest chip a snap or unit toggle is counted at.
 const CHIP_MIN_W: f32 = 36.0;
@@ -58,11 +58,11 @@ const ROW_GAP: f32 = 4.0;
 /// The header: its title row and the rule under it.
 const HEADER_H: f32 = 26.0;
 
-/// The readout row: two fields in their own boxes.
-const READOUT_H: f32 = 24.0;
+/// The readout row: two fields in their own areas.
+const READOUT_H: f32 = 30.0;
 
 /// The grid step on a line of its own.
-const STEP_H: f32 = 24.0;
+const STEP_H: f32 = 26.0;
 
 /// A row of chips or a slider.
 const CONTROL_H: f32 = 22.0;
@@ -157,7 +157,7 @@ pub(crate) fn grid_step_field(
                 .size(12.0)
                 .color(theme.text_tertiary()),
         );
-        crate::panels::field_box(ui, theme, |ui| {
+        crate::panels::field_area(ui, theme, |ui| {
             ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
             ui.style_mut()
                 .text_styles
@@ -379,7 +379,11 @@ mod tests {
             "the slots reach their own floor exactly when the card reaches its"
         );
         assert_eq!(axis_slot(120.0), AXIS_SLOT_MIN);
-        assert_eq!(axis_slot(240.0), AXIS_SLOT_MAX);
+        let middle = axis_slot(240.0);
+        assert!(
+            middle > AXIS_SLOT_MIN && middle < AXIS_SLOT_MAX,
+            "a medium card keeps growing between the bounds: {middle}"
+        );
     }
 
     #[test]

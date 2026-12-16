@@ -11,25 +11,29 @@ pub(crate) const INPUT_FIELD_PAD_X: f32 = 6.0;
 /// Vertical padding inside one editable input field's box.
 pub(crate) const INPUT_FIELD_PAD_Y: f32 = 2.0;
 
-/// Draws one editable value on its own field surface.
+/// Draws one editable value on a field surface.
 ///
-/// Labels and surrounding rows stay outside the box, so the border marks only
-/// the part that accepts input instead of an entire card or block. Hover and
-/// keyboard focus brighten the edge with the accent line.
-pub(crate) fn field_box(
+/// `outlined` keeps a resting border for controls that need to read as an
+/// input in a menu; a bare area uses only the field fill, with the accent edge
+/// appearing on hover or keyboard focus. Labels stay outside the surface so
+/// only the part that accepts input is marked.
+fn field_surface(
     ui: &mut egui::Ui,
     theme: Theme,
+    outlined: bool,
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> egui::Response {
-    let shown = egui::Frame::NONE
+    let mut frame = egui::Frame::NONE
         .fill(theme.field())
-        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
         .corner_radius(egui::CornerRadius::same(4))
         .inner_margin(egui::Margin::symmetric(
             INPUT_FIELD_PAD_X as i8,
             INPUT_FIELD_PAD_Y as i8,
-        ))
-        .show(ui, add);
+        ));
+    if outlined {
+        frame = frame.stroke(egui::Stroke::new(1.0, theme.panel_stroke()));
+    }
+    let shown = frame.show(ui, add);
     let response = shown.inner;
     if response.has_focus() || ui.rect_contains_pointer(shown.response.rect) {
         ui.painter().rect_stroke(
@@ -40,4 +44,22 @@ pub(crate) fn field_box(
         );
     }
     response
+}
+
+/// An editable value with a resting border.
+pub(crate) fn field_box(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    field_surface(ui, theme, true, add)
+}
+
+/// An editable value shown by its field area alone; hover or focus adds the edge.
+pub(crate) fn field_area(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    add: impl FnOnce(&mut egui::Ui) -> egui::Response,
+) -> egui::Response {
+    field_surface(ui, theme, false, add)
 }
