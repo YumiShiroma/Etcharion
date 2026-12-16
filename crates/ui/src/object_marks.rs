@@ -443,10 +443,13 @@ pub(crate) fn highlight_shapes(
                             egui::Stroke::new(2.0, colour),
                         ));
                     } else {
-                        shapes.push(egui::Shape::closed_line(
-                            points,
-                            egui::Stroke::new(2.0, colour),
-                        ));
+                        // Avoid epaint closed-line miters that spike off concave pads.
+                        let stroke = egui::Stroke::new(2.0, colour);
+                        for (index, &start) in points.iter().enumerate() {
+                            let end = points[(index + 1) % points.len()];
+                            shapes.push(egui::Shape::line_segment([start, end], stroke));
+                            shapes.push(egui::Shape::circle_filled(start, 1.0, colour));
+                        }
                     }
                 }
             }

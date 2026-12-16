@@ -105,6 +105,8 @@ pub(crate) fn segments(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::view::View;
+    use eframe::egui;
     use etcharion_model::{
         Aperture, ApertureShape, Board, Deg, LayerKind, LayerSide, Nm, ObjectKind,
     };
@@ -441,5 +443,56 @@ mod tests {
             vec![([0.5, 0.0], [2.5, 0.0]), ([2.5, 0.0], [2.5, 1.0]),],
             "the move preview shifts the same polyline"
         );
+    }
+    #[test]
+    fn a_concave_region_outline_tessellates_without_miter_spikes() {
+        let ring = (0..24)
+            .map(|i| {
+                let a = i as f64 * std::f64::consts::TAU / 24.0;
+                let r = if i % 2 == 0 { 10.0 } else { 1.0 };
+                point(a.cos() * r, a.sin() * r)
+            })
+            .collect::<Vec<_>>();
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &ring, &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let rect = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(1200.0, 800.0));
+        let view = View::new(
+            etcharion_render::Camera {
+                centre: [0.0, 0.0],
+                scale: 4.0,
+            },
+            rect,
+            1.0,
+        );
+        let shapes = crate::object_marks::highlight_shapes(
+            &board,
+            &[Hit {
+                layer: 0,
+                object: 0,
+            }],
+            &view,
+            egui::Color32::YELLOW,
+        );
+        let ctx = egui::Context::default();
+        let mut output = ctx.run_ui(egui::RawInput::default(), |_| {});
+        output.textures_delta.clear();
+        let clip = rect.expand(50.0);
+        let clipped = shapes
+            .into_iter()
+            .map(|shape| egui::epaint::ClippedShape {
+                clip_rect: clip,
+                shape,
+            })
+            .collect();
+        for primitive in ctx.tessellate(clipped, 1.0) {
+            if let egui::epaint::Primitive::Mesh(mesh) = primitive.primitive {
+                assert!(
+                    mesh.vertices.iter().all(|v| clip.contains(v.pos)),
+                    "a concave outline vertex escaped the view"
+                );
+            }
+        }
     }
 }
