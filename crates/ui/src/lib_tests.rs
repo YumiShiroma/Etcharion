@@ -193,3 +193,10 @@ fn a_hud_switch_is_only_honoured_in_a_developer_build() {
     );
     assert!(!crate::allowed_in_build(false, false));
 }
+
+#[test]
+fn a_newly_opened_board_starts_on_its_first_layer() {
+    assert_eq!(crate::shell::initial_active_layer(0), None);
+    assert_eq!(crate::shell::initial_active_layer(1), Some(0));
+    assert_eq!(crate::shell::initial_active_layer(13), Some(0));
+}

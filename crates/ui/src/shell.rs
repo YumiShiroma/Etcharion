@@ -8,6 +8,14 @@ use std::time::{Duration, Instant};
 
 use super::*;
 
+/// The layer that becomes active for a newly opened or imported board.
+///
+/// The first row of the layer stack is the layer the operator expects to draw
+/// on and inspect first; an empty board has no active layer.
+pub(crate) fn initial_active_layer(layers: usize) -> Option<usize> {
+    (layers > 0).then_some(0)
+}
+
 impl Shell {
     /// Rebuilds the layer rows from the board, keeping visibility by name.
     pub(crate) fn rebuild_layers(&mut self) {

@@ -613,6 +613,10 @@ impl Shell {
         // owns comes forward now: Stencil edits its own copy, Panelize shows
         // the restored array, and CAM shows the source.
         self.set_mode(self.mode);
+        // A newly opened or imported board starts on its first layer rather
+        // than on whichever row index the previous board happened to leave
+        // active.
+        self.active_layer = crate::shell::initial_active_layer(self.board.layers.len());
         // An open Reports window belongs to the board that was in front; a
         // new project must replace its table, not just the canvas.
         self.refresh_open_report();
