@@ -379,6 +379,7 @@ impl Shell {
         let target = REPORTS_WINDOW.open_rect(self.layout.windows.get("reports").copied(), screen);
         let forcing = self.ui.reports.rect_force.step(open, target);
         let quiet = self.theme.text_tertiary();
+        let mut rerun = false;
         let window = sized_window(
             self.localizer.tr("action-reports"),
             "reports",
@@ -391,6 +392,8 @@ impl Shell {
             bound_content(ui, target);
             self.reports_tabs(ui);
             ui.separator();
+            let scope_before = self.ui.reports.scope;
+            let undefined_before = self.ui.reports.undefined_only;
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("reports-scope"))
@@ -428,7 +431,7 @@ impl Shell {
                     self.localizer.tr("reports-undefined"),
                 );
                 if ui.button(self.localizer.tr("reports-run")).clicked() {
-                    self.run_report();
+                    rerun = true;
                 }
                 ui.add(
                     egui::TextEdit::singleline(&mut self.ui.reports.filter)
@@ -436,6 +439,11 @@ impl Shell {
                         .desired_width(150.0),
                 );
             });
+            if self.ui.reports.scope != scope_before
+                || self.ui.reports.undefined_only != undefined_before
+            {
+                rerun = true;
+            }
             let rows = self.ui.reports.report.rows.len();
             let count = format!(
                 "{rows} {}",
@@ -467,6 +475,9 @@ impl Shell {
             self.layout.windows.insert("reports".to_owned(), keep);
         }
         self.ui.reports.open = open;
+        if rerun {
+            self.run_report();
+        }
     }
 
     /// The tab strip, and the arrow keys while it has the focus.

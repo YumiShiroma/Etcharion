@@ -282,15 +282,40 @@ fn scope(board: &Board, layer: Option<usize>) -> Vec<usize> {
 pub(crate) fn shape_text(shape: &ApertureShape) -> String {
     match shape {
         ApertureShape::Circle { diameter } => format!("circle {}", mm(*diameter)),
-        ApertureShape::Rectangle { width, height, .. } => {
-            format!("rect {}x{}", mm(*width), mm(*height))
+        ApertureShape::Rectangle {
+            width,
+            height,
+            corner,
+            mirror,
+            corner_size,
+            ..
+        } => {
+            let mut text = format!("rect {}x{}", mm(*width), mm(*height));
+            match corner {
+                etcharion_model::CornerStyle::Square => {}
+                etcharion_model::CornerStyle::Round => {
+                    text.push_str(&format!(" round r{}", mm(*corner_size)));
+                }
+                etcharion_model::CornerStyle::Chamfer => {
+                    text.push_str(&format!(" chamfer c{}", mm(*corner_size)));
+                }
+            }
+            match mirror {
+                etcharion_model::Mirror::None => {}
+                etcharion_model::Mirror::X => text.push_str(" mirror X"),
+                etcharion_model::Mirror::Y => text.push_str(" mirror Y"),
+            }
+            text
         }
         ApertureShape::Obround { width, height, .. } => {
             format!("obround {}x{}", mm(*width), mm(*height))
         }
-        ApertureShape::RoundedRectangle { width, height, .. } => {
-            format!("rounded {}x{}", mm(*width), mm(*height))
-        }
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            ..
+        } => format!("rounded {}x{} r{}", mm(*width), mm(*height), mm(*radius)),
         ApertureShape::Polygon {
             diameter, vertices, ..
         } => format!("polygon n={vertices} {}", mm(*diameter)),
@@ -517,6 +542,67 @@ mod tests {
         assert_eq!(row[4], "1", "flashes");
         assert_eq!(row[5], "1", "draws");
         assert_eq!(row[6], "2", "total");
+    }
+
+    #[test]
+    fn the_shape_text_names_a_styled_rectangle_corner_and_mirror() {
+        let plain = ApertureShape::Rectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(500_000),
+            rotation: Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        };
+        assert_eq!(shape_text(&plain), "rect 1.000x0.500");
+        let rounded = ApertureShape::Rectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(500_000),
+            rotation: Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Round,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::new(100_000),
+        };
+        assert_eq!(shape_text(&rounded), "rect 1.000x0.500 round r0.100");
+        let chamfered = ApertureShape::Rectangle {
+            width: Nm::new(1_000_000),
+            height: Nm::new(500_000),
+            rotation: Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Chamfer,
+            mirror: etcharion_model::Mirror::X,
+            corner_size: Nm::new(50_000),
+        };
+        assert_eq!(
+            shape_text(&chamfered),
+            "rect 1.000x0.500 chamfer c0.050 mirror X"
+        );
+    }
+
+    #[test]
+    fn the_d_code_report_scope_lists_only_the_chosen_layer() {
+        let mut board = board();
+        let mut second = Layer::new("bottom", LayerKind::Copper, LayerSide::Bottom);
+        second.apertures.insert(
+            20,
+            Aperture {
+                code: 20,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(1_000_000),
+                    height: Nm::new(500_000),
+                    rotation: Deg::ZERO,
+                    corner: etcharion_model::CornerStyle::Round,
+                    mirror: etcharion_model::Mirror::None,
+                    corner_size: Nm::new(100_000),
+                },
+            },
+        );
+        board.push(second);
+        assert_eq!(d_code_report(&board, None, false).rows.len(), 2);
+        let second_only = d_code_report(&board, Some(1), false);
+        assert_eq!(second_only.rows.len(), 1);
+        assert_eq!(second_only.rows[0][0], "bottom");
+        assert_eq!(second_only.rows[0][1], "D20");
+        assert!(d_code_report(&board, Some(9), false).rows.is_empty());
     }
 
     #[test]
