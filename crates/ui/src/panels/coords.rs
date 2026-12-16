@@ -20,14 +20,16 @@ const STEP_ROW_MIN: f32 = 372.0;
 /// The card frame's inner margin on both sides, in points.
 pub(crate) const CARD_PAD: f32 = 16.0;
 
-/// The readout frame's inner margin on both sides.
-const READOUT_PAD: f32 = 16.0;
-
 /// One axis letter and the space it keeps before its field.
 const AXIS_LETTER_W: f32 = 15.0;
 
 /// The gap between the X and Y fields.
 const AXIS_GAP: f32 = 10.0;
+
+/// The fixed width the two coordinate fields take outside their value slots:
+/// both axis letters, both sides of both field boxes, and the gap between them.
+const READOUT_CHROME: f32 =
+    2.0 * (AXIS_LETTER_W + 2.0 * crate::panels::INPUT_FIELD_PAD_X) + AXIS_GAP;
 
 /// The widest a coordinate slot gets before the row's spare width is ignored.
 pub(crate) const AXIS_SLOT_MAX: f32 = 82.0;
@@ -50,17 +52,14 @@ const STEP_LABEL_W: f32 = 64.0;
 /// Narrowest grid-step field.
 const STEP_FIELD_MIN: f32 = 48.0;
 
-/// The grid-step frame's inner margin on both sides.
-const STEP_PAD: f32 = 14.0;
-
 /// The vertical gap the card keeps between its rows.
 const ROW_GAP: f32 = 4.0;
 
 /// The header: its title row and the rule under it.
 const HEADER_H: f32 = 26.0;
 
-/// The readout row: two fields and the frame around them.
-const READOUT_H: f32 = 28.0;
+/// The readout row: two fields in their own boxes.
+const READOUT_H: f32 = 24.0;
 
 /// The grid step on a line of its own.
 const STEP_H: f32 = 24.0;
@@ -70,12 +69,12 @@ const CONTROL_H: f32 = 22.0;
 
 /// The width one coordinate slot gets in a card `available` points wide.
 ///
-/// The two figures share what the letters, the gap and both frames leave. A
-/// card with the room gives each its comfortable slot; a narrower one squeezes
+/// The two figures share what the letters, the gap and both field boxes leave.
+/// A card with the room gives each its comfortable slot; a narrower one squeezes
 /// them evenly, and the field clips its own figure at the slot edge instead of
 /// painting over the other axis.
 pub(crate) fn axis_slot(available: f32) -> f32 {
-    let free = available - READOUT_PAD - 2.0 * AXIS_LETTER_W - AXIS_GAP;
+    let free = available - READOUT_CHROME;
     (free * 0.5).clamp(AXIS_SLOT_MIN, AXIS_SLOT_MAX)
 }
 
@@ -89,10 +88,10 @@ fn row_min_widths() -> [f32; 5] {
     [
         // The title may clip, but the two unit chips keep their boxes.
         2.0 * CHIP_MIN_W + ROW_GAP,
-        READOUT_PAD + 2.0 * (AXIS_LETTER_W + AXIS_SLOT_MIN) + AXIS_GAP,
+        READOUT_CHROME + 2.0 * AXIS_SLOT_MIN,
         LABEL_W + 2.0 * (CHIP_MIN_W + ROW_GAP),
         LABEL_W + ROW_GAP + ZOOM_TRACK_MIN + ZOOM_PERCENT_W,
-        STEP_PAD + STEP_LABEL_W + ROW_GAP + STEP_FIELD_MIN,
+        STEP_LABEL_W + ROW_GAP + 2.0 * crate::panels::INPUT_FIELD_PAD_X + STEP_FIELD_MIN,
     ]
 }
 
@@ -152,39 +151,31 @@ pub(crate) fn grid_step_field(
         f64::from(step_mm)
     };
     let mut chosen = None;
-    egui::Frame::NONE
-        .fill(theme.field())
-        .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-        .corner_radius(egui::CornerRadius::same(4))
-        .inner_margin(egui::Margin::symmetric(7, 3))
-        .show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.label(
-                    egui::RichText::new(label)
-                        .size(12.0)
-                        .color(theme.text_tertiary()),
-                );
-                ui.scope(|ui| {
-                    ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
-                    ui.style_mut()
-                        .text_styles
-                        .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
-                    // The field's range is in the unit shown; the millimetres
-                    // are what the snap code keeps.
-                    if ui
-                        .add(
-                            egui::DragValue::new(&mut typed)
-                                .speed(if mils { 0.01 } else { 0.001 })
-                                .range(0.000_1..=99_999.999_9)
-                                .max_decimals(if mils { 2 } else { 4 }),
-                        )
-                        .changed()
-                    {
-                        chosen = Some(step_in_mm(typed, mils));
-                    }
-                });
-            });
+    ui.horizontal(|ui| {
+        ui.label(
+            egui::RichText::new(label)
+                .size(12.0)
+                .color(theme.text_tertiary()),
+        );
+        crate::panels::field_box(ui, theme, |ui| {
+            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+            ui.style_mut()
+                .text_styles
+                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+            // The field's range is in the unit shown; the millimetres are what
+            // the snap code keeps.
+            let response = ui.add(
+                egui::DragValue::new(&mut typed)
+                    .speed(if mils { 0.01 } else { 0.001 })
+                    .range(0.000_1..=99_999.999_9)
+                    .max_decimals(if mils { 2 } else { 4 }),
+            );
+            if response.changed() {
+                chosen = Some(step_in_mm(typed, mils));
+            }
+            response
         });
+    });
     chosen
 }
 

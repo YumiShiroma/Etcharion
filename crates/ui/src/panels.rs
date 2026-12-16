@@ -8,6 +8,7 @@ mod coords;
 mod dfm_panel;
 mod dfm_waivers;
 mod drill;
+mod fields;
 mod inspector;
 pub(crate) mod layers;
 mod modes;
@@ -22,6 +23,7 @@ mod tables;
 
 pub(crate) use coords::{axis_slot, card_min_height};
 pub(crate) use drill::{DrillRows, DrillUi};
+pub(crate) use fields::{INPUT_FIELD_PAD_X, field_box};
 pub(crate) use inspector::{BoardSizes, inspector_field_row};
 pub(crate) use modes::StencilApertures;
 pub(crate) use net::NetVoltageUi;

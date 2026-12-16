@@ -78,6 +78,7 @@ fn rotate_menu_items(
     ui: &mut egui::Ui,
     localizer: &Localizer,
     icons: &icons::IconPack,
+    theme: Theme,
     shortcut: impl Fn(Shortcut) -> Option<String>,
     angle_deg: &mut f32,
     clockwise: &mut bool,
@@ -103,12 +104,19 @@ fn rotate_menu_items(
     ui.separator();
     ui.horizontal(|ui| {
         ui.label(localizer.tr("rotate-angle"));
-        ui.add(
-            egui::DragValue::new(angle_deg)
-                .range(0.0..=360.0)
-                .speed(1.0)
-                .suffix(localizer.tr("rotate-degrees-suffix")),
-        );
+        crate::panels::field_box(ui, theme, |ui| {
+            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+            ui.style_mut()
+                .text_styles
+                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+            ui.add_sized(
+                [72.0, 22.0],
+                egui::DragValue::new(angle_deg)
+                    .range(0.0..=360.0)
+                    .speed(1.0)
+                    .suffix(localizer.tr("rotate-degrees-suffix")),
+            )
+        });
     });
     *angle_deg = crate::rotate::clamp_angle(*angle_deg);
     ui.horizontal(|ui| {
@@ -459,6 +467,7 @@ impl Shell {
                 ui,
                 &self.localizer,
                 &self.icons,
+                self.theme,
                 shortcut,
                 &mut angle,
                 &mut clockwise,
@@ -733,11 +742,13 @@ mod tests {
                         Theme::Dark.apply(ui.ctx());
                         let mut angle = 90.0_f32;
                         let mut clockwise = true;
+                        let theme = Theme::Dark;
                         ui.menu_button(localizer.tr("menu-edit"), |ui| {
                             if let Some(armed) = rotate_menu_items(
                                 ui,
                                 &localizer,
                                 &icon_set,
+                                theme,
                                 shortcut_hint,
                                 &mut angle,
                                 &mut clockwise,
@@ -781,11 +792,13 @@ mod tests {
                     Theme::Dark.apply(ui.ctx());
                     let mut angle = 45.0_f32;
                     let mut clockwise = false;
+                    let theme = Theme::Dark;
                     ui.menu_button(localizer.tr("menu-edit"), |ui| {
                         if let Some(armed) = rotate_menu_items(
                             ui,
                             &localizer,
                             &icon_set,
+                            theme,
                             shortcut_hint,
                             &mut angle,
                             &mut clockwise,

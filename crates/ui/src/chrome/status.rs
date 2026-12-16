@@ -23,7 +23,7 @@ fn axis_readout(
             .strong()
             .color(theme.text_secondary()),
     );
-    ui.scope(|ui| {
+    let response = crate::panels::field_box(ui, theme, |ui| {
         ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
         ui.style_mut()
             .text_styles
@@ -31,21 +31,20 @@ fn axis_readout(
         // A fixed slot: the figure changes width as the pointer crosses a
         // 9.9999/10.0000 boundary, and a box that hugs its content would
         // breathe with it while the pointer moves.
-        let response = ui.add_sized(
+        ui.add_sized(
             [slot, 20.0],
             egui::DragValue::new(value)
                 .speed(0.01)
                 .max_decimals(4)
                 .custom_formatter(|number, _| format!("{number:.4}")),
-        );
-        AxisField {
-            changed: response.changed(),
-            focused: response.has_focus(),
-            dragged: response.dragged(),
-            released: response.drag_stopped(),
-        }
-    })
-    .inner
+        )
+    });
+    AxisField {
+        changed: response.changed(),
+        focused: response.has_focus(),
+        dragged: response.dragged(),
+        released: response.drag_stopped(),
+    }
 }
 
 /// What one axis's field reported this frame.
@@ -103,33 +102,25 @@ impl Shell {
         let goto_hint = self.localizer.tr("panel-goto-hint");
         // Two figures and their letters share the card; a narrowed stack
         // squeezes the slots instead of the boxed figures running together.
+        // Each value keeps its own field box; the letters and the row itself
+        // stay outside so the border marks only the editable part.
         let slot = crate::panels::axis_slot(ui.available_width());
-        egui::Frame::NONE
-            .fill(theme.field())
-            .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
-            .corner_radius(egui::CornerRadius::same(4))
-            .inner_margin(egui::Margin::symmetric(8, 4))
-            .show(ui, |ui| {
-                // The field is as wide as the pair it holds, not as wide as the
-                // card: the step and the units sit beside it, so the box does
-                // not stretch into empty space.
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    let x = axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);
-                    field.changed |= x.changed;
-                    field.focused |= x.focused;
-                    field.dragged |= x.dragged;
-                    field.released |= x.released;
-                    ui.add_space(10.0);
-                    let y = axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot);
-                    field.changed |= y.changed;
-                    field.focused |= y.focused;
-                    field.dragged |= y.dragged;
-                    field.released |= y.released;
-                });
-            })
-            .response
-            .on_hover_text(goto_hint);
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 6.0;
+            let x = axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);
+            field.changed |= x.changed;
+            field.focused |= x.focused;
+            field.dragged |= x.dragged;
+            field.released |= x.released;
+            ui.add_space(10.0);
+            let y = axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot);
+            field.changed |= y.changed;
+            field.focused |= y.focused;
+            field.dragged |= y.dragged;
+            field.released |= y.released;
+        })
+        .response
+        .on_hover_text(goto_hint);
         // Only an operator edit counts. While the card follows the pointer it
         // has just written the figure itself, so a `DragValue::changed` there is
         // the readout's own write, not a command; treating it as one is the loop
