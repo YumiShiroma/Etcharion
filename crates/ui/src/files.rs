@@ -575,6 +575,7 @@ impl Shell {
         self.history = History::new(100);
         self.files.saved_history = 0;
         self.ui.documents = crate::documents::Documents::default();
+        crate::layer_lock::reset_for_open_board(&mut self.layout);
         // The stencil document is loaded as it was saved, so its edits outlive
         // a restart without ever appearing in CAM or DFM.
         self.ui.documents.stencil = stencil.map(shared::SharedBoard::new);

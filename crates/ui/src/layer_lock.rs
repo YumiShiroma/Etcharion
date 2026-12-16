@@ -21,6 +21,14 @@ pub(crate) fn locked_message(localizer: &Localizer, name: &str) -> String {
     localizer.tr_args("layer-locked-status", &[("name", name.to_owned())])
 }
 
+/// Opens a board with every layer unlocked.
+///
+/// Locks name layers of one file and are session state of that file; a layout
+/// autosave must not carry them onto the next file opened without a project.
+pub(crate) fn reset_for_open_board(layout: &mut Layout) {
+    layout.layer_locks.clear();
+}
+
 impl Shell {
     /// Whether the board layer at `index` is locked.
     #[must_use]
@@ -195,6 +203,15 @@ mod tests {
         let old: Layout = serde_json::from_value(json).expect("the old layout reads");
         assert!(old.layer_locks.is_empty());
         assert!(!locked_by_name(&old.layer_locks, "F.Cu"));
+    }
+
+    #[test]
+    fn opening_another_board_drops_the_previous_files_locks() {
+        let mut layout = Layout::default();
+        layout.layer_locks.insert("Top".to_owned(), true);
+        super::reset_for_open_board(&mut layout);
+        assert!(layout.layer_locks.is_empty());
+        assert!(!locked_by_name(&layout.layer_locks, "Top"));
     }
 
     #[test]
