@@ -591,7 +591,8 @@ impl Shell {
         let mut close = false;
         let mut chosen = None;
         let title = self.localizer.tr("export-browse-title");
-        egui::Window::new(title)
+        window_above_chrome(title)
+            .id(egui::Id::new("export-browse-folder"))
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
