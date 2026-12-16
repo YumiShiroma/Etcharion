@@ -33,7 +33,14 @@ fn field_surface(
     if outlined {
         frame = frame.stroke(egui::Stroke::new(1.0, theme.panel_stroke()));
     }
-    let shown = frame.show(ui, add);
+    let shown = frame.show(ui, |ui| {
+        // `DragValue` is a button at rest and paints its own fill and border
+        // through `button_frame`. Suppress that inner frame so the surface
+        // drawn here is the only box, not a box inside a box.
+        ui.visuals_mut().button_frame = false;
+        ui.visuals_mut().extreme_bg_color = egui::Color32::TRANSPARENT;
+        add(ui)
+    });
     let response = shown.inner;
     if response.has_focus() || ui.rect_contains_pointer(shown.response.rect) {
         ui.painter().rect_stroke(

@@ -109,8 +109,9 @@ fn rotate_menu_items(
             ui.style_mut()
                 .text_styles
                 .insert(egui::TextStyle::Monospace, egui::FontId::monospace(13.0));
+            ui.spacing_mut().interact_size = egui::vec2(20.0, 16.0);
             ui.add_sized(
-                [52.0, 18.0],
+                [30.0, 16.0],
                 egui::DragValue::new(angle_deg)
                     .range(0.0..=360.0)
                     .speed(1.0)
