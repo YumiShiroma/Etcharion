@@ -17,11 +17,23 @@ fn axis_readout(
     theme: Theme,
     slot: f32,
 ) -> AxisField {
-    ui.label(
-        egui::RichText::new(letter)
-            .size(crate::panels::COORD_LABEL_SIZE)
-            .strong()
-            .color(theme.text_secondary()),
+    let font = egui::FontId::proportional(crate::panels::COORD_LABEL_SIZE);
+    let label_w = ui
+        .painter()
+        .layout_no_wrap(letter.to_owned(), font, theme.text_secondary())
+        .size()
+        .x;
+    ui.allocate_ui_with_layout(
+        egui::vec2(label_w, crate::panels::FIELD_HEIGHT),
+        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+        |ui| {
+            ui.label(
+                egui::RichText::new(letter)
+                    .size(crate::panels::COORD_LABEL_SIZE)
+                    .strong()
+                    .color(theme.text_secondary()),
+            );
+        },
     );
     let response = crate::panels::field_area(ui, theme, |ui| {
         ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
@@ -32,7 +44,7 @@ fn axis_readout(
         // 9.9999/10.0000 boundary, and a box that hugs its content would
         // breathe with it while the pointer moves.
         ui.add_sized(
-            [slot, 24.0],
+            [slot, crate::panels::FIELD_VALUE_H],
             egui::DragValue::new(value)
                 .speed(0.01)
                 .max_decimals(4)

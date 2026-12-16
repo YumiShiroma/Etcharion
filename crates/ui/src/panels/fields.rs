@@ -10,6 +10,10 @@ use crate::*;
 pub(crate) const INPUT_FIELD_PAD_X: f32 = 6.0;
 /// Vertical padding inside one editable input field's box.
 pub(crate) const INPUT_FIELD_PAD_Y: f32 = 2.0;
+/// Height of a standard value slot inside a field surface.
+pub(crate) const FIELD_VALUE_H: f32 = 24.0;
+/// Outer height of a standard field surface, caption row included.
+pub(crate) const FIELD_HEIGHT: f32 = FIELD_VALUE_H + 2.0 * INPUT_FIELD_PAD_Y;
 
 /// Draws one editable value on a field surface.
 ///

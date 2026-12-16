@@ -175,10 +175,22 @@ pub(crate) fn grid_step_field(
     };
     let mut chosen = None;
     ui.horizontal(|ui| {
-        ui.label(
-            egui::RichText::new(label)
-                .size(COORD_LABEL_SIZE)
-                .color(theme.text_tertiary()),
+        let font = egui::FontId::proportional(COORD_LABEL_SIZE);
+        let label_w = ui
+            .painter()
+            .layout_no_wrap(label.to_owned(), font, theme.text_tertiary())
+            .size()
+            .x;
+        ui.allocate_ui_with_layout(
+            egui::vec2(label_w, crate::panels::FIELD_HEIGHT),
+            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+            |ui| {
+                ui.label(
+                    egui::RichText::new(label)
+                        .size(COORD_LABEL_SIZE)
+                        .color(theme.text_tertiary()),
+                );
+            },
         );
         crate::panels::field_area(ui, theme, |ui| {
             ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
@@ -188,7 +200,7 @@ pub(crate) fn grid_step_field(
             // The field's range is in the unit shown; the millimetres are what
             // the snap code keeps.
             let response = ui.add_sized(
-                [slot, 24.0],
+                [slot, crate::panels::FIELD_VALUE_H],
                 egui::DragValue::new(&mut typed)
                     .speed(if mils { 0.01 } else { 0.001 })
                     .range(0.000_1..=99_999.999_9)

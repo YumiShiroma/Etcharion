@@ -23,7 +23,7 @@ mod tables;
 
 pub(crate) use coords::{COORD_LABEL_SIZE, card_min_height};
 pub(crate) use drill::{DrillRows, DrillUi};
-pub(crate) use fields::{INPUT_FIELD_PAD_X, field_area, field_box};
+pub(crate) use fields::{FIELD_HEIGHT, FIELD_VALUE_H, INPUT_FIELD_PAD_X, field_area, field_box};
 pub(crate) use inspector::{BoardSizes, inspector_field_row};
 pub(crate) use modes::StencilApertures;
 pub(crate) use net::NetVoltageUi;
