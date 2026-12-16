@@ -82,6 +82,54 @@ fn a_flash_is_picked_inside_its_aperture() {
 }
 
 #[test]
+fn a_rotated_obround_is_picked_along_its_turned_axis() {
+    let board = board_with(|layer| {
+        layer.apertures.insert(
+            10,
+            etcharion_model::Aperture {
+                code: 10,
+                shape: ApertureShape::Obround {
+                    width: Nm::new(1_550_000),
+                    height: Nm::new(350_000),
+                    rotation: etcharion_model::Deg::new(90.0),
+                },
+            },
+        );
+        layer.apertures.insert(
+            11,
+            etcharion_model::Aperture {
+                code: 11,
+                shape: ApertureShape::Obround {
+                    width: Nm::new(550_000),
+                    height: Nm::new(350_000),
+                    rotation: etcharion_model::Deg::new(90.0),
+                },
+            },
+        );
+        // The second pad sits beside the first's unrotated box but not its
+        // turned one: clicking the first along its tall side must win.
+        layer.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[Point::ORIGIN], &[]);
+        layer.add_object(
+            ObjectKind::Flash,
+            11,
+            Nm::ZERO,
+            &[point(700_000, 600_000)],
+            &[],
+        );
+    });
+    let index = PickIndex::build(&board);
+    let visible = [true];
+    let hit = index
+        .pick(&board, point(0, 600_000), 0, &visible)
+        .expect("the tall side of the rotated pad");
+    assert_eq!(hit.object, 0);
+    assert!(
+        index.pick(&board, point(600_000, 0), 0, &visible).is_none(),
+        "the rotated pad is narrow along its old width"
+    );
+}
+
+#[test]
 fn a_region_is_picked_inside_its_outline() {
     let board = board_with(|layer| {
         layer.add_object(

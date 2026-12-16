@@ -431,42 +431,37 @@ fn flash_hits(
     let Some(centre) = layer.object_points(object).first().copied() else {
         return false;
     };
-    let (half_width, half_height) = layer.flash_extent(object.aperture);
     let dx = (point.x.get() - centre.x.get()).abs();
     let dy = (point.y.get() - centre.y.get()).abs();
 
     let Some(aperture) = layer.apertures.get(&object.aperture) else {
         return false;
     };
-    match &aperture.shape {
-        etcharion_model::ApertureShape::Circle { diameter }
-        | etcharion_model::ApertureShape::Polygon { diameter, .. } => {
-            let radius = diameter.get() / 2 + tolerance;
-            dx * dx + dy * dy <= radius * radius
-        }
-        etcharion_model::ApertureShape::Outline { .. }
-        | etcharion_model::ApertureShape::Macro { .. } => {
-            let Some(rings) = aperture.shape.outline() else {
-                return false;
-            };
-            rings.iter().any(|ring| {
-                let absolute = ring
-                    .iter()
-                    .map(|offset| {
-                        Point::new(
-                            etcharion_model::Nm::new(centre.x.get() + offset.x.get()),
-                            etcharion_model::Nm::new(centre.y.get() + offset.y.get()),
-                        )
-                    })
-                    .collect::<Vec<_>>();
-                point_in_polygon(point, &absolute)
-                    || absolute
-                        .windows(2)
-                        .any(|pair| distance_to_segment(point, pair[0], pair[1]) <= tolerance)
-            })
-        }
-        _ => dx <= half_width.get() + tolerance && dy <= half_height.get() + tolerance,
+    if let etcharion_model::ApertureShape::Circle { diameter } = &aperture.shape {
+        let radius = diameter.get() / 2 + tolerance;
+        return dx * dx + dy * dy <= radius * radius;
     }
+    let Some(rings) = aperture.shape.outline() else {
+        return false;
+    };
+    rings.iter().any(|ring| {
+        let absolute = ring
+            .iter()
+            .map(|offset| {
+                Point::new(
+                    etcharion_model::Nm::new(centre.x.get() + offset.x.get()),
+                    etcharion_model::Nm::new(centre.y.get() + offset.y.get()),
+                )
+            })
+            .collect::<Vec<_>>();
+        point_in_polygon(point, &absolute)
+            || absolute
+                .windows(2)
+                .any(|pair| distance_to_segment(point, pair[0], pair[1]) <= tolerance)
+            || (absolute.len() > 2
+                && distance_to_segment(point, absolute[absolute.len() - 1], absolute[0])
+                    <= tolerance)
+    })
 }
 
 fn distance(a: Point, b: Point) -> i64 {

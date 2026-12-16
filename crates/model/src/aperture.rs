@@ -702,17 +702,31 @@ impl Layer {
                 let half = diameter.get() / 2;
                 (-half, -half, half, half)
             }
-            ApertureShape::Rectangle { width, height, .. }
-            | ApertureShape::RoundedRectangle { width, height, .. }
-            | ApertureShape::Obround { width, height, .. } => {
-                let half_width = width.get() / 2;
-                let half_height = height.get() / 2;
-                (-half_width, -half_height, half_width, half_height)
+            ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+                ..
             }
-            ApertureShape::Donut { .. }
-            | ApertureShape::Thermal { .. }
-            | ApertureShape::DPack { .. }
-            | ApertureShape::HomePlate { .. } => {
+            | ApertureShape::RoundedRectangle {
+                width,
+                height,
+                rotation,
+                ..
+            }
+            | ApertureShape::Obround {
+                width,
+                height,
+                rotation,
+            } => {
+                let half_width = width.get() as f64 / 2.0;
+                let half_height = height.get() as f64 / 2.0;
+                let (sin, cos) = rotation.get().to_radians().sin_cos();
+                let extent_x = (half_width * cos.abs() + half_height * sin.abs()).ceil() as i64;
+                let extent_y = (half_width * sin.abs() + half_height * cos.abs()).ceil() as i64;
+                (-extent_x, -extent_y, extent_x, extent_y)
+            }
+            _ => {
                 let rings = aperture.shape.outline()?;
                 let first = rings.first()?.first()?;
                 let mut bounds = (first.x.get(), first.y.get(), first.x.get(), first.y.get());
@@ -721,25 +735,6 @@ impl Layer {
                 }
                 bounds
             }
-            ApertureShape::Outline { points } => {
-                let first = points.first()?;
-                let mut bounds = (first.x.get(), first.y.get(), first.x.get(), first.y.get());
-                for point in points {
-                    grow(&mut bounds, point.x.get(), point.y.get());
-                }
-                bounds
-            }
-            ApertureShape::Macro { shapes } => {
-                let first = shapes.first()?;
-                let mut bounds = macro_shape_bounds(first);
-                for shape in &shapes[1..] {
-                    let (x0, y0, x1, y1) = macro_shape_bounds(shape);
-                    grow(&mut bounds, x0, y0);
-                    grow(&mut bounds, x1, y1);
-                }
-                bounds
-            }
-            ApertureShape::Unsupported => return None,
         };
         Some((
             Point::new(Nm::new(min_x), Nm::new(min_y)),
@@ -754,50 +749,6 @@ fn grow(bounds: &mut (i64, i64, i64, i64), x: i64, y: i64) {
     bounds.1 = bounds.1.min(y);
     bounds.2 = bounds.2.max(x);
     bounds.3 = bounds.3.max(y);
-}
-
-/// Box of one macro primitive, relative to the flash origin.
-fn macro_shape_bounds(shape: &MacroShape) -> (i64, i64, i64, i64) {
-    match shape {
-        MacroShape::Circle { centre, diameter } => {
-            let half = diameter.get() / 2;
-            (
-                centre.x.get() - half,
-                centre.y.get() - half,
-                centre.x.get() + half,
-                centre.y.get() + half,
-            )
-        }
-        MacroShape::Rectangle {
-            centre,
-            width,
-            height,
-            rotation,
-        } => {
-            let half_width = width.get() as f64 / 2.0;
-            let half_height = height.get() as f64 / 2.0;
-            let (sin, cos) = rotation.get().to_radians().sin_cos();
-            let cx = centre.x.get() as f64;
-            let cy = centre.y.get() as f64;
-            let mut bounds = (i64::MAX, i64::MAX, i64::MIN, i64::MIN);
-            for (sx, sy) in [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
-                let x = cx + sx * half_width * cos - sy * half_height * sin;
-                let y = cy + sx * half_width * sin + sy * half_height * cos;
-                grow(&mut bounds, x.round() as i64, y.round() as i64);
-            }
-            bounds
-        }
-        MacroShape::Polygon { points } => {
-            let Some(first) = points.first() else {
-                return (0, 0, 0, 0);
-            };
-            let mut bounds = (first.x.get(), first.y.get(), first.x.get(), first.y.get());
-            for point in points {
-                grow(&mut bounds, point.x.get(), point.y.get());
-            }
-            bounds
-        }
-    }
 }
 
 #[cfg(test)]
