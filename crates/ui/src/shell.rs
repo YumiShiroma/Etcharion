@@ -286,7 +286,7 @@ impl Shell {
                 &mut self.history,
                 &targets,
                 pivot,
-                degrees,
+                crate::rotate::ops_degrees(degrees),
             ),
             EditAction::MirrorX => etcharion_ops::mirror_many(
                 &mut self.board,

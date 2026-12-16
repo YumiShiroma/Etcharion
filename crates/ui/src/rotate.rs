@@ -30,6 +30,16 @@ pub(crate) fn signed_degrees(angle_deg: f32, clockwise: bool) -> f64 {
     if clockwise { magnitude } else { -magnitude }
 }
 
+/// The edit engine's angle for an interface rotation.
+///
+/// The interface signs clockwise as positive, while geometry turns
+/// counter-clockwise for a positive angle; passing the interface number
+/// straight through made the two menu directions and keys swap places.
+#[must_use]
+pub(crate) fn ops_degrees(degrees: f64) -> f64 {
+    -degrees
+}
+
 /// Formats degrees without trailing zeros: `45`, `22.5`, `90`.
 #[must_use]
 pub(crate) fn format_angle(degrees: f64) -> String {
@@ -104,6 +114,9 @@ mod tests {
         assert_eq!(signed_degrees(45.0, false), -45.0);
         assert_eq!(signed_degrees(500.0, true), 360.0);
         assert_eq!(signed_degrees(-10.0, true), 0.0);
+        assert_eq!(ops_degrees(90.0), -90.0);
+        assert_eq!(ops_degrees(-90.0), 90.0);
+        assert_eq!(ops_degrees(45.0), -45.0);
         assert_eq!(clamp_angle(f32::NAN), 90.0);
         assert_eq!(format_angle(45.0), "45");
         assert_eq!(format_angle(22.5), "22.5");
