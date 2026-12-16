@@ -74,6 +74,43 @@ pub(crate) fn resolve_target(preference: StencilTarget, panel_exists: bool) -> S
     }
 }
 
+/// What the stencil copy was made from: target, board identity and revision.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub(crate) struct StencilBaseKey {
+    target: StencilTarget,
+    identity: usize,
+    revision: u64,
+}
+
+/// Whether a parked stencil copy is behind its target board.
+///
+/// A missing stored key means the build that wrote the project did not track
+/// this yet, so the first Stencil entry refreshes the copy from its target.
+pub(crate) fn stencil_is_stale(
+    stored: Option<StencilBaseKey>,
+    current: Option<StencilBaseKey>,
+) -> bool {
+    current.is_some() && stored != current
+}
+
+/// Builds the refreshed stencil board from `base`, keeping the stencil-only
+/// layers and its own datum.
+pub(crate) fn refreshed_stencil_board(base: &Board, old: Option<&Board>) -> Board {
+    let mut fresh = base.clone();
+    let Some(old) = old else {
+        return fresh;
+    };
+    fresh
+        .origins
+        .set(OriginKind::Stencil, old.origins.stencil());
+    for layer in &old.layers {
+        if !fresh.layers.iter().any(|kept| kept.name == layer.name) {
+            fresh.push(layer.clone());
+        }
+    }
+    fresh
+}
+
 /// The parked boards and which one is active.
 ///
 /// The active board lives in `Shell::board`; the other one is parked here. A
@@ -111,6 +148,12 @@ pub(crate) struct Documents {
     pub(crate) panel_camera: Option<CameraController>,
     /// Camera of the stencil document, kept while it is not in front.
     pub(crate) stencil_camera: Option<CameraController>,
+    /// Target board key the stencil document was last copied from.
+    ///
+    /// `None` asks the next Stencil entry to refresh from the target, which is
+    /// how a project saved by an older build picks up CAM paste edits while
+    /// keeping its fiducial layer and stencil datum.
+    pub(crate) stencil_base: Option<StencilBaseKey>,
     /// Source geometry, kept while it is not in front.
     pub(crate) source_view: Option<ViewSnapshot>,
     /// Panel geometry, kept only while it is small enough to be worth it.
@@ -448,20 +491,77 @@ impl Shell {
         self.board_of(DocumentId::Panel)
     }
 
-    /// Shows the stencil document, creating it on first use.
+    /// The target board key the stencil copy is copied from.
+    fn current_stencil_base(&self) -> Option<StencilBaseKey> {
+        let target = self.ui.stencil_target;
+        let board = match target {
+            StencilTarget::Panel => self.panel_board().or_else(|| self.source_board())?,
+            StencilTarget::Source => self.source_board()?,
+        };
+        Some(StencilBaseKey {
+            target,
+            identity: board.identity(),
+            revision: board.revision(),
+        })
+    }
+
+    /// Shows the stencil document, creating or refreshing it from its target.
     ///
-    /// It is a document of its own: the copy is taken from the source or the
-    /// panel once, then edited without touching either and saved with the
-    /// project.
+    /// A CAM edit to the paste layers bumps the source revision; entering
+    /// Stencil then refreshes the copy so the edits arrive, while stencil-only
+    /// layers and the stencil datum stay. A repeat entry with no target edit
+    /// keeps the copy's own edits.
     fn show_stencil(&mut self) {
-        if self.ui.documents.stencil.is_none() {
+        let key = self.current_stencil_base();
+        if self.ui.documents.stencil.is_some()
+            && stencil_is_stale(self.ui.documents.stencil_base, key)
+        {
+            self.refresh_stencil_from_base();
+        } else if self.ui.documents.stencil.is_none() {
             let Some(base) = self.stencil_base() else {
                 self.switch_document(DocumentId::Source);
                 return;
             };
             self.ui.documents.stencil = Some(shared::SharedBoard::from_snapshot(base));
+            self.ui.documents.stencil_base = key;
         }
         self.switch_document(DocumentId::Stencil);
+    }
+
+    /// Refreshes the stencil copy from its target while keeping stencil-only
+    /// layers and the stencil datum.
+    fn refresh_stencil_from_base(&mut self) {
+        let key = self.current_stencil_base();
+        let Some(base) = self.stencil_base() else {
+            return;
+        };
+        let old = self
+            .ui
+            .documents
+            .stencil
+            .as_ref()
+            .map(|board| board.snapshot());
+        let refreshed = refreshed_stencil_board(&base, old.as_deref());
+        let fresh = shared::SharedBoard::from_snapshot(std::sync::Arc::new(refreshed));
+        if self.ui.documents.active == DocumentId::Stencil {
+            self.board = fresh;
+            self.history = etcharion_ops::History::new(100);
+            self.files.saved_history = usize::MAX;
+            self.ui.documents.stencil_view = None;
+            self.ui.documents.stencil_camera = None;
+            self.clear_selection();
+            self.filter.reset_for_board(self.board.layers.len());
+            self.rebuild();
+            self.frame.pending_fit = Some(crate::shell_state::FitRequest::Stage);
+        } else {
+            self.ui.documents.stencil = Some(fresh);
+            let slot = DocumentId::Stencil.slot();
+            self.ui.documents.parked_histories[slot] = Some(etcharion_ops::History::new(100));
+            self.ui.documents.parked_saved[slot] = usize::MAX;
+            self.ui.documents.stencil_view = None;
+            self.ui.documents.stencil_camera = None;
+        }
+        self.ui.documents.stencil_base = key;
     }
 
     /// The board a new stencil document starts from.
@@ -475,6 +575,7 @@ impl Shell {
 
     /// Starts the stencil document again from its target, dropping its edits.
     fn rebuild_stencil(&mut self) {
+        let key = self.current_stencil_base();
         let Some(base) = self.stencil_base() else {
             return;
         };
@@ -500,6 +601,7 @@ impl Shell {
                 self.ui.documents.parked_saved[slot] = usize::MAX;
             }
         }
+        self.ui.documents.stencil_base = key;
     }
 
     /// Whether a panel exists, parked or in front.
@@ -792,5 +894,77 @@ mod tests {
         assert_eq!(restored.summary.instances, 4);
         assert!(restored.board.layers.len() > 2);
         assert!(restored.metrics.is_some());
+    }
+    #[test]
+    fn a_changed_target_makes_the_stencil_copy_stale() {
+        let key = |identity, revision| {
+            Some(StencilBaseKey {
+                target: StencilTarget::Source,
+                identity,
+                revision,
+            })
+        };
+        assert!(!stencil_is_stale(key(1, 0), key(1, 0)));
+        assert!(stencil_is_stale(key(1, 0), key(1, 1)));
+        assert!(stencil_is_stale(key(1, 0), key(2, 0)));
+        assert!(stencil_is_stale(None, key(1, 0)));
+        assert!(!stencil_is_stale(key(1, 0), None));
+    }
+
+    #[test]
+    fn refreshing_the_stencil_keeps_fiducials_and_its_datum() {
+        let mut base = small_board();
+        let paste = etcharion_model::Layer::new(
+            "F.Paste",
+            etcharion_model::LayerKind::Paste,
+            etcharion_model::LayerSide::Top,
+        );
+        base.push(paste);
+        let mut old = base.clone();
+        old.layers
+            .iter_mut()
+            .find(|layer| layer.name == "F.Paste")
+            .expect("paste layer")
+            .add_object(
+                etcharion_model::ObjectKind::Flash,
+                10,
+                etcharion_model::Nm::ZERO,
+                &[etcharion_model::Point::ORIGIN],
+                &[],
+            );
+        let fid = etcharion_model::Point::new(
+            etcharion_model::Nm::new(12_000_000),
+            etcharion_model::Nm::new(34_000_000),
+        );
+        old.origins
+            .set(etcharion_model::OriginKind::Stencil, Some(fid));
+        let mut fiducials = etcharion_model::Layer::new(
+            "Fiducials",
+            etcharion_model::LayerKind::Other,
+            etcharion_model::LayerSide::Top,
+        );
+        fiducials.ty = etcharion_model::LayerType::Fiducial;
+        fiducials.add_object(
+            etcharion_model::ObjectKind::Flash,
+            1,
+            etcharion_model::Nm::ZERO,
+            &[etcharion_model::Point::ORIGIN],
+            &[],
+        );
+        old.push(fiducials);
+        let refreshed = refreshed_stencil_board(&base, Some(&old));
+        let paste = refreshed
+            .layers
+            .iter()
+            .find(|layer| layer.name == "F.Paste")
+            .expect("paste layer");
+        assert_eq!(paste.objects.len(), 0, "the target paste wins");
+        assert!(
+            refreshed
+                .layers
+                .iter()
+                .any(|layer| layer.name == "Fiducials")
+        );
+        assert_eq!(refreshed.origins.stencil(), Some(fid));
     }
 }

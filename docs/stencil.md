@@ -5,10 +5,11 @@
 Stencil is a document, not a mode over the board. Choosing the mode copies the
 board it is set to — the source, or the built panel when the target says so —
 and every paste edit, opening, fiducial and drawing lands in that copy. CAM and
-DFM keep editing the source and never see the copy; an edit made in CAM after
-the copy was taken does not rewrite it. `Source` / `Panel` in the mode row is
-the base of the copy: choosing the other one starts it again and drops its
-edits.
+DFM keep editing the source; entering Stencil refreshes the copy when the
+target changed since the last copy, so a CAM paste edit reaches Stencil while
+stencil-only layers and the stencil datum stay. Re-entering with no target edit
+keeps the copy's own edits. `Source` / `Panel` in the mode row is the base of
+the copy: choosing the other one starts it again and drops its edits.
 
 The copy is stored in the project beside the board, so it survives a restart.
 Saving writes both documents, and an unsaved stencil edit keeps the project
