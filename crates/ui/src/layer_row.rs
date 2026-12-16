@@ -366,6 +366,12 @@ pub(crate) fn row_scaffold(
     RowScaffold { rect, gestures }
 }
 
+/// Sizes a row's colour swatches to the row height, so the swatch sits centred
+/// inside the 20-point outline instead of overhanging its bottom edge.
+pub(crate) fn fit_row_swatch(ui: &mut egui::Ui) {
+    ui.spacing_mut().interact_size.y = 18.0;
+}
+
 /// One part overlay: the row the stack draws for one side of the board.
 ///
 /// The two overlays are the same row twice, so everything that differs between

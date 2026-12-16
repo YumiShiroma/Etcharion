@@ -333,6 +333,7 @@ impl Shell {
     /// view, so a hue is a preference rather than an undoable edit of the
     /// artwork. Changing one repaints the overlay's world-space lines.
     fn part_colour_buttons(&mut self, ui: &mut egui::Ui, top: bool) {
+        layer_row::fit_row_swatch(ui);
         let stored = self.part_colours(top);
         let mut draw = colour32(stored.draw);
         let mut changed = ui
@@ -450,6 +451,7 @@ impl Shell {
 
     /// The frame's two colours: a preference, not a board edit.
     fn frame_colour_buttons(&mut self, ui: &mut egui::Ui) {
+        layer_row::fit_row_swatch(ui);
         let stored = self.layout.stencil_frame_colours;
         let mut draw = colour32(stored.draw);
         let mut changed = ui

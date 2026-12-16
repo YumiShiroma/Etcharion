@@ -308,6 +308,7 @@ impl Shell {
         let Some(layer) = self.board.layers.get(index) else {
             return;
         };
+        layer_row::fit_row_swatch(ui);
         let stored = layer.colors;
         if self.layer_locked(index) {
             let hint = self.localizer.tr("layer-locked-action");
@@ -340,6 +341,70 @@ impl Shell {
                 draw: rgba(draw),
             };
             self.apply_layer_colours(&[(index, colours)], coalesce);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+
+    #[test]
+    fn a_row_swatch_sits_inside_the_row_outline() {
+        let mut harness = Harness::new_ui_state(
+            |ui, state: &mut (Vec<egui::Rect>, egui::Rect)| {
+                crate::Theme::Dark.apply(ui.ctx());
+                ui.set_width(340.0);
+                let theme = crate::Theme::Dark;
+                let spec = layer_row::RowSpec {
+                    id: egui::Id::new("probe-row"),
+                    theme,
+                    dot: egui::Color32::RED,
+                    visible: true,
+                    name: "Top",
+                    picked: false,
+                    trailing: layer_row::RowTrailing {
+                        colours: true,
+                        objects: true,
+                    },
+                };
+                let mut local = Vec::new();
+                let scaffold =
+                    layer_row::row_scaffold(ui, spec, |ui, columns, _trailing, _clicked| {
+                        let name_rect = layer_name_cell(
+                            ui,
+                            "Top",
+                            egui::RichText::new("Top").size(11.5),
+                            columns.name,
+                        )
+                        .rect;
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            layer_row::fit_row_swatch(ui);
+                            let mut draw = egui::Color32::RED;
+                            let r1 = ui.color_edit_button_srgba(&mut draw);
+                            let mut flash = egui::Color32::BLUE;
+                            let r2 = ui.color_edit_button_srgba(&mut flash);
+                            local.push(r1.rect);
+                            local.push(r2.rect);
+                        });
+                        name_rect
+                    });
+                state.0 = local;
+                state.1 = scaffold.rect;
+            },
+            (Vec::new(), egui::Rect::NOTHING),
+        );
+        harness.run();
+        let (swatches, row) = harness.state();
+        for swatch in swatches {
+            assert!(swatch.top() >= row.top() && swatch.bottom() <= row.bottom());
+            let top = swatch.top() - row.top();
+            let bottom = row.bottom() - swatch.bottom();
+            assert!(
+                (top - bottom).abs() <= 0.5,
+                "swatch is off centre: {top} / {bottom}"
+            );
         }
     }
 }
