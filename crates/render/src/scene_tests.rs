@@ -127,8 +127,8 @@ fn recolouring_changes_colours_and_nothing_else() {
         scene
             .triangles
             .iter()
-            .all(|triangle| triangle.colour == [1.0, 1.0, 0.0, 1.0]),
-        "regions follow the draw colour"
+            .all(|triangle| triangle.colour == region_colour([1.0, 1.0, 0.0, 1.0])),
+        "regions follow the shaded draw colour"
     );
     assert!(
         scene
@@ -321,6 +321,12 @@ fn flashes_and_draws_take_their_own_colour() {
     // A pad and a trace keep the two colours the layer carries.
     assert_eq!(scene.segments[0].colour, [0.0, 1.0, 0.0, 1.0]);
     assert_eq!(scene.shapes[0].colour, [1.0, 0.0, 0.0, 1.0]);
+    assert_ne!(
+        region_colour(scene.segments[0].colour),
+        scene.segments[0].colour,
+        "a pour is shaded apart from the traces over it"
+    );
+    assert_eq!(region_colour(scene.segments[0].colour)[3], 1.0);
 }
 
 #[test]

@@ -294,7 +294,7 @@ impl Scene {
         for triangle in
             &mut self.triangles[range.triangles.start as usize..range.triangles.end as usize]
         {
-            triangle.colour = draw;
+            triangle.colour = region_colour(draw);
         }
         for triangle in &mut self.flash_triangles
             [range.flash_triangles.start as usize..range.flash_triangles.end as usize]
@@ -491,7 +491,7 @@ fn push_object<'h>(
             jobs.push(RegionJob {
                 points: points.to_vec(),
                 rings,
-                colour: draw,
+                colour: region_colour(draw),
             });
         }
     }
@@ -833,6 +833,17 @@ fn ring_box(ring: &[Point]) -> [f32; 4] {
 /// Whether two boxes share any area.
 fn boxes_meet(a: &[f32; 4], b: &[f32; 4]) -> bool {
     a[0] <= b[2] && a[2] >= b[0] && a[1] <= b[3] && a[3] >= b[1]
+}
+
+/// The shade a pour is painted in, darker than the layer’s draw colour.
+///
+/// Traces and regions share the layer’s draw colour, so a pour and the traces
+/// reaching across it read as one solid field. Slightly darkening the pour
+/// keeps the traces visible on top of it without adding a third layer colour.
+#[must_use]
+pub(crate) fn region_colour([r, g, b, a]: [f32; 4]) -> [f32; 4] {
+    const SHADE: f32 = 0.78;
+    [r * SHADE, g * SHADE, b * SHADE, a]
 }
 
 /// Converts an 8-bit layer colour to the floats the renderer stores.
