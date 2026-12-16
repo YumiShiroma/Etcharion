@@ -977,6 +977,7 @@ fn a_stencil_export_reads_from_the_stencil_datum_when_it_is_set() {
 mod content;
 mod encoding;
 mod ipc356;
+mod merge;
 mod panel;
 mod profile;
 mod save;
