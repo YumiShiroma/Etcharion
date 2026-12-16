@@ -56,11 +56,20 @@ impl Shell {
         self.fit_window_now();
     }
 
+    /// Bounds of the layers the stack shows, so hidden artwork cannot frame.
+    fn fit_bounds(&self) -> [f32; 4] {
+        let visible = self.visible_flags();
+        self.scene
+            .visible_bounds(&visible)
+            .unwrap_or(self.frame.bounds)
+    }
+
     /// Applies the queued fit once the scene worker has installed fresh bounds.
     pub(crate) fn apply_pending_fit(&mut self, target: egui::Rect) {
+        let bounds = self.fit_bounds();
         let Some(request) =
             self.frame
-                .take_ready_fit(self.frame.scene_worker.busy(), self.frame.bounds, target)
+                .take_ready_fit(self.frame.scene_worker.busy(), bounds, target)
         else {
             return;
         };
@@ -73,7 +82,8 @@ impl Shell {
     /// Fits the free stage on the bounds currently installed.
     fn fit_stage_now(&mut self) {
         let target = self.frame.fit_target;
-        if !fit_ready(self.frame.bounds, target) {
+        let bounds = self.fit_bounds();
+        if !fit_ready(bounds, target) {
             // The board is not loaded or the window is not laid out yet. A fit
             // on those numbers is a scale for nothing, and it used to stick:
             // the stage was eighty pixels wide on the first frame and the board
@@ -92,20 +102,21 @@ impl Shell {
         } else {
             target
         };
-        let (centre, scale) = camera_after_fit(self.frame.bounds, canvas, target, self.editors.ppp);
+        let (centre, scale) = camera_after_fit(bounds, canvas, target, self.editors.ppp);
         self.camera.set(Camera { centre, scale });
         self.frame.fit_scale = self.camera.scale;
     }
 
     /// Fits the whole window on the bounds currently installed.
     fn fit_window_now(&mut self) {
-        if !fit_ready(self.frame.bounds, self.frame.fit_target) {
+        let bounds = self.fit_bounds();
+        if !fit_ready(bounds, self.frame.fit_target) {
             return;
         }
         let Some(canvas) = self.frame.last_screen else {
             return;
         };
-        let (centre, scale) = camera_after_fit(self.frame.bounds, canvas, canvas, self.editors.ppp);
+        let (centre, scale) = camera_after_fit(bounds, canvas, canvas, self.editors.ppp);
         self.camera.set(Camera { centre, scale });
     }
 

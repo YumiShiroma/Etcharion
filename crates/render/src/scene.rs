@@ -125,6 +125,8 @@ pub struct LayerRange {
     pub flash_triangles: Range<u32>,
     /// Pads whose hole follows a drill layer's visibility.
     pub gated: Vec<GatedRange>,
+    /// World bounds of this layer alone in millimetres, `[0.0; 4]` when empty.
+    pub bounds: [f32; 4],
 }
 
 /// The whole board as GPU-ready buffers.
@@ -228,19 +230,34 @@ fn assemble_regions(
     }
     let results = triangulate(jobs);
     let mut spans: Vec<std::ops::Range<u32>> = Vec::with_capacity(results.len());
-    for (ok, triangles, boxed) in results {
+    let mut owner = 0usize;
+    for (job_index, (ok, triangles, boxed)) in results.into_iter().enumerate() {
+        while owner + 1 < layer_jobs.len() && job_index >= layer_jobs[owner].1 as usize {
+            owner += 1;
+        }
         let start = scene.triangles.len() as u32;
         scene.triangles.extend_from_slice(&triangles);
         spans.push(start..scene.triangles.len() as u32);
         if !ok {
             scene.failed_regions += 1;
         }
-        if let Some([min_x, min_y, max_x, max_y]) = boxed {
-            let current = bounds.get_or_insert([min_x, min_y, max_x, max_y]);
-            current[0] = current[0].min(min_x);
-            current[1] = current[1].min(min_y);
-            current[2] = current[2].max(max_x);
-            current[3] = current[3].max(max_y);
+        if let Some(boxed) = boxed {
+            let current = bounds.get_or_insert(boxed);
+            current[0] = current[0].min(boxed[0]);
+            current[1] = current[1].min(boxed[1]);
+            current[2] = current[2].max(boxed[2]);
+            current[3] = current[3].max(boxed[3]);
+            if let Some(range) = scene.layers.get_mut(owner) {
+                let layer = &mut range.bounds;
+                if layer[2] <= layer[0] && layer[3] <= layer[1] {
+                    *layer = boxed;
+                } else {
+                    layer[0] = layer[0].min(boxed[0]);
+                    layer[1] = layer[1].min(boxed[1]);
+                    layer[2] = layer[2].max(boxed[2]);
+                    layer[3] = layer[3].max(boxed[3]);
+                }
+            }
         }
     }
     let end = scene.triangles.len() as u32;
@@ -331,6 +348,7 @@ impl Scene {
             // gives them one colour; the layer keeps two, so they stay apart.
             let flash = linear(layer.colors.flash);
             let draw = linear(layer.colors.draw);
+            let mut layer_bounds: Option<[f32; 4]> = None;
             let mut range = LayerRange {
                 ty: layer.ty,
                 kind: layer.kind(),
@@ -340,74 +358,32 @@ impl Scene {
                 triangles: 0..0,
                 flash_triangles: scene.flash_triangles.len() as u32..0,
                 gated: Vec::new(),
+                bounds: [0.0; 4],
             };
 
             for object in &layer.objects {
                 if hidden_codes.is_some_and(|codes| codes.contains(&object.aperture)) {
                     continue;
                 }
-                if object.clear {
-                    scene.skipped_clear += 1;
-                    continue;
-                }
-                let points = layer.object_points(object);
-                if points.is_empty() {
-                    continue;
-                }
-
-                match object.kind {
-                    ObjectKind::Trace | ObjectKind::Arc => {
-                        push_polyline(&mut scene.segments, points, object.width, draw, &mut bounds);
-                    }
-                    ObjectKind::Polygon => {
-                        // The ring is stored without a repeated first point.
-                        let mut closed = points.to_vec();
-                        if let Some(first) = closed.first().copied() {
-                            closed.push(first);
-                        }
-                        push_polyline(
-                            &mut scene.segments,
-                            &closed,
-                            object.width,
-                            draw,
-                            &mut bounds,
-                        );
-                    }
-                    ObjectKind::Flash => {
-                        push_flash_object(
-                            &mut scene,
-                            &mut range,
-                            layer,
-                            object,
-                            points[0],
-                            &holes,
-                            &mut hole_query,
-                            flash,
-                            &mut bounds,
-                        );
-                    }
-                    ObjectKind::Region => {
-                        // A pour carries only the holes its own file describes.
-                        // The drill layer is drawn above the inner copper, so a
-                        // drill shows through without being cut out of the pour —
-                        // which is also how the formats describe it: Gerber, ODB++
-                        // and IPC-2581 all keep the copper solid and the drills
-                        // separate. Cutting them cost seconds of triangulation and
-                        // made a hidden drill layer punch holes in copper that has
-                        // none.
-                        let rings = layer
-                            .object_holes(object)
-                            .map(<[Point]>::to_vec)
-                            .collect::<Vec<_>>();
-                        jobs.push(RegionJob {
-                            points: points.to_vec(),
-                            rings,
-                            colour: draw,
-                        });
-                    }
-                }
+                push_object(
+                    &mut scene,
+                    &mut range,
+                    layer,
+                    object,
+                    &holes,
+                    &mut hole_query,
+                    flash,
+                    draw,
+                    &mut layer_bounds,
+                    &mut jobs,
+                );
             }
 
+            if let Some([min_x, min_y, max_x, max_y]) = layer_bounds {
+                range.bounds = [min_x, min_y, max_x, max_y];
+                grow(&mut bounds, min_x, min_y);
+                grow(&mut bounds, max_x, max_y);
+            }
             range.segments.end = scene.segments.len() as u32;
             range.shapes.end = scene.shapes.len() as u32;
             layer_jobs.push((first_job, jobs.len() as u32));
@@ -431,6 +407,93 @@ impl Scene {
             + self.triangles.len()
             + self.flash_triangles.len()
             + self.gated_triangles.len()
+    }
+
+    /// World bounds of the visible layers, in millimetres.
+    ///
+    /// A fit that used every layer framed hidden reference artwork too and
+    /// left the board the operator was editing small and off-centre. An
+    /// empty layer has no bounds, and a missing visibility entry follows the
+    /// renderer's rule and counts as visible.
+    #[must_use]
+    pub fn visible_bounds(&self, visible: &[bool]) -> Option<[f32; 4]> {
+        let mut bounds: Option<[f32; 4]> = None;
+        for (index, layer) in self.layers.iter().enumerate() {
+            if !visible.get(index).copied().unwrap_or(true) {
+                continue;
+            }
+            let [min_x, min_y, max_x, max_y] = layer.bounds;
+            if max_x <= min_x && max_y <= min_y {
+                continue;
+            }
+            let current = bounds.get_or_insert([min_x, min_y, max_x, max_y]);
+            current[0] = current[0].min(min_x);
+            current[1] = current[1].min(min_y);
+            current[2] = current[2].max(max_x);
+            current[3] = current[3].max(max_y);
+        }
+        bounds
+    }
+}
+
+/// Adds one object of a layer to the scene, or queues its pour.
+#[allow(clippy::too_many_arguments)]
+fn push_object<'h>(
+    scene: &mut Scene,
+    range: &mut LayerRange,
+    layer: &Layer,
+    object: &etcharion_model::GraphicObject,
+    holes: &'h HoleIndex,
+    hole_query: &mut HoleQuery<'h>,
+    flash: [f32; 4],
+    draw: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+    jobs: &mut Vec<RegionJob>,
+) {
+    if object.clear {
+        scene.skipped_clear += 1;
+        return;
+    }
+    let points = layer.object_points(object);
+    if points.is_empty() {
+        return;
+    }
+    match object.kind {
+        ObjectKind::Trace | ObjectKind::Arc => {
+            push_polyline(&mut scene.segments, points, object.width, draw, bounds);
+        }
+        ObjectKind::Polygon => {
+            // The ring is stored without a repeated first point.
+            let mut closed = points.to_vec();
+            if let Some(first) = closed.first().copied() {
+                closed.push(first);
+            }
+            push_polyline(&mut scene.segments, &closed, object.width, draw, bounds);
+        }
+        ObjectKind::Flash => {
+            push_flash_object(
+                scene, range, layer, object, points[0], holes, hole_query, flash, bounds,
+            );
+        }
+        ObjectKind::Region => {
+            // A pour carries only the holes its own file describes.
+            // The drill layer is drawn above the inner copper, so a
+            // drill shows through without being cut out of the pour —
+            // which is also how the formats describe it: Gerber, ODB++
+            // and IPC-2581 all keep the copper solid and the drills
+            // separate. Cutting them cost seconds of triangulation and
+            // made a hidden drill layer punch holes in copper that has
+            // none.
+            let rings = layer
+                .object_holes(object)
+                .map(<[Point]>::to_vec)
+                .collect::<Vec<_>>();
+            jobs.push(RegionJob {
+                points: points.to_vec(),
+                rings,
+                colour: draw,
+            });
+        }
     }
 }
 

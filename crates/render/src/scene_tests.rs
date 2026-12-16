@@ -834,3 +834,62 @@ fn two_overlapping_drill_holes_cut_their_union() {
         "area {got}, expected {expected}"
     );
 }
+
+#[test]
+fn visible_bounds_leave_hidden_layers_out_of_a_fit() {
+    let make = |name: &str, y: i64| {
+        let mut layer = Layer::new(name, LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(1_000_000),
+            &[point(0, y * 1_000_000), point(10_000_000, y * 1_000_000)],
+            &[],
+        );
+        layer
+    };
+    let mut board = Board::new();
+    board.push(make("visible", 0));
+    board.push(make("hidden", 100));
+    let scene = Scene::build(&board);
+    let all = scene.bounds;
+    let shown = scene
+        .visible_bounds(&[true, false])
+        .expect("visible layer bounds");
+    assert_eq!(shown, [all[0], all[1], all[2], all[1] + 1.0]);
+    assert_eq!(
+        scene.visible_bounds(&[false, false]),
+        None,
+        "no visible layer leaves no bounds"
+    );
+    assert_eq!(
+        scene.visible_bounds(&[true, true]),
+        Some(all),
+        "every visible layer matches the board bounds"
+    );
+}
+
+#[test]
+fn a_layer_bound_includes_its_regions_beside_its_strokes() {
+    let mut layer = Layer::new("mixed", LayerKind::Copper, LayerSide::Top);
+    layer.add_object(
+        ObjectKind::Region,
+        0,
+        Nm::ZERO,
+        &[
+            point(10_000_000, 20_000_000),
+            point(15_000_000, 20_000_000),
+            point(15_000_000, 25_000_000),
+            point(10_000_000, 25_000_000),
+        ],
+        &[],
+    );
+    let mut board = Board::new();
+    board.push(layer);
+    let scene = Scene::build(&board);
+    assert_eq!(scene.layers[0].bounds, [10.0, 20.0, 15.0, 25.0]);
+    assert_eq!(
+        scene.visible_bounds(&[true]),
+        Some([10.0, 20.0, 15.0, 25.0])
+    );
+}
