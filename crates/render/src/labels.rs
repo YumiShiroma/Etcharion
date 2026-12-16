@@ -21,11 +21,28 @@ pub struct LabelAnchor {
     pub colour: [f32; 4],
 }
 
-/// Text height in points.
+/// Minimum text height in points.
 ///
 /// 9 points was legible on a dark board and disappeared on a light one; 11 with
 /// the halo below reads on both.
 const FONT_POINTS: f32 = 11.0;
+/// World height at which the label stops shrinking relative to the board.
+///
+/// A label keeps at least 11 points on screen at any zoom; above the zoom where
+/// 11 points would become smaller than this many millimetres it follows the
+/// board instead, so a giant pad does not leave its D-code tiny beside it.
+pub(crate) const LABEL_WORLD_MM: f32 = 0.3;
+
+/// The label height in screen points at a zoom and display scale.
+///
+/// The screen layout predicate uses the same number for its overlap box as
+/// the glyph builder uses for its strokes.
+#[must_use]
+pub fn label_font_points(camera_scale: f32, pixels_per_point: f32) -> f32 {
+    let scale = camera_scale.max(0.000_1);
+    let ppp = pixels_per_point.max(0.1);
+    FONT_POINTS.max(LABEL_WORLD_MM * scale / ppp)
+}
 /// One glyph cell is four units wide, six tall, plus a two unit gap.
 const CELL: f32 = 6.0;
 const HEIGHT: f32 = 6.0;
@@ -108,9 +125,10 @@ pub fn label_segments(
 ) -> Vec<SegmentInstance> {
     let scale = camera.scale.max(0.000_1);
     let ppp = pixels_per_point.max(0.1);
-    let unit = FONT_POINTS * ppp / (HEIGHT * scale);
+    let font_points = label_font_points(scale, ppp);
+    let unit = font_points * ppp / (HEIGHT * scale);
     let advance = CELL * unit;
-    let half = 0.35 * ppp / scale;
+    let half = 0.35 * (font_points / FONT_POINTS) * ppp / scale;
     // Text keeps one colour whatever the layer: white glyphs over a near-black
     // halo. Layer-coloured text vanishes on a pad of its own colour, and a light
     // theme turns silkscreen labels into smudges.
@@ -255,7 +273,7 @@ mod tests {
     }
 
     #[test]
-    fn the_text_height_is_nine_points_at_any_zoom() {
+    fn the_text_keeps_its_minimum_and_grows_with_a_very_large_zoom() {
         for scale in [1.0, 10.0, 200.0] {
             let camera = Camera {
                 centre: [0.0, 0.0],
@@ -271,11 +289,20 @@ mod tests {
                 .map(|s| s.a[1].max(s.b[1]))
                 .fold(f32::MIN, f32::max);
             let height = (max - min) * scale;
+            let expected = label_font_points(scale, 1.0);
             assert!(
-                (height - FONT_POINTS).abs() < 0.001,
-                "scale {scale}: {height}"
+                (height - expected).abs() < 0.001,
+                "scale {scale}: {height} vs {expected}"
             );
+            if scale == 200.0 {
+                assert!(
+                    height > FONT_POINTS,
+                    "a very large zoom must not leave the label smaller than its screen minimum"
+                );
+            }
         }
+        assert_eq!(label_font_points(1.606, 1.0), FONT_POINTS);
+        assert!((label_font_points(200.0, 1.0) - LABEL_WORLD_MM * 200.0).abs() < 1e-4);
     }
 
     #[test]

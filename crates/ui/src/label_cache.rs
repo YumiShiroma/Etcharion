@@ -73,6 +73,7 @@ pub(crate) fn collect_anchors(
 ) -> Vec<LabelAnchor> {
     let scale = size.pixels_per_mm.max(0.000_1);
     let pixels_per_point = size.pixels_per_point;
+    let font_points = etcharion_render::label_font_points(scale, pixels_per_point);
     let mut hits = index.query(
         board,
         bounds.0,
@@ -135,8 +136,8 @@ pub(crate) fn collect_anchors(
             (object.aperture.ilog10() + 1) as f32
         };
         let near = (
-            (digits + 1.0) * 11.0 * pixels_per_point / scale + 2.0 / scale,
-            13.0 * pixels_per_point / scale,
+            (digits + 1.0) * font_points * pixels_per_point / scale + 2.0 / scale,
+            (font_points * 13.0 / 11.0) * pixels_per_point / scale,
         );
         if !spread.take(world, near) {
             continue;
