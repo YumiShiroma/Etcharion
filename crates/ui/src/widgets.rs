@@ -89,7 +89,7 @@ const SIDE_MENU_GAP: f32 = 5.0;
 /// two rectangles, and the list closes under the hand that was reaching for it.
 const SIDE_MENU_SLACK: f32 = 4.0;
 
-/// A button whose list opens beside it, outside a menu bar.
+/// A button whose list opens under it, outside a menu bar.
 ///
 /// `SubMenuButton` only holds together inside a menu: it measures the pointer
 /// against the enclosing menu's rectangle, and the ribbon is not a menu, so the
@@ -142,7 +142,7 @@ pub(crate) fn side_menu(
     egui::Popup::from_response(&response)
         .id(id)
         .kind(egui::PopupKind::Menu)
-        .align(egui::RectAlign::RIGHT_START)
+        .align(egui::RectAlign::BOTTOM_START)
         .gap(SIDE_MENU_GAP)
         .layout(egui::Layout::top_down_justified(egui::Align::Min))
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
@@ -859,6 +859,12 @@ mod tests {
         assert!(
             harness.query_by_label("Space origin").is_some(),
             "hovering the button did not open the list"
+        );
+        let button = harness.get_by_label("Origins").rect();
+        let list_top = harness.get_by_label("Space origin").rect().top();
+        assert!(
+            list_top >= button.bottom(),
+            "the list opened beside the button"
         );
 
         // Walk the pointer into the list instead of jumping: a diagonal or slow
