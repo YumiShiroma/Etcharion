@@ -257,10 +257,10 @@ impl SelectionFilter {
         self.allows(kind) && self.layers.get(index).copied().unwrap_or(true)
     }
 
-    /// Whether an aperture may be picked.
+    /// Whether an aperture may be picked; zero-code objects leave with a narrowed filter.
     #[must_use]
     pub(crate) fn allows_aperture(&self, code: u32) -> bool {
-        code == 0 || !self.apertures_off.contains(&code)
+        !self.apertures_off.contains(&code) && (code != 0 || self.apertures_off.is_empty())
     }
 
     /// Whether an object on this net may be picked.

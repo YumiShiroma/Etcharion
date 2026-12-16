@@ -123,7 +123,12 @@ fn a_switched_off_aperture_is_out_of_reach() {
     filter.apertures_off.insert(167);
     assert!(!filter.allows_aperture(167));
     assert!(filter.allows_aperture(168));
-    assert!(filter.allows_aperture(0), "regions stay reachable");
+    assert!(
+        !filter.allows_aperture(0),
+        "traces and regions leave the reach while the code filter is narrowed"
+    );
+    filter.apertures_off.clear();
+    assert!(filter.allows_aperture(0), "all codes checked restores them");
 }
 
 fn boxed(layer: usize, object: usize, kind: ObjectKind) -> BoxHit {
