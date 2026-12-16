@@ -35,8 +35,6 @@ pub(crate) enum CopyTarget {
     /// Each copy stays on its source layer.
     #[default]
     Same,
-    /// Copies go onto the active layer.
-    Active,
     /// Copies go onto this explicit layer.
     Layer(usize),
 }
@@ -55,17 +53,16 @@ pub(crate) enum CopyDestination {
 pub(crate) enum CopyTargetError {
     /// The chosen layer is locked.
     Locked(usize),
-    /// No active layer is set or the layer no longer exists.
+    /// The chosen layer no longer exists.
     Missing,
 }
 
 /// Resolves the Copy target against the current board layers and lock flags.
 ///
 /// Pure so the selector and the placement use the same rule and tests can
-/// check the default, active and explicit cases without a window.
+/// check the default and explicit cases without a window.
 pub(crate) fn resolve_copy_target(
     target: CopyTarget,
-    active: Option<usize>,
     layer_count: usize,
     locked: &[bool],
 ) -> Result<CopyDestination, CopyTargetError> {
@@ -73,11 +70,6 @@ pub(crate) fn resolve_copy_target(
         |index: usize| index < layer_count && !locked.get(index).copied().unwrap_or(false);
     match target {
         CopyTarget::Same => Ok(CopyDestination::Same),
-        CopyTarget::Active => match active {
-            Some(index) if allowed(index) => Ok(CopyDestination::Layer(index)),
-            Some(index) if index < layer_count => Err(CopyTargetError::Locked(index)),
-            _ => Err(CopyTargetError::Missing),
-        },
         CopyTarget::Layer(index) if index >= layer_count => Err(CopyTargetError::Missing),
         CopyTarget::Layer(index) if !allowed(index) => Err(CopyTargetError::Locked(index)),
         CopyTarget::Layer(index) => Ok(CopyDestination::Layer(index)),
@@ -324,7 +316,6 @@ impl Shell {
         let locked = self.locked_flags();
         let destination = match resolve_copy_target(
             self.ui.move_copy.copy_target,
-            self.active_layer,
             self.board.layers.len(),
             &locked,
         ) {
@@ -380,13 +371,6 @@ impl Shell {
     fn copy_target_name(&self) -> String {
         match self.ui.move_copy.copy_target {
             CopyTarget::Same => self.localizer.tr("copy-target-same"),
-            CopyTarget::Active => self
-                .active_layer
-                .and_then(|index| self.board.layers.get(index))
-                .map_or_else(
-                    || self.localizer.tr("copy-target-active"),
-                    |layer| layer.name.clone(),
-                ),
             CopyTarget::Layer(index) => self.board.layers.get(index).map_or_else(
                 || self.localizer.tr("copy-needs-layer"),
                 |layer| layer.name.clone(),
@@ -474,7 +458,7 @@ mod tests {
     #[test]
     fn copy_starts_at_the_reference_point_and_keeps_its_target_choice() {
         let mut flow = MoveCopy {
-            copy_target: CopyTarget::Active,
+            copy_target: CopyTarget::Layer(1),
             ..MoveCopy::default()
         };
         flow.start_copy(vec![]);
@@ -486,7 +470,7 @@ mod tests {
         assert!(!flow.active());
         assert_eq!(
             flow.copy_target,
-            CopyTarget::Active,
+            CopyTarget::Layer(1),
             "cancelling keeps the remembered target layer"
         );
     }
@@ -519,33 +503,21 @@ mod tests {
     }
 
     #[test]
-    fn the_copy_target_resolves_same_active_and_explicit_unlocked_layers() {
+    fn the_copy_target_resolves_same_and_explicit_unlocked_layers() {
         assert_eq!(
-            resolve_copy_target(CopyTarget::Same, None, 2, &[true, true]),
+            resolve_copy_target(CopyTarget::Same, 2, &[true, true]),
             Ok(CopyDestination::Same)
         );
         assert_eq!(
-            resolve_copy_target(CopyTarget::Active, Some(1), 2, &[false, false]),
-            Ok(CopyDestination::Layer(1))
-        );
-        assert_eq!(
-            resolve_copy_target(CopyTarget::Active, Some(1), 2, &[false, true]),
-            Err(CopyTargetError::Locked(1))
-        );
-        assert_eq!(
-            resolve_copy_target(CopyTarget::Active, None, 2, &[false, false]),
-            Err(CopyTargetError::Missing)
-        );
-        assert_eq!(
-            resolve_copy_target(CopyTarget::Layer(0), Some(1), 2, &[false, false]),
+            resolve_copy_target(CopyTarget::Layer(0), 2, &[false, false]),
             Ok(CopyDestination::Layer(0))
         );
         assert_eq!(
-            resolve_copy_target(CopyTarget::Layer(1), Some(0), 2, &[false, true]),
+            resolve_copy_target(CopyTarget::Layer(1), 2, &[false, true]),
             Err(CopyTargetError::Locked(1))
         );
         assert_eq!(
-            resolve_copy_target(CopyTarget::Layer(3), Some(0), 2, &[false, false]),
+            resolve_copy_target(CopyTarget::Layer(3), 2, &[false, false]),
             Err(CopyTargetError::Missing)
         );
     }
@@ -566,7 +538,6 @@ mod tests {
                 "status-copied-to",
                 "copy-target-layer",
                 "copy-target-same",
-                "copy-target-active",
                 "copy-needs-layer",
                 "hint-copy",
             ] {

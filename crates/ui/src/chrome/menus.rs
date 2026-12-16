@@ -368,10 +368,6 @@ impl Shell {
         if radio(ui, chosen == crate::move_copy::CopyTarget::Same, same).clicked() {
             chosen = crate::move_copy::CopyTarget::Same;
         }
-        let active = self.localizer.tr("copy-target-active");
-        if radio(ui, chosen == crate::move_copy::CopyTarget::Active, active).clicked() {
-            chosen = crate::move_copy::CopyTarget::Active;
-        }
         let layers: Vec<(usize, String)> = self
             .board
             .layers

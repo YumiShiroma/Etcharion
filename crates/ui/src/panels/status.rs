@@ -350,8 +350,29 @@ impl Shell {
         }
     }
 
+    /// The Copy selection line, once at least one object has been picked.
+    ///
+    /// Copy's own status sentence carries the count and both gestures, so the
+    /// pending row uses it instead of repeating the generic command pair.
+    fn copy_selection_line(&self, count: usize) -> Option<String> {
+        (count > 0).then(|| {
+            self.localizer
+                .tr_args("status-copy-select", &[("count", count.to_string())])
+        })
+    }
+
     /// The generic armed command's line: its name, the count and the way out.
     fn pending_status(&self, ui: &mut egui::Ui, pending: Pending) {
+        if pending == Pending::Copy
+            && let Some(line) = self.copy_selection_line(self.selection_list().len())
+        {
+            ui.label(
+                egui::RichText::new(line)
+                    .size(12.0)
+                    .color(self.theme.accent_strong()),
+            );
+            return;
+        }
         // The armed command names itself, then says what it still waits
         // for and how the set is finished.
         let picked = self.pending_prompt(pending);
@@ -590,6 +611,21 @@ mod tests {
             pending_label(&ru, Pending::Rotate(-30.0)),
             "Повернуть на 30° против часовой"
         );
+    }
+
+    #[test]
+    fn copy_selection_hint_names_count_and_both_gestures() {
+        for locale in ["en", "ru"] {
+            let localizer = Localizer::new(locale).expect("the test locale loads");
+            let text = localizer.tr_args("status-copy-select", &[("count", "5".to_owned())]);
+            assert!(text.contains('5'), "{locale}: {text}");
+            assert!(text.contains("Esc"), "{locale}: {text}");
+            assert!(
+                text.to_lowercase()
+                    .contains(if locale == "ru" { "прав" } else { "right" }),
+                "{locale}: {text}"
+            );
+        }
     }
 
     #[test]

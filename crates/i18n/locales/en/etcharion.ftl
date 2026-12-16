@@ -696,7 +696,6 @@ status-moved = Moved
 status-copied-to = Copied to { $layer }
 copy-target-layer = Copy to layer
 copy-target-same = Same layer
-copy-target-active = Active layer
 copy-needs-layer = Copy: choose an unlocked target layer
 hint-copy = Pick objects and confirm with the right button, choose a target layer, click the reference point, then click to place; keep clicking for more copies, Esc finishes.
 status-pending = select objects
