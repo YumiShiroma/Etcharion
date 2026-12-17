@@ -24,6 +24,7 @@ mod quick;
 mod recognition;
 mod report;
 mod reports;
+mod reports_sort;
 mod save;
 mod stencil_aperture;
 mod stencil_aperture_source;

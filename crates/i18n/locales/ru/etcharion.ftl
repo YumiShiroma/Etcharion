@@ -647,6 +647,7 @@ reports-scope = Слои
 reports-all-layers = Все слои
 reports-undefined = Только неопределённые
 reports-filter = Фильтр по строкам
+reports-sort-hint = Нажмите, чтобы отсортировать по столбцу; ещё раз — обратный порядок, ещё раз — исходный
 reports-run = Построить
 reports-save = Сохранить
 reports-print = Печать

@@ -7,6 +7,7 @@
 use etcharion_ops::Report;
 
 use super::print::printer_available;
+use super::reports_sort::{ReportSort, next_sort, ordered_indices};
 use crate::windows::stable_window::{
     RectForce, WindowSize, bound_content, keep_window_rect, sized_window,
 };
@@ -49,6 +50,8 @@ pub(crate) struct ReportsUi {
     pub(crate) document: Option<crate::documents::DocumentId>,
     /// Row the keyboard cursor sits on, if any.
     pub(crate) selected_row: Option<usize>,
+    /// Column and direction the table is ordered by; `None` is report order.
+    sort: ReportSort,
     /// Row the table should scroll to on this frame.
     scroll_row: Option<usize>,
     /// Text a row has to contain to be listed.
@@ -139,7 +142,7 @@ fn document_name(document: crate::documents::DocumentId) -> &'static str {
 }
 
 /// The whole table as CSV: the datum note, the header and every row.
-fn report_csv(report: &Report, document: crate::documents::DocumentId) -> String {
+fn report_csv(report: &Report, document: crate::documents::DocumentId, sort: ReportSort) -> String {
     let mut text = String::new();
     if let Some(datum) = &report.datum {
         text.push_str(&format!(
@@ -156,7 +159,10 @@ fn report_csv(report: &Report, document: crate::documents::DocumentId) -> String
             .join(","),
     );
     text.push('\n');
-    for row in &report.rows {
+    for index in ordered_indices(report, sort) {
+        let Some(row) = report.rows.get(index) else {
+            continue;
+        };
         text.push_str(
             &row.iter()
                 .map(|cell| csv_cell(cell))
@@ -181,6 +187,7 @@ impl Shell {
     /// Opens the window and runs the first tab.
     pub(crate) fn open_reports(&mut self) {
         self.ui.reports.open = true;
+        self.ui.reports.sort = None;
         self.run_report();
     }
 
@@ -189,6 +196,14 @@ impl Shell {
         let scope = self.ui.reports.scope;
         let undefined = self.ui.reports.undefined_only;
         self.ui.reports.report = build_report(&self.board, self.ui.reports.tab, scope, undefined);
+        if self
+            .ui
+            .reports
+            .sort
+            .is_some_and(|(column, _)| column >= self.ui.reports.report.headers.len())
+        {
+            self.ui.reports.sort = None;
+        }
         self.ui.reports.document = Some(self.ui.documents.active);
         self.ui.reports.selected_row = None;
         self.ui.reports.scroll_row = None;
@@ -245,9 +260,13 @@ impl Shell {
             return None;
         }
         let title = self.localizer.tr(TABS[self.ui.reports.tab]);
+        let rows = ordered_indices(report, self.ui.reports.sort)
+            .into_iter()
+            .filter_map(|index| report.rows.get(index).cloned())
+            .collect::<Vec<_>>();
         Some((
-            report_table_text(&title, &report.headers, &report.rows),
-            report.rows.len(),
+            report_table_text(&title, &report.headers, &rows),
+            rows.len(),
         ))
     }
 
@@ -357,7 +376,7 @@ impl Shell {
             self.run_report();
         }
         let document = self.ui.documents.active;
-        let text = report_csv(&self.ui.reports.report, document);
+        let text = report_csv(&self.ui.reports.report, document, self.ui.reports.sort);
         let work_path = path.clone();
         match self.files.io.start(move || {
             let result = write_sheet(&work_path, &text);
@@ -503,6 +522,7 @@ impl Shell {
             // A tab shows its own table at once; leaving the previous one on
             // screen read as a duplicated layer list.
             self.ui.reports.tab = index;
+            self.ui.reports.sort = None;
             self.run_report();
         }
     }
@@ -566,12 +586,14 @@ impl Shell {
             return;
         }
         let theme = self.theme;
+        let hint = self.localizer.tr("reports-sort-hint");
+        let sort = self.ui.reports.sort;
         let columns = report.headers.len();
         // The table gets a fixed slice of the window and scrolls inside it: a
         // table that takes `available_height` grows the window until the footer
         // is off the screen, and a tab with more rows would grow it again.
         let height = height.max(120.0);
-        let shown = matching_rows(report, self.ui.reports.filter.trim());
+        let shown = matching_rows(report, self.ui.reports.filter.trim(), sort);
         let selected = self.ui.reports.selected_row;
         let scroll = self.ui.reports.scroll_row.take();
         let mut clicked = None;
@@ -597,15 +619,35 @@ impl Shell {
             );
         }
         let mut opened = None;
+        let mut sort_clicked = None;
         let output = table
             .header(22.0, |mut header| {
-                for name in &report.headers {
+                for (column, name) in report.headers.iter().enumerate() {
                     header.col(|ui| {
-                        ui.label(
-                            egui::RichText::new(name.to_uppercase())
-                                .size(10.5)
-                                .color(theme.text_tertiary()),
-                        );
+                        let marker = match sort {
+                            Some((chosen, false)) if chosen == column => " ↑",
+                            Some((chosen, true)) if chosen == column => " ↓",
+                            _ => "",
+                        };
+                        let active = matches!(sort, Some((chosen, _)) if chosen == column);
+                        let response = ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(format!("{}{marker}", name.to_uppercase()))
+                                        .size(10.5)
+                                        .color(if active {
+                                            theme.accent_strong()
+                                        } else {
+                                            theme.text_tertiary()
+                                        }),
+                                )
+                                .frame(false)
+                                .min_size(egui::vec2(0.0, 20.0)),
+                            )
+                            .on_hover_text(hint.as_str());
+                        if response.clicked() {
+                            sort_clicked = Some(column);
+                        }
                     });
                 }
             })
@@ -640,6 +682,9 @@ impl Shell {
             ui.id().with("reports-rows"),
             egui::Sense::focusable_noninteractive(),
         );
+        if let Some(column) = sort_clicked {
+            self.ui.reports.sort = next_sort(sort, column);
+        }
         if let Some(index) = clicked {
             self.ui.reports.selected_row = Some(index);
             ui.memory_mut(|memory| memory.request_focus(keys.id));
@@ -694,16 +739,15 @@ impl Shell {
 ///
 /// A filter that matches a cell anywhere keeps the row; the index travels with
 /// it because the selection is a row's own index, not its place on screen.
-fn matching_rows(report: &Report, needle: &str) -> Vec<(usize, Vec<String>)> {
+fn matching_rows(report: &Report, needle: &str, sort: ReportSort) -> Vec<(usize, Vec<String>)> {
     let needle = needle.to_lowercase();
-    report
-        .rows
-        .iter()
-        .enumerate()
-        .filter(|(_, row)| {
-            needle.is_empty() || row.iter().any(|cell| cell.to_lowercase().contains(&needle))
+    ordered_indices(report, sort)
+        .into_iter()
+        .filter_map(|index| {
+            let row = report.rows.get(index)?;
+            (needle.is_empty() || row.iter().any(|cell| cell.to_lowercase().contains(&needle)))
+                .then(|| (index, row.clone()))
         })
-        .map(|(index, row)| (index, row.clone()))
         .collect()
 }
 
@@ -864,12 +908,29 @@ mod tests {
         let report = build_report(&part_board(0), 3, None, false);
         assert_eq!(report.rows[0][1], "1.500");
         assert_eq!(report.rows[0][2], "2.000");
-        let csv = report_csv(&report, crate::documents::DocumentId::Source);
+        let csv = report_csv(&report, crate::documents::DocumentId::Source, None);
         assert!(
             csv.lines().next().unwrap().contains("document: source"),
             "the CSV names the document: {csv}"
         );
         assert_eq!(csv.lines().nth(2).unwrap(), "C1,1.500,2.000,0.0,Top,100n");
+    }
+
+    #[test]
+    fn a_sorted_csv_follows_the_chosen_column() {
+        let report = Report {
+            headers: vec!["Code".to_owned()],
+            rows: vec![vec!["D10".to_owned()], vec!["D2".to_owned()]],
+            ..Report::default()
+        };
+        let csv = report_csv(
+            &report,
+            crate::documents::DocumentId::Source,
+            Some((0, false)),
+        );
+        let d2 = csv.find("D2\n").expect("D2 row");
+        let d10 = csv.find("D10").expect("D10 row");
+        assert!(d2 < d10, "natural order puts D2 before D10: {csv}");
     }
 
     #[test]
@@ -880,7 +941,7 @@ mod tests {
         let panel = build_report(&part_board(100_000_000), 3, None, false);
         assert_eq!(source.rows[0][1], "1.500");
         assert_eq!(panel.rows[0][1], "101.500");
-        let csv = report_csv(&panel, crate::documents::DocumentId::Panel);
+        let csv = report_csv(&panel, crate::documents::DocumentId::Panel, None);
         assert!(csv.lines().next().unwrap().contains("document: panel"));
         assert!(csv.lines().nth(2).unwrap().starts_with("C1,101.500,2.000,"));
     }

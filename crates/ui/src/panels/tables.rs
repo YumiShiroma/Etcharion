@@ -11,6 +11,9 @@ const LAYER_NAME_WIDTH: f32 = 150.0;
 /// The nets report's three columns: net, pins, references.
 const NET_COLUMNS: [f32; 3] = [160.0, 48.0, 300.0];
 
+/// Height reserved under the scrolling rows for the dock's count line.
+const TABLE_FOOTER_HEIGHT: f32 = 30.0;
+
 /// What the aperture toolbar asked for this frame.
 #[derive(Default)]
 struct ApertureFilterActions {
@@ -84,13 +87,15 @@ impl Shell {
         ui.separator();
 
         let needle = self.filters.table.trim().to_lowercase();
+        // Only the rows scroll: the title, search, chips, tabs and footer stay
+        // in place. The footer keeps its reserve below the viewport so a long
+        // list cannot hide the count or the panel below it.
+        let viewport = (ui.available_height() - TABLE_FOOTER_HEIGHT).max(80.0);
         // Both directions: a table's columns keep their widths, and whatever
-        // does not fit scrolls here instead of widening the dock. The scroll is
-        // the table region's, so the header and the rows move together and the
-        // bar sits under the list rather than at the end of three hundred rows.
+        // does not fit scrolls here instead of widening the dock.
         let mut scroll = egui::ScrollArea::both()
             .id_salt("data-scroll")
-            .max_height(ui.available_height())
+            .max_height(viewport)
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 // Leave room for the scrollbar, or the last column sits under
@@ -111,13 +116,19 @@ impl Shell {
                     }
                 }
             });
-        // A search that leaves fewer rows than the offset would otherwise open
-        // on an empty stretch; a new search starts at the top of its answers.
-        if ui.data(|data| data.get_temp::<String>(needle_id()).as_deref() != Some(needle.as_str()))
-        {
-            ui.data_mut(|data| data.insert_temp(needle_id(), needle.clone()));
-            if scroll.state.offset.y > 0.0 {
-                scroll.state.offset.y = 0.0;
+        // A new search or another tab starts at the top of its list; toggling a
+        // flag keeps the row in view under the hand that clicked it.
+        let needle_changed = ui
+            .data(|data| data.get_temp::<String>(needle_id()).as_deref() != Some(needle.as_str()));
+        let tab_changed =
+            ui.data(|data| data.get_temp::<usize>(tab_id()) != Some(self.menus.table_tab));
+        if needle_changed || tab_changed {
+            ui.data_mut(|data| {
+                data.insert_temp(needle_id(), needle.clone());
+                data.insert_temp(tab_id(), self.menus.table_tab);
+            });
+            if scroll.state.offset != egui::Vec2::ZERO {
+                scroll.state.offset = egui::Vec2::ZERO;
                 scroll.state.store(ui.ctx(), scroll.id);
             }
         }
@@ -187,14 +198,15 @@ impl Shell {
             })
             .collect();
         let mut toggle = None;
+        let height = row_height(ui);
         let (range, leading, trailing) = band(ui, shown.len());
         ui.add_space(leading);
         for &index in &shown[range.clone()] {
-            let row = &rows[index];
-            let code = row.code;
+            let entry = &rows[index];
+            let code = entry.code;
             let mut on = self.filter.allows_aperture(code);
             ui.push_id(("aperture", code), |ui| {
-                ui.horizontal(|ui| {
+                row(ui, height, |ui| {
                     if ui.checkbox(&mut on, "").changed() {
                         toggle = Some((code, on));
                     }
@@ -204,26 +216,26 @@ impl Shell {
                         let selected = self.ui.flash.code == Some(code);
                         let response = ui.selectable_label(
                             selected,
-                            egui::RichText::new(row.label.as_str()).monospace(),
+                            egui::RichText::new(entry.label.as_str()).monospace(),
                         );
                         if response.clicked() {
                             self.choose_flash_code(code);
                         }
                         response.on_hover_ui(|ui| {
-                            widgets::aperture_thumb(ui, self.theme, &row.shape);
+                            widgets::aperture_thumb(ui, self.theme, &entry.shape);
                         });
                     } else {
-                        ui.monospace(row.label.as_str());
+                        ui.monospace(entry.label.as_str());
                     }
                     ui.label(
-                        egui::RichText::new(row.name.as_str())
+                        egui::RichText::new(entry.name.as_str())
                             .size(10.5)
                             .color(self.theme.text_secondary()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(egui::RichText::new(format!("{}", row.uses)).size(10.5));
+                        ui.weak(egui::RichText::new(format!("{}", entry.uses)).size(10.5));
                         ui.weak(
-                            egui::RichText::new(format!("{} L", row.layers))
+                            egui::RichText::new(format!("{} L", entry.layers))
                                 .size(10.5)
                                 .color(self.theme.text_tertiary()),
                         );
@@ -817,4 +829,9 @@ fn waiver_instances(report: &etcharion_dfm::Report, waiver: &etcharion_dfm::Waiv
 /// The id the dock keeps its last search under.
 fn needle_id() -> egui::Id {
     egui::Id::new("table-needle")
+}
+
+/// The id the dock keeps the tab its scroll offset belongs to.
+fn tab_id() -> egui::Id {
+    egui::Id::new("table-tab")
 }

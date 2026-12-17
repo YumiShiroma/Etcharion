@@ -647,6 +647,7 @@ reports-scope = Layers
 reports-all-layers = All layers
 reports-undefined = Undefined only
 reports-filter = Filter rows
+reports-sort-hint = Click to sort by this column; click again to reverse, or once more for report order
 reports-run = Run
 reports-save = Save
 reports-print = Print

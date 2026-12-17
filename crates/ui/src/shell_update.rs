@@ -608,14 +608,11 @@ impl Shell {
                     ui.set_height(table_height);
                     panel_frame.show(ui, |ui| {
                         ui.set_width(right_width - 18.0);
-                        egui::ScrollArea::vertical()
-                            .id_salt("table-scroll")
-                            .max_height(table_height - 16.0)
-                            .max_width(right_width - 18.0)
-                            .auto_shrink([false, false])
-                            .show(ui, |ui| {
-                                self.data_panel(ui);
-                            });
+                        // The dock has one scroll viewport of its own for the
+                        // rows: the title, search, chips, tabs and footer stay
+                        // put while the list moves under them.
+                        ui.set_height((table_height - 18.0).max(40.0));
+                        self.data_panel(ui);
                     });
                 });
         }
