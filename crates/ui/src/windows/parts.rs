@@ -232,24 +232,31 @@ impl Shell {
 
     fn parts_actions(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| {
-            let item = self
-                .editors
-                .library_selection
-                .as_ref()
-                .and_then(|id| self.board.library.get(id))
-                .map(|item| item.name.clone());
-            let label = format!(
-                "{} {}",
-                self.localizer.tr("action-place"),
-                item.as_deref().unwrap_or("")
-            );
-            if ui
-                .button(label.trim_end().to_owned())
-                .on_hover_text(self.localizer.tr("parts-place-hint"))
-                .clicked()
-            {
-                let choice = self.editors.library_selection.clone();
-                self.arm_library_place(choice, "parts-place-needs-item");
+            let selected = self.editors.library_selection.as_ref().and_then(|id| {
+                self.board
+                    .library
+                    .get(id)
+                    .filter(|item| item.kind == LibraryKind::Part)
+                    .map(|item| (id.clone(), item.name.clone()))
+            });
+            let label = match &selected {
+                Some((_, name)) => {
+                    format!("{} {name}", self.localizer.tr("action-place"))
+                }
+                None => self.localizer.tr("action-place"),
+            };
+            let button = ui.add_enabled(selected.is_some(), egui::Button::new(label));
+            let clicked = if selected.is_some() {
+                button
+                    .on_hover_text(self.localizer.tr("parts-place-hint"))
+                    .clicked()
+            } else {
+                button
+                    .on_disabled_hover_text(self.localizer.tr("parts-place-needs-item"))
+                    .clicked()
+            };
+            if clicked && let Some((id, _)) = selected {
+                self.arm_library_place(Some(id), "parts-place-needs-item");
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if ui.button(self.localizer.tr("aperture-close")).clicked() {
