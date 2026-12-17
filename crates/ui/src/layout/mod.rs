@@ -28,8 +28,8 @@ mod side;
 
 pub(crate) use geometry::{
     CARD_MARGIN, HUD_SIZE, ICON_SCALES, NORMAL_ICON_SCALE, RIBBON_LABEL_PAD, RibbonMetrics,
-    card_rect, hud_rect, left_stack, next_strip_width, ribbon_metrics, status_band_height,
-    strip_span,
+    card_rect, hud_rect, left_panel_height, left_stack, next_strip_width, ribbon_metrics,
+    status_band_height, strip_span,
 };
 #[cfg(test)]
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
@@ -882,6 +882,10 @@ mod base_tests {
 #[cfg(test)]
 #[path = "../layout_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "../layout_column_tests.rs"]
+mod column_tests;
 
 #[cfg(test)]
 #[path = "../layout_load_tests.rs"]

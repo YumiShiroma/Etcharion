@@ -3,7 +3,7 @@
 
 use eframe::egui;
 
-use super::Density;
+use super::{Density, Mode};
 
 /// Smallest height the layer list keeps in a short window.
 pub(crate) const MIN_LAYER_LIST: f32 = 140.0;
@@ -167,6 +167,25 @@ pub(crate) struct LeftStack {
     pub(crate) coords_y: f32,
     /// Top of the hint line.
     pub(crate) status_y: f32,
+}
+
+/// Height the left panel takes above Coords and the hint.
+///
+/// CAM, DFM and Stencil own the column down to Coords, so a list that fits
+/// stretches instead of leaving bare board under it while its own rows scroll.
+/// Panelize keeps its fixed settings height, capped by the space above Coords
+/// and never below the minimum list height.
+pub(crate) fn left_panel_height(
+    mode: Mode,
+    stage_height: f32,
+    gap: f32,
+    status_height: f32,
+) -> f32 {
+    let available = (stage_height - gap - status_height).max(MIN_LAYER_LIST);
+    match mode {
+        Mode::Panelize => crate::panels::PANEL_HEIGHT.clamp(MIN_LAYER_LIST, available),
+        Mode::Cam | Mode::Dfm | Mode::Stencil => available,
+    }
 }
 
 /// Places the layer list, Coords and the hint in the left column.

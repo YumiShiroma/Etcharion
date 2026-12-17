@@ -802,29 +802,9 @@ impl Shell {
             self.start_job(next);
         }
     }
-    /// Estimated height of the left stack for the current mode and content.
+    /// Height of the left panel above the reserved Coords and hint space.
     pub(crate) fn left_height(&self, stage_height: f32, gap: f32, status_height: f32) -> f32 {
-        // One lowercased needle per frame; each row keeps its own lowercased
-        // name, so the search never touches the layer text itself.
-        let needle = self.filters.layer.trim().to_lowercase();
-        let filtered = |layer: &LayerRow| needle.is_empty() || layer.name_lower.contains(&needle);
-        let wanted = match self.mode {
-            Mode::Cam => {
-                // The table is flat now: one line per layer, no group headings,
-                // so the estimate is the header, the filter and the rows.
-                let rows = self.layers.iter().filter(|layer| filtered(layer)).count();
-                16.0 + 34.0 + 30.0 + rows as f32 * 26.0 + 10.0
-            }
-            // DFM owns the column down to Coords: a content-sized card left a
-            // hole between it and the coordinates, which read as a broken stack.
-            Mode::Dfm => (stage_height - gap - status_height).max(140.0),
-            Mode::Panelize => crate::panels::PANEL_HEIGHT,
-            // Stencil owns the column down to Coords like DFM: the settings
-            // sit at the top and the four-layer list needs the rest.
-            Mode::Stencil => (stage_height - gap - status_height).max(200.0),
-        };
-        // The layer list never asks for the space the status block owns.
-        wanted.clamp(140.0, (stage_height - gap - status_height).max(140.0))
+        layout::left_panel_height(self.mode, stage_height, gap, status_height)
     }
     /// The opaque console frame every panel uses.
     pub(crate) fn panel_frame(&self) -> egui::Frame {
