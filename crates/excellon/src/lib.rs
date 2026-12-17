@@ -807,4 +807,28 @@ M30\n";
         let first = parsed.layer.object_points(&parsed.layer.objects[0])[0];
         assert_eq!((first.x.get(), first.y.get()), (20_497_800, 5_250_180));
     }
+    #[test]
+    fn a_metric_file_without_a_format_pads_its_suppressed_zeros() {
+        // CAM350 writes METRIC,LZ without a FILE_FORMAT line. The Excellon
+        // default is 3.3: `Y00286` is 2.860 mm and `X09229` is 92.290 mm.
+        let text = "M48\n\
+METRIC,LZ\n\
+VER,1\n\
+FMAT,2\n\
+T01C0.3F042B423S6H2000\n\
+%\n\
+T01\n\
+X013295Y00286\n\
+X09229Y0912\n\
+M30\n";
+        let parsed = parse("layer_8.drl", text.as_bytes()).expect("parsed");
+        let hits = parsed
+            .layer
+            .objects
+            .iter()
+            .map(|object| parsed.layer.object_points(object)[0])
+            .collect::<Vec<_>>();
+        assert_eq!((hits[0].x.get(), hits[0].y.get()), (13_295_000, 2_860_000));
+        assert_eq!((hits[1].x.get(), hits[1].y.get()), (92_290_000, 91_200_000));
+    }
 }

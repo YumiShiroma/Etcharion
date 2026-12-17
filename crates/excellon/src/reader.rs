@@ -84,7 +84,9 @@ fn header_line(
     if line.starts_with("METRIC") || line.starts_with("M71") {
         header.scale = NM_PER_MM;
         if header.width.is_none() {
+            // The Excellon default is 3.3 without a FILE_FORMAT comment.
             header.decimals = 3;
+            header.width = Some(6);
         }
         header.trailing = suppression_suffix(line, "LZ");
         header.declared = true;
@@ -93,7 +95,9 @@ fn header_line(
     if line.starts_with("INCH") || line.starts_with("M72") {
         header.scale = NM_PER_INCH;
         if header.width.is_none() {
+            // The Excellon default is 2.4 without a FILE_FORMAT comment.
             header.decimals = 4;
+            header.width = Some(6);
         }
         header.trailing = suppression_suffix(line, "LZ");
         header.declared = true;
@@ -214,10 +218,12 @@ pub(super) fn unit_change(line: &str, header: &mut Header) {
     if line.starts_with("M71") {
         header.scale = NM_PER_MM;
         header.decimals = 3;
+        header.width.get_or_insert(6);
         header.declared = true;
     } else if line.starts_with("M72") {
         header.scale = NM_PER_INCH;
         header.decimals = 4;
+        header.width.get_or_insert(6);
         header.declared = true;
     }
 }
