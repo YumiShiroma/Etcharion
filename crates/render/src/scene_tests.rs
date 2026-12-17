@@ -836,6 +836,45 @@ fn two_overlapping_drill_holes_cut_their_union() {
 }
 
 #[test]
+fn disjoint_holes_with_overlapping_boxes_are_all_kept() {
+    // A copper pour's clearances can be diagonal islands whose bounding boxes
+    // overlap while the islands themselves are disjoint; dropping the second
+    // by its box left the pour filled over half the board.
+    let mm = 1_000_000;
+    let outer: Vec<Point> = vec![
+        point(0, 0),
+        point(10 * mm, 0),
+        point(10 * mm, 10 * mm),
+        point(0, 10 * mm),
+    ];
+    let lower = vec![
+        point(2 * mm, 2 * mm),
+        point(7 * mm, 2 * mm),
+        point(2 * mm, 7 * mm),
+    ];
+    let upper = vec![
+        point(8 * mm, 8 * mm),
+        point(3 * mm, 8 * mm),
+        point(8 * mm, 3 * mm),
+    ];
+    let mut triangles = Vec::new();
+    let mut bounds = None;
+    assert!(crate::scene::push_region(
+        &mut triangles,
+        &outer,
+        &[&lower, &upper],
+        [1.0, 0.0, 0.0, 1.0],
+        &mut bounds
+    ));
+    let got = triangle_area(&triangles);
+    let expected = 100.0 - 12.5 - 12.5;
+    assert!(
+        (got - expected).abs() / expected < 0.01,
+        "area {got}, expected {expected}"
+    );
+}
+
+#[test]
 fn visible_bounds_leave_hidden_layers_out_of_a_fit() {
     let make = |name: &str, y: i64| {
         let mut layer = Layer::new(name, LayerKind::Copper, LayerSide::Top);

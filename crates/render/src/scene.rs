@@ -768,19 +768,24 @@ pub(crate) fn push_region(
         grow(bounds, mm(point.x.get()), mm(point.y.get()));
     }
     // Crossing hole rings are invalid for the triangulator and leave a wedge
-    // or a doubled patch. Two drills can overlap under one pad, so a ring whose
-    // box meets a ring already taken is dropped: the drill's own disc covers
-    // the opening, and the shared lens is all that is lost.
-    let mut taken: Vec<[f32; 4]> = Vec::new();
+    // or a doubled patch. Two drills can overlap under one pad, so a ring that
+    // really crosses a ring already taken is dropped: the drill's own disc
+    // covers the opening, and the shared lens is all that is lost. Two holes
+    // whose boxes meet without their outlines crossing are both real (a pour's
+    // clearance islands do this), so the box is only the fast reject.
+    let mut taken: Vec<([f32; 4], &[Point])> = Vec::new();
     for hole in holes {
         if hole.len() < 3 {
             continue;
         }
         let boxed = ring_box(hole);
-        if taken.iter().any(|other| boxes_meet(other, &boxed)) {
+        if taken
+            .iter()
+            .any(|(other_box, other)| boxes_meet(other_box, &boxed) && rings_overlap(other, hole))
+        {
             continue;
         }
-        taken.push(boxed);
+        taken.push((boxed, hole));
         hole_indices.push(flat.len() / 2);
         for point in *hole {
             flat.push(point.x.get() as f64 / f64::from(NM_PER_MM));
@@ -810,6 +815,106 @@ pub(crate) fn push_region(
         });
     }
     true
+}
+
+/// Whether two hole rings share any interior area.
+///
+/// Their boxes may overlap while the rings themselves sit side by side, as the
+/// clearance holes cut from a copper pour do; only a crossing edge, an
+/// overlapping edge or one ring inside the other makes earcut see a crossing.
+fn rings_overlap(a: &[Point], b: &[Point]) -> bool {
+    if a.len() == b.len()
+        && (a.iter().zip(b).all(|(left, right)| left == right)
+            || a.iter()
+                .zip(b.iter().rev())
+                .all(|(left, right)| left == right))
+    {
+        return true;
+    }
+    for first in 0..a.len() {
+        let a0 = a[first];
+        let a1 = a[(first + 1) % a.len()];
+        for second in 0..b.len() {
+            let b0 = b[second];
+            let b1 = b[(second + 1) % b.len()];
+            if segments_cross(a0, a1, b0, b1) {
+                return true;
+            }
+        }
+    }
+    point_strictly_inside(a[0], b) || point_strictly_inside(b[0], a)
+}
+
+fn cross(origin: Point, a: Point, b: Point) -> i128 {
+    let ax = i128::from(a.x.get()) - i128::from(origin.x.get());
+    let ay = i128::from(a.y.get()) - i128::from(origin.y.get());
+    let bx = i128::from(b.x.get()) - i128::from(origin.x.get());
+    let by = i128::from(b.y.get()) - i128::from(origin.y.get());
+    ax * by - ay * bx
+}
+
+/// Whether two segments cross, or overlap end to end along one line.
+fn segments_cross(a: Point, b: Point, c: Point, d: Point) -> bool {
+    let ab_c = cross(a, b, c);
+    let ab_d = cross(a, b, d);
+    let cd_a = cross(c, d, a);
+    let cd_b = cross(c, d, b);
+    let opposite = |left: i128, right: i128| (left > 0 && right < 0) || (left < 0 && right > 0);
+    if opposite(ab_c, ab_d) && opposite(cd_a, cd_b) {
+        return true;
+    }
+    if ab_c == 0 && ab_d == 0 {
+        let (a_min, a_max) = if (a.x.get() - b.x.get()).abs() >= (a.y.get() - b.y.get()).abs() {
+            (a.x.get().min(b.x.get()), a.x.get().max(b.x.get()))
+        } else {
+            (a.y.get().min(b.y.get()), a.y.get().max(b.y.get()))
+        };
+        let (c_min, c_max) = if (c.x.get() - d.x.get()).abs() >= (c.y.get() - d.y.get()).abs() {
+            (c.x.get().min(d.x.get()), c.x.get().max(d.x.get()))
+        } else {
+            (c.y.get().min(d.y.get()), c.y.get().max(d.y.get()))
+        };
+        return a_max.min(c_max) > a_min.max(c_min);
+    }
+    false
+}
+
+/// Whether a point lies strictly inside a ring, not on its edge.
+fn point_strictly_inside(point: Point, ring: &[Point]) -> bool {
+    let mut inside = false;
+    let px = point.x.get() as f64;
+    let py = point.y.get() as f64;
+    for index in 0..ring.len() {
+        let a = ring[index];
+        let b = ring[(index + 1) % ring.len()];
+        let crosses_edge = {
+            let ax = a.x.get() as f64;
+            let ay = a.y.get() as f64;
+            let bx = b.x.get() as f64;
+            let by = b.y.get() as f64;
+            let cross = (bx - ax) * (py - ay) - (by - ay) * (px - ax);
+            if cross == 0.0
+                && px >= ax.min(bx)
+                && px <= ax.max(bx)
+                && py >= ay.min(by)
+                && py <= ay.max(by)
+            {
+                return false;
+            }
+            (ay > py) != (by > py)
+        };
+        if crosses_edge {
+            let ax = a.x.get() as f64;
+            let ay = a.y.get() as f64;
+            let bx = b.x.get() as f64;
+            let by = b.y.get() as f64;
+            let x = (bx - ax) * (py - ay) / (by - ay) + ax;
+            if px < x {
+                inside = !inside;
+            }
+        }
+    }
+    inside
 }
 
 /// The box of a ring, in millimetres.
