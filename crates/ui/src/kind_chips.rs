@@ -33,7 +33,7 @@ pub(crate) fn kind_chips(
                 "{} {count}",
                 localizer.tr(crate::object_info::kind_key(*kind))
             );
-            let text = egui::RichText::new(label).size(10.0).color(if allowed {
+            let text = egui::RichText::new(label).size(10.5).color(if allowed {
                 theme.text()
             } else {
                 theme.text_tertiary()

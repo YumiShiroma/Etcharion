@@ -718,7 +718,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(note.text(&self.localizer))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.warn()),
             );
             if ui
@@ -867,7 +867,7 @@ pub(super) fn hint(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
         let width = ui.available_width();
         ui.set_max_width(width);
         ui.add(
-            egui::Label::new(egui::RichText::new(text).size(9.0).color(colour))
+            egui::Label::new(egui::RichText::new(text).size(10.5).color(colour))
                 .wrap()
                 .selectable(false),
         );

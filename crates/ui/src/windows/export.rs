@@ -201,7 +201,7 @@ impl Shell {
                     ));
                     ui.label(
                         egui::RichText::new(self.localizer.tr("export-format"))
-                            .size(10.0)
+                            .size(10.5)
                             .color(quiet),
                     );
                     self.export_format_cards(ui);
@@ -310,7 +310,7 @@ impl Shell {
             ui.spacing_mut().item_spacing = egui::vec2(4.0, 4.0);
             ui.label(
                 egui::RichText::new(localizer.tr("export-options"))
-                    .size(9.5)
+                    .size(10.5)
                     .color(quiet),
             );
             ui.add_space(10.0);
@@ -446,7 +446,7 @@ impl Shell {
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.label(
                                 egui::RichText::new(self.localizer.tr(kind))
-                                    .size(9.5)
+                                    .size(10.5)
                                     .color(quiet),
                             );
                         });
@@ -468,12 +468,12 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("export-layers"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(quiet),
             );
             ui.label(
                 egui::RichText::new(format!("{selected} / {total}"))
-                    .size(9.5)
+                    .size(10.5)
                     .color(secondary),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -509,7 +509,7 @@ impl Shell {
         let quiet = self.theme.text_tertiary();
         ui.label(
             egui::RichText::new(self.localizer.tr("export-whole-board"))
-                .size(10.0)
+                .size(10.5)
                 .color(quiet),
         );
         if self.ui.export.format == 3 {
@@ -526,7 +526,7 @@ impl Shell {
                     self.localizer.tr("export-drill-layers"),
                     drills.join(", ")
                 ))
-                .size(10.0)
+                .size(10.5)
                 .color(self.theme.text_secondary()),
             );
         } else {
@@ -536,7 +536,7 @@ impl Shell {
                     self.localizer.tr("export-layers"),
                     self.board.layers.len()
                 ))
-                .size(10.0)
+                .size(10.5)
                 .color(self.theme.text_secondary()),
             );
         }
@@ -548,7 +548,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("export-path"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(quiet),
             );
             ui.add(
@@ -571,7 +571,7 @@ impl Shell {
         };
         ui.label(
             egui::RichText::new(self.localizer.tr(hint))
-                .size(9.5)
+                .size(10.5)
                 .color(quiet),
         );
         let folder = folder_destination(self.ui.export.format);
@@ -580,7 +580,7 @@ impl Shell {
         {
             ui.label(
                 egui::RichText::new(fault_text(&self.localizer, fault))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.warn()),
             );
         }
@@ -715,40 +715,40 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(label)
-                    .size(10.0)
+                    .size(10.5)
                     .color(theme.text_secondary()),
             );
             ui.label(
                 egui::RichText::new("·")
-                    .size(10.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             );
             ui.label(
                 egui::RichText::new(format)
-                    .size(10.0)
+                    .size(10.5)
                     .color(theme.text_secondary()),
             );
             if frame {
                 ui.label(
                     egui::RichText::new("·")
-                        .size(10.0)
+                        .size(10.5)
                         .color(theme.text_tertiary()),
                 );
                 ui.label(
                     egui::RichText::new(self.localizer.tr("export-frame-included"))
-                        .size(10.0)
+                        .size(10.5)
                         .color(theme.text_secondary()),
                 );
             }
             if fiducials {
                 ui.label(
                     egui::RichText::new("·")
-                        .size(10.0)
+                        .size(10.5)
                         .color(theme.text_tertiary()),
                 );
                 ui.label(
                     egui::RichText::new(self.localizer.tr("export-fiducials-included"))
-                        .size(10.0)
+                        .size(10.5)
                         .color(theme.text_secondary()),
                 );
             }

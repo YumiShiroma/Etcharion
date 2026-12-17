@@ -210,7 +210,7 @@ impl Shell {
         });
         ui.label(
             egui::RichText::new(self.localizer.tr("panel-dcode").to_uppercase())
-                .size(9.0)
+                .size(10.5)
                 .color(quiet),
         );
         self.aperture_code_row(ui, &codes, usage, quiet);
@@ -291,7 +291,7 @@ impl Shell {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("aperture-objects"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(quiet),
                 );
                 ui.label(
@@ -403,7 +403,7 @@ impl Shell {
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new(self.localizer.tr("aperture-shape").to_uppercase())
-                .size(9.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         ui.add_space(4.0);
@@ -506,7 +506,7 @@ impl Shell {
             egui::pos2(rect.center().x, rect.bottom() - 10.0),
             egui::Align2::CENTER_CENTER,
             self.shape_label(choice),
-            egui::FontId::proportional(8.5),
+            egui::FontId::proportional(10.5),
             if selected {
                 self.theme.accent_strong()
             } else {
@@ -527,13 +527,13 @@ impl Shell {
                 caret(ui, open, self.theme.text_tertiary());
                 ui.label(
                     egui::RichText::new(self.localizer.tr("aperture-library-file").to_uppercase())
-                        .size(9.0)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         egui::RichText::new(self.editors.aperture_state.library_path.clone())
-                            .size(9.0)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
                     );
@@ -588,7 +588,7 @@ impl Shell {
         if let Some(note) = &self.saved {
             ui.label(
                 egui::RichText::new(note)
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_secondary()),
             );
         }
@@ -685,7 +685,7 @@ impl Shell {
                 }
                 ui.label(
                     egui::RichText::new(self.localizer.tr("aperture-apply-hint"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
             });

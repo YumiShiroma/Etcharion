@@ -325,7 +325,7 @@ impl Browser {
                 look.localizer.tr("browser-folders"),
                 look.localizer.tr("browser-files")
             ))
-            .size(9.5)
+            .size(10.5)
             .color(theme.text_tertiary()),
         );
         let mut picked = None;
@@ -405,7 +405,7 @@ impl Browser {
                 look.localizer.tr("browser-folders"),
                 look.localizer.tr("browser-files")
             ))
-            .size(9.5)
+            .size(10.5)
             .color(theme.text_tertiary()),
         );
         let mut choice = None;
@@ -496,7 +496,7 @@ impl Browser {
                     .selectable_label(
                         ancestor == dir,
                         egui::RichText::new(name)
-                            .size(10.0)
+                            .size(10.5)
                             .color(if ancestor == dir {
                                 theme.text()
                             } else {
@@ -510,7 +510,7 @@ impl Browser {
                 if ancestor != dir && ancestor.parent().is_some() {
                     ui.label(
                         egui::RichText::new("/")
-                            .size(10.0)
+                            .size(10.5)
                             .color(theme.text_tertiary()),
                     );
                 }
@@ -548,7 +548,7 @@ impl Browser {
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new(localizer.tr("browser-recent"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             );
             for path in recent.iter().take(5) {
@@ -561,7 +561,7 @@ impl Browser {
                     |name| name.to_string_lossy().to_string(),
                 );
                 if ui
-                    .selectable_label(false, egui::RichText::new(name).size(10.0))
+                    .selectable_label(false, egui::RichText::new(name).size(10.5))
                     .on_hover_text(path.display().to_string())
                     .clicked()
                 {
@@ -593,7 +593,7 @@ impl Browser {
                 egui::pos2(x, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 localizer.tr(key).to_uppercase(),
-                egui::FontId::proportional(8.5),
+                egui::FontId::proportional(10.5),
                 theme.text_tertiary(),
             );
         }
@@ -664,7 +664,7 @@ impl Browser {
             egui::pos2(rect.left() + width * 0.50, rect.center().y),
             egui::Align2::LEFT_CENTER,
             kind,
-            egui::FontId::proportional(9.5),
+            egui::FontId::proportional(10.5),
             theme.text_tertiary(),
         );
         let size = if entry.folder {
@@ -676,7 +676,7 @@ impl Browser {
             egui::pos2(rect.left() + width * 0.66, rect.center().y),
             egui::Align2::LEFT_CENTER,
             size,
-            egui::FontId::monospace(9.5),
+            egui::FontId::monospace(10.5),
             theme.text_tertiary(),
         );
         if let Some(modified) = entry.modified {
@@ -684,7 +684,7 @@ impl Browser {
                 egui::pos2(rect.left() + width * 0.76, rect.center().y),
                 egui::Align2::LEFT_CENTER,
                 stamp(modified),
-                egui::FontId::monospace(9.5),
+                egui::FontId::monospace(10.5),
                 theme.text_tertiary(),
             );
         }

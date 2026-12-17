@@ -267,7 +267,7 @@ impl Shell {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(note)
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_secondary()),
                 )
                 .truncate(),
@@ -372,7 +372,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(question)
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
             );
             if ui

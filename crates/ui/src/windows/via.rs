@@ -111,7 +111,7 @@ impl Shell {
                 });
                 ui.label(
                     egui::RichText::new(self.localizer.tr("via-through-hint"))
-                        .size(9.0)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 egui::Grid::new("via-size")
@@ -125,7 +125,8 @@ impl Shell {
                         crate::widgets::mm_drag(ui, &mut self.ui.via.drill_mm, 0.05..=3.0, 0.01);
                         ui.end_row();
                     });
-                let (applied, cancelled) = crate::widgets::plain_dialog_footer(ui, &self.localizer);
+                let (applied, cancelled) =
+                    crate::widgets::plain_dialog_footer(ui, &self.theme, &self.localizer);
                 apply |= applied;
                 cancel |= cancelled;
             });

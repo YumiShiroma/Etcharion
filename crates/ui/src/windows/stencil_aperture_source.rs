@@ -88,7 +88,7 @@ impl Shell {
                 "{}: {openings}",
                 self.localizer.tr("stencil-paste-openings")
             ))
-            .size(9.5)
+            .size(10.5)
             .color(self.theme.text_tertiary()),
         );
     }
@@ -107,7 +107,7 @@ impl Shell {
                 "{}: {count}",
                 self.localizer.tr("stencil-paste-openings")
             ))
-            .size(9.5)
+            .size(10.5)
             .color(self.theme.text_tertiary()),
         );
     }

@@ -110,7 +110,7 @@ impl Shell {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("prefs-ribbon-reset-confirm-all"))
-                        .size(10.0)
+                        .size(10.5)
                         .color(self.theme.warn()),
                 );
                 if ui.small_button(self.localizer.tr("action-reset")).clicked() {
@@ -186,7 +186,7 @@ impl Shell {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(self.localizer.tr("prefs-ribbon-catalogue").to_uppercase())
-                        .size(9.0)
+                        .size(10.5)
                         .strong()
                         .color(self.theme.text_tertiary()),
                 )
@@ -201,7 +201,7 @@ impl Shell {
                         "prefs-ribbon-count",
                         &[("shown", shown.to_string()), ("total", total.to_string())],
                     ))
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(self.theme.text_tertiary()),
                 );
@@ -247,7 +247,7 @@ impl Shell {
                                 group = action.group();
                                 ui.label(
                                     egui::RichText::new(group.to_uppercase())
-                                        .size(8.5)
+                                        .size(10.5)
                                         .strong()
                                         .color(self.theme.text_tertiary()),
                                 );
@@ -333,7 +333,7 @@ impl Shell {
                     };
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(arrow).size(10.0))
+                            egui::Button::new(egui::RichText::new(arrow).size(10.5))
                                 .frame(false)
                                 .min_size(egui::vec2(16.0, 18.0)),
                         )
@@ -349,7 +349,7 @@ impl Shell {
                     let hint = applicability_hint(&self.localizer, mode, action);
                     ui.label(
                         egui::RichText::new(action.key())
-                            .size(8.5)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
                     )
@@ -390,7 +390,7 @@ impl Shell {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(fonts::ICON_GRIP)
-                            .size(9.0)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     )
                     .selectable(false),
@@ -408,7 +408,7 @@ impl Shell {
                     ui.add_space(action_inset);
                     if ui
                         .add(
-                            egui::Button::new(egui::RichText::new(fonts::ICON_PLUS).size(10.0))
+                            egui::Button::new(egui::RichText::new(fonts::ICON_PLUS).size(10.5))
                                 .frame(false)
                                 .min_size(egui::vec2(16.0, 18.0)),
                         )
@@ -436,7 +436,7 @@ impl Shell {
                     self.localizer
                         .tr_args("prefs-ribbon-mode-title", &[("mode", label.clone())]),
                 )
-                .size(10.0)
+                .size(10.5)
                 .strong()
                 .color(self.theme.text_tertiary()),
             );
@@ -460,7 +460,7 @@ impl Shell {
                             ("total", total.to_string()),
                         ],
                     ))
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(self.theme.text_tertiary()),
                 );
@@ -469,7 +469,7 @@ impl Shell {
         self.ribbon_reset_row(ui, mode);
         ui.label(
             egui::RichText::new(self.localizer.tr("prefs-ribbon-order-hint"))
-                .size(9.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         ui.add_space(4.0);
@@ -539,7 +539,7 @@ impl Shell {
                         self.localizer
                             .tr_args("prefs-ribbon-reset-confirm", &[("mode", label.clone())]),
                     )
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
                 );
                 if ui.small_button(self.localizer.tr("action-reset")).clicked() {
@@ -620,7 +620,7 @@ impl Shell {
                 }
                 ui.label(
                     egui::RichText::new(format!("{:02}", index + 1))
-                        .size(9.5)
+                        .size(10.5)
                         .monospace()
                         .color(ink.number),
                 );
@@ -634,7 +634,7 @@ impl Shell {
                 if kind == RowKind::Skipped {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("prefs-ribbon-skip-note"))
-                            .size(8.0)
+                            .size(10.5)
                             .color(ink.number),
                     )
                     .on_hover_text(applicability_hint(
@@ -684,7 +684,7 @@ impl Shell {
                 }
                 ui.label(
                     egui::RichText::new(format!("{:02}", index + 1))
-                        .size(9.5)
+                        .size(10.5)
                         .monospace()
                         .color(ink.number),
                 );
@@ -733,7 +733,7 @@ impl Shell {
             if changed {
                 ui.label(
                     egui::RichText::new("•")
-                        .size(10.0)
+                        .size(10.5)
                         .color(self.theme.accent()),
                 )
                 .on_hover_text(self.localizer.tr("prefs-ribbon-changed"));
@@ -840,7 +840,7 @@ fn ribbon_grip(ui: &mut egui::Ui, colour: egui::Color32) -> bool {
     ui.add(
         egui::Label::new(
             egui::RichText::new(fonts::ICON_GRIP)
-                .size(9.0)
+                .size(10.5)
                 .color(colour),
         )
         .sense(egui::Sense::drag()),

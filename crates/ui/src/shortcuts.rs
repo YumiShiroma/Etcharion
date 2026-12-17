@@ -477,12 +477,9 @@ impl Shell {
         }
     }
 
-    /// Escape: close whatever is floating, then the armed command, then the
-    /// selection.
-    fn close_floating(&mut self) {
-        // A band whose release never reached the canvas leaves with Esc.
-        self.drag_select = None;
-        let floating = self.menus.palette_open
+    /// Whether any floating window is open, so Escape dismisses it first.
+    fn floating_window_open(&self) -> bool {
+        self.menus.palette_open
             || self.menus.show_help
             || self.menus.show_shortcuts
             || self.menus.show_workspaces
@@ -490,6 +487,9 @@ impl Shell {
             || self.editors.aperture_state.manager_open
             || self.editors.aperture_state.import_open
             || self.ui.parts_open
+            || self.ui.frames.open
+            || self.ui.frames.import_open
+            || self.ui.print.open
             || self.editors.show_footprint_editor
             || self.menus.show_about
             || self.ui.report.open
@@ -505,7 +505,15 @@ impl Shell {
             || self.ui.export.open
             || self.ui.trim_object.open
             || self.files.dialog != FileDialog::None
-            || self.origins_ui.show;
+            || self.origins_ui.show
+    }
+
+    /// Escape: close whatever is floating, then the armed command, then the
+    /// selection.
+    fn close_floating(&mut self) {
+        // A band whose release never reached the canvas leaves with Esc.
+        self.drag_select = None;
+        let floating = self.floating_window_open();
         self.menus.palette_open = false;
         self.menus.show_help = false;
         self.menus.show_shortcuts = false;
@@ -515,6 +523,9 @@ impl Shell {
         self.editors.aperture_state.manager_open = false;
         self.editors.aperture_state.import_open = false;
         self.ui.parts_open = false;
+        self.ui.frames.open = false;
+        self.ui.frames.import_open = false;
+        self.ui.print.open = false;
         self.editors.show_footprint_editor = false;
         self.menus.show_about = false;
         self.ui.report.open = false;

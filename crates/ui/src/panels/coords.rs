@@ -227,7 +227,7 @@ fn coords_row(
         // into the next row.
         ui.add_sized(
             [LABEL_W, 18.0],
-            egui::Label::new(egui::RichText::new(label).size(9.0).color(colour)).truncate(),
+            egui::Label::new(egui::RichText::new(label).size(10.5).color(colour)).truncate(),
         );
         content(ui);
     });
@@ -380,7 +380,7 @@ impl Shell {
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.label(
                     egui::RichText::new(format!("{percent:.0}%"))
-                        .size(10.0)
+                        .size(10.5)
                         .monospace()
                         .color(theme.text_secondary()),
                 );

@@ -24,12 +24,12 @@ impl Shell {
         ui.horizontal(|ui| {
             if self.ui.dfm.clear_confirm {
                 ui.label(
-                    egui::RichText::new(self.localizer.tr("dfm-clear-waivers-confirm")).size(10.0),
+                    egui::RichText::new(self.localizer.tr("dfm-clear-waivers-confirm")).size(10.5),
                 );
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("dfm-clear-waivers")).size(10.0),
+                            egui::RichText::new(self.localizer.tr("dfm-clear-waivers")).size(10.5),
                         )
                         .frame(false),
                     )
@@ -40,7 +40,7 @@ impl Shell {
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("cancel")).size(10.0),
+                            egui::RichText::new(self.localizer.tr("cancel")).size(10.5),
                         )
                         .frame(false),
                     )
@@ -51,7 +51,7 @@ impl Shell {
             } else if ui
                 .add(
                     egui::Button::new(
-                        egui::RichText::new(self.localizer.tr("dfm-clear-waivers")).size(10.0),
+                        egui::RichText::new(self.localizer.tr("dfm-clear-waivers")).size(10.5),
                     )
                     .frame(false),
                 )
@@ -88,7 +88,7 @@ impl Shell {
                     (crate::fonts::ICON_CHEVRON_RIGHT, 1, "dfm-next"),
                 ] {
                     if ui
-                        .add(egui::Button::new(egui::RichText::new(icon).size(10.0)).frame(false))
+                        .add(egui::Button::new(egui::RichText::new(icon).size(10.5)).frame(false))
                         .on_hover_text(self.localizer.tr(key))
                         .clicked()
                         && !self.step_site(delta)
@@ -110,7 +110,7 @@ impl Shell {
                 };
                 ui.label(
                     egui::RichText::new(format!("{at}/{total}"))
-                        .size(10.0)
+                        .size(10.5)
                         .monospace()
                         .color(self.theme.text_tertiary()),
                 );
@@ -129,7 +129,7 @@ impl Shell {
                 if waived {
                     ui.label(
                         egui::RichText::new(self.localizer.tr("dfm-waived"))
-                            .size(10.0)
+                            .size(10.5)
                             .color(self.theme.ok()),
                     );
                 } else if !self.ui.dfm.waiver_open
@@ -162,7 +162,7 @@ impl Shell {
         };
         ui.label(
             egui::RichText::new(prompt)
-                .size(10.0)
+                .size(10.5)
                 .color(self.theme.text_secondary()),
         );
         ui.label(self.localizer.tr("dfm-waiver-reason"));
@@ -208,7 +208,7 @@ impl Shell {
         if self.ui.dfm.locate.is_some() {
             ui.label(
                 egui::RichText::new(self.localizer.tr("dfm-only-layer"))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
         }

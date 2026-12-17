@@ -424,7 +424,7 @@ pub(super) fn chips(ui: &mut egui::Ui, theme: Theme, options: &[(String, bool)])
 pub(super) fn line_button(ui: &mut egui::Ui, theme: Theme, text: &str) -> egui::Response {
     let galley = ui.painter().layout_no_wrap(
         text.to_owned(),
-        egui::FontId::proportional(9.5),
+        egui::FontId::proportional(10.5),
         theme.text_tertiary(),
     );
     let (rect, response) = ui.allocate_exact_size(

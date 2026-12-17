@@ -154,7 +154,7 @@ pub(crate) fn pin_net_editor(
     ui.separator();
     ui.label(
         egui::RichText::new(localizer.tr("panel-pin-net").to_uppercase())
-            .size(9.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
     );
     if ui

@@ -190,7 +190,7 @@ pub(super) fn card_row(
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(summary)
-                                .size(10.0)
+                                .size(10.5)
                                 .color(theme.text_secondary()),
                         )
                         .wrap(),
@@ -200,7 +200,7 @@ pub(super) fn card_row(
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
                 ui.label(
                     egui::RichText::new(count.to_string())
-                        .size(9.0)
+                        .size(10.5)
                         .monospace()
                         .color(theme.accent()),
                 );
@@ -230,7 +230,7 @@ impl Shell {
                         ("topics", CARDS.len().to_string()),
                     ],
                 ))
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text_tertiary()),
             );
         });
@@ -239,10 +239,15 @@ impl Shell {
         set_row_filter(ui, &query);
         let shown = visible(&self.localizer, &query);
         if shown.is_empty() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("help-no-match"))
-                    .size(11.0)
-                    .color(theme.text_tertiary()),
+            let title = self.localizer.tr("help-no-match");
+            let body = self.localizer.tr("prefs-empty-body");
+            crate::ui_kit::empty_state(
+                ui,
+                self.theme,
+                &title,
+                &body,
+                (ui.available_height() - footer::FOOTER_RESERVE).max(140.0),
+                None,
             );
             return;
         }
@@ -383,7 +388,7 @@ impl Shell {
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(&summary)
-                                        .size(10.0)
+                                        .size(10.5)
                                         .color(theme.text_secondary()),
                                 )
                                 .truncate()
@@ -398,7 +403,7 @@ impl Shell {
                         }
                         ui.label(
                             egui::RichText::new(count)
-                                .size(9.0)
+                                .size(10.5)
                                 .monospace()
                                 .color(theme.text_tertiary()),
                         );

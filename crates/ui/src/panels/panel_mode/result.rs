@@ -33,12 +33,12 @@ impl Shell {
                                 for (key, value) in rows {
                                     ui.label(
                                         egui::RichText::new(shell.localizer.tr(key))
-                                            .size(10.0)
+                                            .size(10.5)
                                             .color(shell.theme.text_secondary()),
                                     );
                                     ui.label(
                                         egui::RichText::new(value)
-                                            .size(10.0)
+                                            .size(10.5)
                                             .monospace()
                                             .color(shell.theme.text()),
                                     );
@@ -54,7 +54,7 @@ impl Shell {
                             shell.localizer.tr("panel-boxed-hint"),
                             shell.localizer.tr("panel-attach-vcut")
                         ))
-                        .size(9.0)
+                        .size(10.5)
                         .color(shell.theme.warn()),
                     );
                 }
@@ -65,7 +65,7 @@ impl Shell {
                 if !(70.0..=460.0).contains(&w) || !(70.0..=390.0).contains(&h) {
                     ui.label(
                         egui::RichText::new(shell.localizer.tr("panel-size-warn"))
-                            .size(9.0)
+                            .size(10.5)
                             .color(shell.theme.warn()),
                     );
                 }
@@ -73,7 +73,7 @@ impl Shell {
                 if shell.panel_is_stale() {
                     ui.label(
                         egui::RichText::new(shell.localizer.tr("panel-stale"))
-                            .size(9.0)
+                            .size(10.5)
                             .color(shell.theme.warn()),
                     );
                 }
@@ -86,7 +86,7 @@ impl Shell {
                 {
                     ui.label(
                         egui::RichText::new(shell.localizer.tr("panel-paste-warning"))
-                            .size(9.0)
+                            .size(10.5)
                             .color(shell.theme.warn()),
                     );
                 }
@@ -120,7 +120,11 @@ impl Shell {
                     self.localizer.tr("panel-warn-ratio")
                 ),
             };
-            ui.label(egui::RichText::new(text).size(9.0).color(self.theme.warn()));
+            ui.label(
+                egui::RichText::new(text)
+                    .size(10.5)
+                    .color(self.theme.warn()),
+            );
         }
     }
 }

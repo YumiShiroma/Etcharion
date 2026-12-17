@@ -101,12 +101,9 @@ impl Shell {
         }
         area.show(ui, |ui| {
             if groups.is_empty() {
-                ui.add_space(8.0);
-                ui.label(
-                    egui::RichText::new(self.localizer.tr("shortcut-no-match"))
-                        .size(10.5)
-                        .color(self.theme.text_tertiary()),
-                );
+                let title = self.localizer.tr("shortcut-no-match");
+                let body = self.localizer.tr("shortcut-no-match-body");
+                crate::ui_kit::empty_state(ui, self.theme, &title, &body, height.max(120.0), None);
                 return;
             }
             for line in shortcuts::table_lines(groups) {
@@ -155,7 +152,7 @@ fn shortcut_group_header(
     );
     name.add(egui::Label::new(
         egui::RichText::new(localizer.tr(group).to_uppercase())
-            .size(9.0)
+            .size(10.5)
             .strong()
             .color(theme.text_tertiary()),
     ));
@@ -226,7 +223,7 @@ fn shortcut_row(
                     localizer.tr("shortcut-conflict"),
                     localizer.tr(shortcuts::help_key(partner))
                 ))
-                .size(9.0)
+                .size(10.5)
                 .color(theme.warn()),
             )
             .truncate(),
@@ -287,7 +284,7 @@ fn shortcut_keys(
             egui::Label::new(
                 egui::RichText::new(row.default.join(" / "))
                     .monospace()
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),

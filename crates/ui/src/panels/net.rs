@@ -44,7 +44,7 @@ impl Shell {
                     .desired_width(110.0)
                     .hint_text("—"),
             );
-            ui.label(egui::RichText::new(hint).size(9.5).color(colour));
+            ui.label(egui::RichText::new(hint).size(10.5).color(colour));
             commit = response.lost_focus();
         });
         if !commit {

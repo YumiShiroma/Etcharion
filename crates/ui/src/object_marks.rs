@@ -586,7 +586,7 @@ impl Shell {
                         self.localizer
                             .tr_args("dfm-layer-hidden", &[("layer", layer)]),
                     )
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
                 );
             }
@@ -596,26 +596,26 @@ impl Shell {
                         self.localizer
                             .tr_args("dfm-layer-missing", &[("layer", finding.layer.clone())]),
                     )
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
                 );
             }
             FindingCard::NotLayer => {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("dfm-no-layer"))
-                        .size(10.0)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
             }
             FindingCard::Objects(near) if !near.objects.is_empty() => {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("dfm-nearby"))
-                        .size(10.0)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 for object in &near.objects {
                     let line = nearby_line(&self.localizer, object);
-                    ui.label(egui::RichText::new(line).size(9.5).monospace());
+                    ui.label(egui::RichText::new(line).size(10.5).monospace());
                 }
                 if near.total > near.objects.len() {
                     let count = (near.total - near.objects.len()).to_string();
@@ -624,7 +624,7 @@ impl Shell {
                             self.localizer
                                 .tr_args("dfm-nearby-more", &[("count", count)]),
                         )
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                     );
                 }

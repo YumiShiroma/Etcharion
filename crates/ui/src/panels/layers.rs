@@ -263,7 +263,7 @@ impl Shell {
             // entry says there is no board type to pick.
             let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
             egui::ComboBox::from_id_salt(("part-type", top))
-                .selected_text(egui::RichText::new(&label).size(9.5))
+                .selected_text(egui::RichText::new(&label).size(10.5))
                 .width(columns.ty)
                 .wrap_mode(egui::TextWrapMode::Truncate)
                 .show_ui(&mut cell, |ui| {
@@ -316,7 +316,7 @@ impl Shell {
                 cell.add(
                     egui::Label::new(
                         egui::RichText::new(&text)
-                            .size(9.5)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
                     )
@@ -393,7 +393,7 @@ impl Shell {
             let label = self.localizer.tr("panel-frame");
             let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
             egui::ComboBox::from_id_salt("stencil-frame-type")
-                .selected_text(egui::RichText::new(&label).size(9.5))
+                .selected_text(egui::RichText::new(&label).size(10.5))
                 .width(columns.ty)
                 .wrap_mode(egui::TextWrapMode::Truncate)
                 .show_ui(&mut cell, |ui| {
@@ -438,7 +438,7 @@ impl Shell {
                 cell.add(
                     egui::Label::new(
                         egui::RichText::new(&text)
-                            .size(9.5)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
                     )
@@ -480,7 +480,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-data-layers").to_uppercase())
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -564,7 +564,7 @@ impl Shell {
                 // The count is board layers — the data the files hold. The two
                 // part overlays are views of components and never add to it.
                 let count = crate::stack_order::file_layer_count(&self.layers);
-                ui.weak(egui::RichText::new(format!("{count}")).size(10.0));
+                ui.weak(egui::RichText::new(format!("{count}")).size(10.5));
                 self.help_link(ui, windows::HelpTopic::Cam);
             });
         });
@@ -618,7 +618,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(question)
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
             );
             if ui

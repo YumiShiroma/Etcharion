@@ -85,7 +85,7 @@ impl Shell {
             .show(ui, |ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("measure-title").to_uppercase())
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 self.measure_values(ui);

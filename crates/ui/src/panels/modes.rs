@@ -93,7 +93,7 @@ impl Shell {
                 if ui
                     .add(
                         egui::Button::new(
-                            egui::RichText::new(self.localizer.tr("action-run-dfm")).size(10.0),
+                            egui::RichText::new(self.localizer.tr("action-run-dfm")).size(10.5),
                         )
                         .frame(false),
                     )
@@ -197,7 +197,7 @@ impl Shell {
         if crate::documents::panel_in_front(self.ui.documents.active) && self.panel_is_stale() {
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-stale"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
             );
         }
@@ -222,7 +222,7 @@ impl Shell {
                     self.ui.stencil_overrides.remove(&key);
                 }
             }
-            ui.label(egui::RichText::new(format!("{layer} · D{code}")).size(9.5));
+            ui.label(egui::RichText::new(format!("{layer} · D{code}")).size(10.5));
             if custom {
                 let mut value = self
                     .ui
@@ -249,7 +249,7 @@ impl Shell {
                         self.layout.stencil_expansion_mm,
                         self.localizer.tr("panel-stencil-default")
                     ))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
                 );
             }

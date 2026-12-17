@@ -8,7 +8,7 @@ pub(super) fn quiet_label(
 ) {
     ui.label(
         egui::RichText::new(localizer.tr(key))
-            .size(9.5)
+            .size(10.5)
             .color(quiet),
     );
 }

@@ -217,14 +217,14 @@ impl Shell {
                     }
                     ui.label(
                         egui::RichText::new(row.name.as_str())
-                            .size(9.5)
+                            .size(10.5)
                             .color(self.theme.text_secondary()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        ui.weak(egui::RichText::new(format!("{}", row.uses)).size(9.5));
+                        ui.weak(egui::RichText::new(format!("{}", row.uses)).size(10.5));
                         ui.weak(
                             egui::RichText::new(format!("{} L", row.layers))
-                                .size(9.0)
+                                .size(10.5)
                                 .color(self.theme.text_tertiary()),
                         );
                     });
@@ -491,13 +491,13 @@ impl Shell {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.label(
                         egui::RichText::new(format!("{}", row.objects))
-                            .size(9.5)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
                     );
                     ui.label(
                         egui::RichText::new(row.ty.to_string())
-                            .size(9.5)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     );
                 });
@@ -524,7 +524,7 @@ impl Shell {
         } else {
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-nets-picked"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             self.picked_nets(ui, &sizes);
@@ -557,7 +557,7 @@ impl Shell {
                 for (text, width) in row.iter().zip(NET_COLUMNS) {
                     let mut cell = cell(ui, width, height);
                     cell.add(
-                        egui::Label::new(egui::RichText::new(text).size(10.0).monospace())
+                        egui::Label::new(egui::RichText::new(text).size(10.5).monospace())
                             .truncate(),
                     )
                     .on_hover_text(text);
@@ -606,7 +606,7 @@ impl Shell {
                 cell.add(
                     egui::Label::new(
                         egui::RichText::new(header_text.to_uppercase())
-                            .size(9.0)
+                            .size(10.5)
                             .color(tertiary),
                     )
                     .truncate(),
@@ -682,7 +682,7 @@ impl Shell {
         };
         ui.label(
             egui::RichText::new(note)
-                .size(9.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
     }
@@ -748,7 +748,7 @@ fn waiver_row(
             egui::RichText::new(
                 localizer.tr_args("dfm-waived-count", &[("count", shown.to_string())]),
             )
-            .size(10.0)
+            .size(10.5)
             .color(theme.ok()),
         );
         if let Some(reason) = &waiver.reason {
@@ -757,7 +757,7 @@ fn waiver_row(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .add(
-                    egui::Button::new(egui::RichText::new(localizer.tr("dfm-unwaive")).size(9.5))
+                    egui::Button::new(egui::RichText::new(localizer.tr("dfm-unwaive")).size(10.5))
                         .frame(false),
                 )
                 .clicked()

@@ -151,7 +151,7 @@ impl Shell {
             ui.set_width(190.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("import-format").to_uppercase())
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.add_space(4.0);
@@ -211,7 +211,7 @@ impl Shell {
             ui.set_width(520.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("import-sources"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             self.import_recent_folders(ui);
@@ -230,7 +230,7 @@ impl Shell {
             self.files.import.path = path;
             ui.label(
                 egui::RichText::new(self.localizer.tr("import-hint"))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             let count = self.files.import.browser.selection.len();
@@ -240,7 +240,7 @@ impl Shell {
                         "{}: {count}",
                         self.localizer.tr("import-selected")
                     ))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_secondary()),
                 );
             }
@@ -268,7 +268,7 @@ impl Shell {
             if !self.files.import.format.supported() {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("import-queued"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.warn()),
                 );
             }
@@ -344,7 +344,7 @@ impl Shell {
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("import-recent-folders"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             for dir in folders {
@@ -353,7 +353,7 @@ impl Shell {
                     |name| name.to_string_lossy().to_string(),
                 );
                 if ui
-                    .selectable_label(false, egui::RichText::new(name).size(10.0))
+                    .selectable_label(false, egui::RichText::new(name).size(10.5))
                     .on_hover_text(dir.display().to_string())
                     .clicked()
                 {

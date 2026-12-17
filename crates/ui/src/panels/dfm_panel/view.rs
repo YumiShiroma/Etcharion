@@ -103,7 +103,7 @@ fn pill(ui: &mut egui::Ui, theme: Theme, text: &str, colour: egui::Color32) -> e
         .corner_radius(9)
         .inner_margin(egui::Margin::symmetric(6, 2))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(8.5).color(colour));
+            ui.label(egui::RichText::new(text).size(10.5).color(colour));
         })
         .response
 }
@@ -154,14 +154,14 @@ fn result_state(
     ui.add_space(6.0);
     ui.label(
         egui::RichText::new(last_run_text(view.report_age, localizer).to_uppercase())
-            .size(8.5)
+            .size(10.5)
             .strong()
             .color(theme.text_tertiary()),
     );
     ui.add_space(3.0);
     ui.label(
         egui::RichText::new(result_meta_text(view, localizer))
-            .size(9.5)
+            .size(10.5)
             .color(theme.text_secondary()),
     );
     ui.add_space(12.0);
@@ -227,7 +227,7 @@ fn count_grid(
 ) {
     let width = ui.available_width();
     let gap = 5.0;
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 52.0), egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 60.0), egui::Sense::hover());
     let cell_width = ((width - gap * 2.0) / 3.0).max(1.0);
     for (index, (severity, count, key)) in [
         (etcharion_dfm::Severity::Error, counts[0], "dfm-errors"),
@@ -254,7 +254,7 @@ fn count_grid(
             .inner_margin(egui::Margin::symmetric(6, 7))
             .show(&mut child, |ui| {
                 ui.set_min_width(cell_width - 14.0);
-                ui.set_min_height(38.0);
+                ui.set_min_height(44.0);
                 ui.vertical_centered(|ui| {
                     ui.label(
                         egui::RichText::new(count.to_string())
@@ -264,7 +264,7 @@ fn count_grid(
                     );
                     ui.label(
                         egui::RichText::new(localizer.tr(key).to_uppercase())
-                            .size(7.5)
+                            .size(10.5)
                             .color(theme.text_tertiary()),
                     );
                 });
@@ -316,7 +316,7 @@ fn waived_scope(
     let scope_label = |ui: &mut egui::Ui| {
         ui.label(
             egui::RichText::new(&scope)
-                .size(8.5)
+                .size(10.5)
                 .monospace()
                 .color(theme.text_tertiary()),
         );
@@ -331,14 +331,14 @@ fn waived_scope(
     };
     let fits = 7.0
         + gap
-        + text_width(&count, egui::FontId::proportional(9.5))
+        + text_width(&count, egui::FontId::proportional(10.5))
         + gap
-        + text_width(&scope, egui::FontId::monospace(8.5))
+        + text_width(&scope, egui::FontId::monospace(10.5))
         <= ui.available_width();
     ui.horizontal(|ui| {
         let (dot, _) = ui.allocate_exact_size(egui::vec2(7.0, 7.0), egui::Sense::hover());
         ui.painter().circle_filled(dot.center(), 3.0, theme.ok());
-        ui.label(egui::RichText::new(&count).size(9.5).color(theme.ok()));
+        ui.label(egui::RichText::new(&count).size(10.5).color(theme.ok()));
         if fits {
             ui.with_layout(
                 egui::Layout::right_to_left(egui::Align::Center),
@@ -368,20 +368,20 @@ fn top_rules_list(
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(localizer.tr("dfm-panel-top-rules"))
-                .size(8.5)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 egui::RichText::new(localizer.tr("dfm-panel-by-count"))
-                    .size(8.5)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             );
         });
     });
     for rule in view.top_rules {
         let width = ui.available_width();
-        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 30.0), egui::Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(egui::vec2(width, 36.0), egui::Sense::hover());
         let name_rect =
             egui::Rect::from_min_max(rect.min, egui::pos2(rect.right() - 44.0, rect.bottom()));
         let count_rect =
@@ -404,7 +404,7 @@ fn top_rules_list(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(&rule.rule)
-                            .size(9.0)
+                            .size(10.5)
                             .monospace()
                             .color(theme.accent_strong()),
                     )
@@ -414,7 +414,7 @@ fn top_rules_list(
                     ui.add(
                         egui::Label::new(
                             egui::RichText::new(rule.layers.join(" · ").to_uppercase())
-                                .size(7.5)
+                                .size(10.5)
                                 .monospace()
                                 .color(theme.text_tertiary()),
                         )
@@ -430,7 +430,7 @@ fn top_rules_list(
         );
         tail.label(
             egui::RichText::new(rule.count.to_string())
-                .size(9.5)
+                .size(10.5)
                 .monospace()
                 .color(theme.text_secondary()),
         );
@@ -653,7 +653,7 @@ fn setup_section(
                     chevron(ui, theme, open);
                     ui.label(
                         egui::RichText::new(localizer.tr("dfm-panel-setup"))
-                            .size(10.0)
+                            .size(10.5)
                             .color(theme.text()),
                     );
                 });
@@ -661,7 +661,7 @@ fn setup_section(
                     ui.add_space(19.0);
                     ui.label(
                         egui::RichText::new(&meta)
-                            .size(8.5)
+                            .size(10.5)
                             .color(theme.text_tertiary()),
                     );
                 });
@@ -670,13 +670,13 @@ fn setup_section(
                     chevron(ui, theme, open);
                     ui.label(
                         egui::RichText::new(localizer.tr("dfm-panel-setup"))
-                            .size(10.0)
+                            .size(10.5)
                             .color(theme.text()),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.label(
                             egui::RichText::new(&meta)
-                                .size(8.5)
+                                .size(10.5)
                                 .color(theme.text_tertiary()),
                         );
                     });
@@ -760,12 +760,12 @@ fn profile_section(
     let Some(profile) = view.profile else {
         ui.label(
             egui::RichText::new(localizer.tr("dfm-profile-none"))
-                .size(9.5)
+                .size(10.5)
                 .color(theme.warn()),
         );
         if crate::widgets::bordered_button(
             ui,
-            egui::Button::new(egui::RichText::new(localizer.tr("dfm-profile-new")).size(10.0))
+            egui::Button::new(egui::RichText::new(localizer.tr("dfm-profile-new")).size(10.5))
                 .fill(theme.field())
                 .min_size(egui::vec2(ui.available_width(), 24.0)),
             egui::Stroke::new(1.0, theme.panel_stroke()),
@@ -781,7 +781,7 @@ fn profile_section(
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(&profile.name)
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text()),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -803,7 +803,7 @@ fn profile_section(
     let response = ui.add(
         egui::Label::new(
             egui::RichText::new(summary)
-                .size(9.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         )
         .sense(egui::Sense::click()),
@@ -821,7 +821,7 @@ fn profile_section(
 fn xs_button(ui: &mut egui::Ui, theme: Theme, text: &str) -> bool {
     crate::widgets::bordered_button(
         ui,
-        egui::Button::new(egui::RichText::new(text).size(8.5))
+        egui::Button::new(egui::RichText::new(text).size(10.5))
             .fill(theme.field())
             .min_size(egui::vec2(0.0, 20.0)),
         egui::Stroke::new(1.0, theme.panel_stroke()),
@@ -849,7 +849,7 @@ fn chip(ui: &mut egui::Ui, theme: Theme, text: &str, accent: bool) {
         .corner_radius(3)
         .inner_margin(egui::Margin::symmetric(5, 2))
         .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(8.5).color(if accent {
+            ui.label(egui::RichText::new(text).size(10.5).color(if accent {
                 theme.accent_strong()
             } else {
                 theme.text_secondary()
@@ -879,7 +879,7 @@ fn netlist_section(
         }
         ui.label(
             egui::RichText::new(rest)
-                .size(10.0)
+                .size(10.5)
                 .color(theme.text_secondary()),
         );
     });
@@ -903,7 +903,7 @@ fn netlist_section(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(&file)
-                    .size(9.0)
+                    .size(10.5)
                     .monospace()
                     .color(theme.text_tertiary()),
             )
@@ -919,7 +919,7 @@ fn netlist_section(
         };
         if crate::widgets::bordered_button(
             ui,
-            egui::Button::new(egui::RichText::new(localizer.tr(label)).size(9.5))
+            egui::Button::new(egui::RichText::new(localizer.tr(label)).size(10.5))
                 .fill(theme.field())
                 .min_size(egui::vec2(0.0, 22.0)),
             egui::Stroke::new(1.0, theme.panel_stroke()),
@@ -954,7 +954,7 @@ fn netlist_section(
         }
     });
     if let Some(error) = view.netlist_error {
-        ui.label(egui::RichText::new(error).size(9.0).color(theme.danger()));
+        ui.label(egui::RichText::new(error).size(10.5).color(theme.danger()));
     }
     section_end(ui);
 }
@@ -977,7 +977,7 @@ fn footer(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, view: &PanelVi
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(footer_line(view.objects, view.layers, localizer))
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

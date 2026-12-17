@@ -81,7 +81,7 @@ pub(crate) fn stencil_summary_body(
     if !summary.issues.is_empty() {
         ui.label(
             egui::RichText::new(localizer.tr("stencil-paste-below"))
-                .size(9.5)
+                .size(10.5)
                 .color(theme.warn()),
         );
         let (visible, more) = visible_stencil_issues(&summary.issues);
@@ -102,7 +102,7 @@ pub(crate) fn stencil_summary_body(
                 egui::RichText::new(
                     localizer.tr_args("stencil-paste-more", &[("count", more.to_string())]),
                 )
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text_tertiary()),
             );
         }
@@ -182,7 +182,7 @@ fn inspector_badges(ui: &mut egui::Ui, badges: &[(String, egui::Color32)]) {
                 .corner_radius(egui::CornerRadius::same(3))
                 .inner_margin(egui::Margin::symmetric(5, 1))
                 .show(ui, |ui| {
-                    ui.label(egui::RichText::new(text).size(8.5).color(*colour));
+                    ui.label(egui::RichText::new(text).size(10.5).color(*colour));
                 });
         }
     });

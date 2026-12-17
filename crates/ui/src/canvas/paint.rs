@@ -203,7 +203,7 @@ viewport {:.0} x {:.0}
             hud.left_top() + egui::vec2(8.0, 6.0),
             egui::Align2::LEFT_TOP,
             text,
-            egui::FontId::monospace(10.0),
+            egui::FontId::monospace(10.5),
             self.theme.text_secondary(),
         );
     }

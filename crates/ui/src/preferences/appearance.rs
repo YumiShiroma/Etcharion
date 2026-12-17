@@ -306,7 +306,7 @@ impl Shell {
         if let Some(error) = error {
             ui.label(
                 egui::RichText::new(error)
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.danger()),
             );
         }

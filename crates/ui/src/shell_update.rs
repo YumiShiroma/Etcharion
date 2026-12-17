@@ -793,7 +793,7 @@ impl Shell {
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(path)
-                                    .size(10.0)
+                                    .size(10.5)
                                     .monospace()
                                     .color(self.theme.text_tertiary()),
                             )
@@ -803,7 +803,7 @@ impl Shell {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(format!("{elapsed:.0} s"))
-                                    .size(10.0)
+                                    .size(10.5)
                                     .monospace()
                                     .color(self.theme.text_tertiary()),
                             );
@@ -879,7 +879,7 @@ impl Shell {
                         ui.add(
                             egui::Label::new(
                                 egui::RichText::new(label)
-                                    .size(9.5)
+                                    .size(10.5)
                                     .monospace()
                                     .color(self.theme.text_tertiary()),
                             )
@@ -888,7 +888,7 @@ impl Shell {
                         ui.horizontal(|ui| {
                             ui.label(
                                 egui::RichText::new(format!("{elapsed:.0} s"))
-                                    .size(10.0)
+                                    .size(10.5)
                                     .monospace()
                                     .color(self.theme.text_tertiary()),
                             );

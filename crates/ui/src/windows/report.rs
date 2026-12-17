@@ -113,7 +113,7 @@ impl Shell {
             bound_content(ui, target);
             ui.label(
                 egui::RichText::new(self.localizer.tr("report-public"))
-                    .size(9.5)
+                    .size(10.5)
                     .color(quiet),
             );
             ui.add_space(6.0);

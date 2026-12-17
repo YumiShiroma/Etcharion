@@ -71,7 +71,7 @@ impl Shell {
                             Nm::new(metrics.panel_w_nm).to_mm(),
                             Nm::new(metrics.panel_h_nm).to_mm()
                         ))
-                        .size(9.0)
+                        .size(10.5)
                         .monospace()
                         .color(quiet),
                     );

@@ -878,7 +878,7 @@ impl Shell {
                 if !meta.is_empty() {
                     ui.label(
                         egui::RichText::new(meta)
-                            .size(9.5)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     );
                 }

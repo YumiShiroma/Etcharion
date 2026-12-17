@@ -131,16 +131,17 @@ impl Shell {
                             self.ui.connect.crossings,
                             self.localizer.tr("connect-crossing")
                         ))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.warn()),
                     );
                 }
                 ui.label(
                     egui::RichText::new(hint)
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
-                let (applied, cancelled) = crate::widgets::plain_dialog_footer(ui, &self.localizer);
+                let (applied, cancelled) =
+                    crate::widgets::plain_dialog_footer(ui, &self.theme, &self.localizer);
                 apply |= applied;
                 cancel |= cancelled;
             });

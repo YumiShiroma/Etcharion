@@ -19,7 +19,7 @@ fn hero(
     ui.add_space(6.0);
     ui.label(
         egui::RichText::new(localizer.tr("dfm-panel-kicker").to_uppercase())
-            .size(8.5)
+            .size(10.5)
             .strong()
             .color(theme.text_tertiary()),
     );
@@ -52,7 +52,7 @@ fn hero(
         ui.add_space(5.0);
         ui.label(
             egui::RichText::new(meta)
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text_secondary()),
         );
     }
@@ -165,7 +165,7 @@ fn wide_run_action(
         &format!("\n{}", run_meta_text(view, localizer)),
         0.0,
         egui::TextFormat {
-            font_id: egui::FontId::monospace(8.0),
+            font_id: egui::FontId::monospace(10.5),
             color: ink.gamma_multiply(0.72),
             ..Default::default()
         },
@@ -201,7 +201,7 @@ pub(super) fn before_state(
     ui.add_space(6.0);
     ui.label(
         egui::RichText::new(run_note_text(view, localizer))
-            .size(9.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
     );
 }

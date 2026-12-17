@@ -103,7 +103,7 @@ impl Shell {
                 egui::pos2(rect.left() + 10.0, rect.top() + 12.0),
                 egui::Align2::LEFT_CENTER,
                 self.localizer.tr("aperture-original"),
-                egui::FontId::proportional(10.0),
+                egui::FontId::proportional(10.5),
                 self.theme.text_tertiary(),
             );
         }
@@ -290,7 +290,7 @@ pub(super) fn dimension_label(
         centre,
         egui::Align2::CENTER_CENTER,
         text,
-        egui::FontId::monospace(10.0),
+        egui::FontId::monospace(10.5),
         colour,
     );
 }

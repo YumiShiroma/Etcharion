@@ -80,7 +80,11 @@ impl Shell {
                             .max_height(320.0)
                             .show(ui, |ui| {
                                 if entries.is_empty() {
-                                    ui.weak(self.localizer.tr("palette-empty"));
+                                    let title = self.localizer.tr("palette-empty");
+                                    let body = self.localizer.tr("palette-empty-body");
+                                    crate::ui_kit::empty_state(
+                                        ui, self.theme, &title, &body, 140.0, None,
+                                    );
                                     return;
                                 }
                                 for (index, (label, hint, action)) in entries.iter().enumerate() {
@@ -107,7 +111,7 @@ impl Shell {
                         ui.add_space(4.0);
                         ui.label(
                             egui::RichText::new(self.localizer.tr("palette-footer"))
-                                .size(9.5)
+                                .size(10.5)
                                 .color(self.theme.text_tertiary()),
                         );
 

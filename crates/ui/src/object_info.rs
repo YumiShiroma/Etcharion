@@ -320,7 +320,7 @@ impl Shell {
                         if total > entries.len() {
                             ui.label(
                                 egui::RichText::new(format!("+{}", total - entries.len()))
-                                    .size(9.0)
+                                    .size(10.5)
                                     .color(self.theme.text_tertiary()),
                             );
                         }

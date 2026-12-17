@@ -194,7 +194,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(question)
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.warn()),
             );
             if ui.small_button(board).clicked() {

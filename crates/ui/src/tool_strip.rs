@@ -723,7 +723,7 @@ impl Shell {
         ui.add_space(6.0);
         ui.label(
             egui::RichText::new(self.localizer.tr("strip-flash-shape"))
-                .size(10.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         for shape in FlashShape::ALL {
@@ -756,7 +756,7 @@ impl Shell {
             let mut angle = self.layout.flash_draft.rotation_deg;
             ui.label(
                 egui::RichText::new(self.localizer.tr("strip-flash-angle"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             );
             if ui
@@ -775,7 +775,7 @@ impl Shell {
         if ui
             .add(
                 egui::Button::new(
-                    egui::RichText::new(self.localizer.tr("strip-flash-add")).size(9.5),
+                    egui::RichText::new(self.localizer.tr("strip-flash-add")).size(10.5),
                 )
                 .min_size(egui::vec2(0.0, 19.0)),
             )
@@ -792,7 +792,7 @@ impl Shell {
         let decimals = if self.units_mil { 3 } else { 2 };
         ui.label(
             egui::RichText::new(self.localizer.tr(label_key))
-                .size(10.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         ui.add(
@@ -836,7 +836,7 @@ impl Shell {
             .map_or(free.clone(), |choice| choice.size_text(self.units_mil));
         ui.label(
             egui::RichText::new(self.localizer.tr("strip-aperture"))
-                .size(10.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         let mut picked = None;
@@ -871,7 +871,7 @@ impl Shell {
         let decimals = if self.units_mil { 3 } else { 2 };
         ui.label(
             egui::RichText::new(self.localizer.tr("strip-width"))
-                .size(10.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         let mut shown = self.tool_width_mm(tool) * scale;
@@ -891,14 +891,14 @@ impl Shell {
         glyph(ui, shape, theme, 12.0);
         ui.label(
             egui::RichText::new(self.localizer.tr(shape.label_key()))
-                .size(10.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         for preset in self.layout.width_presets {
             let text = format!("{:.2}", preset * scale);
             if ui
                 .add(
-                    egui::Button::new(egui::RichText::new(text).size(9.5).monospace())
+                    egui::Button::new(egui::RichText::new(text).size(10.5).monospace())
                         .min_size(egui::vec2(0.0, 19.0)),
                 )
                 .clicked()
@@ -926,7 +926,7 @@ impl Shell {
                 "{}: {segments}",
                 self.localizer.tr("strip-segments")
             ))
-            .size(10.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
         );
     }

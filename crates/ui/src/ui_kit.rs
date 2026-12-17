@@ -91,7 +91,17 @@ pub(crate) fn empty_state(
 /// they read differently from the filled toggle chips above them: a chip turns
 /// a filter on or off, a tab switches the table shown below.
 pub(crate) fn tab_bar(ui: &mut egui::Ui, theme: Theme, items: &[(String, bool)]) -> Option<usize> {
+    tab_bar_with_focus(ui, theme, items).0
+}
+
+/// [`tab_bar`] that also reports whether any tab holds keyboard focus.
+pub(crate) fn tab_bar_with_focus(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    items: &[(String, bool)],
+) -> (Option<usize>, bool) {
     let mut picked = None;
+    let mut focused = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing = egui::vec2(16.0, 0.0);
         for (index, (label, on)) in items.iter().enumerate() {
@@ -110,6 +120,7 @@ pub(crate) fn tab_bar(ui: &mut egui::Ui, theme: Theme, items: &[(String, bool)])
                     .frame(false)
                     .min_size(egui::vec2(0.0, 24.0)),
             );
+            focused |= response.has_focus();
             if *on {
                 let rect = response.rect;
                 ui.painter().rect_filled(
@@ -126,7 +137,7 @@ pub(crate) fn tab_bar(ui: &mut egui::Ui, theme: Theme, items: &[(String, bool)])
             }
         }
     });
-    picked
+    (picked, focused)
 }
 
 #[cfg(test)]

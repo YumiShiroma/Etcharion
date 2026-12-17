@@ -395,21 +395,13 @@ pub(crate) fn dialog_footer(
 /// The unframed twin of [`dialog_footer`], for the dialogs that ask rather than
 /// confirm: Cancel on the left, Apply right-aligned, the same order and the same
 /// two keys in every one of them. The caller keeps the meaning of each click.
-pub(crate) fn plain_dialog_footer(ui: &mut egui::Ui, localizer: &Localizer) -> (bool, bool) {
-    let mut apply = false;
-    let mut cancel = false;
-    ui.separator();
-    ui.horizontal(|ui| {
-        if ui.button(localizer.tr("cancel")).clicked() {
-            cancel = true;
-        }
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.button(localizer.tr("action-apply")).clicked() {
-                apply = true;
-            }
-        });
-    });
-    (apply, cancel)
+pub(crate) fn plain_dialog_footer(
+    ui: &mut egui::Ui,
+    theme: &Theme,
+    localizer: &Localizer,
+) -> (bool, bool) {
+    let label = localizer.tr("action-apply");
+    dialog_footer(ui, theme, localizer, &label, 96.0)
 }
 
 /// One millimetre drag value with the dock's three decimals and unit suffix.
@@ -513,7 +505,7 @@ pub(crate) fn column_header(
     let caption = |ui: &mut egui::Ui, key: &str| {
         ui.label(
             egui::RichText::new(localizer.tr(key).to_uppercase())
-                .size(9.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
     };

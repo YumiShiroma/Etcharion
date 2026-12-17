@@ -34,7 +34,7 @@ impl Shell {
             .resizable(false)
             .collapsible(false)
             .show(ctx, |ui| {
-                ui.label(egui::RichText::new(subtitle).size(9.5).color(quiet));
+                ui.label(egui::RichText::new(subtitle).size(10.5).color(quiet));
                 ui.add_space(2.0);
                 self.save_folder_row(ui);
                 let selected = self.files.save_dir.clone().unwrap_or_default();
@@ -81,7 +81,7 @@ impl Shell {
                 let can_save = !self.files.save_name.trim().is_empty();
                 let theme = self.theme;
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(hint).size(9.5).color(quiet));
+                    ui.label(egui::RichText::new(hint).size(10.5).color(quiet));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if crate::widgets::bordered_enabled(
                             ui,
@@ -197,7 +197,7 @@ impl Shell {
         let theme = self.theme;
         let mut save = false;
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(label).size(9.5).color(quiet));
+            ui.label(egui::RichText::new(label).size(10.5).color(quiet));
             let response = ui.add(
                 egui::TextEdit::singleline(&mut self.files.save_name)
                     .desired_width(330.0)
@@ -220,7 +220,7 @@ impl Shell {
                 .show(ui, |ui| {
                     ui.label(
                         egui::RichText::new(&shown)
-                            .size(10.0)
+                            .size(10.5)
                             .color(theme.accent_strong()),
                     );
                 });
@@ -246,13 +246,13 @@ impl Shell {
         let quiet = self.theme.text_tertiary();
         let label = self.localizer.tr("save-recent-projects");
         ui.horizontal_wrapped(|ui| {
-            ui.label(egui::RichText::new(label).size(9.0).color(quiet));
+            ui.label(egui::RichText::new(label).size(10.5).color(quiet));
             for path in recent {
                 let name = path.file_name().map_or_else(
                     || path.display().to_string(),
                     |name| name.to_string_lossy().to_string(),
                 );
-                let button = egui::Button::new(egui::RichText::new(name).size(10.0))
+                let button = egui::Button::new(egui::RichText::new(name).size(10.5))
                     .frame(false)
                     .corner_radius(egui::CornerRadius::same(10));
                 if ui
@@ -277,14 +277,14 @@ impl Shell {
         let secondary = self.theme.text_secondary();
         let label = self.localizer.tr("save-target");
         ui.horizontal(|ui| {
-            ui.label(egui::RichText::new(label).size(9.5).color(quiet));
+            ui.label(egui::RichText::new(label).size(10.5).color(quiet));
             // The full path is already the label's own text: a truncated label
             // shows it on hover, and a second `on_hover_text` would draw the
             // sentence twice.
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(target.display().to_string())
-                        .size(10.0)
+                        .size(10.5)
                         .monospace()
                         .color(secondary),
                 )
@@ -295,7 +295,7 @@ impl Shell {
             let warning = self.localizer.tr("save-overwrite");
             ui.label(
                 egui::RichText::new(warning)
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.danger()),
             );
         }

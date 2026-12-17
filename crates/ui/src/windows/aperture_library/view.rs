@@ -299,7 +299,7 @@ fn first_line(localizer: &Localizer, row: &LibraryRow, first: &FirstUse) -> Stri
 
 /// One chip: the active family carries the accent, the rest stay quiet.
 pub(crate) fn chip(ui: &mut egui::Ui, label: &str, active: bool, theme: Theme) -> egui::Response {
-    let button = egui::Button::new(egui::RichText::new(label).size(10.0).color(if active {
+    let button = egui::Button::new(egui::RichText::new(label).size(10.5).color(if active {
         theme.accent()
     } else {
         theme.text_secondary()
@@ -426,14 +426,14 @@ pub(crate) fn paint_row(
             || localizer.tr("aperture-unreadable"),
             |shape| shape_summary(localizer, shape),
         ),
-        egui::FontId::monospace(9.5),
+        egui::FontId::monospace(10.5),
         theme.text_tertiary(),
     );
     painter.text(
         egui::pos2(rect.right() - 8.0, rect.center().y),
         egui::Align2::RIGHT_CENTER,
         count,
-        egui::FontId::monospace(9.5),
+        egui::FontId::monospace(10.5),
         theme.text_secondary(),
     );
     painter.line_segment(

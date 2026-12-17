@@ -97,7 +97,7 @@ impl Shell {
         row(ui, &adapter, marker, |ui| {
             ui.label(
                 egui::RichText::new(&self.frame.adapter)
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(self.theme.text_secondary()),
             );
@@ -126,7 +126,7 @@ impl Shell {
                         1.0 / median.as_secs_f64(),
                         self.localizer.tr("prefs-fps")
                     ))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
                 );
             } else {
@@ -137,7 +137,7 @@ impl Shell {
         row(ui, &objects, marker, |ui| {
             ui.label(
                 egui::RichText::new(self.frame.objects.to_string())
-                    .size(10.0)
+                    .size(10.5)
                     .monospace()
                     .color(self.theme.text_secondary()),
             );
@@ -146,7 +146,7 @@ impl Shell {
         row(ui, &drawn, marker, |ui| {
             ui.label(
                 egui::RichText::new(self.frame.drawn_instances.to_string())
-                    .size(10.0)
+                    .size(10.5)
                     .monospace()
                     .color(self.theme.text_secondary()),
             );
@@ -155,7 +155,7 @@ impl Shell {
         row(ui, &undo, marker, |ui| {
             ui.label(
                 egui::RichText::new(self.history.depth().to_string())
-                    .size(10.0)
+                    .size(10.5)
                     .monospace()
                     .color(self.theme.text_secondary()),
             );
@@ -184,7 +184,7 @@ impl Shell {
                 rect.center(),
                 egui::Align2::CENTER_CENTER,
                 self.localizer.tr("prefs-frame-none"),
-                egui::FontId::proportional(9.5),
+                egui::FontId::proportional(10.5),
                 self.theme.text_tertiary(),
             );
             return;

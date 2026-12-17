@@ -53,13 +53,13 @@ pub(crate) fn finding_group_row(
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 egui::RichText::new(format!("{:.3}", Nm::new(group.limit_nm).to_mm()))
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(theme.text_tertiary()),
             );
             ui.label(
                 egui::RichText::new(format!("{:.3}", Nm::new(group.measured_nm).to_mm()))
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(colour),
             );
@@ -67,7 +67,7 @@ pub(crate) fn finding_group_row(
                 .add(
                     egui::Label::new(
                         egui::RichText::new(format!("×{}", group.count))
-                            .size(9.5)
+                            .size(10.5)
                             .color(theme.text_tertiary()),
                     )
                     .sense(egui::Sense::click()),
@@ -137,21 +137,21 @@ pub(crate) fn finding_instance_row(
             finding.layer.clone()
         };
         clicked = ui
-            .selectable_label(selected, egui::RichText::new(label).size(10.0))
+            .selectable_label(selected, egui::RichText::new(label).size(10.5))
             .clicked();
         if waived {
-            ui.label(egui::RichText::new("✓").size(10.0).color(theme.ok()));
+            ui.label(egui::RichText::new("✓").size(10.5).color(theme.ok()));
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 egui::RichText::new(format!("{:.3}", Nm::new(finding.limit_nm).to_mm()))
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(theme.text_tertiary()),
             );
             ui.label(
                 egui::RichText::new(format!("{:.3}", Nm::new(finding.measured_nm).to_mm()))
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(colour),
             );

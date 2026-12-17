@@ -90,7 +90,7 @@ pub(crate) fn rule_chip(
                 ui.spacing_mut().item_spacing.x = 4.0;
                 ui.label(
                     egui::RichText::new(rule)
-                        .size(9.0)
+                        .size(10.5)
                         .monospace()
                         .color(theme.accent_strong()),
                 );
@@ -98,7 +98,7 @@ pub(crate) fn rule_chip(
                     .add(
                         egui::Button::new(
                             egui::RichText::new("✕")
-                                .size(9.0)
+                                .size(10.5)
                                 .color(theme.text_secondary()),
                         )
                         .frame(false),
@@ -468,7 +468,7 @@ const MEASURED_WIDTH: f32 = 116.0;
 /// One clipped label cell of the findings window, with the full text on hover.
 fn column(ui: &mut egui::Ui, width: f32, height: f32, text: &str, full: &str) {
     let mut cell = crate::panels::cell(ui, width, height);
-    cell.add(egui::Label::new(egui::RichText::new(text).size(10.0)).truncate())
+    cell.add(egui::Label::new(egui::RichText::new(text).size(10.5)).truncate())
         .on_hover_text(full);
 }
 

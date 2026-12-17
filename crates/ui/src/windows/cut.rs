@@ -459,7 +459,8 @@ impl Shell {
                     &gap_label,
                     &connect_label,
                 );
-                let (applied, cancelled) = crate::widgets::plain_dialog_footer(ui, &self.localizer);
+                let (applied, cancelled) =
+                    crate::widgets::plain_dialog_footer(ui, &self.theme, &self.localizer);
                 apply |= applied;
                 cancel |= cancelled;
             });

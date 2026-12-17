@@ -150,7 +150,7 @@ impl Shell {
         ui.add_space(4.0);
         ui.label(
             egui::RichText::new(self.localizer.tr("panel-frame").to_uppercase())
-                .size(9.5)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         match self.current_frame() {
@@ -192,7 +192,7 @@ impl Shell {
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(self.localizer.tr("frame-empty-hint"))
-                                        .size(10.0)
+                                        .size(10.5)
                                         .color(self.theme.text_tertiary()),
                                 )
                                 .wrap(),
@@ -314,7 +314,7 @@ impl Shell {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(size)
-                            .size(10.0)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_secondary()),
                     )
@@ -323,7 +323,7 @@ impl Shell {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(origin)
-                            .size(10.0)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     )
                     .truncate(),
@@ -331,7 +331,7 @@ impl Shell {
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(self.localizer.tr("frame-eye-hint"))
-                            .size(9.5)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     )
                     .truncate(),
@@ -526,7 +526,7 @@ impl Shell {
     ) {
         ui.label(
             egui::RichText::new(self.localizer.tr("frame-library-hint"))
-                .size(9.5)
+                .size(10.5)
                 .monospace()
                 .color(self.theme.text_tertiary()),
         );
@@ -585,7 +585,7 @@ impl Shell {
             .show(ui, |ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("frame-new-rectangle").to_uppercase())
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 egui::Grid::new("frame-rectangle-fields")
@@ -601,7 +601,7 @@ impl Shell {
                             ui.horizontal(|ui| {
                                 ui.label(
                                     egui::RichText::new(self.localizer.tr(key))
-                                        .size(10.0)
+                                        .size(10.5)
                                         .color(self.theme.text_secondary()),
                                 );
                                 ui.add(
@@ -653,7 +653,7 @@ impl Shell {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(status)
-                        .size(10.0)
+                        .size(10.5)
                         .color(self.theme.text_secondary()),
                 )
                 .truncate(),
@@ -735,7 +735,7 @@ impl Shell {
                     Some(error) => error.clone(),
                     None => frame_detail(&self.localizer, entry),
                 };
-                ui.label(egui::RichText::new(detail).size(9.5).monospace().color(
+                ui.label(egui::RichText::new(detail).size(10.5).monospace().color(
                     if row.broken.is_some() {
                         self.theme.danger()
                     } else {

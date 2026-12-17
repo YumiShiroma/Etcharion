@@ -141,7 +141,7 @@ impl Shell {
                     "{}: {pairs}",
                     self.localizer.tr("prefs-shortcuts-conflict")
                 ))
-                .size(9.0)
+                .size(10.5)
                 .color(self.theme.danger()),
             );
         }
@@ -228,7 +228,7 @@ impl Shell {
                 group = binding.group;
                 ui.label(
                     egui::RichText::new(localizer.tr(group).to_uppercase())
-                        .size(9.0)
+                        .size(10.5)
                         .color(theme.text_tertiary()),
                 );
             }
@@ -268,7 +268,7 @@ impl Shell {
                 if changed && !crate::shortcuts::valid_text(&text) {
                     ui.label(
                         egui::RichText::new(localizer.tr("prefs-shortcuts-invalid"))
-                            .size(9.0)
+                            .size(10.5)
                             .color(theme.danger()),
                     );
                 }

@@ -280,7 +280,7 @@ impl Shell {
                     "{rows} {}",
                     self.localizer.tr_count("unit-row", rows as i64)
                 ))
-                .size(10.0)
+                .size(10.5)
                 .color(quiet),
             );
             egui::Panel::bottom("report-print-actions")
@@ -449,7 +449,7 @@ impl Shell {
                 "{rows} {}",
                 self.localizer.tr_count("unit-row", rows as i64)
             );
-            ui.label(egui::RichText::new(count).size(10.0).color(quiet));
+            ui.label(egui::RichText::new(count).size(10.5).color(quiet));
             ui.add_space(6.0);
             // The footer is drawn after the table and over a filled frame: the
             // table's column rules paint to its parent's full height, so a
@@ -482,18 +482,13 @@ impl Shell {
 
     /// The tab strip, and the arrow keys while it has the focus.
     fn reports_tabs(&mut self, ui: &mut egui::Ui) {
-        let mut tab_focused = false;
-        let mut wanted_tab = None;
-        ui.horizontal_wrapped(|ui| {
-            for (index, key) in TABS.iter().enumerate() {
-                let response =
-                    ui.selectable_label(self.ui.reports.tab == index, self.localizer.tr(key));
-                tab_focused |= response.has_focus();
-                if response.clicked() && self.ui.reports.tab != index {
-                    wanted_tab = Some(index);
-                }
-            }
-        });
+        let items = TABS
+            .iter()
+            .enumerate()
+            .map(|(index, key)| (self.localizer.tr(key), self.ui.reports.tab == index))
+            .collect::<Vec<_>>();
+        let (picked, tab_focused) = crate::ui_kit::tab_bar_with_focus(ui, self.theme, &items);
+        let mut wanted_tab = picked;
         if tab_focused {
             if ui.input(|input| input.key_pressed(egui::Key::ArrowRight)) {
                 wanted_tab = Some((self.ui.reports.tab + 1).min(TABS.len() - 1));
@@ -527,16 +522,16 @@ impl Shell {
         ui.horizontal_wrapped(|ui| {
             ui.label(
                 egui::RichText::new(format!("#{}", index + 1))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             for (header, cell) in report.headers.iter().zip(row) {
                 ui.label(
                     egui::RichText::new(format!("{}:", header.to_lowercase()))
-                        .size(9.0)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
-                ui.label(egui::RichText::new(cell).size(10.0).monospace());
+                ui.label(egui::RichText::new(cell).size(10.5).monospace());
                 ui.add_space(6.0);
             }
         });
@@ -546,17 +541,17 @@ impl Shell {
     fn reports_footer(&mut self, ui: &mut egui::Ui) {
         self.reports_detail(ui);
         ui.separator();
-        ui.horizontal(|ui| {
-            if ui.button(self.localizer.tr("reports-save")).clicked() {
-                // Save asks where to put the file, like the project does.
-                self.start_dialog(FileDialog::SaveReport);
-            }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui
                 .button(self.localizer.tr("reports-print"))
                 .on_hover_text(self.localizer.tr("reports-print-hint"))
                 .clicked()
             {
                 self.ui.reports.print_preview = true;
+            }
+            if ui.button(self.localizer.tr("reports-save")).clicked() {
+                // Save asks where to put the file, like the project does.
+                self.start_dialog(FileDialog::SaveReport);
             }
         });
     }
@@ -565,9 +560,9 @@ impl Shell {
     fn reports_table(&mut self, ui: &mut egui::Ui, height: f32) {
         let report = &self.ui.reports.report;
         if report.headers.is_empty() {
-            ui.weak(self.localizer.tr("reports-empty"));
-            let used = ui.min_rect().height();
-            ui.allocate_space(egui::vec2(0.0, (height - used).max(0.0)));
+            let title = self.localizer.tr("reports-empty");
+            let body = self.localizer.tr("reports-empty-body");
+            crate::ui_kit::empty_state(ui, self.theme, &title, &body, height, None);
             return;
         }
         let theme = self.theme;
@@ -603,12 +598,12 @@ impl Shell {
         }
         let mut opened = None;
         let output = table
-            .header(20.0, |mut header| {
+            .header(22.0, |mut header| {
                 for name in &report.headers {
                     header.col(|ui| {
                         ui.label(
                             egui::RichText::new(name.to_uppercase())
-                                .size(9.0)
+                                .size(10.5)
                                 .color(theme.text_tertiary()),
                         );
                     });
@@ -616,10 +611,10 @@ impl Shell {
             })
             .body(|mut body| {
                 for (index, row) in &shown {
-                    body.row(18.0, |mut table_row| {
+                    body.row(20.0, |mut table_row| {
                         for cell in row {
                             table_row.col(|ui| {
-                                ui.label(egui::RichText::new(cell).size(10.0).monospace());
+                                ui.label(egui::RichText::new(cell).size(10.5).monospace());
                             });
                         }
                         // `response` is only valid once a cell has been added; the

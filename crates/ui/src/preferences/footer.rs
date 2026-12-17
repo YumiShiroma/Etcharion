@@ -132,7 +132,7 @@ fn footer_reset(
     if armed {
         let question = ui.label(
             egui::RichText::new(localizer.tr("prefs-reset-all-confirm"))
-                .size(10.0)
+                .size(10.5)
                 .color(theme.warn()),
         );
         let rect = question.rect;
@@ -179,7 +179,7 @@ fn footer_note(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(&note.text)
-                        .size(10.0)
+                        .size(10.5)
                         .color(if note.ok { theme.ok() } else { theme.danger() }),
                 )
                 .truncate()
@@ -202,13 +202,14 @@ fn footer_apply(
     dirty: bool,
     actions: &mut FooterActions,
 ) -> (egui::Response, egui::Response) {
-    // Apply is the primary action: amber fill and dark ink while there is
-    // something to write. A disabled Apply stays on the soft surface so it
-    // does not advertise a write that cannot happen.
-    let (fill, ink) = if dirty {
-        (theme.accent(), theme.background())
+    // Apply is the primary action: soft amber and the accent ink while there is
+    // something to write, matching the primary button of every other dialog. A
+    // disabled Apply stays on the same surface so it does not advertise a write
+    // that cannot happen.
+    let ink = if dirty {
+        theme.accent_strong()
     } else {
-        (theme.accent_soft(), theme.text_tertiary())
+        theme.text_tertiary()
     };
     let primary = egui::Button::new(
         egui::RichText::new(localizer.tr("action-apply"))
@@ -216,7 +217,7 @@ fn footer_apply(
             .color(ink),
     )
     .min_size(egui::vec2(APPLY_W, FOOTER_ROW_H))
-    .fill(fill)
+    .fill(theme.accent_soft())
     .stroke(egui::Stroke::new(1.0, theme.accent_line()));
     let apply = ui
         .add_enabled(dirty, primary)

@@ -147,7 +147,7 @@ impl Shell {
             );
             ui.label(
                 egui::RichText::new(self.localizer.tr("panel-placed"))
-                    .size(9.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

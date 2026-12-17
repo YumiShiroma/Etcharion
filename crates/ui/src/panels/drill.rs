@@ -43,7 +43,7 @@ impl Shell {
             if current_layer != Some(row.layer) {
                 current_layer = Some(row.layer);
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(&row.layer_name).size(9.0).color(quiet));
+                ui.label(egui::RichText::new(&row.layer_name).size(10.5).color(quiet));
             }
             shown += 1;
             let hidden = self
@@ -67,34 +67,34 @@ impl Shell {
                 if row.kind == etcharion_model::DrillKind::Mill {
                     ui.label(
                         egui::RichText::new(row.kind_name.as_str())
-                            .size(9.0)
+                            .size(10.5)
                             .color(secondary),
                     );
                 }
                 ui.label(
                     egui::RichText::new(row.plating_name.as_str())
-                        .size(9.5)
+                        .size(10.5)
                         .color(secondary),
                 );
                 ui.label(
                     egui::RichText::new(row.hole_name.as_str())
-                        .size(9.0)
+                        .size(10.5)
                         .color(quiet),
                 );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     ui.monospace(
                         egui::RichText::new(format!("{}", row.slots))
-                            .size(9.5)
+                            .size(10.5)
                             .color(secondary),
                     );
                     ui.monospace(
                         egui::RichText::new(format!("{}", row.hits))
-                            .size(9.5)
+                            .size(10.5)
                             .color(secondary),
                     );
                     ui.monospace(
                         egui::RichText::new(row.size.as_str())
-                            .size(9.5)
+                            .size(10.5)
                             .color(secondary),
                     );
                 });

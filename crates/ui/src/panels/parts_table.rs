@@ -240,7 +240,7 @@ impl Shell {
                             "{}{marker}",
                             self.localizer.tr(key).to_uppercase()
                         ))
-                        .size(9.0)
+                        .size(10.5)
                         .color(tertiary),
                     )
                     .sense(egui::Sense::click())
@@ -314,7 +314,7 @@ impl Shell {
                     cell.add(
                         egui::Label::new(
                             egui::RichText::new(format!("{value:.3}"))
-                                .size(10.0)
+                                .size(10.5)
                                 .monospace(),
                         )
                         .truncate(),
@@ -322,7 +322,7 @@ impl Shell {
                 }
                 self.part_cell_angle(ui, index, angle);
                 let mut cell = cell(ui, 44.0, height);
-                cell.add(egui::Label::new(egui::RichText::new(side).size(10.0)).truncate());
+                cell.add(egui::Label::new(egui::RichText::new(side).size(10.5)).truncate());
                 self.part_cell_name(ui, index, &value, &hint);
             },
         );

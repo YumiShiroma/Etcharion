@@ -146,7 +146,7 @@ impl Shell {
                     Nm::new(metrics.cell_w_nm).to_mm(),
                     Nm::new(metrics.cell_h_nm).to_mm()
                 ))
-                .size(9.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
             );
         }
@@ -601,7 +601,7 @@ fn step_header(
             rect.center(),
             egui::Align2::CENTER_CENTER,
             format!("{number}"),
-            egui::FontId::proportional(9.5),
+            egui::FontId::proportional(10.5),
             if done {
                 theme.ok()
             } else {
@@ -616,7 +616,7 @@ fn step_header(
             step_caret(ui, open, theme.text_tertiary());
             ui.label(
                 egui::RichText::new(summary)
-                    .size(9.0)
+                    .size(10.5)
                     .monospace()
                     .color(theme.text_tertiary()),
             );
@@ -774,7 +774,7 @@ fn pair_row(
         crate::widgets::mm_drag(ui, value, 0.0..=10.0, 0.05);
         ui.label(
             egui::RichText::new("×")
-                .size(10.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         ui.add(

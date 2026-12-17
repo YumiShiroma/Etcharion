@@ -104,7 +104,7 @@ pub(crate) fn topic_button(ui: &mut egui::Ui, selected: bool, label: &str) -> bo
 pub(crate) fn topic_group_label(ui: &mut egui::Ui, text: &str) {
     ui.label(
         egui::RichText::new(text.to_uppercase())
-            .size(8.5)
+            .size(10.5)
             .color(ui.visuals().weak_text_color()),
     );
 }
@@ -144,7 +144,7 @@ pub(crate) fn topic_rows(ui: &mut egui::Ui, rows: &[TopicRow]) -> Option<usize> 
 pub(crate) fn topic_subheading(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
     ui.label(
         egui::RichText::new(text.to_uppercase())
-            .size(8.5)
+            .size(10.5)
             .color(colour),
     );
 }

@@ -127,17 +127,15 @@ impl Shell {
         );
         ui.label(
             egui::RichText::new(counts)
-                .size(9.5)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         ui.add_space(2.0);
         let shown = visible(&cells, &self.preferences.icons_query);
         if shown.is_empty() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("help-no-match"))
-                    .size(10.5)
-                    .color(self.theme.text_tertiary()),
-            );
+            let title = self.localizer.tr("help-no-match");
+            let body = self.localizer.tr("prefs-icons-empty-body");
+            crate::ui_kit::empty_state(ui, self.theme, &title, &body, 150.0, None);
             return;
         }
         ui.horizontal_wrapped(|ui| {
@@ -184,7 +182,7 @@ impl Shell {
         cell_ui.add(
             egui::Label::new(
                 egui::RichText::new(cell.icon.name())
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate()
@@ -192,7 +190,7 @@ impl Shell {
         );
         cell_ui.label(
             egui::RichText::new(self.localizer.tr(cell.state.key()))
-                .size(8.5)
+                .size(10.5)
                 .color(state_colour),
         );
         response.on_hover_text(self.icon_tooltip(cell));

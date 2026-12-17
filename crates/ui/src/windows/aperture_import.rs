@@ -297,7 +297,7 @@ impl Shell {
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(note)
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_secondary()),
                 )
                 .truncate(),

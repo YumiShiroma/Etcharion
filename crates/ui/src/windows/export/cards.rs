@@ -254,7 +254,7 @@ pub(super) fn format_card(
         egui::pos2(rect.left() + pad, rect.top() + pad + 16.0),
         egui::Align2::LEFT_TOP,
         localizer.tr(info.desc),
-        egui::FontId::proportional(9.5),
+        egui::FontId::proportional(10.5),
         theme.text_tertiary(),
     );
     let (foreground, background) = if info.folder {
@@ -278,7 +278,7 @@ pub(super) fn format_card(
         egui::pos2(badge.right() + 6.0, badge.center().y),
         egui::Align2::LEFT_CENTER,
         localizer.tr(info.out),
-        egui::FontId::monospace(9.0),
+        egui::FontId::monospace(10.5),
         theme.text_tertiary(),
     );
     response
@@ -314,7 +314,7 @@ pub(super) fn later_card(
         egui::pos2(rect.left() + pad, rect.top() + pad + 16.0),
         egui::Align2::LEFT_TOP,
         localizer.tr("action-not-yet"),
-        egui::FontId::proportional(9.5),
+        egui::FontId::proportional(10.5),
         theme.text_tertiary(),
     );
     let yes = theme.text_tertiary();
@@ -360,8 +360,11 @@ fn paint_badge(
     foreground: egui::Color32,
     background: egui::Color32,
 ) -> egui::Rect {
-    let galley =
-        painter.layout_no_wrap(text.to_owned(), egui::FontId::proportional(8.5), foreground);
+    let galley = painter.layout_no_wrap(
+        text.to_owned(),
+        egui::FontId::proportional(10.5),
+        foreground,
+    );
     let rect = egui::Rect::from_min_size(
         pos,
         egui::vec2(galley.size().x + 10.0, galley.size().y + 2.0),

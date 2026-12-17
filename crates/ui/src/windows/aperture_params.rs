@@ -153,7 +153,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(title.to_uppercase())
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             if changed > 0 {
@@ -163,7 +163,7 @@ impl Shell {
                             "{changed} {}",
                             self.localizer.tr("aperture-changed")
                         ))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.warn()),
                     );
                 });
@@ -194,7 +194,7 @@ impl Shell {
             if let Some(was) = was {
                 ui.label(
                     egui::RichText::new(format!("← {was}"))
-                        .size(9.0)
+                        .size(10.5)
                         .monospace()
                         .color(self.theme.text_tertiary()),
                 );
@@ -457,7 +457,7 @@ impl Shell {
             self.editors.aperture_radius_mm = radius;
             ui.label(
                 egui::RichText::new(self.localizer.tr("aperture-corner-size-hint"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(quiet),
             );
         }
@@ -588,7 +588,7 @@ impl Shell {
             self.editors.aperture_state.cut_note = clamped.then(|| self.cut_clamped_note(legal));
         }
         if let Some(note) = self.editors.aperture_state.cut_note.clone() {
-            ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
+            self.warn_note(ui, &note);
         }
         // The corner limit is measured from the cut, so the cut is settled first.
         self.corner_row(ui, loaded.corner_radius);
@@ -616,7 +616,7 @@ impl Shell {
                 clamped.then(|| self.corner_clamped_note(legal));
         }
         if let Some(note) = self.editors.aperture_state.dpack_corner_note.clone() {
-            ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
+            self.warn_note(ui, &note);
         }
     }
 
@@ -641,8 +641,16 @@ impl Shell {
                 clamped.then(|| self.corner_clamped_note(legal));
         }
         if let Some(note) = self.editors.aperture_state.corner_note.clone() {
-            ui.label(egui::RichText::new(note).size(9.0).color(self.theme.warn()));
+            self.warn_note(ui, &note);
         }
+    }
+
+    /// One clamped-value warning under a rail field.
+    fn warn_note(&self, ui: &mut egui::Ui, note: &str) {
+        let text = egui::RichText::new(note)
+            .size(10.5)
+            .color(self.theme.warn());
+        ui.label(text);
     }
 
     /// A corner style's name.

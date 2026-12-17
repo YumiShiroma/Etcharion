@@ -98,7 +98,7 @@ enum ResetAnswer {
 fn reset_question(ui: &mut egui::Ui, localizer: &Localizer, theme: Theme) -> Option<ResetAnswer> {
     ui.label(
         egui::RichText::new(localizer.tr("panel-reset-confirm"))
-            .size(10.0)
+            .size(10.5)
             .color(theme.warn()),
     );
     ui.add_space(2.0);

@@ -22,7 +22,7 @@ pub(super) fn limits_section(
     if !profile.checks_anything() {
         ui.label(
             egui::RichText::new(localizer.tr("dfm-profile-unset-all"))
-                .size(9.0)
+                .size(10.5)
                 .color(theme.warn()),
         );
     }
@@ -45,7 +45,7 @@ pub(super) fn limits_section(
                 cell.add(
                     egui::Label::new(
                         egui::RichText::new(localizer.tr(key).to_uppercase())
-                            .size(7.5)
+                            .size(10.5)
                             .color(theme.text_tertiary()),
                     )
                     .truncate(),
@@ -64,7 +64,7 @@ pub(super) fn limits_section(
         egui::vec2(ui.available_width(), 24.0),
         egui::Button::new(
             egui::RichText::new(format!("{total}  ›"))
-                .size(9.5)
+                .size(10.5)
                 .color(theme.accent_strong()),
         )
         .fill(theme.field()),
@@ -114,7 +114,7 @@ fn limit_row_wide(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &
     label.add(
         egui::Label::new(
             egui::RichText::new(&row.label)
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text()),
         )
         .truncate(),
@@ -132,7 +132,7 @@ fn limit_row_wide(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &
     value.add(
         egui::Label::new(
             egui::RichText::new(if unchecked { "—" } else { row.value.as_str() })
-                .size(9.5)
+                .size(10.5)
                 .monospace()
                 .color(if unchecked {
                     theme.text_tertiary()
@@ -168,7 +168,7 @@ fn limit_row_narrow(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(&row.label)
-                    .size(9.5)
+                    .size(10.5)
                     .color(theme.text()),
             )
             .truncate(),
@@ -177,7 +177,7 @@ fn limit_row_narrow(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(if unchecked { "—" } else { row.value.as_str() })
-                        .size(9.5)
+                        .size(10.5)
                         .monospace()
                         .color(if unchecked {
                             theme.text_tertiary()
@@ -208,7 +208,7 @@ fn source_cell(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer, row: &Lim
         .circle_filled(dot.center(), 2.5, source_colour(theme, row.source));
     ui.label(
         egui::RichText::new(source_text(row, localizer))
-            .size(8.5)
+            .size(10.5)
             .color(if row.source == LimitSource::Unchecked {
                 theme.text_tertiary()
             } else {
@@ -237,7 +237,7 @@ pub(super) fn section_head(ui: &mut egui::Ui, theme: Theme, localizer: &Localize
     ui.add_space(8.0);
     ui.label(
         egui::RichText::new(localizer.tr(key))
-            .size(9.5)
+            .size(10.5)
             .color(theme.text_secondary()),
     );
     ui.add_space(5.0);

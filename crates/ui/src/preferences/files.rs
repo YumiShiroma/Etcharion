@@ -104,7 +104,7 @@ impl Shell {
                 });
                 ui.label(
                     egui::RichText::new(folder)
-                        .size(8.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
             }
@@ -120,14 +120,14 @@ impl Shell {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("prefs-recent-count"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 ui.add(egui::DragValue::new(&mut self.layout.recent_count).range(3..=20));
             });
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-recent-count-hint"))
-                    .size(8.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
         });
@@ -148,7 +148,7 @@ impl Shell {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("prefs-autosave-every"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 ui.add(
@@ -160,14 +160,14 @@ impl Shell {
             ui.horizontal(|ui| {
                 ui.label(
                     egui::RichText::new(self.localizer.tr("prefs-autosave-keep"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 ui.add(egui::DragValue::new(&mut self.layout.autosave_keep).range(1..=20));
             });
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-autosave-hint"))
-                    .size(8.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             match &latest {
@@ -178,12 +178,12 @@ impl Shell {
                     ui.add_space(4.0);
                     ui.label(
                         egui::RichText::new(self.localizer.tr("prefs-autosave-latest"))
-                            .size(9.0)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     );
                     ui.label(
                         egui::RichText::new(name)
-                            .size(9.0)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_secondary()),
                     );
@@ -216,7 +216,7 @@ impl Shell {
         files_card(ui, &title, self.theme, height, |ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-project-folder"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.add(
@@ -227,7 +227,7 @@ impl Shell {
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-export-folder"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.add(
@@ -238,7 +238,7 @@ impl Shell {
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-import-folder"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             if imports.is_empty() {
@@ -246,7 +246,7 @@ impl Shell {
             } else {
                 ui.label(
                     egui::RichText::new(&imports)
-                        .size(9.5)
+                        .size(10.5)
                         .monospace()
                         .color(self.theme.text_secondary()),
                 )
@@ -254,7 +254,7 @@ impl Shell {
             }
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-project-folder-hint"))
-                    .size(8.5)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
         });
@@ -279,7 +279,7 @@ impl Shell {
             ui.add_space(4.0);
             ui.label(
                 egui::RichText::new(self.localizer.tr("prefs-export-defaults-hint"))
-                    .size(8.5)
+                    .size(10.5)
                     .color(quiet),
             );
         });

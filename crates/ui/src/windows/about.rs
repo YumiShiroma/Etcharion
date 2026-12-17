@@ -45,7 +45,7 @@ const TILE_GAP: f32 = 2.0;
 /// Point size of the author's name.
 const NAME_SIZE: f32 = 12.5;
 /// Point size of the author's handle.
-const HANDLE_SIZE: f32 = 10.0;
+const HANDLE_SIZE: f32 = 10.5;
 /// Point size of the author's role.
 const ROLE_SIZE: f32 = 10.5;
 /// Width the copy affordance asks for, so a row can reserve it at its right.
@@ -309,7 +309,7 @@ fn version_line(model: &AboutModel, theme: Theme, width: f32) -> egui::text::Lay
         "  ",
         0.0,
         egui::TextFormat {
-            font_id: egui::FontId::proportional(9.0),
+            font_id: egui::FontId::proportional(10.5),
             color: theme.text_tertiary(),
             ..Default::default()
         },
@@ -318,7 +318,7 @@ fn version_line(model: &AboutModel, theme: Theme, width: f32) -> egui::text::Lay
         &model.build,
         0.0,
         egui::TextFormat {
-            font_id: egui::FontId::monospace(9.0),
+            font_id: egui::FontId::monospace(10.5),
             color: theme.text_tertiary(),
             ..Default::default()
         },
@@ -402,7 +402,7 @@ fn author_tile(ui: &mut egui::Ui, theme: Theme) {
         tile.center(),
         egui::Align2::CENTER_CENTER,
         MONOGRAM,
-        egui::FontId::monospace(8.5),
+        egui::FontId::monospace(10.5),
         theme.text(),
     );
 }
@@ -458,7 +458,7 @@ fn link_row(
                             ui.add(
                                 egui::Label::new(
                                     egui::RichText::new(note)
-                                        .size(9.5)
+                                        .size(10.5)
                                         .color(theme.text_secondary()),
                                 )
                                 .truncate(),
@@ -469,7 +469,7 @@ fn link_row(
                         egui::Label::new(
                             egui::RichText::new(url)
                                 .monospace()
-                                .size(8.5)
+                                .size(10.5)
                                 .color(theme.text_tertiary()),
                         )
                         .truncate(),
@@ -499,7 +499,7 @@ fn copy_button(
         .add(
             egui::Button::new(
                 egui::RichText::new(COPY_GLYPH)
-                    .size(10.0)
+                    .size(10.5)
                     .color(theme.text_secondary()),
             )
             .min_size(egui::vec2(COPY_WIDTH, 20.0)),
@@ -519,13 +519,13 @@ fn about_footer(ui: &mut egui::Ui, model: &AboutModel, theme: Theme, width: f32)
     let top = rect.top() + 1.0;
     let verify =
         ui.painter()
-            .layout_no_wrap(model.verify.clone(), egui::FontId::monospace(9.0), quiet);
+            .layout_no_wrap(model.verify.clone(), egui::FontId::monospace(10.5), quiet);
     let verify_left = rect.right() - verify.size().x;
     ui.painter()
         .galley(egui::pos2(verify_left, top), verify, quiet);
     let label = ui.painter().layout_no_wrap(
         model.adapter_label.clone(),
-        egui::FontId::proportional(9.0),
+        egui::FontId::proportional(10.5),
         quiet,
     );
     let label_width = label.size().x;
@@ -534,7 +534,7 @@ fn about_footer(ui: &mut egui::Ui, model: &AboutModel, theme: Theme, width: f32)
     let mut job = egui::text::LayoutJob::single_section(
         model.adapter.clone(),
         egui::TextFormat {
-            font_id: egui::FontId::monospace(9.0),
+            font_id: egui::FontId::monospace(10.5),
             color: quiet,
             ..Default::default()
         },

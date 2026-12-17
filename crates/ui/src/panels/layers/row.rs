@@ -142,7 +142,7 @@ impl Shell {
         let response = ui
             .add_sized(
                 [LOCK_WIDTH, 18.0],
-                egui::Button::new(egui::RichText::new(glyph).size(9.5).color(colour)).frame(false),
+                egui::Button::new(egui::RichText::new(glyph).size(10.5).color(colour)).frame(false),
             )
             .on_hover_text(hint);
         if response.clicked() {
@@ -176,7 +176,7 @@ impl Shell {
                 cell.add(
                     egui::Label::new(
                         egui::RichText::new(&text)
-                            .size(9.5)
+                            .size(10.5)
                             .monospace()
                             .color(self.theme.text_tertiary()),
                     )
@@ -203,7 +203,7 @@ impl Shell {
         egui::ComboBox::from_id_salt(("layer-type", index))
             .selected_text(
                 egui::RichText::new(crate::object_info::layer_type_name(&self.localizer, ty))
-                    .size(9.5),
+                    .size(10.5),
             )
             .width(width)
             .wrap_mode(egui::TextWrapMode::Truncate)

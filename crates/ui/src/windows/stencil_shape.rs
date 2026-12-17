@@ -298,7 +298,7 @@ pub(super) fn paint_preview(
         egui::pos2(rect.left() + 10.0, rect.top() + 12.0),
         egui::Align2::LEFT_CENTER,
         caption,
-        egui::FontId::proportional(10.0),
+        egui::FontId::proportional(10.5),
         theme.text_tertiary(),
     );
 }

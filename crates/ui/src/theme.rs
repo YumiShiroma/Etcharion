@@ -107,7 +107,7 @@ impl Theme {
                 .insert(egui::TextStyle::Button, egui::FontId::proportional(11.5));
             style
                 .text_styles
-                .insert(egui::TextStyle::Small, egui::FontId::proportional(10.0));
+                .insert(egui::TextStyle::Small, egui::FontId::proportional(10.5));
             style
                 .text_styles
                 .insert(egui::TextStyle::Monospace, egui::FontId::monospace(11.0));
@@ -486,5 +486,21 @@ mod tests {
         );
         let ratio = contrast(theme.accent_strong(), soft);
         assert!(ratio >= 4.5, "accent-strong on selection: {ratio:.2}");
+    }
+
+    #[test]
+    fn the_small_text_style_keeps_the_10_5_floor() {
+        let ctx = egui::Context::default();
+        Theme::Dark.apply(&ctx);
+        let style = ctx.style_of(ctx.theme());
+        for (name, style_id) in [
+            ("Body", egui::TextStyle::Body),
+            ("Button", egui::TextStyle::Button),
+            ("Small", egui::TextStyle::Small),
+            ("Monospace", egui::TextStyle::Monospace),
+        ] {
+            let size = style.text_styles[&style_id].size;
+            assert!(size >= 10.5, "{name} text is {size} points, below 10.5");
+        }
     }
 }

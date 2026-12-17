@@ -349,7 +349,7 @@ pub(crate) fn row_scaffold(
                         [GRIP_WIDTH, 18.0],
                         egui::Label::new(
                             egui::RichText::new(fonts::ICON_GRIP)
-                                .size(9.0)
+                                .size(10.5)
                                 .color(spec.theme.text_tertiary()),
                         ),
                     )

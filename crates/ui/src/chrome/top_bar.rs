@@ -117,7 +117,7 @@ impl Shell {
             ui,
             egui::Button::new(
                 egui::RichText::new(label)
-                    .size(9.5)
+                    .size(10.5)
                     .monospace()
                     .color(colour),
             )
@@ -175,7 +175,7 @@ impl Shell {
                     ui,
                     egui::Button::new(
                         egui::RichText::new(glyph)
-                            .size(10.0)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     )
                     .fill(self.theme.panel())
