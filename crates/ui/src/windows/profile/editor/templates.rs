@@ -74,7 +74,7 @@ pub(super) fn template_rows(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(localizer.tr("dfm-template-none"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -83,7 +83,7 @@ pub(super) fn template_rows(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(localizer.tr("dfm-template-example"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -96,7 +96,7 @@ pub(super) fn template_rows(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(note)
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -220,7 +220,7 @@ fn option(
         }
         let delete_width = if delete.is_some() { 56.0 } else { 0.0 };
         let name_width = (ui.available_width() - delete_width - 6.0).max(40.0);
-        ui.allocate_ui(egui::vec2(name_width, 26.0), |ui| {
+        ui.allocate_ui(egui::vec2(name_width, 36.0), |ui| {
             ui.vertical(|ui| {
                 let picked = ui.add(
                     egui::Label::new(egui::RichText::new(name).size(10.5).color(if selected {
@@ -237,7 +237,7 @@ fn option(
                 ui.add(
                     egui::Label::new(
                         egui::RichText::new(hint)
-                            .size(9.0)
+                            .size(10.5)
                             .color(theme.text_tertiary()),
                     )
                     .truncate(),

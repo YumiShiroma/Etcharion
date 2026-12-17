@@ -38,7 +38,7 @@ const NAME_WIDTH: f32 = 168.0;
 const THICKNESS_WIDTH: f32 = 92.0;
 const ACTION_WIDTH: f32 = 22.0;
 const COLUMN_GAP: f32 = 6.0;
-const ROW_HEIGHT: f32 = 32.0;
+const ROW_HEIGHT: f32 = 38.0;
 
 /// 64-bit FNV-1a, the seed and the prime.
 const FNV_OFFSET: u64 = 0xcbf2_9ce4_8422_2325;
@@ -397,7 +397,7 @@ fn chip(ui: &mut egui::Ui, theme: Theme, text: &str) {
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new(text)
-                    .size(9.5)
+                    .size(10.5)
                     .color(theme.text_secondary()),
             );
         });
@@ -452,7 +452,7 @@ fn window_body(
     ui.add_space(4.0);
     ui.label(
         egui::RichText::new(&view.bottom_note)
-            .size(9.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
     );
 }
@@ -480,13 +480,13 @@ fn rows(ui: &mut egui::Ui, view: &mut StackupView, board: &mut SharedBoard, loca
         .show(ui, |ui| {
             ui.horizontal(|ui| {
                 column(ui, KIND_WIDTH, |ui| {
-                    ui.label(egui::RichText::new(&view.headers[0]).size(9.5));
+                    ui.label(egui::RichText::new(&view.headers[0]).size(10.5));
                 });
                 column(ui, NAME_WIDTH, |ui| {
-                    ui.label(egui::RichText::new(&view.headers[1]).size(9.5));
+                    ui.label(egui::RichText::new(&view.headers[1]).size(10.5));
                 });
                 column(ui, THICKNESS_WIDTH, |ui| {
-                    ui.label(egui::RichText::new(&view.headers[2]).size(9.5));
+                    ui.label(egui::RichText::new(&view.headers[2]).size(10.5));
                 });
             });
             for (index, row) in view.rows.iter_mut().enumerate() {
@@ -628,7 +628,7 @@ fn name_cell(
             }
             ui.label(
                 egui::RichText::new(style.role)
-                    .size(8.0)
+                    .size(10.5)
                     .color(ui.visuals().weak_text_color()),
             );
         },

@@ -102,7 +102,7 @@ impl Shell {
                 });
                 ui.label(
                     egui::RichText::new(self.localizer.tr("recognise-hint"))
-                        .size(9.0)
+                        .size(10.5)
                         .color(self.theme.text_tertiary()),
                 );
                 ui.add_space(8.0);
@@ -178,7 +178,7 @@ impl Shell {
                                 .map_or_else(String::new, |layer| layer.name.clone());
                             ui.label(
                                 egui::RichText::new(format!("{layer} · D{}", finding.code))
-                                    .size(10.0)
+                                    .size(10.5)
                                     .color(self.theme.text_secondary()),
                             );
                             ui.label(
@@ -193,18 +193,18 @@ impl Shell {
                                         crate::object_info::ShapeKeys::Named,
                                     ))
                                 ))
-                                .size(10.0)
+                                .size(10.5)
                                 .color(self.theme.text()),
                             );
                             ui.label(
                                 egui::RichText::new(format!("{:.0}%", finding.confidence * 100.0))
-                                    .size(9.5)
+                                    .size(10.5)
                                     .monospace()
                                     .color(self.theme.text_tertiary()),
                             );
                             ui.label(
                                 egui::RichText::new(format!("{}", finding.flashes))
-                                    .size(9.5)
+                                    .size(10.5)
                                     .monospace()
                                     .color(self.theme.text_tertiary()),
                             );
@@ -227,13 +227,13 @@ impl Shell {
                 self.localizer.tr("recognise-found"),
                 tallest * 100.0
             ))
-            .size(9.0)
+            .size(10.5)
             .color(self.theme.text_tertiary()),
         );
         if let Some(note) = &self.ui.recognition.note {
             ui.label(
                 egui::RichText::new(note)
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_secondary()),
             );
         }

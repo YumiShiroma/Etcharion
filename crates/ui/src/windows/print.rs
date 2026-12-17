@@ -191,7 +191,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("print-layers"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             if ui.button(self.localizer.tr("print-all")).clicked() {
@@ -220,7 +220,7 @@ impl Shell {
                         ] {
                             ui.label(
                                 egui::RichText::new(self.localizer.tr(key).to_uppercase())
-                                    .size(8.5)
+                                    .size(10.5)
                                     .color(self.theme.text_tertiary()),
                             );
                         }
@@ -233,9 +233,9 @@ impl Shell {
                             if ui.checkbox(&mut on, "").changed() {
                                 self.ui.print.selected[index] = on;
                             }
-                            ui.monospace(egui::RichText::new(format!("{}", index + 1)).size(9.5));
+                            ui.monospace(egui::RichText::new(format!("{}", index + 1)).size(10.5));
                             ui.label(
-                                egui::RichText::new(&self.board.layers[index].name).size(10.0),
+                                egui::RichText::new(&self.board.layers[index].name).size(10.5),
                             );
                             let colour = self.board.layers[index].colors.flash;
                             let (rect, _) = ui
@@ -264,7 +264,7 @@ impl Shell {
         });
         ui.label(
             egui::RichText::new(self.localizer.tr("print-placement"))
-                .size(10.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         ui.horizontal_wrapped(|ui| {
@@ -284,7 +284,7 @@ impl Shell {
     fn print_sheet(&mut self, ui: &mut egui::Ui) {
         ui.label(
             egui::RichText::new(self.localizer.tr("print-orientation"))
-                .size(10.0)
+                .size(10.5)
                 .color(self.theme.text_tertiary()),
         );
         ui.horizontal(|ui| {
@@ -302,7 +302,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr("print-scale"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
             ui.add(
@@ -316,7 +316,7 @@ impl Shell {
             }
             ui.label(
                 egui::RichText::new(self.localizer.tr("print-scale-hint"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
         });
@@ -454,7 +454,7 @@ impl Shell {
             } else {
                 "print-a4-portrait"
             }),
-            egui::FontId::monospace(10.0),
+            egui::FontId::monospace(10.5),
             self.theme.text_tertiary(),
         );
     }

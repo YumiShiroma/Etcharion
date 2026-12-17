@@ -94,13 +94,13 @@ fn footer(ui: &mut egui::Ui, view: &StackupView) {
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(view.outline_label.as_str())
-                .size(9.0)
+                .size(10.5)
                 .color(egui::Color32::from_gray(150)),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.label(
                 egui::RichText::new(view.total_label.as_str())
-                    .size(9.0)
+                    .size(10.5)
                     .color(egui::Color32::from_gray(150)),
             );
         });
@@ -187,7 +187,7 @@ fn paint_caption(
         egui::pos2(rect.left() + PAD, strip.top() - CAPTION_HEIGHT * 0.75),
         egui::Align2::LEFT_CENTER,
         format!("{} {per_mm:.0} pt/mm", view.view_labels.scale),
-        egui::FontId::proportional(8.5),
+        egui::FontId::proportional(10.5),
         FAINT,
     );
     let line = localizer.tr_args(
@@ -213,7 +213,7 @@ fn paint_caption(
         egui::pos2(rect.right() - PAD, strip.top() - CAPTION_HEIGHT * 0.75),
         egui::Align2::RIGHT_CENTER,
         line,
-        egui::FontId::proportional(8.5),
+        egui::FontId::proportional(10.5),
         FAINT,
     );
 }
@@ -304,7 +304,7 @@ fn paint_labels(
         right,
         egui::Align2::LEFT_CENTER,
         band.thickness.as_str(),
-        egui::FontId::monospace(9.0),
+        egui::FontId::monospace(10.5),
         TEXT,
     );
     // A short leader keeps the label tied to its band when the column had to
@@ -390,7 +390,7 @@ fn paint_ruler(
             egui::pos2(x - 6.0, y),
             egui::Align2::RIGHT_CENTER,
             label,
-            egui::FontId::monospace(8.0),
+            egui::FontId::monospace(10.5),
             FAINT,
         );
     }

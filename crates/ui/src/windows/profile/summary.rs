@@ -197,7 +197,7 @@ pub(super) fn columns_table(
         .show(ui, |ui| {
             ui.label(
                 egui::RichText::new(localizer.tr("dfm-table-parameter"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             );
             for option in &levels {
@@ -205,7 +205,7 @@ pub(super) fn columns_table(
                 // chip in the identity column, and says it takes the column.
                 let label = format!("{} \u{25BE}", super::level_label(localizer, option.id()));
                 let response = ui.add(
-                    egui::Button::new(egui::RichText::new(label).size(9.0).color(
+                    egui::Button::new(egui::RichText::new(label).size(10.5).color(
                         if *option == *level {
                             theme.text()
                         } else {
@@ -243,7 +243,7 @@ pub(super) fn columns_table(
                     [label, 12.0],
                     egui::Label::new(
                         egui::RichText::new(&name)
-                            .size(9.0)
+                            .size(10.5)
                             .color(theme.text_secondary()),
                     )
                     .truncate(),
@@ -254,7 +254,7 @@ pub(super) fn columns_table(
                         value.map_or_else(|| "—".to_owned(), |value| table_value(value, &row.unit));
                     ui.label(
                         egui::RichText::new(text)
-                            .size(9.0)
+                            .size(10.5)
                             .color(if *option == *level {
                                 theme.text()
                             } else {
@@ -339,14 +339,14 @@ pub(super) fn effect(
         );
         ui.label(
             egui::RichText::new(pill)
-                .size(9.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
     });
     ui.add(
         egui::Label::new(
             egui::RichText::new(localizer.tr("dfm-profile-checks-note"))
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         )
         .truncate(),
@@ -376,7 +376,7 @@ fn voltage_bar(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(localizer.tr("dfm-profile-voltage-group"))
-                        .size(8.5)
+                        .size(10.5)
                         .color(theme.text_tertiary()),
                 )
                 .truncate(),
@@ -393,7 +393,7 @@ fn voltage_bar(
                     };
                     ui.label(
                         egui::RichText::new(voltage)
-                            .size(8.5)
+                            .size(10.5)
                             .color(theme.text_secondary()),
                     )
                     .on_hover_text(localizer.tr("dfm-voltage"));
@@ -402,7 +402,7 @@ fn voltage_bar(
                             localizer,
                             profile.conductor_condition,
                         ))
-                        .size(8.5)
+                        .size(10.5)
                         .color(theme.text_secondary()),
                     )
                     .on_hover_text(format!(
@@ -424,7 +424,7 @@ fn voltage_editors(
     let mut voltage = profile.voltage_v;
     ui.label(
         egui::RichText::new(localizer.tr("dfm-voltage"))
-            .size(8.5)
+            .size(10.5)
             .color(ui.visuals().weak_text_color()),
     );
     if ui
@@ -551,7 +551,7 @@ fn group_header(
     let heading = name.add(
         egui::Label::new(
             egui::RichText::new(group_heading(localizer, profile, group).to_uppercase())
-                .size(9.0)
+                .size(10.5)
                 .strong()
                 .color(theme.text_secondary()),
         )
@@ -566,7 +566,7 @@ fn group_header(
         name.add(
             egui::Label::new(
                 egui::RichText::new(sub)
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -581,7 +581,7 @@ fn group_header(
     );
     count_ui.label(
         egui::RichText::new(count.to_string())
-            .size(9.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
     );
     ui.painter().hline(
@@ -755,7 +755,7 @@ fn row(
     name.add(
         egui::Label::new(
             egui::RichText::new(localizer.tr(field.label))
-                .size(10.0)
+                .size(10.5)
                 .color(colour),
         )
         .truncate(),
@@ -801,7 +801,7 @@ fn value(
     } else {
         theme.text()
     };
-    cell.label(egui::RichText::new(text).size(10.0).color(colour))
+    cell.label(egui::RichText::new(text).size(10.5).color(colour))
 }
 
 /// The drag field of one editable row.
@@ -935,7 +935,7 @@ fn group_note(ui: &mut egui::Ui, theme: Theme, text: String) {
     ui.add(
         egui::Label::new(
             egui::RichText::new(text)
-                .size(9.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         )
         .truncate(),

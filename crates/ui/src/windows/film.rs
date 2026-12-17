@@ -111,7 +111,7 @@ impl Shell {
                     spec.per_side_nm = None;
                     ui.label(
                         egui::RichText::new(self.localizer.tr("film-estimate"))
-                            .size(9.5)
+                            .size(10.5)
                             .color(self.theme.text_tertiary()),
                     );
                 } else {
@@ -211,7 +211,7 @@ impl Shell {
                     *growth as f64 / 1_000.0,
                     self.localizer.tr("film-per-side")
                 ))
-                .size(10.0)
+                .size(10.5)
                 .monospace()
                 .color(self.theme.text_secondary()),
             );

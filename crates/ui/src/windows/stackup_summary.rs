@@ -123,7 +123,7 @@ fn row(ui: &mut egui::Ui, theme: Theme, label: &str, value: &str) {
     ui.horizontal(|ui| {
         ui.label(
             egui::RichText::new(label)
-                .size(9.5)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -136,7 +136,7 @@ fn row(ui: &mut egui::Ui, theme: Theme, label: &str, value: &str) {
 fn transitions(ui: &mut egui::Ui, theme: Theme, summary: &SummaryView) {
     ui.label(
         egui::RichText::new(&summary.transitions)
-            .size(9.0)
+            .size(10.5)
             .strong()
             .color(theme.text_secondary()),
     );
@@ -146,7 +146,7 @@ fn transitions(ui: &mut egui::Ui, theme: Theme, summary: &SummaryView) {
     for span in &summary.spans {
         ui.label(
             egui::RichText::new(span)
-                .size(9.0)
+                .size(10.5)
                 .monospace()
                 .color(theme.text_secondary()),
         );
@@ -163,7 +163,7 @@ fn total(ui: &mut egui::Ui, theme: Theme, summary: &SummaryView) {
     );
     ui.label(
         egui::RichText::new(&summary.total)
-            .size(9.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
     );
 }

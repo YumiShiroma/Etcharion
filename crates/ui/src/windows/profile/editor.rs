@@ -307,7 +307,7 @@ fn heading(
         .add(
             egui::Label::new(
                 egui::RichText::new(localizer.tr(key).to_uppercase())
-                    .size(9.0)
+                    .size(10.5)
                     .strong()
                     .color(theme.text_secondary()),
             )
@@ -337,7 +337,7 @@ fn sub_heading(
     ui.add(
         egui::Label::new(
             egui::RichText::new(localizer.tr(key))
-                .size(9.0)
+                .size(10.5)
                 .strong()
                 .color(theme.text_tertiary()),
         )
@@ -358,7 +358,7 @@ fn name_row(
             egui::vec2(64.0, 20.0),
             egui::Label::new(
                 egui::RichText::new(localizer.tr("dfm-profile-name"))
-                    .size(10.0)
+                    .size(10.5)
                     .color(theme.text_secondary()),
             )
             .truncate(),
@@ -373,7 +373,7 @@ fn name_row(
                 localizer.tr("dfm-profile-id"),
                 form.draft.id
             ))
-            .size(9.0)
+            .size(10.5)
             .color(theme.text_tertiary()),
         )
         .truncate(),
@@ -410,7 +410,7 @@ fn import_row(
                             form.privacy,
                             localizer,
                         ))
-                        .size(10.0)
+                        .size(10.5)
                         .color(theme.text_secondary()),
                     )
                     .truncate(),
@@ -427,7 +427,7 @@ fn import_row(
         .checkbox(
             &mut paste,
             egui::RichText::new(localizer.tr("dfm-template-paste"))
-                .size(9.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
         )
         .changed()
@@ -448,7 +448,7 @@ fn picker_button(ui: &mut egui::Ui, label: String, theme: Theme, enabled: bool) 
     ui.add_enabled_ui(enabled, |ui| {
         crate::widgets::bordered_button(
             ui,
-            egui::Button::new(egui::RichText::new(label).size(10.0).color(if enabled {
+            egui::Button::new(egui::RichText::new(label).size(10.5).color(if enabled {
                 theme.text()
             } else {
                 theme.text_tertiary()
@@ -521,7 +521,7 @@ fn level_rows(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(hint.clone())
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -580,7 +580,7 @@ fn foil_rows(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(localizer.tr("dfm-profile-foil-any"))
-                        .size(9.5)
+                        .size(10.5)
                         .color(theme.text_tertiary()),
                 )
                 .truncate(),
@@ -598,7 +598,7 @@ fn foil_rows(
                         .join(" · ")
                         + " µm",
                 )
-                .size(9.0)
+                .size(10.5)
                 .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -629,7 +629,7 @@ fn fill_row(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(localizer.tr("dfm-profile-fill-hint"))
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -671,7 +671,7 @@ fn ipc_rows(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(localizer.tr(hint_key))
-                        .size(9.0)
+                        .size(10.5)
                         .color(theme.text_tertiary()),
                 )
                 .truncate(),
@@ -736,7 +736,7 @@ fn footer(
             if *form.confirm_delete {
                 ui.label(
                     egui::RichText::new(localizer.tr("dfm-profile-delete-confirm"))
-                        .size(9.0)
+                        .size(10.5)
                         .color(theme.danger()),
                 );
                 if ui.button(localizer.tr("action-delete")).clicked() {
@@ -761,7 +761,7 @@ fn footer(
         ui.add(
             egui::Label::new(
                 egui::RichText::new(text)
-                    .size(9.0)
+                    .size(10.5)
                     .color(theme.text_tertiary()),
             )
             .truncate(),
@@ -770,7 +770,7 @@ fn footer(
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(localizer.tr("dfm-profile-dirty"))
-                        .size(9.0)
+                        .size(10.5)
                         .color(theme.warn()),
                 )
                 .truncate(),
