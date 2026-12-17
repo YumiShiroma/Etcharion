@@ -63,8 +63,8 @@ const SEGMENT_ATTRIBUTES: [wgpu::VertexAttribute; 4] = [
     },
 ];
 
-/// The shape instance's five attributes, in buffer order.
-const SHAPE_ATTRIBUTES: [wgpu::VertexAttribute; 5] = [
+/// The shape instance's seven attributes, in buffer order.
+const SHAPE_ATTRIBUTES: [wgpu::VertexAttribute; 7] = [
     wgpu::VertexAttribute {
         format: wgpu::VertexFormat::Float32x2,
         offset: 0,
@@ -89,6 +89,16 @@ const SHAPE_ATTRIBUTES: [wgpu::VertexAttribute; 5] = [
         format: wgpu::VertexFormat::Float32x4,
         offset: 24,
         shader_location: 4,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32x2,
+        offset: 40,
+        shader_location: 5,
+    },
+    wgpu::VertexAttribute {
+        format: wgpu::VertexFormat::Float32,
+        offset: 48,
+        shader_location: 6,
     },
 ];
 
@@ -214,12 +224,17 @@ fn shader_module(device: &wgpu::Device, label: &str, source: &str) -> wgpu::Shad
     })
 }
 
-/// The three vertex buffers a scene needs.
+/// The vertex buffers a scene needs.
 pub(super) fn upload_scene(
     device: &wgpu::Device,
     queue: &wgpu::Queue,
     scene: &Scene,
-) -> (Option<wgpu::Buffer>, Option<wgpu::Buffer>, TriangleChunks) {
+) -> (
+    Option<wgpu::Buffer>,
+    Option<wgpu::Buffer>,
+    Option<wgpu::Buffer>,
+    TriangleChunks,
+) {
     let segment_buffer = upload(
         device,
         queue,
@@ -227,8 +242,19 @@ pub(super) fn upload_scene(
         bytemuck::cast_slice(&scene.segments),
     );
     let shape_buffer = upload(device, queue, "shapes", bytemuck::cast_slice(&scene.shapes));
+    let gated_shape_buffer = upload(
+        device,
+        queue,
+        "gated-shapes",
+        bytemuck::cast_slice(&scene.gated_shapes),
+    );
     let triangle_chunks = upload_triangle_chunks(device, queue, scene);
-    (segment_buffer, shape_buffer, triangle_chunks)
+    (
+        segment_buffer,
+        shape_buffer,
+        gated_shape_buffer,
+        triangle_chunks,
+    )
 }
 
 /// The vertex buffers a built board pass uploaded, kept apart from the pass.
@@ -241,6 +267,7 @@ pub(super) fn upload_scene(
 pub struct BoardBuffers {
     segments: Option<wgpu::Buffer>,
     shapes: Option<wgpu::Buffer>,
+    gated_shapes: Option<wgpu::Buffer>,
     triangles: TriangleChunks,
     layers: Vec<LayerRange>,
 }
@@ -251,6 +278,7 @@ impl BoardBuffers {
         Self {
             segments: gpu.segment_buffer.clone(),
             shapes: gpu.shape_buffer.clone(),
+            gated_shapes: gpu.gated_shape_buffer.clone(),
             triangles: gpu.triangle_chunks.clone(),
             layers: gpu.layers.clone(),
         }
@@ -303,6 +331,22 @@ impl BoardBuffers {
                 &self.triangles.gated,
                 &gated.fallback,
                 &scene.gated_triangles,
+            );
+        }
+        for gated in &range.gated_shapes {
+            write_instances(
+                queue,
+                &self.gated_shapes,
+                &gated.cut,
+                &scene.gated_shapes,
+                ShapeInstance::SIZE,
+            );
+            write_instances(
+                queue,
+                &self.gated_shapes,
+                &gated.fallback,
+                &scene.gated_shapes,
+                ShapeInstance::SIZE,
             );
         }
     }

@@ -10,12 +10,27 @@ use etcharion_model::{
     ApertureShape, Board, GraphicObject, Layer, LayerKind, Nm, ObjectKind, Point,
 };
 
-use crate::scene::{RegionVertex, push_polygon_triangles, push_region};
+use crate::scene::{
+    GatedShapeRange, LayerRange, RegionVertex, Scene, ShapeInstance, push_polygon_triangles,
+    push_region,
+};
 
 const NM_PER_MM: f32 = 1_000_000.0;
 
 fn mm(value: i64) -> f32 {
     value as f32 / NM_PER_MM
+}
+
+fn grow(bounds: &mut Option<[f32; 4]>, x: f32, y: f32) {
+    match bounds {
+        Some(current) => {
+            current[0] = current[0].min(x);
+            current[1] = current[1].min(y);
+            current[2] = current[2].max(x);
+            current[3] = current[3].max(y);
+        }
+        None => *bounds = Some([x, y, x, y]),
+    }
 }
 
 /// A hole with the millimetre box used to find it and the ring it cuts.
@@ -30,6 +45,8 @@ pub(crate) struct DrillHole {
     /// The boundary to subtract from a pad, built once when the hole is
     /// indexed: it does not depend on the pad that covers it.
     ring: Vec<Point>,
+    /// Centre and radius of a round hit, in millimetres; `None` for a slot.
+    circle: Option<([f32; 2], f32)>,
 }
 
 impl DrillHole {
@@ -43,6 +60,7 @@ impl DrillHole {
             min: [x - radius, y - radius],
             max: [x + radius, y + radius],
             ring: circle_ring(centre, diameter.get()),
+            circle: Some(([x, y], radius)),
         }
     }
 
@@ -58,6 +76,7 @@ impl DrillHole {
             min: [ax.min(bx) - radius, ay.min(by) - radius],
             max: [ax.max(bx) + radius, ay.max(by) + radius],
             ring: slot_ring(a, b, diameter.get()),
+            circle: None,
         }
     }
 
@@ -251,6 +270,248 @@ pub(crate) struct HoleQuery<'a> {
     indices: Vec<usize>,
     /// Those holes, in order.
     pub(crate) hits: Vec<&'a DrillHole>,
+}
+
+/// How a box pad with drills under it can be drawn.
+///
+/// A single round hole can be cut analytically by the shape shader, so a
+/// drilled pad stays one instanced quad instead of a full triangulated ring.
+/// Everything else keeps the triangle path.
+pub(crate) enum ShapeCut {
+    /// No drill lies fully inside the pad: draw the normal solid flash.
+    None,
+    /// One round hole (or a hole covering the pad) is cut in the shader.
+    Instanced {
+        /// Drill layer whose visibility decides whether the hole is shown.
+        gate: usize,
+        /// Hole centre in millimetres on the board and its radius; `None`
+        /// means the hole removes the flash outright.
+        hole: Option<([f32; 2], f32)>,
+    },
+    /// Several holes, a slot, or a shape the shader cannot draw.
+    Triangulate,
+}
+
+/// Classifies the drills under a box flash for the instanced hole path.
+pub(crate) fn planar_cut(shape: &ApertureShape, centre: Point, holes: &[&DrillHole]) -> ShapeCut {
+    let Some(rings) = shape.outline() else {
+        return ShapeCut::Triangulate;
+    };
+    if rings.len() != 1 {
+        return ShapeCut::Triangulate;
+    }
+    let absolute = rings[0]
+        .iter()
+        .map(|point| {
+            Point::new(
+                etcharion_model::Nm::new(centre.x.get() + point.x.get()),
+                etcharion_model::Nm::new(centre.y.get() + point.y.get()),
+            )
+        })
+        .collect::<Vec<_>>();
+    if let Some(hole) = holes.iter().find(|hole| hole_covers(hole, &absolute)) {
+        return ShapeCut::Instanced {
+            gate: hole.layer,
+            hole: None,
+        };
+    }
+    let mut unique: Vec<&DrillHole> = Vec::new();
+    for hole in holes.iter().copied() {
+        if !hole
+            .ring()
+            .iter()
+            .all(|point| point_in_ring(&absolute, *point))
+        {
+            continue;
+        }
+        // Two drill layers can report the same hit under one pad; it still
+        // cuts one hole.
+        if unique.iter().any(|other| other.ring() == hole.ring()) {
+            continue;
+        }
+        unique.push(hole);
+    }
+    match unique.as_slice() {
+        [] => ShapeCut::None,
+        [hole] => match hole.circle {
+            Some((centre, radius)) => ShapeCut::Instanced {
+                gate: hole.layer,
+                hole: Some((centre, radius)),
+            },
+            None => ShapeCut::Triangulate,
+        },
+        _ => ShapeCut::Triangulate,
+    }
+}
+
+/// What a cut-flash pass decided for one flash.
+pub(crate) enum FlashCut {
+    /// No hole was inside: draw the normal flash.
+    Keep,
+    /// The cut flash was recorded; do not draw the normal one.
+    Handled,
+    /// The hole needs the triangulated path.
+    Triangulate,
+}
+
+/// One instanced pad waiting to be grouped into the gated shape buffer.
+pub(crate) struct GatedShapeJob {
+    /// Drill layer whose visibility chooses between cut and fallback.
+    gate: usize,
+    /// Instanced pad with its hole, or `None` when the hole covers it whole.
+    cut: Option<ShapeInstance>,
+    /// Solid pad shown while the drill layer is hidden.
+    fallback: ShapeInstance,
+}
+
+/// Builds the rounded-box instance of a flash, or `None` for a shape the shader
+/// cannot draw.
+pub(crate) fn flash_shape_instance(
+    centre: Point,
+    shape: &ApertureShape,
+    colour: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+) -> Option<ShapeInstance> {
+    let x = mm(centre.x.get());
+    let y = mm(centre.y.get());
+
+    let (half, radius, rotation) = match shape {
+        ApertureShape::Circle { diameter } => {
+            let r = mm(diameter.get()) * 0.5;
+            ([r, r], r, 0.0)
+        }
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            ..
+        } => (
+            [mm(width.get()) * 0.5, mm(height.get()) * 0.5],
+            0.0,
+            rotation.to_radians() as f32,
+        ),
+        ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        } => {
+            let half = [mm(width.get()) * 0.5, mm(height.get()) * 0.5];
+            (half, half[0].min(half[1]), rotation.to_radians() as f32)
+        }
+        ApertureShape::RoundedRectangle {
+            width,
+            height,
+            radius,
+            rotation,
+        } => (
+            [mm(width.get()) * 0.5, mm(height.get()) * 0.5],
+            mm(radius.get()),
+            rotation.to_radians() as f32,
+        ),
+        // Everything else is triangulated by the caller.
+        ApertureShape::Polygon { .. }
+        | ApertureShape::Outline { .. }
+        | ApertureShape::Macro { .. }
+        | ApertureShape::Donut { .. }
+        | ApertureShape::Thermal { .. }
+        | ApertureShape::DPack { .. }
+        | ApertureShape::HomePlate { .. }
+        | ApertureShape::Unsupported => return None,
+    };
+
+    // The shader turns the box, so the bounds must turn with it: a 10×2 pad
+    // rotated by 90° reaches 1 mm in x and 5 mm in y, not 5 and 1. The outer
+    // rectangle of the rounded box has the same half extents as the box.
+    let cos = rotation.cos().abs();
+    let sin = rotation.sin().abs();
+    let extent = [half[0] * cos + half[1] * sin, half[0] * sin + half[1] * cos];
+    grow(bounds, x - extent[0], y - extent[1]);
+    grow(bounds, x + extent[0], y + extent[1]);
+    Some(ShapeInstance {
+        centre: [x, y],
+        half,
+        radius,
+        rotation,
+        colour,
+        hole_centre: [0.0; 2],
+        hole_radius: 0.0,
+        _pad: 0.0,
+    })
+}
+
+/// Turns a box flash with one round drill into a shape-shader hole.
+pub(crate) fn cut_flash_shape(
+    shape: &ApertureShape,
+    point: Point,
+    colour: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+    holes: &[&DrillHole],
+    jobs: &mut Vec<GatedShapeJob>,
+) -> FlashCut {
+    match planar_cut(shape, point, holes) {
+        ShapeCut::None => FlashCut::Keep,
+        ShapeCut::Triangulate => FlashCut::Triangulate,
+        ShapeCut::Instanced { gate, hole } => {
+            let Some(fallback) = flash_shape_instance(point, shape, colour, bounds) else {
+                return FlashCut::Keep;
+            };
+            let cut = hole.map(|(centre, radius)| {
+                let dx = centre[0] - mm(point.x.get());
+                let dy = centre[1] - mm(point.y.get());
+                let (sin, cos) = fallback.rotation.sin_cos();
+                let mut cut = fallback;
+                cut.hole_centre = [dx * cos + dy * sin, -dx * sin + dy * cos];
+                cut.hole_radius = radius;
+                cut
+            });
+            jobs.push(GatedShapeJob {
+                gate,
+                cut,
+                fallback,
+            });
+            FlashCut::Handled
+        }
+    }
+}
+
+/// Groups the instanced cut pads of a layer by drill layer and appends them to
+/// the gated shape buffer, so each drill layer costs two draw calls rather than
+/// one per pad.
+pub(crate) fn flush_gated_shapes(
+    scene: &mut Scene,
+    range: &mut LayerRange,
+    mut jobs: Vec<GatedShapeJob>,
+) {
+    if jobs.is_empty() {
+        return;
+    }
+    jobs.sort_by_key(|job| job.gate);
+    let mut first = 0;
+    while first < jobs.len() {
+        let gate = jobs[first].gate;
+        let mut end = first + 1;
+        while end < jobs.len() && jobs[end].gate == gate {
+            end += 1;
+        }
+        let cut_start = scene.gated_shapes.len() as u32;
+        for job in &jobs[first..end] {
+            if let Some(cut) = job.cut {
+                scene.gated_shapes.push(cut);
+            }
+        }
+        let cut_end = scene.gated_shapes.len() as u32;
+        let fallback_start = scene.gated_shapes.len() as u32;
+        for job in &jobs[first..end] {
+            scene.gated_shapes.push(job.fallback);
+        }
+        let fallback_end = scene.gated_shapes.len() as u32;
+        range.gated_shapes.push(GatedShapeRange {
+            gate,
+            cut: cut_start..cut_end,
+            fallback: fallback_start..fallback_end,
+        });
+        first = end;
+    }
 }
 
 /// Triangulates a pad with the drill holes inside it.

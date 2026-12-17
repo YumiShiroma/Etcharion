@@ -15,7 +15,10 @@ use std::ops::Range;
 
 use etcharion_model::{ApertureShape, Board, Layer, LayerKind, LayerSide, ObjectKind, Point};
 
-use crate::holes::{HoleIndex, HoleQuery, push_cut_flash};
+use crate::holes::{
+    FlashCut, GatedShapeJob, HoleIndex, HoleQuery, cut_flash_shape, flash_shape_instance,
+    flush_gated_shapes, push_cut_flash,
+};
 
 /// Nanometres in one millimetre, as a float for geometry maths.
 const NM_PER_MM: f32 = 1_000_000.0;
@@ -56,7 +59,8 @@ pub struct OverlayLine {
     pub colour: [f32; 4],
 }
 
-/// One rounded-box instance, used for every flash shape.
+/// One rounded-box instance, used for every flash shape, with an optional
+/// round hole cut by the shader.
 #[derive(Clone, Copy, Debug, bytemuck::Pod, bytemuck::Zeroable)]
 #[repr(C)]
 pub struct ShapeInstance {
@@ -70,6 +74,12 @@ pub struct ShapeInstance {
     pub rotation: f32,
     /// Linear colour.
     pub colour: [f32; 4],
+    /// Hole centre in the shape's local frame, in millimetres.
+    pub hole_centre: [f32; 2],
+    /// Hole radius in millimetres; zero means solid.
+    pub hole_radius: f32,
+    /// Keeps the instance a whole number of eight-byte units.
+    pub _pad: f32,
 }
 
 impl ShapeInstance {
@@ -106,6 +116,18 @@ pub struct GatedRange {
     pub fallback: Range<u32>,
 }
 
+/// A cut pad drawn as an instanced shape, and the solid copy shown when the
+/// drill layer is hidden.
+#[derive(Clone, Debug, Default)]
+pub struct GatedShapeRange {
+    /// The drill layer that produced the hole.
+    pub gate: usize,
+    /// Instances in the gated shape buffer drawn while the drill is visible.
+    pub cut: Range<u32>,
+    /// Instances drawn while the drill is hidden.
+    pub fallback: Range<u32>,
+}
+
 /// Draw ranges of one layer.
 #[derive(Clone, Debug, Default)]
 pub struct LayerRange {
@@ -125,6 +147,8 @@ pub struct LayerRange {
     pub flash_triangles: Range<u32>,
     /// Pads whose hole follows a drill layer's visibility.
     pub gated: Vec<GatedRange>,
+    /// Instanced pads whose hole follows a drill layer's visibility.
+    pub gated_shapes: Vec<GatedShapeRange>,
     /// World bounds of this layer alone in millimetres, `[0.0; 4]` when empty.
     pub bounds: [f32; 4],
 }
@@ -142,6 +166,9 @@ pub struct Scene {
     pub flash_triangles: Vec<RegionVertex>,
     /// Cut pads and their solid fallbacks, chosen by drill visibility.
     pub gated_triangles: Vec<RegionVertex>,
+    /// Instanced cut pads and their solid fallbacks, chosen by drill
+    /// visibility.
+    pub gated_shapes: Vec<ShapeInstance>,
     /// One entry per layer, in draw order.
     pub layers: Vec<LayerRange>,
     /// Clear-polarity objects that are parsed but not composited yet.
@@ -309,6 +336,13 @@ impl Scene {
                 }
             }
         }
+        for gated in &range.gated_shapes {
+            for range in [&gated.cut, &gated.fallback] {
+                for shape in &mut self.gated_shapes[range.start as usize..range.end as usize] {
+                    shape.colour = flash;
+                }
+            }
+        }
     }
 
     /// Builds the scene from a board.
@@ -358,9 +392,11 @@ impl Scene {
                 triangles: 0..0,
                 flash_triangles: scene.flash_triangles.len() as u32..0,
                 gated: Vec::new(),
+                gated_shapes: Vec::new(),
                 bounds: [0.0; 4],
             };
 
+            let mut gated_shape_jobs: Vec<GatedShapeJob> = Vec::new();
             for object in &layer.objects {
                 if hidden_codes.is_some_and(|codes| codes.contains(&object.aperture)) {
                     continue;
@@ -376,8 +412,10 @@ impl Scene {
                     draw,
                     &mut layer_bounds,
                     &mut jobs,
+                    &mut gated_shape_jobs,
                 );
             }
+            flush_gated_shapes(&mut scene, &mut range, gated_shape_jobs);
 
             if let Some([min_x, min_y, max_x, max_y]) = layer_bounds {
                 range.bounds = [min_x, min_y, max_x, max_y];
@@ -407,6 +445,7 @@ impl Scene {
             + self.triangles.len()
             + self.flash_triangles.len()
             + self.gated_triangles.len()
+            + self.gated_shapes.len()
     }
 
     /// World bounds of the visible layers, in millimetres.
@@ -449,6 +488,7 @@ fn push_object<'h>(
     draw: [f32; 4],
     bounds: &mut Option<[f32; 4]>,
     jobs: &mut Vec<RegionJob>,
+    gated_shape_jobs: &mut Vec<GatedShapeJob>,
 ) {
     if object.clear {
         scene.skipped_clear += 1;
@@ -472,7 +512,16 @@ fn push_object<'h>(
         }
         ObjectKind::Flash => {
             push_flash_object(
-                scene, range, layer, object, points[0], holes, hole_query, flash, bounds,
+                scene,
+                range,
+                layer,
+                object,
+                points[0],
+                holes,
+                hole_query,
+                flash,
+                bounds,
+                gated_shape_jobs,
             );
         }
         ObjectKind::Region => {
@@ -497,6 +546,39 @@ fn push_object<'h>(
     }
 }
 
+/// Cuts the drills out of a flash as triangles and records the solid fallback.
+fn push_triangle_cut(
+    scene: &mut Scene,
+    range: &mut LayerRange,
+    point: Point,
+    shape: &ApertureShape,
+    colour: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+    hits: &[&crate::holes::DrillHole],
+) -> bool {
+    let cut_start = scene.gated_triangles.len() as u32;
+    if !push_cut_flash(
+        &mut scene.gated_triangles,
+        point,
+        shape,
+        colour,
+        bounds,
+        hits,
+    ) {
+        return false;
+    }
+    let cut_end = scene.gated_triangles.len() as u32;
+    let fallback_start = scene.gated_triangles.len() as u32;
+    push_outline_flash(&mut scene.gated_triangles, point, shape, colour, bounds);
+    let fallback_end = scene.gated_triangles.len() as u32;
+    range.gated.push(GatedRange {
+        gate: hits[0].layer,
+        cut: cut_start..cut_end,
+        fallback: fallback_start..fallback_end,
+    });
+    true
+}
+
 /// Top copper and top mask draw after the drill pass, so their flashes must be
 /// cut; everything else is covered by the disc.
 fn is_cut_layer(layer: &Layer) -> bool {
@@ -518,6 +600,7 @@ fn push_flash_object<'h>(
     query: &mut HoleQuery<'h>,
     colour: [f32; 4],
     bounds: &mut Option<[f32; 4]>,
+    gated_shape_jobs: &mut Vec<GatedShapeJob>,
 ) {
     let Some(shape) = layer
         .apertures
@@ -533,25 +616,19 @@ fn push_flash_object<'h>(
     if is_cut_layer(layer) {
         holes.query_object(layer, object, query);
         if !query.hits.is_empty() {
-            let cut_start = scene.gated_triangles.len() as u32;
-            if push_cut_flash(
-                &mut scene.gated_triangles,
-                point,
-                shape,
-                colour,
-                bounds,
-                &query.hits,
-            ) {
-                let cut_end = scene.gated_triangles.len() as u32;
-                let fallback_start = scene.gated_triangles.len() as u32;
-                push_outline_flash(&mut scene.gated_triangles, point, shape, colour, bounds);
-                let fallback_end = scene.gated_triangles.len() as u32;
-                range.gated.push(GatedRange {
-                    gate: query.hits[0].layer,
-                    cut: cut_start..cut_end,
-                    fallback: fallback_start..fallback_end,
-                });
-                return;
+            let cut = if is_box(shape) {
+                cut_flash_shape(shape, point, colour, bounds, &query.hits, gated_shape_jobs)
+            } else {
+                FlashCut::Triangulate
+            };
+            match cut {
+                FlashCut::Keep => {}
+                FlashCut::Handled => return,
+                FlashCut::Triangulate => {
+                    if push_triangle_cut(scene, range, point, shape, colour, bounds, &query.hits) {
+                        return;
+                    }
+                }
             }
         }
     }
@@ -651,68 +728,9 @@ fn push_flash(
     colour: [f32; 4],
     bounds: &mut Option<[f32; 4]>,
 ) {
-    let x = mm(centre.x.get());
-    let y = mm(centre.y.get());
-
-    let (half, radius, rotation) = match shape {
-        ApertureShape::Circle { diameter } => {
-            let r = mm(diameter.get()) * 0.5;
-            ([r, r], r, 0.0)
-        }
-        ApertureShape::Rectangle {
-            width,
-            height,
-            rotation,
-            ..
-        } => (
-            [mm(width.get()) * 0.5, mm(height.get()) * 0.5],
-            0.0,
-            rotation.to_radians() as f32,
-        ),
-        ApertureShape::Obround {
-            width,
-            height,
-            rotation,
-        } => {
-            let half = [mm(width.get()) * 0.5, mm(height.get()) * 0.5];
-            (half, half[0].min(half[1]), rotation.to_radians() as f32)
-        }
-        ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            rotation,
-        } => (
-            [mm(width.get()) * 0.5, mm(height.get()) * 0.5],
-            mm(radius.get()),
-            rotation.to_radians() as f32,
-        ),
-        // Everything else is triangulated by the caller.
-        ApertureShape::Polygon { .. }
-        | ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => return,
-    };
-
-    // The shader turns the box, so the bounds must turn with it: a 10×2 pad
-    // rotated by 90° reaches 1 mm in x and 5 mm in y, not 5 and 1. The outer
-    // rectangle of the rounded box has the same half extents as the box.
-    let cos = rotation.cos().abs();
-    let sin = rotation.sin().abs();
-    let extent = [half[0] * cos + half[1] * sin, half[0] * sin + half[1] * cos];
-    grow(bounds, x - extent[0], y - extent[1]);
-    grow(bounds, x + extent[0], y + extent[1]);
-    out.push(ShapeInstance {
-        centre: [x, y],
-        half,
-        radius,
-        rotation,
-        colour,
-    });
+    if let Some(instance) = flash_shape_instance(centre, shape, colour, bounds) {
+        out.push(instance);
+    }
 }
 
 pub(crate) fn push_polygon_triangles(

@@ -12,7 +12,7 @@ use etcharion_model::LayerKind;
 
 use crate::grid::{CursorMark, GridSpec};
 use crate::regions::RegionChunk;
-use crate::scene::{GatedRange, LayerRange, Scene};
+use crate::scene::{GatedRange, GatedShapeRange, LayerRange, Scene};
 use buffers::{PipelineSet, ShaderModules, TriangleChunks, build_pipeline_set, upload_scene};
 
 pub use buffers::BoardBuffers;
@@ -159,6 +159,8 @@ pub struct BoardGpu {
     camera_buffer: wgpu::Buffer,
     segment_buffer: Option<wgpu::Buffer>,
     shape_buffer: Option<wgpu::Buffer>,
+    /// Instanced cut pads and their solid fallbacks.
+    gated_shape_buffer: Option<wgpu::Buffer>,
     /// Region, outline-flash and gated vertices, each split into chunks.
     triangle_chunks: TriangleChunks,
     overlay_buffer: Option<wgpu::Buffer>,
@@ -205,7 +207,8 @@ impl BoardGpu {
         });
         let modules = ShaderModules::new(device);
         let pipelines = vec![build_pipeline_set(device, &layout, &modules, format, 1)];
-        let (segment_buffer, shape_buffer, triangle_chunks) = upload_scene(device, queue, scene);
+        let (segment_buffer, shape_buffer, gated_shape_buffer, triangle_chunks) =
+            upload_scene(device, queue, scene);
         Self {
             pipelines,
             layout,
@@ -214,6 +217,7 @@ impl BoardGpu {
             camera_buffer,
             segment_buffer,
             shape_buffer,
+            gated_shape_buffer,
             triangle_chunks,
             overlay_buffer: None,
             overlay_count: 0,
@@ -235,7 +239,15 @@ impl BoardGpu {
                 .iter()
                 .zip(default_visibility(&scene.layers))
                 .filter(|(_, on)| *on)
-                .map(|(layer, _)| layer.segments.len() + layer.shapes.len())
+                .map(|(layer, _)| {
+                    layer.segments.len()
+                        + layer.shapes.len()
+                        + layer
+                            .gated_shapes
+                            .iter()
+                            .map(|gated| gated.cut.len())
+                            .sum::<usize>()
+                })
                 .sum(),
             scene_instances: scene.primitive_count(),
             skipped_clear: scene.skipped_clear,
@@ -410,6 +422,21 @@ impl BoardGpu {
                 pass.set_pipeline(&pipelines.shapes);
                 pass.set_vertex_buffer(0, buffer.slice(..));
                 pass.draw(0..4, layer.shapes.clone());
+            }
+            if let Some(buffer) = self.gated_shape_buffer.as_ref() {
+                let mut bound = false;
+                for gated in &layer.gated_shapes {
+                    let range = gated_shape_range(gated, visible).clone();
+                    if range.is_empty() {
+                        continue;
+                    }
+                    if !bound {
+                        pass.set_pipeline(&pipelines.shapes);
+                        pass.set_vertex_buffer(0, buffer.slice(..));
+                        bound = true;
+                    }
+                    pass.draw(0..4, range);
+                }
             }
         }
 
@@ -602,6 +629,14 @@ pub const CLEAR: wgpu::Color = wgpu::Color {
 };
 
 fn gated_range<'a>(gated: &'a GatedRange, visible: &[bool]) -> &'a std::ops::Range<u32> {
+    if visible.get(gated.gate).copied().unwrap_or(true) {
+        &gated.cut
+    } else {
+        &gated.fallback
+    }
+}
+
+fn gated_shape_range<'a>(gated: &'a GatedShapeRange, visible: &[bool]) -> &'a std::ops::Range<u32> {
     if visible.get(gated.gate).copied().unwrap_or(true) {
         &gated.cut
     } else {

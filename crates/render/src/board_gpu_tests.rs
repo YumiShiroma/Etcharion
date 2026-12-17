@@ -86,6 +86,18 @@ fn a_cut_pad_follows_the_drill_visibility() {
 }
 
 #[test]
+fn a_gated_shape_follows_the_drill_visibility() {
+    use crate::scene::GatedShapeRange;
+    let gated = GatedShapeRange {
+        gate: 1,
+        cut: 0..2,
+        fallback: 2..4,
+    };
+    assert_eq!(super::gated_shape_range(&gated, &[true, true]), &(0..2));
+    assert_eq!(super::gated_shape_range(&gated, &[true, false]), &(2..4));
+}
+
+#[test]
 fn documentation_is_not_drawn_by_default() {
     let layers = [
         LayerRange {

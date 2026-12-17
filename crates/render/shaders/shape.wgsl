@@ -14,6 +14,8 @@ struct Instance {
     @location(2) radius: f32,
     @location(3) rotation: f32,
     @location(4) colour: vec4<f32>,
+    @location(5) hole_centre: vec2<f32>,
+    @location(6) hole_radius: f32,
 };
 
 struct VertexOut {
@@ -22,6 +24,8 @@ struct VertexOut {
     @location(1) half: vec2<f32>,
     @location(2) radius: f32,
     @location(3) colour: vec4<f32>,
+    @location(4) hole_centre: vec2<f32>,
+    @location(5) hole_radius: f32,
 };
 
 fn to_clip(p: vec2<f32>) -> vec4<f32> {
@@ -54,6 +58,8 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> VertexOut {
     out.half = instance.half;
     out.radius = instance.radius;
     out.colour = instance.colour;
+    out.hole_centre = instance.hole_centre;
+    out.hole_radius = instance.hole_radius;
     return out;
 }
 
@@ -69,5 +75,14 @@ fn fs_main(in: VertexOut) -> @location(0) vec4<f32> {
     if (alpha <= 0.002) {
         discard;
     }
-    return vec4(in.colour.rgb, in.colour.a * alpha);
+    var hole_alpha = 1.0;
+    if (in.hole_radius > 0.0) {
+        let dh = length(in.local - in.hole_centre) - in.hole_radius;
+        hole_alpha = smoothstep(-aa, aa, dh);
+    }
+    let coverage = alpha * hole_alpha;
+    if (coverage <= 0.002) {
+        discard;
+    }
+    return vec4(in.colour.rgb, in.colour.a * coverage);
 }

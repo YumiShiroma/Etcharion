@@ -507,18 +507,26 @@ fn a_drilled_pad_becomes_a_ring() {
         .expect("copper range");
     assert!(
         copper.shapes.is_empty(),
-        "a drilled pad is triangulated, not instanced"
+        "a drilled pad is kept out of the solid instance range"
     );
-    assert_eq!(copper.gated.len(), 1);
-    let gated = &copper.gated[0];
+    assert!(
+        copper.gated.is_empty(),
+        "a round hole is cut by the shape shader, not triangulated"
+    );
+    assert!(scene.gated_triangles.is_empty());
+    assert_eq!(copper.gated_shapes.len(), 1);
+    let gated = &copper.gated_shapes[0];
     assert_eq!(gated.gate, 1);
-    let triangles = &scene.gated_triangles[gated.cut.start as usize..gated.cut.end as usize];
-    assert!(!triangles.is_empty());
-    let has_hole_vertex = triangles.iter().any(|vertex| {
-        let radius = vertex.position[0].hypot(vertex.position[1]);
-        (radius - 0.4).abs() < 0.02
-    });
-    assert!(has_hole_vertex, "the drill boundary must be in the pad");
+    let cut = &scene.gated_shapes[gated.cut.start as usize..gated.cut.end as usize];
+    assert_eq!(cut.len(), 1);
+    assert_eq!(cut[0].hole_centre, [0.0, 0.0]);
+    assert!((cut[0].hole_radius - 0.4).abs() < 1e-5);
+    let fallback = &scene.gated_shapes[gated.fallback.start as usize..gated.fallback.end as usize];
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(
+        fallback[0].hole_radius, 0.0,
+        "the hidden-drill pad is solid"
+    );
     let drill = scene
         .layers
         .iter()
@@ -616,9 +624,17 @@ fn an_npth_opening_disappears_under_the_hole() {
         .find(|layer| layer.kind == LayerKind::SolderMask)
         .expect("mask range");
     assert!(mask.shapes.is_empty());
-    assert_eq!(mask.gated.len(), 1);
-    assert!(mask.gated[0].cut.is_empty(), "the opening is the hole");
-    assert!(!mask.gated[0].fallback.is_empty());
+    assert!(mask.gated.is_empty());
+    assert_eq!(mask.gated_shapes.len(), 1);
+    assert!(
+        mask.gated_shapes[0].cut.is_empty(),
+        "the opening is the hole"
+    );
+    assert_eq!(mask.gated_shapes[0].fallback.len(), 1);
+    let fallback = &scene.gated_shapes
+        [mask.gated_shapes[0].fallback.start as usize..mask.gated_shapes[0].fallback.end as usize];
+    assert_eq!(fallback.len(), 1);
+    assert_eq!(fallback[0].hole_radius, 0.0);
     let drill = scene
         .layers
         .iter()
@@ -932,3 +948,7 @@ fn a_layer_bound_includes_its_regions_beside_its_strokes() {
         Some([10.0, 20.0, 15.0, 25.0])
     );
 }
+
+#[cfg(test)]
+#[path = "scene_cut_tests.rs"]
+mod cut_tests;

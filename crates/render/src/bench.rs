@@ -200,24 +200,38 @@ pub fn run_bench(board: &Board, options: BenchOptions) -> Result<BenchReport, Re
         objects: board.object_count(),
         // One meaning for the number: every primitive the frame draws, whether
         // it is a capsule, a flash or a triangle of a pour.
-        drawn_instances: scene
-            .layers
-            .iter()
-            .zip(&visible)
-            .filter(|(_, on)| **on)
-            .map(|(layer, _)| layer.segments.len() + layer.shapes.len() + layer.triangles.len() / 3)
-            .sum(),
+        drawn_instances: drawn_instances(&scene, &visible),
         size: (width, height),
         frames: options.frames,
         median: frame_median,
         record: median(&mut records),
         wait: median(&mut waits),
         segments: scene.segments.len(),
-        shapes: scene.shapes.len(),
+        shapes: scene.shapes.len() + scene.gated_shapes.len(),
         triangles: scene.triangles.len()
             + scene.flash_triangles.len()
             + scene.gated_triangles.len(),
     })
+}
+
+/// Instances a default view draws, counting the cut copies of drilled pads.
+fn drawn_instances(scene: &Scene, visible: &[bool]) -> usize {
+    scene
+        .layers
+        .iter()
+        .zip(visible)
+        .filter(|(_, on)| **on)
+        .map(|(layer, _)| {
+            layer.segments.len()
+                + layer.shapes.len()
+                + layer
+                    .gated_shapes
+                    .iter()
+                    .map(|gated| gated.cut.len())
+                    .sum::<usize>()
+                + layer.triangles.len() / 3
+        })
+        .sum()
 }
 
 /// Median of the samples, or zero when there are none.
