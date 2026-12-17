@@ -26,7 +26,7 @@ impl Shell {
         )
         .open(&mut open)
         .show(ctx, |ui| {
-            bound_content(ui, target);
+            let content = bound_content(ui, target);
             ui.horizontal(|ui| {
                 ui.label(self.localizer.tr("panel-workspace-name"));
                 ui.add(egui::TextEdit::singleline(&mut self.workspace_name).desired_width(180.0));
@@ -58,7 +58,14 @@ impl Shell {
             ui.separator();
 
             if self.workspaces.workspaces.is_empty() {
-                ui.weak(self.localizer.tr("workspace-empty"));
+                crate::ui_kit::empty_state(
+                    ui,
+                    self.theme,
+                    &self.localizer.tr("workspace-empty"),
+                    &self.localizer.tr("workspace-empty-body"),
+                    (content - 48.0).max(140.0),
+                    None,
+                );
                 return;
             }
 

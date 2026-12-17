@@ -105,6 +105,7 @@ mod text_outline;
 mod theme;
 mod tool_strip;
 mod trim;
+mod ui_kit;
 mod unsaved;
 mod view;
 mod view_labels;

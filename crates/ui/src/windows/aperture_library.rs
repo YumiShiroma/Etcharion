@@ -221,12 +221,9 @@ impl Shell {
         visible: &[usize],
     ) {
         if visible.is_empty() {
-            ui.add_space(12.0);
-            ui.label(
-                egui::RichText::new(self.localizer.tr("aperture-library-empty"))
-                    .size(11.0)
-                    .color(self.theme.text_tertiary()),
-            );
+            let title = self.localizer.tr("aperture-library-empty");
+            let body = self.localizer.tr("aperture-library-empty-body");
+            crate::ui_kit::empty_state(ui, self.theme, &title, &body, height, None);
             return;
         }
         let mut chosen = None;
@@ -484,7 +481,7 @@ pub(crate) fn shape_summary(
 
 #[cfg(test)]
 mod tests {
-    use super::view::{FirstUse, detail_content, empty_label, preview_rings};
+    use super::view::{FirstUse, detail_content, preview_rings};
     use super::*;
     use etcharion_model::{ApertureShape, Deg, LibraryItem, Nm, ObjectKind, Point};
 
@@ -618,7 +615,7 @@ mod tests {
             "{lines:?}"
         );
         assert!(detail_content(&en, None).is_none(), "no selection, no card");
-        assert!(!empty_label(&en).is_empty());
+        assert!(!en.tr("aperture-library-no-selection").is_empty());
     }
 
     #[test]
@@ -634,6 +631,9 @@ mod tests {
                 "aperture-library-layers",
                 "aperture-library-first-used",
                 "aperture-library-no-selection",
+                "aperture-library-no-selection-body",
+                "aperture-library-empty",
+                "aperture-library-empty-body",
             ] {
                 assert_ne!(localizer.tr(key), key, "{locale} misses {key}");
             }

@@ -169,7 +169,9 @@ impl Shell {
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 if self.board.components.is_empty() {
-                    ui.weak(self.localizer.tr("panel-no-components"));
+                    let title = self.localizer.tr("panel-no-components");
+                    let body = self.localizer.tr("parts-empty-placed-body");
+                    crate::ui_kit::empty_state(ui, self.theme, &title, &body, 104.0, None);
                 } else {
                     // A list of every placed part is built as its visible band
                     // and two spacers, like the dock's tables: a 10 000-part
@@ -207,7 +209,16 @@ impl Shell {
                     .map(|item| (item.id.clone(), item.name.clone()))
                     .collect::<Vec<_>>();
                 if items.is_empty() {
-                    ui.weak(self.localizer.tr("panel-empty-library"));
+                    let title = self.localizer.tr("panel-empty-library");
+                    let body = self.localizer.tr("parts-library-empty-body");
+                    crate::ui_kit::empty_state(
+                        ui,
+                        self.theme,
+                        &title,
+                        &body,
+                        (height - 190.0).max(96.0),
+                        None,
+                    );
                     return;
                 }
                 if let Some(id) =

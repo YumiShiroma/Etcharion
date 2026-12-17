@@ -532,31 +532,35 @@ impl Shell {
         );
         ui.separator();
         let entries = self.ui.frame_book.frames.clone();
-        if entries.is_empty() {
-            ui.label(
-                egui::RichText::new(self.localizer.tr("frame-library-empty"))
-                    .size(11.0)
-                    .color(self.theme.text_tertiary()),
-            );
-        }
         let rows_height = if self.ui.frames.rectangle_form {
             160.0
         } else {
             270.0
         };
-        egui::ScrollArea::vertical()
-            .id_salt("frame-library-rows")
-            .max_height(rows_height)
-            .auto_shrink([false, false])
-            .show(ui, |ui| {
-                for entry in &entries {
-                    let row = FrameRow::of(entry, chosen, &self.ui.frames.broken);
-                    if let Some(chosen) = self.frame_library_row(ui, entry, &row) {
-                        *out.action = Some(chosen);
+        if entries.is_empty() {
+            let title = self.localizer.tr("frame-library-empty");
+            let body = self.localizer.tr("frame-library-empty-body");
+            let height = if self.ui.frames.rectangle_form {
+                150.0
+            } else {
+                (ui.available_height() - 64.0).max(160.0)
+            };
+            crate::ui_kit::empty_state(ui, self.theme, &title, &body, height, None);
+        } else {
+            egui::ScrollArea::vertical()
+                .id_salt("frame-library-rows")
+                .max_height(rows_height)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    for entry in &entries {
+                        let row = FrameRow::of(entry, chosen, &self.ui.frames.broken);
+                        if let Some(chosen) = self.frame_library_row(ui, entry, &row) {
+                            *out.action = Some(chosen);
+                        }
+                        ui.separator();
                     }
-                    ui.separator();
-                }
-            });
+                });
+        }
         if self.ui.frames.rectangle_form {
             let (add, cancel) = self.rectangle_form_card(ui);
             *out.add_rectangle |= add;

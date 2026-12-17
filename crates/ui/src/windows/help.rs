@@ -235,8 +235,22 @@ impl Shell {
             ui.add_space(6.0);
             let matches = self.help_matches();
             if matches.is_empty() {
-                let text = self.ui.help.localizer(&self.localizer).tr("help-no-match");
-                ui.weak(text);
+                let guide = self.ui.help.localizer(&self.localizer);
+                let title = guide.tr("help-no-match");
+                let body = guide.tr("help-no-match-body");
+                let action = guide.tr("help-clear-search");
+                let height = ui.available_height().max(140.0);
+                let cleared = crate::ui_kit::empty_state(
+                    ui,
+                    self.theme,
+                    &title,
+                    &body,
+                    height,
+                    Some(&action),
+                );
+                if cleared {
+                    self.ui.help.query.clear();
+                }
                 return;
             }
             // The topic on screen has to be one of the matches, or the

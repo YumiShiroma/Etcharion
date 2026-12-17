@@ -276,11 +276,6 @@ pub(crate) fn detail_content(
     Some(lines)
 }
 
-/// The empty state's one line.
-pub(crate) fn empty_label(localizer: &Localizer) -> String {
-    localizer.tr("aperture-library-no-selection")
-}
-
 /// `layer · N objects`, or just the count for an item with no board code.
 fn layers_line(localizer: &Localizer, row: &LibraryRow) -> String {
     let objects = format!("{} {}", row.count, localizer.tr("aperture-objects"));
@@ -469,13 +464,10 @@ pub(crate) fn paint_card(
         egui::StrokeKind::Inside,
     );
     let Some(lines) = detail_content(localizer, row) else {
-        painter.text(
-            rect.center(),
-            egui::Align2::CENTER_CENTER,
-            empty_label(localizer),
-            egui::FontId::proportional(11.0),
-            theme.text_tertiary(),
-        );
+        let mut card = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+        let title = localizer.tr("aperture-library-no-selection");
+        let body = localizer.tr("aperture-library-no-selection-body");
+        crate::ui_kit::empty_state(&mut card, theme, &title, &body, rect.height(), None);
         return;
     };
     let preview = egui::Rect::from_min_size(
