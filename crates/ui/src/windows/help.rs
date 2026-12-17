@@ -189,6 +189,7 @@ impl Shell {
     /// The help window: topics on the left, the walkthrough on the right.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_help;
+        let mut to_shortcuts = false;
         // The shared default is wider than the old Help default; a save that
         // still carries the old 720 by 560 frame moves to the new one so the
         // two topic windows open at the same size. Any other resize stands.
@@ -227,8 +228,7 @@ impl Shell {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let shortcuts = self.ui.help.localizer(&self.localizer).tr("help-shortcuts");
                     if ui.button(format!("{shortcuts}  Shift+F1")).clicked() {
-                        self.menus.show_help = false;
-                        self.menus.show_shortcuts = true;
+                        to_shortcuts = true;
                     }
                 });
             });
@@ -253,6 +253,10 @@ impl Shell {
                 ui.vertical(|ui| self.help_body(ui, pane_h));
             });
         });
+        if to_shortcuts {
+            open = false;
+            self.menus.show_shortcuts = true;
+        }
         let keep = keep_window_rect(
             &mut self.ui.help.rect_force,
             TOPIC_WINDOW,
