@@ -293,6 +293,7 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.strong(self.localizer.tr("mode-stencil"));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.panel_hide_button(ui, true);
                 self.help_link(ui, windows::HelpTopic::Stencil);
             });
         });

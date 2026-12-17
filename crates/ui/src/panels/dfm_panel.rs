@@ -222,6 +222,8 @@ enum PanelAction {
     Rule(String),
     /// Open Help on the DFM topic.
     Help,
+    /// Fold the left column away.
+    HideLeft,
 }
 
 /// Everything the dock draws, borrowed from the shell for one frame.
@@ -258,6 +260,33 @@ struct PanelView<'a> {
     dfm_running: bool,
     /// Whether the netlist extractor is running.
     nets_running: bool,
+    /// Tooltip for the header's hide-column button.
+    hide_left_hint: &'a str,
+}
+
+/// A small rounded state pill: the header's and the footer's one source of
+/// truth for `current`, `stale` and `not run`.
+fn pill(ui: &mut egui::Ui, theme: Theme, text: &str, colour: egui::Color32) -> egui::Response {
+    egui::Frame::NONE
+        .fill(theme.field())
+        .stroke(egui::Stroke::new(1.0, colour.gamma_multiply(0.4)))
+        .corner_radius(9)
+        .inner_margin(egui::Margin::symmetric(6, 2))
+        .show(ui, |ui| {
+            ui.label(egui::RichText::new(text).size(10.5).color(colour));
+        })
+        .response
+}
+
+/// Green for a current report, amber for a stale one, quiet before a run.
+fn state_colour(view: &PanelView<'_>, theme: Theme) -> egui::Color32 {
+    if view.report.is_none() {
+        theme.text_tertiary()
+    } else if view.stale {
+        theme.warn()
+    } else {
+        theme.ok()
+    }
 }
 
 impl Shell {
@@ -279,6 +308,7 @@ impl Shell {
                 )
             })
             .unwrap_or_default();
+        let hide_left_hint = self.panel_hide_hint(true);
         let view = PanelView {
             profile: profile.as_ref(),
             profile_name: profile
@@ -309,6 +339,7 @@ impl Shell {
             stale: self.dfm_is_stale(),
             dfm_running: self.frame.job == Some(JobKind::Dfm),
             nets_running: self.frame.nets_worker.busy(),
+            hide_left_hint: &hide_left_hint,
         };
         let actions = view::dfm_panel_view(ui, self.theme, &self.localizer, &view);
         for action in actions {
@@ -347,6 +378,7 @@ impl Shell {
                 self.clear_finding_selection();
             }
             PanelAction::Help => self.open_help(windows::HelpTopic::Dfm),
+            PanelAction::HideLeft => self.layout.left.collapsed = true,
         }
     }
 }

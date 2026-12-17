@@ -75,6 +75,9 @@ fn header(
                 .color(theme.accent_strong()),
         );
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::chrome::side_collapse_button_hinted(ui, theme, true, view.hide_left_hint) {
+                actions.push(PanelAction::HideLeft);
+            }
             if ui
                 .small_button("?")
                 .on_hover_text(localizer.tr("action-help"))
@@ -92,31 +95,6 @@ fn header(
     });
     ui.add_space(4.0);
     ui.separator();
-}
-
-/// A small rounded state pill: the header's and the footer's one source of
-/// truth for `current`, `stale` and `not run`.
-fn pill(ui: &mut egui::Ui, theme: Theme, text: &str, colour: egui::Color32) -> egui::Response {
-    egui::Frame::NONE
-        .fill(theme.field())
-        .stroke(egui::Stroke::new(1.0, colour.gamma_multiply(0.4)))
-        .corner_radius(9)
-        .inner_margin(egui::Margin::symmetric(6, 2))
-        .show(ui, |ui| {
-            ui.label(egui::RichText::new(text).size(10.5).color(colour));
-        })
-        .response
-}
-
-/// Green for a current report, amber for a stale one, quiet before a run.
-fn state_colour(view: &PanelView<'_>, theme: Theme) -> egui::Color32 {
-    if view.report.is_none() {
-        theme.text_tertiary()
-    } else if view.stale {
-        theme.warn()
-    } else {
-        theme.ok()
-    }
 }
 
 /// What the header pill says: not run, the last-run age, or the report state.

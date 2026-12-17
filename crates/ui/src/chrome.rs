@@ -5,9 +5,12 @@
 
 mod actions;
 mod menus;
+mod panel_controls;
 mod ribbon_cell;
 mod ribbon_layout;
 mod status;
 pub(crate) mod toolbar;
 mod top_bar;
 mod view_menu;
+
+pub(crate) use panel_controls::side_collapse_button_hinted;

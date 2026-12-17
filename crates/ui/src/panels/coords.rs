@@ -287,6 +287,7 @@ impl Shell {
                 .truncate(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.panel_hide_button(ui, true);
                 // Right to left: "mil" goes in first, so the pair reads mm | mil.
                 if crate::widgets::toggle_chip(ui, theme, self.units_mil, "mil").clicked() {
                     self.units_mil = true;

@@ -29,6 +29,20 @@ pub enum Mode {
     Stencil,
 }
 
+/// Translation key naming the stack a collapsed side tab reopens.
+pub(crate) fn hidden_panel_key(mode: Mode, left: bool) -> &'static str {
+    match (left, mode) {
+        (true, Mode::Cam) => "panel-tab-left-cam",
+        (true, Mode::Panelize) => "panel-tab-left-panel",
+        (true, Mode::Dfm) => "panel-tab-left-dfm",
+        (true, Mode::Stencil) => "panel-tab-left-stencil",
+        (false, Mode::Cam) => "panel-tab-right-cam",
+        (false, Mode::Panelize) => "panel-tab-right-panel",
+        (false, Mode::Dfm) => "panel-tab-right-dfm",
+        (false, Mode::Stencil) => "panel-tab-right-stencil",
+    }
+}
+
 impl Mode {
     /// Every mode, in the order the work happens: inspect in CAM, check in DFM,
     /// array into a panel, cut a stencil for it.

@@ -35,7 +35,7 @@ pub(crate) use geometry::{
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
 #[cfg(test)]
 pub(crate) use geometry::{PANEL_FOLDED_HEIGHT, PANEL_STEP_EXTRA};
-pub(crate) use modes::{Compositing, ZoomAnchor};
+pub(crate) use modes::{Compositing, ZoomAnchor, hidden_panel_key};
 pub use modes::{Density, InputProfile, Mode, ToolbarWidth};
 pub(crate) use side::Side;
 

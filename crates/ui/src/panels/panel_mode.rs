@@ -58,6 +58,7 @@ impl Shell {
                     .strong(),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.panel_hide_button(ui, true);
                 self.help_link(ui, windows::HelpTopic::Panel);
                 if let Some(metrics) = metrics {
                     ui.label(

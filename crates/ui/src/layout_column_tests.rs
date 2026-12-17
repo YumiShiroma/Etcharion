@@ -44,3 +44,16 @@ fn a_short_stage_keeps_the_left_panel_at_its_minimum() {
         MIN_LAYER_LIST
     );
 }
+
+#[test]
+fn every_hidden_side_tab_names_its_mode_panels() {
+    let mut keys = std::collections::BTreeSet::new();
+    for mode in Mode::ALL {
+        for left in [true, false] {
+            let key = hidden_panel_key(mode, left);
+            assert!(key.starts_with("panel-tab-"), "{mode:?} {left}: {key}");
+            assert!(keys.insert(key), "duplicate key {key}");
+        }
+    }
+    assert_eq!(keys.len(), 8);
+}

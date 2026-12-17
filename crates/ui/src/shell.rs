@@ -846,8 +846,8 @@ impl Shell {
             .unwrap_or_default()
     }
 
-    /// An uppercase panel title with a right-aligned count.
-    pub(crate) fn panel_header(&self, ui: &mut egui::Ui, key: &str, meta: &str) {
+    /// An uppercase panel title with a right-aligned count and hide button.
+    pub(crate) fn panel_header(&mut self, ui: &mut egui::Ui, key: &str, meta: &str) {
         ui.horizontal(|ui| {
             ui.label(
                 egui::RichText::new(self.localizer.tr(key).to_uppercase())
@@ -855,6 +855,7 @@ impl Shell {
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.panel_hide_button(ui, false);
                 if !meta.is_empty() {
                     ui.label(
                         egui::RichText::new(meta)

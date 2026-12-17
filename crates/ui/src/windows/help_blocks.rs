@@ -123,6 +123,12 @@ const WINDOW: Page = p(
             &[],
         ),
         b(
+            "help-window-panels-title",
+            "help-window-panels-body",
+            &["help-window-panels-step-1", "help-window-panels-step-2"],
+            &[],
+        ),
+        b(
             "help-window-camera-title",
             "help-window-move-body",
             &[

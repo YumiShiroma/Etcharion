@@ -203,6 +203,7 @@ impl Probe {
             stale: self.stale,
             dfm_running: false,
             nets_running: false,
+            hide_left_hint: "Hide left panel",
         }
     }
 }

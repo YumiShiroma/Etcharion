@@ -484,6 +484,7 @@ impl Shell {
                     .color(self.theme.text_tertiary()),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                self.panel_hide_button(ui, true);
                 ui.menu_button(fonts::ICON_COLUMNS, |ui| {
                     ui.checkbox(
                         &mut self.layout.layer_colours,
