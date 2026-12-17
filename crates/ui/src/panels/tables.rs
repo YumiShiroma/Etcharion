@@ -69,24 +69,18 @@ impl Shell {
             self.filter.kinds[index] = !self.filter.kinds[index];
             self.drop_filtered_selection();
         }
-        ui.horizontal_wrapped(|ui| {
-            // The same chip the mode row and the units use: a filled chip means
-            // "this is the one being shown" everywhere in the interface.
-            for (index, key) in [
-                (0, "tab-layers"),
-                (1, "tab-apertures"),
-                (2, "tab-drill"),
-                (3, "tab-parts"),
-                (4, "tab-nets"),
-                (5, "tab-findings"),
-            ] {
-                let on = self.menus.table_tab == index;
-                if crate::widgets::toggle_chip(ui, self.theme, on, self.localizer.tr(key)).clicked()
-                {
-                    self.menus.table_tab = index;
-                }
-            }
-        });
+        let tabs = [
+            ("tab-layers", 0),
+            ("tab-apertures", 1),
+            ("tab-drill", 2),
+            ("tab-parts", 3),
+            ("tab-nets", 4),
+            ("tab-findings", 5),
+        ]
+        .map(|(key, index)| (self.localizer.tr(key), self.menus.table_tab == index));
+        if let Some(index) = crate::ui_kit::tab_bar(ui, self.theme, &tabs) {
+            self.menus.table_tab = index;
+        }
         ui.separator();
 
         let needle = self.filters.table.trim().to_lowercase();

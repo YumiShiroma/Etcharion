@@ -85,11 +85,73 @@ pub(crate) fn empty_state(
         .clicked()
 }
 
+/// Draws a row of tabs and returns the index that was clicked.
+///
+/// Tabs are plain labels with the chosen one in the accent and underlined, so
+/// they read differently from the filled toggle chips above them: a chip turns
+/// a filter on or off, a tab switches the table shown below.
+pub(crate) fn tab_bar(ui: &mut egui::Ui, theme: Theme, items: &[(String, bool)]) -> Option<usize> {
+    let mut picked = None;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing = egui::vec2(16.0, 0.0);
+        for (index, (label, on)) in items.iter().enumerate() {
+            let text = if *on {
+                egui::RichText::new(label)
+                    .size(11.0)
+                    .strong()
+                    .color(theme.accent_strong())
+            } else {
+                egui::RichText::new(label)
+                    .size(11.0)
+                    .color(theme.text_secondary())
+            };
+            let response = ui.add(
+                egui::Button::new(text)
+                    .frame(false)
+                    .min_size(egui::vec2(0.0, 24.0)),
+            );
+            if *on {
+                let rect = response.rect;
+                ui.painter().rect_filled(
+                    egui::Rect::from_min_max(
+                        egui::pos2(rect.left(), rect.bottom() - 2.0),
+                        rect.right_bottom(),
+                    ),
+                    1.0,
+                    theme.accent(),
+                );
+            }
+            if response.clicked() {
+                picked = Some(index);
+            }
+        }
+    });
+    picked
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use egui_kittest::Harness;
     use egui_kittest::kittest::Queryable;
+
+    #[test]
+    fn clicking_a_tab_reports_its_index() {
+        let items = vec![("Layers".to_owned(), true), ("Apertures".to_owned(), false)];
+        let mut harness = Harness::new_ui_state(
+            move |ui, picked: &mut Option<usize>| {
+                Theme::Dark.apply(ui.ctx());
+                if let Some(index) = tab_bar(ui, Theme::Dark, &items) {
+                    *picked = Some(index);
+                }
+            },
+            None,
+        );
+        harness.run();
+        harness.get_by_label("Apertures").click();
+        harness.run();
+        assert_eq!(*harness.state(), Some(1));
+    }
 
     #[test]
     fn the_empty_state_shows_its_title_body_and_action() {
