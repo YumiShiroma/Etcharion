@@ -10,9 +10,10 @@
 
 use etcharion_geom::boolean::{self, BooleanOp, Compound};
 use etcharion_model::{
-    ApertureShape, Board, DrillKind, DrillTool, HoleKind, Layer, LayerKind, LayerSide, LayerType,
-    Nm, ObjectKind, Plating, Point,
+    ApertureShape, Board, DrillKind, DrillTool, HoleKind, Layer, LayerColors, LayerKind, LayerSide,
+    LayerType, Nm, ObjectKind, Plating, Point,
 };
+use std::collections::HashMap;
 
 /// How close two segment ends must be to join them into one contour.
 const JOIN_TOLERANCE: i64 = 5_000;
@@ -31,6 +32,7 @@ const MIN_OPENING_AREA: i128 = 1_000_000;
 /// Returns one line per correction, for the loader to print with its summary.
 pub(crate) fn apply(board: &mut Board) -> Vec<String> {
     let mut notes = Vec::new();
+    infer_untyped_layers(board, &mut notes);
     retype_contours(board, &mut notes);
     for layer in &mut board.layers {
         if layer.kind() == LayerKind::Drill {
@@ -53,6 +55,246 @@ pub(crate) fn apply(board: &mut Board) -> Vec<String> {
         }
     }
     notes
+}
+
+/// Gives a layer its inferred type and the default colours of that type.
+fn assign_inferred(layer: &mut Layer, ty: LayerType, side: LayerSide, notes: &mut Vec<String>) {
+    layer.ty = ty;
+    layer.side = side;
+    layer.colors = LayerColors::default_for(ty);
+    notes.push(format!("content: {} is {}", layer.name, ty));
+}
+
+/// Reads the layer roles from the artwork when the file name carries none.
+///
+/// Exporters that name every file with a serial number still leave evidence in
+/// the content: a single closed contour around the board is its profile, the
+/// copper stack order appears in a `G04 Layer_Physical_Order=` comment, and a
+/// flash layer that repeats copper pad centres with slightly larger apertures
+/// is a solder mask while the draw-only layers are silkscreen.
+fn infer_untyped_layers(board: &mut Board, notes: &mut Vec<String>) {
+    if !board
+        .layers
+        .iter()
+        .any(|layer| layer.kind() == LayerKind::Other)
+    {
+        return;
+    }
+    let largest = board
+        .layers
+        .iter()
+        .filter_map(|layer| layer.bounds().map(bbox_area))
+        .fold(0.0, f64::max);
+    infer_border_layers(board, largest, notes);
+    // Mask, paste and silkscreen are inferred only for a set whose copper
+    // stack came from the exporter's physical-order markers. Without that
+    // proof an untyped drawing is too easily mistaken for a mask or a silk.
+    if infer_copper_stack(board, notes) {
+        infer_surround_layers(board, notes);
+    }
+}
+
+/// A plain draw-only rectangle around the whole job is the profile.
+fn infer_border_layers(board: &mut Board, largest: f64, notes: &mut Vec<String>) {
+    for layer in &mut board.layers {
+        if layer.kind() != LayerKind::Other || layer.objects.is_empty() || !all_draws(layer) {
+            continue;
+        }
+        let rings = contours(layer);
+        let closed = rings
+            .iter()
+            .filter(|ring| is_closed(ring))
+            .collect::<Vec<_>>();
+        let span = layer.bounds().map_or(0.0, bbox_area);
+        if closed.len() == 1 && largest > 0.0 && span >= largest * 0.9 {
+            assign_inferred(layer, LayerType::Border, LayerSide::None, notes);
+        }
+    }
+}
+
+/// Reads the exporter's physical-order markers into a copper stack; reports
+/// whether any were present.
+fn infer_copper_stack(board: &mut Board, notes: &mut Vec<String>) -> bool {
+    let orders = board
+        .layers
+        .iter()
+        .enumerate()
+        .filter_map(|(index, layer)| layer.physical_order.map(|order| (index, order)))
+        .collect::<Vec<_>>();
+    let Some(lowest) = orders.iter().map(|(_, order)| *order).min() else {
+        return false;
+    };
+    let highest = orders
+        .iter()
+        .map(|(_, order)| *order)
+        .max()
+        .unwrap_or(lowest);
+    for (index, order) in orders {
+        if board.layers[index].kind() != LayerKind::Other {
+            continue;
+        }
+        let (ty, side) = if order == lowest {
+            (LayerType::Top, LayerSide::Top)
+        } else if order == highest && highest != lowest {
+            (LayerType::Bottom, LayerSide::Bottom)
+        } else {
+            (LayerType::Internal, LayerSide::Inner)
+        };
+        assign_inferred(&mut board.layers[index], ty, side, notes);
+    }
+    true
+}
+
+/// Types the untyped mask, paste and silkscreen companions of a known copper
+/// stack by their flashes and position around the copper layers.
+fn infer_surround_layers(board: &mut Board, notes: &mut Vec<String>) {
+    let top_copper = board
+        .layers
+        .iter()
+        .position(|layer| layer.kind() == LayerKind::Copper && layer.side == LayerSide::Top);
+    let bottom_copper = board
+        .layers
+        .iter()
+        .position(|layer| layer.kind() == LayerKind::Copper && layer.side == LayerSide::Bottom);
+    let top_pads = top_copper
+        .map(|index| flash_areas(&board.layers[index]))
+        .unwrap_or_default();
+    let bottom_pads = bottom_copper
+        .map(|index| flash_areas(&board.layers[index]))
+        .unwrap_or_default();
+    let top_index = top_copper.unwrap_or(usize::MAX);
+    let bottom_index = bottom_copper.unwrap_or(0);
+    for index in 0..board.layers.len() {
+        if board.layers[index].kind() != LayerKind::Other || board.layers[index].objects.is_empty()
+        {
+            continue;
+        }
+        let pads = flash_areas(&board.layers[index]);
+        let (ty, side) = if pads.is_empty() {
+            let side = if index < top_index {
+                LayerSide::Top
+            } else if index > bottom_index {
+                LayerSide::Bottom
+            } else {
+                LayerSide::Top
+            };
+            (LayerType::default_for(LayerKind::Silkscreen, side), side)
+        } else {
+            classify_flash_layer(
+                &pads,
+                &top_pads,
+                &bottom_pads,
+                index,
+                top_index,
+                bottom_index,
+            )
+        };
+        assign_inferred(&mut board.layers[index], ty, side, notes);
+    }
+}
+
+/// Picks the copper side a flash layer matches and tells a mask opening from
+/// paste by whether its apertures are larger than the copper pad.
+fn classify_flash_layer(
+    pads: &HashMap<(i64, i64), f64>,
+    top_pads: &HashMap<(i64, i64), f64>,
+    bottom_pads: &HashMap<(i64, i64), f64>,
+    index: usize,
+    top_index: usize,
+    bottom_index: usize,
+) -> (LayerType, LayerSide) {
+    let top_hits = pads
+        .keys()
+        .filter(|point| top_pads.contains_key(*point))
+        .count();
+    let bottom_hits = pads
+        .keys()
+        .filter(|point| bottom_pads.contains_key(*point))
+        .count();
+    let side = if top_hits > bottom_hits {
+        LayerSide::Top
+    } else if bottom_hits > top_hits {
+        LayerSide::Bottom
+    } else if index < top_index {
+        LayerSide::Top
+    } else if index > bottom_index {
+        LayerSide::Bottom
+    } else {
+        LayerSide::Top
+    };
+    let copper_pads = if side == LayerSide::Top {
+        top_pads
+    } else {
+        bottom_pads
+    };
+    let (mut matched, mut larger) = (0usize, 0usize);
+    for (point, area) in pads {
+        if let Some(pad_area) = copper_pads.get(point)
+            && *area > 0.0
+            && *pad_area > 0.0
+        {
+            matched += 1;
+            if *area > *pad_area * 1.02 {
+                larger += 1;
+            }
+        }
+    }
+    let mask = matched == 0 || larger * 2 >= matched;
+    let kind = if mask {
+        LayerKind::SolderMask
+    } else {
+        LayerKind::Paste
+    };
+    (LayerType::default_for(kind, side), side)
+}
+
+/// Flash centres of a layer and the area of the aperture flashed there.
+fn flash_areas(layer: &Layer) -> HashMap<(i64, i64), f64> {
+    let mut areas = HashMap::new();
+    for object in &layer.objects {
+        if object.kind != ObjectKind::Flash {
+            continue;
+        }
+        let Some(point) = layer.object_points(object).first().copied() else {
+            continue;
+        };
+        let area = layer
+            .apertures
+            .get(&object.aperture)
+            .map_or(0.0, |aperture| aperture_area(&aperture.shape));
+        let entry = areas.entry((point.x.get(), point.y.get())).or_insert(area);
+        if area > *entry {
+            *entry = area;
+        }
+    }
+    areas
+}
+
+/// The approximate area of one aperture, enough to compare a pad with its mask opening.
+fn aperture_area(shape: &ApertureShape) -> f64 {
+    let mm = |value: etcharion_model::Nm| value.to_mm();
+    match shape {
+        ApertureShape::Circle { diameter } => {
+            let radius = mm(*diameter) * 0.5;
+            std::f64::consts::PI * radius * radius
+        }
+        ApertureShape::Donut { width, .. } => {
+            let radius = mm(*width) * 0.5;
+            std::f64::consts::PI * radius * radius
+        }
+        ApertureShape::Thermal { outer, .. } => {
+            let radius = mm(*outer) * 0.5;
+            std::f64::consts::PI * radius * radius
+        }
+        ApertureShape::Rectangle { width, height, .. }
+        | ApertureShape::RoundedRectangle { width, height, .. }
+        | ApertureShape::Obround { width, height, .. } => mm(*width) * mm(*height),
+        ApertureShape::Polygon { diameter, .. } => {
+            let radius = mm(*diameter) * 0.5;
+            std::f64::consts::PI * radius * radius
+        }
+        _ => 0.0,
+    }
 }
 
 /// Repairs an outline or mechanical layer the contours contradict.
@@ -442,6 +684,7 @@ fn rebuilt(source: &Layer, compounds: Vec<Compound>) -> Layer {
     layer.colors = source.colors;
     layer.polarity = source.polarity;
     layer.attributes = source.attributes.clone();
+    layer.physical_order = source.physical_order;
     for Compound { outer, holes } in compounds {
         let holes: Vec<&[Point]> = holes.iter().map(Vec::as_slice).collect();
         layer.add_object(ObjectKind::Region, 0, Nm::ZERO, &outer, &holes);

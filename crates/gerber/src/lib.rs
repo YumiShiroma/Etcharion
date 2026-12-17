@@ -148,6 +148,13 @@ mod tests {
     }
 
     #[test]
+    fn a_stack_order_comment_is_kept_for_the_loader() {
+        let text = b"%FSLAX44Y44*%\n%MOMM*%\nG04 Layer_Physical_Order=2*%\n%ADD10C,0.5000*%\nD10*\nX0Y0D03*\nM02*\n";
+        let parsed = parse("layer.gbr", text).expect("parsed");
+        assert_eq!(parsed.layer.physical_order, Some(2));
+    }
+
+    #[test]
     fn a_fabrication_shop_suffix_names_its_layer() {
         assert_eq!(classify("panel.cs"), (LayerKind::Copper, LayerSide::Top));
         assert_eq!(classify("panel.ss"), (LayerKind::Copper, LayerSide::Bottom));
@@ -158,6 +165,19 @@ mod tests {
         assert_eq!(
             classify("panel.sig3b"),
             (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(
+            classify("panel.sig2b"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(
+            classify("panel.sig3t"),
+            (LayerKind::Copper, LayerSide::Inner)
+        );
+        assert_eq!(classify("panel.2rd1"), (LayerKind::Drill, LayerSide::None));
+        assert_eq!(
+            classify("board-Routing_OriginalFormat.gbr"),
+            (LayerKind::Outline, LayerSide::None)
         );
         assert_eq!(
             classify("panel.ts"),

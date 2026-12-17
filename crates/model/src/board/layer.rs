@@ -42,6 +42,12 @@ pub struct Layer {
     pub drill_tools: BTreeMap<u32, DrillTool>,
     /// X2 file attributes such as `.FileFunction`, keyed with the leading dot.
     pub attributes: BTreeMap<String, String>,
+    /// Physical stack position an exporter wrote as `G04 Layer_Physical_Order=N`.
+    ///
+    /// Some Gerber writers leave the file name as a plain serial number and put
+    /// the copper stack order in a comment; the loader uses it to tell copper
+    /// layers apart from mask and silk when the name says nothing.
+    pub physical_order: Option<u16>,
     /// Interned X2 object attribute sets. Object ids index this pool; zero
     /// means "no attributes".
     pub attribute_sets: Vec<BTreeMap<String, String>>,

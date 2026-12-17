@@ -74,7 +74,11 @@ impl<'a> Parser<'a> {
         self.index = (end + 1).min(self.bytes.len());
         let command = &self.bytes[start..end];
 
-        if command.starts_with(b"G04") || command.is_empty() {
+        if let Some(comment) = command.strip_prefix(b"G04") {
+            self.file_comment(comment);
+            return;
+        }
+        if command.is_empty() {
             return;
         }
         if command.starts_with(b"M02") || command.starts_with(b"M00") {
@@ -170,6 +174,18 @@ impl<'a> Parser<'a> {
         if end_region {
             self.commit_contour();
             self.region = false;
+        }
+    }
+
+    /// Reads the exporter comment that names a layer's copper stack position.
+    fn file_comment(&mut self, body: &[u8]) {
+        let text = String::from_utf8_lossy(body);
+        if let Some(value) = text
+            .split_whitespace()
+            .find_map(|token| token.strip_prefix("Layer_Physical_Order="))
+            && let Ok(order) = value.parse::<u16>()
+        {
+            self.layer.physical_order = Some(order);
         }
     }
 

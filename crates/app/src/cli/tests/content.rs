@@ -335,3 +335,128 @@ fn a_solid_paste_layer_is_read_as_a_mask() {
     assert_eq!(board.layers[1].ty, LayerType::SoldermaskTop);
     assert_eq!(board.layers[1].objects.len(), 1);
 }
+
+#[test]
+fn untyped_serial_named_artwork_is_typed_from_its_content_and_stack_order() {
+    fn untyped(name: &str) -> Layer {
+        Layer::new(name, LayerKind::Other, LayerSide::None)
+    }
+    fn aperture(layer: &mut Layer, code: u32, mm: f64) {
+        layer.apertures.insert(
+            code,
+            Aperture {
+                code,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::from_mm(mm),
+                },
+            },
+        );
+    }
+    fn pin(layer: &mut Layer, code: u32, x: f64, y: f64) {
+        let at = Point::new(Nm::from_mm(x), Nm::from_mm(y));
+        layer.add_object(ObjectKind::Flash, code, Nm::ZERO, &[at], &[]);
+    }
+    fn stroke(layer: &mut Layer) {
+        let at = |x: f64, y: f64| Point::new(Nm::from_mm(x), Nm::from_mm(y));
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::from_mm(0.15),
+            &[at(0.0, 0.0), at(1.0, 0.0), at(1.0, 1.0)],
+            &[],
+        );
+    }
+
+    let mut board = Board::new();
+    let mut top_silk = untyped("serial_01.gbr");
+    stroke(&mut top_silk);
+    board.push(top_silk);
+
+    let mut top_mask = untyped("serial_02.gbr");
+    aperture(&mut top_mask, 10, 1.2);
+    pin(&mut top_mask, 10, 1.0, 1.0);
+    pin(&mut top_mask, 10, 2.0, 2.0);
+    board.push(top_mask);
+
+    let mut top = untyped("serial_03.gbr");
+    top.physical_order = Some(1);
+    aperture(&mut top, 10, 1.0);
+    pin(&mut top, 10, 1.0, 1.0);
+    pin(&mut top, 10, 2.0, 2.0);
+    board.push(top);
+
+    for (name, order) in [("serial_04.gbr", 2), ("serial_05.gbr", 3)] {
+        let mut inner = untyped(name);
+        inner.physical_order = Some(order);
+        aperture(&mut inner, 10, 0.5);
+        pin(&mut inner, 10, 3.0, 3.0);
+        board.push(inner);
+    }
+
+    let mut bottom = untyped("serial_06.gbr");
+    bottom.physical_order = Some(4);
+    aperture(&mut bottom, 10, 1.0);
+    pin(&mut bottom, 10, 5.0, 5.0);
+    board.push(bottom);
+
+    let mut bottom_mask = untyped("serial_07.gbr");
+    aperture(&mut bottom_mask, 10, 1.2);
+    pin(&mut bottom_mask, 10, 5.0, 5.0);
+    board.push(bottom_mask);
+
+    let mut bottom_silk = untyped("serial_08.gbr");
+    stroke(&mut bottom_silk);
+    board.push(bottom_silk);
+
+    let mut profile = untyped("serial_09.gbr");
+    profile.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::from_mm(0.1),
+        &square(0, 0, 20_000_000, 20_000_000),
+        &[],
+    );
+    board.push(profile);
+
+    let notes = content::apply(&mut board);
+    let types = board
+        .layers
+        .iter()
+        .map(|layer| layer.ty)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        types,
+        vec![
+            LayerType::SilkscreenTop,
+            LayerType::SoldermaskTop,
+            LayerType::Top,
+            LayerType::Internal,
+            LayerType::Internal,
+            LayerType::Bottom,
+            LayerType::SoldermaskBottom,
+            LayerType::SilkscreenBottom,
+            LayerType::Border,
+        ],
+        "{notes:?}"
+    );
+}
+
+#[test]
+fn an_untyped_drawing_without_a_stack_hint_is_not_guessed() {
+    let mut board = Board::new();
+    let mut drawing = Layer::new("board.gbr", LayerKind::Other, LayerSide::None);
+    drawing.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::from_mm(0.15),
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::from_mm(1.0), Nm::ZERO),
+        ],
+        &[],
+    );
+    board.push(drawing);
+    let notes = content::apply(&mut board);
+    assert_eq!(board.layers[0].kind(), LayerKind::Other, "{notes:?}");
+    assert_eq!(board.layers[0].ty, LayerType::Graphic);
+}

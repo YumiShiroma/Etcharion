@@ -34,33 +34,36 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
         LayerSide::None
     };
 
-    let named_kind =
-        if lower.contains("edge_cuts") || lower.contains("outline") || lower.contains("keepout") {
-            LayerKind::Outline
-        } else if lower.contains("mask") {
-            LayerKind::SolderMask
-        } else if lower.contains("silk") {
-            LayerKind::Silkscreen
-        } else if lower.contains("paste") {
-            LayerKind::Paste
-        } else if lower.contains("cu.")
-            || lower.contains("copper")
-            || lower.ends_with(".gtl")
-            || lower.ends_with(".gbl")
-            || inner_copper_index(&lower).is_some()
-        {
-            LayerKind::Copper
-        } else if lower.contains("fab")
-            || lower.contains("courtyard")
-            || lower.contains("user")
-            || lower.contains("drawing")
-            || lower.contains("comment")
-            || lower.contains("mechanical")
-        {
-            LayerKind::Mechanical
-        } else {
-            LayerKind::Other
-        };
+    let named_kind = if lower.contains("edge_cuts")
+        || lower.contains("outline")
+        || lower.contains("keepout")
+        || lower.contains("routing")
+    {
+        LayerKind::Outline
+    } else if lower.contains("mask") {
+        LayerKind::SolderMask
+    } else if lower.contains("silk") {
+        LayerKind::Silkscreen
+    } else if lower.contains("paste") {
+        LayerKind::Paste
+    } else if lower.contains("cu.")
+        || lower.contains("copper")
+        || lower.ends_with(".gtl")
+        || lower.ends_with(".gbl")
+        || inner_copper_index(&lower).is_some()
+    {
+        LayerKind::Copper
+    } else if lower.contains("fab")
+        || lower.contains("courtyard")
+        || lower.contains("user")
+        || lower.contains("drawing")
+        || lower.contains("comment")
+        || lower.contains("mechanical")
+    {
+        LayerKind::Mechanical
+    } else {
+        LayerKind::Other
+    };
 
     // Altium's level export writes the function into the stem token, not the
     // extension: `gtl_lev.gbr`, `l2n_lev.gbr`, `gts_lev.gbr`. The extension
@@ -172,15 +175,28 @@ fn fab_suffix_layer(lower: &str) -> Option<(LayerKind, LayerSide)> {
 
 /// The layer one of the fabrication suffixes stands for.
 fn fab_extension_layer(extension: &str) -> Option<(LayerKind, LayerSide)> {
+    if let Some(rest) = extension.strip_prefix("sig") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2
+            && bytes[..bytes.len() - 1].iter().all(u8::is_ascii_digit)
+            && matches!(bytes[bytes.len() - 1], b't' | b'b')
+        {
+            return Some((LayerKind::Copper, LayerSide::Inner));
+        }
+    }
+    if let Some(rest) = extension.strip_prefix("2rd")
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        return Some((LayerKind::Drill, LayerSide::None));
+    }
     Some(match extension {
         "cs" => (LayerKind::Copper, LayerSide::Top),
         "ss" => (LayerKind::Copper, LayerSide::Bottom),
-        "sig2t" | "sig3b" => (LayerKind::Copper, LayerSide::Inner),
         "ts" => (LayerKind::SolderMask, LayerSide::Top),
         "bs" => (LayerKind::SolderMask, LayerSide::Bottom),
         // The drill and mill family: the Gerber drill, the secondary drill and
         // the Excellon drill all name a hole layer.
-        "szdrl" | "2rd" | "drl" => (LayerKind::Drill, LayerSide::None),
+        "szdrl" | "drl" => (LayerKind::Drill, LayerSide::None),
         "rout" => (LayerKind::Outline, LayerSide::None),
         "pthrou" => (LayerKind::Mechanical, LayerSide::None),
         _ => return None,
@@ -226,13 +242,25 @@ pub fn is_gerber(name: &str) -> bool {
     {
         return true;
     }
+    if let Some(rest) = extension.strip_prefix("sig") {
+        let bytes = rest.as_bytes();
+        if bytes.len() >= 2
+            && bytes[..bytes.len() - 1].iter().all(u8::is_ascii_digit)
+            && matches!(bytes[bytes.len() - 1], b't' | b'b')
+        {
+            return true;
+        }
+    }
+    if let Some(rest) = extension.strip_prefix("2rd")
+        && rest.chars().all(|c| c.is_ascii_digit())
+    {
+        return true;
+    }
     matches!(
         extension,
         // Fabrication-shop suffixes: Gerber artwork under a name no CAD program
         // writes. The drill suffixes stay out because excellon owns those.
         "cs" | "ss"
-            | "sig2t"
-            | "sig3b"
             | "ts"
             | "bs"
             | "szdrl"

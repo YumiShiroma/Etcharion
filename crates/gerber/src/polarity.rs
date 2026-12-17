@@ -451,6 +451,7 @@ fn shell(layer: &Layer) -> Layer {
     fresh.drill_tools = layer.drill_tools.clone();
     fresh.attributes = layer.attributes.clone();
     fresh.attribute_sets = layer.attribute_sets.clone();
+    fresh.physical_order = layer.physical_order;
     fresh
 }
 
