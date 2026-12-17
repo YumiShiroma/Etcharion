@@ -85,6 +85,11 @@ impl Shell {
             self.menus.table_tab = index;
         }
         ui.separator();
+        let mut aperture_actions = if self.menus.table_tab == 1 {
+            Some(self.aperture_filter_actions(ui))
+        } else {
+            None
+        };
 
         let needle = self.filters.table.trim().to_lowercase();
         // Only the rows scroll: the title, search, chips, tabs and footer stay
@@ -108,7 +113,11 @@ impl Shell {
                 for section in sections_for(self.menus.table_tab, !needle.is_empty()) {
                     match section {
                         TableSection::Layers => self.table_layers(ui, &needle),
-                        TableSection::Apertures => self.table_apertures(ui, &needle),
+                        TableSection::Apertures => self.table_apertures(
+                            ui,
+                            &needle,
+                            aperture_actions.take().unwrap_or_default(),
+                        ),
                         TableSection::Drill => self.table_drill(ui, &needle),
                         TableSection::Parts => self.table_parts(ui, &needle),
                         TableSection::Nets => self.table_nets(ui, &needle),
@@ -175,8 +184,7 @@ impl Shell {
     /// One flat list of D-codes, as the reference has: apertures are numbered
     /// per file, but the dock lists a code once and the shape of the first layer
     /// that carries it.
-    fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str) {
-        let actions = self.aperture_filter_actions(ui);
+    fn table_apertures(&mut self, ui: &mut egui::Ui, needle: &str, actions: ApertureFilterActions) {
         ui.add_space(4.0);
         // The rows outlive the loop, so the shell is free to change under them:
         // the codes are formatted once per board instead of once per frame.
