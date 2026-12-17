@@ -186,7 +186,7 @@ impl Shell {
             1,
             &self.localizer.tr("panel-step-features"),
             summary,
-            false,
+            self.editors.panel_build.summary.is_some(),
             |shell, ui| {
                 shell.panel_attachment(ui);
                 shell.panel_tab_fields(ui);

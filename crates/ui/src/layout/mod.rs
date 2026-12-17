@@ -28,11 +28,13 @@ mod side;
 
 pub(crate) use geometry::{
     CARD_MARGIN, HUD_SIZE, ICON_SCALES, NORMAL_ICON_SCALE, RIBBON_LABEL_PAD, RibbonMetrics,
-    card_rect, hud_rect, left_panel_height, left_stack, next_strip_width, ribbon_metrics,
-    status_band_height, strip_span,
+    card_rect, hud_rect, left_panel_height, left_stack, next_strip_width, panelize_split,
+    ribbon_metrics, status_band_height, strip_span,
 };
 #[cfg(test)]
 pub(crate) use geometry::{HUD_LINE, MIN_LAYER_LIST};
+#[cfg(test)]
+pub(crate) use geometry::{PANEL_FOLDED_HEIGHT, PANEL_STEP_EXTRA};
 pub(crate) use modes::{Compositing, ZoomAnchor};
 pub use modes::{Density, InputProfile, Mode, ToolbarWidth};
 pub(crate) use side::Side;

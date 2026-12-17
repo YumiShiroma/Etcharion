@@ -181,11 +181,35 @@ pub(crate) fn left_panel_height(
     gap: f32,
     status_height: f32,
 ) -> f32 {
-    let available = (stage_height - gap - status_height).max(MIN_LAYER_LIST);
-    match mode {
-        Mode::Panelize => crate::panels::PANEL_HEIGHT.clamp(MIN_LAYER_LIST, available),
-        Mode::Cam | Mode::Dfm | Mode::Stencil => available,
-    }
+    let _ = mode;
+    (stage_height - gap - status_height).max(MIN_LAYER_LIST)
+}
+
+/// Height the Panelize card takes when all three steps are folded.
+pub(crate) const PANEL_FOLDED_HEIGHT: f32 = 198.0;
+
+/// Extra height each open step adds over its folded header.
+pub(crate) const PANEL_STEP_EXTRA: [f32; 3] = [230.0, 190.0, 160.0];
+
+/// Splits the Panel mode column above Coords into the Panelize card and the
+/// layer list below it.
+///
+/// Folded steps make the settings card compact so the list gets the rest; an
+/// open step grows it by its body height. The settings card never takes the
+/// last of the column: the list keeps [`MIN_LAYER_LIST`] when the window is
+/// tall enough, and the steps scroll inside the card beyond that.
+pub(crate) fn panelize_split(collapsed: [bool; 3], available: f32, gap: f32) -> (f32, f32) {
+    let extra: f32 = collapsed
+        .iter()
+        .enumerate()
+        .filter(|(_, folded)| !**folded)
+        .map(|(index, _)| PANEL_STEP_EXTRA[index])
+        .sum();
+    let desired = PANEL_FOLDED_HEIGHT + extra;
+    let capped = (available - gap - MIN_LAYER_LIST).max(MIN_LAYER_LIST);
+    let panelize = desired.min(capped).min(available.max(MIN_LAYER_LIST));
+    let layers = (available - gap - panelize).max(0.0);
+    (panelize, layers)
 }
 
 /// Places the layer list, Coords and the hint in the left column.

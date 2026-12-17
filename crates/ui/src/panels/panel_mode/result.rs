@@ -7,7 +7,8 @@ impl Shell {
     pub(super) fn panel_result_step(&mut self, ui: &mut egui::Ui, metrics: Option<PanelMetrics>) {
         let summary = format!("{}°", self.editors.panel_spec.rotation_deg as i64);
         let title = self.localizer.tr("panel-step-result");
-        self.panel_step(ui, 2, &title, summary, false, |shell, ui| {
+        let done = self.editors.panel_build.summary.is_some();
+        self.panel_step(ui, 2, &title, summary, done, |shell, ui| {
             if let Some(metrics) = metrics {
                 ui.horizontal_top(|ui| {
                     let (rect, _) =

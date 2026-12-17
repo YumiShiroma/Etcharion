@@ -33,9 +33,6 @@ pub(crate) struct PanelBuild {
     pub(crate) metrics: Option<PanelMetrics>,
 }
 
-/// How tall the settings panel wants to be: the three steps and the footer.
-pub(crate) const PANEL_HEIGHT: f32 = 480.0;
-
 /// Panel mode's three steps, folded or open.
 ///
 /// The flag is "collapsed", so `false` is an open step and `Default` gives three

@@ -12,17 +12,28 @@ fn the_cam_layer_panel_fills_the_column_down_to_coords() {
     let coords = 168.0;
     let stack = left_stack(stage, gap, status, coords);
     let reserved = status + gap + coords;
-    for mode in [Mode::Cam, Mode::Dfm, Mode::Stencil] {
+    for mode in Mode::ALL {
         assert_eq!(
             left_panel_height(mode, stage.height(), gap, reserved),
             stack.layers,
             "{mode:?} must stretch to Coords instead of leaving a gap"
         );
     }
-    assert_eq!(
-        left_panel_height(Mode::Panelize, stage.height(), gap, reserved),
-        crate::panels::PANEL_HEIGHT
-    );
+}
+
+#[test]
+fn panelize_folds_compact_and_leaves_the_layer_list_its_space() {
+    let available = 600.0;
+    let gap = CHROME_GAP;
+    let (folded, layers) = panelize_split([true, true, true], available, gap);
+    assert_eq!(folded, PANEL_FOLDED_HEIGHT);
+    assert_eq!(layers, available - gap - folded);
+    let (one_open, one_layers) = panelize_split([true, false, true], available, gap);
+    assert_eq!(one_open, PANEL_FOLDED_HEIGHT + PANEL_STEP_EXTRA[1]);
+    assert_eq!(one_layers, available - gap - one_open);
+    let (all_open, all_layers) = panelize_split([false, false, false], available, gap);
+    assert!(all_layers >= MIN_LAYER_LIST, "the list keeps its minimum");
+    assert!(all_open + gap + all_layers <= available + 0.01);
 }
 
 #[test]

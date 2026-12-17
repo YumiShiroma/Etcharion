@@ -11,6 +11,7 @@ mod drill;
 mod fields;
 mod inspector;
 pub(crate) mod layers;
+mod left_column;
 mod modes;
 mod net;
 pub(crate) mod panel_mode;
@@ -27,7 +28,7 @@ pub(crate) use fields::{FIELD_HEIGHT, FIELD_VALUE_H, INPUT_FIELD_PAD_X, field_ar
 pub(crate) use inspector::{BoardSizes, inspector_field_row};
 pub(crate) use modes::StencilApertures;
 pub(crate) use net::NetVoltageUi;
-pub(crate) use panel_mode::{PANEL_HEIGHT, PanelBuild, PanelSteps, PanelTool, TabTool};
+pub(crate) use panel_mode::{PanelBuild, PanelSteps, PanelTool, TabTool};
 pub(crate) use parts_table::PartSearch;
 pub(crate) use status::{HINT_MAX_LINES, hint_band_height};
 pub(crate) use table_cache::{ApertureRows, FindingCounts, FindingGroups, TopRule, TopRules};
