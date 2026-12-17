@@ -782,4 +782,29 @@ X-9223372036854.775808Y0\nM30\n";
         assert!(is_excellon("board-drill.txt"));
         assert!(!is_excellon("board.gbr"));
     }
+    #[test]
+    fn inch_tool_diameters_follow_the_inch_header() {
+        // The Altium-style header states the dimensions in inches: a 0.0118
+        // inch tool is 0.29972 mm, not 0.0118 mm.
+        let text = "M48\n\
+;FILE_FORMAT=2:4\n\
+INCH,LZ\n\
+T1F00S00C0.0118\n\
+T2F00S00C0.1339\n\
+%\n\
+T01\n\
+X00807Y002067\n\
+T02\n\
+X003936Y003937\n\
+M30\n";
+        let parsed = parse("board.drp", text.as_bytes()).expect("parsed");
+        let diameter = |code: u32| match &parsed.layer.apertures[&code].shape {
+            ApertureShape::Circle { diameter } => diameter.get(),
+            other => panic!("not a circle: {other:?}"),
+        };
+        assert_eq!(diameter(1), 299_720);
+        assert_eq!(diameter(2), 3_401_060);
+        let first = parsed.layer.object_points(&parsed.layer.objects[0])[0];
+        assert_eq!((first.x.get(), first.y.get()), (20_497_800, 5_250_180));
+    }
 }

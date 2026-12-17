@@ -100,7 +100,7 @@ fn header_line(
         return false;
     }
     if let Some(rest) = line.strip_prefix('T')
-        && let Some((code, body)) = split_tool(rest)
+        && let Some((code, body)) = split_tool(rest, header.scale)
     {
         tools.insert(code, body);
         let kind = pending.kind;
@@ -222,11 +222,12 @@ pub(super) fn unit_change(line: &str, header: &mut Header) {
     }
 }
 
-/// Splits `1C0.300` into a tool code and its diameter.
-fn split_tool(rest: &str) -> Option<(u32, Nm)> {
+/// Splits `1C0.300` into a tool code and its diameter in the file's units.
+fn split_tool(rest: &str, scale: i64) -> Option<(u32, Nm)> {
     // Altium writes `T1F00S00C0.300`: feed, speed and diameter in one line.
     // The code is the leading number and the diameter follows the first `C`
-    // after it, so `F00S00` cannot be mistaken for the code.
+    // after it, so `F00S00` cannot be mistaken for the code. The diameter is
+    // in the header's units: an `INCH` file states `C0.0118` for a 0.3 mm drill.
     let rest = rest.trim();
     let code_end = rest.find(|character: char| !character.is_ascii_digit())?;
     let code = rest[..code_end].parse().ok()?;
@@ -237,7 +238,11 @@ fn split_tool(rest: &str) -> Option<(u32, Nm)> {
         .trim()
         .parse::<f64>()
         .ok()?;
-    Some((code, mm_to_nm(diameter)))
+    let nanometres = (diameter * scale as f64).round();
+    if !nanometres.is_finite() {
+        return None;
+    }
+    Some((code, Nm::new(nanometres as i64)))
 }
 
 /// Splits a slot line into its two coordinate pairs.
@@ -319,8 +324,4 @@ pub(super) fn coordinate(raw: &str, header: &Header) -> Option<Nm> {
         (numerator - denominator / 2) / denominator
     };
     i64::try_from(rounded).ok().map(Nm::new)
-}
-
-fn mm_to_nm(mm: f64) -> Nm {
-    Nm::from_mm(mm)
 }
