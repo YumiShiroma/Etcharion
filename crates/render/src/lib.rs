@@ -22,6 +22,7 @@ mod pick;
 mod probe;
 mod regions;
 mod scene;
+mod smooth;
 mod snapshot;
 mod target;
 

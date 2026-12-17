@@ -10,10 +10,7 @@ use etcharion_model::{
     ApertureShape, Board, GraphicObject, Layer, LayerKind, Nm, ObjectKind, Point,
 };
 
-use crate::scene::{
-    GatedShapeRange, LayerRange, RegionVertex, Scene, ShapeInstance, push_polygon_triangles,
-    push_region,
-};
+use crate::scene::{GatedShapeRange, LayerRange, RegionVertex, Scene, ShapeInstance, push_region};
 
 const NM_PER_MM: f32 = 1_000_000.0;
 
@@ -30,6 +27,40 @@ fn grow(bounds: &mut Option<[f32; 4]>, x: f32, y: f32) {
             current[3] = current[3].max(y);
         }
         None => *bounds = Some([x, y, x, y]),
+    }
+}
+
+/// Triangulates one closed polygon and appends its vertices.
+pub(crate) fn push_polygon_triangles(
+    out: &mut Vec<RegionVertex>,
+    points: &[Point],
+    colour: [f32; 4],
+    bounds: &mut Option<[f32; 4]>,
+) {
+    if points.len() < 3 {
+        return;
+    }
+    let mut flat = Vec::with_capacity(points.len() * 2);
+    for point in points {
+        flat.push(point.x.get() as f64 / f64::from(NM_PER_MM));
+        flat.push(point.y.get() as f64 / f64::from(NM_PER_MM));
+        grow(bounds, mm(point.x.get()), mm(point.y.get()));
+    }
+    let Ok(indices) = earcutr::earcut(&flat, &[], 2) else {
+        return;
+    };
+    for index in indices {
+        let offset = index * 2;
+        let Some(x) = flat.get(offset) else {
+            return;
+        };
+        let Some(y) = flat.get(offset + 1) else {
+            return;
+        };
+        out.push(RegionVertex {
+            position: [*x as f32, *y as f32],
+            colour,
+        });
     }
 }
 

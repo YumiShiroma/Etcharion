@@ -11,14 +11,16 @@
 //! renderer issues one draw per primitive kind per layer and the compositing
 //! order stays predictable.
 
+use std::borrow::Cow;
 use std::ops::Range;
 
 use etcharion_model::{ApertureShape, Board, Layer, LayerKind, LayerSide, ObjectKind, Point};
 
 use crate::holes::{
     FlashCut, GatedShapeJob, HoleIndex, HoleQuery, cut_flash_shape, flash_shape_instance,
-    flush_gated_shapes, push_cut_flash,
+    flush_gated_shapes, push_cut_flash, push_polygon_triangles,
 };
+use crate::smooth::smooth_ring;
 
 /// Nanometres in one millimetre, as a float for geometry maths.
 const NM_PER_MM: f32 = 1_000_000.0;
@@ -194,10 +196,22 @@ type JobResult = (bool, Vec<RegionVertex>, Option<[f32; 4]>);
 
 /// Triangulates one pour.
 fn run_region(job: &RegionJob) -> JobResult {
-    let refs = job.rings.iter().map(Vec::as_slice).collect::<Vec<_>>();
+    let outer = match smooth_ring(&job.points) {
+        Some(refined) => Cow::Owned(refined),
+        None => Cow::Borrowed(job.points.as_slice()),
+    };
+    let rings = job
+        .rings
+        .iter()
+        .map(|ring| match smooth_ring(ring) {
+            Some(refined) => Cow::Owned(refined),
+            None => Cow::Borrowed(ring.as_slice()),
+        })
+        .collect::<Vec<_>>();
+    let refs = rings.iter().map(Cow::as_ref).collect::<Vec<_>>();
     let mut triangles = Vec::new();
     let mut bounds = None;
-    let ok = push_region(&mut triangles, &job.points, &refs, job.colour, &mut bounds);
+    let ok = push_region(&mut triangles, &outer, &refs, job.colour, &mut bounds);
     (ok, triangles, bounds)
 }
 
@@ -730,39 +744,6 @@ fn push_flash(
 ) {
     if let Some(instance) = flash_shape_instance(centre, shape, colour, bounds) {
         out.push(instance);
-    }
-}
-
-pub(crate) fn push_polygon_triangles(
-    out: &mut Vec<RegionVertex>,
-    points: &[Point],
-    colour: [f32; 4],
-    bounds: &mut Option<[f32; 4]>,
-) {
-    if points.len() < 3 {
-        return;
-    }
-    let mut flat = Vec::with_capacity(points.len() * 2);
-    for point in points {
-        flat.push(point.x.get() as f64 / f64::from(NM_PER_MM));
-        flat.push(point.y.get() as f64 / f64::from(NM_PER_MM));
-        grow(bounds, mm(point.x.get()), mm(point.y.get()));
-    }
-    let Ok(indices) = earcutr::earcut(&flat, &[], 2) else {
-        return;
-    };
-    for index in indices {
-        let offset = index * 2;
-        let Some(x) = flat.get(offset) else {
-            return;
-        };
-        let Some(y) = flat.get(offset + 1) else {
-            return;
-        };
-        out.push(RegionVertex {
-            position: [*x as f32, *y as f32],
-            colour,
-        });
     }
 }
 
