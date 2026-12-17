@@ -60,12 +60,14 @@ impl Shell {
                         }
                     });
 
-                if ui.button(self.localizer.tr("action-add-pad")).clicked() {
+                let choice = footprint_footer(ui, self.theme, &self.localizer);
+                if choice.add_pad {
                     self.editors.footprint_pads.push([0.0, 0.0, 0.6]);
                 }
-
-                ui.separator();
-                if ui.button(self.localizer.tr("action-add-library")).clicked() {
+                if choice.cancel {
+                    close = true;
+                }
+                if choice.save {
                     let pads = self
                         .editors
                         .footprint_pads
@@ -89,4 +91,60 @@ impl Shell {
             });
         self.editors.show_footprint_editor = open && !close;
     }
+}
+
+/// What the footprint editor's footer asked for this frame.
+#[derive(Default)]
+struct FootprintChoice {
+    add_pad: bool,
+    save: bool,
+    cancel: bool,
+}
+
+/// The editor's footer: Add pad on the left, Cancel and the primary Add to
+/// library on the right, over the same separator as the other dialogs.
+fn footprint_footer(ui: &mut egui::Ui, theme: Theme, localizer: &Localizer) -> FootprintChoice {
+    let mut choice = FootprintChoice::default();
+    ui.add_space(12.0);
+    ui.separator();
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        if ui
+            .add(
+                egui::Button::new(egui::RichText::new(localizer.tr("action-add-pad")).size(11.5))
+                    .min_size(egui::vec2(0.0, 28.0)),
+            )
+            .clicked()
+        {
+            choice.add_pad = true;
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            if crate::widgets::bordered_button(
+                ui,
+                egui::Button::new(
+                    egui::RichText::new(localizer.tr("action-add-library"))
+                        .size(12.0)
+                        .color(theme.accent_strong()),
+                )
+                .fill(theme.accent_soft())
+                .min_size(egui::vec2(126.0, 28.0)),
+                egui::Stroke::new(1.0, theme.accent_line()),
+                4,
+            )
+            .clicked()
+            {
+                choice.save = true;
+            }
+            if ui
+                .add(
+                    egui::Button::new(egui::RichText::new(localizer.tr("cancel")).size(12.0))
+                        .min_size(egui::vec2(86.0, 28.0)),
+                )
+                .clicked()
+            {
+                choice.cancel = true;
+            }
+        });
+    });
+    choice
 }
