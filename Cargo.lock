@@ -1660,6 +1660,7 @@ dependencies = [
  "etcharion-ops",
  "etcharion-project",
  "etcharion-render",
+ "image",
  "resvg",
  "serde",
  "serde_json",
@@ -2321,6 +2322,8 @@ dependencies = [
  "num-traits",
  "png 0.18.1",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

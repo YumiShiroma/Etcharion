@@ -13,6 +13,7 @@ use crate::windows::help_clips::{HelpClip, draw_help_clip};
 use crate::windows::help_type::{
     BODY, CHECK, CHECK_LABEL, Guide, HEADING, MEANING, MEASURE, SECTION_GAP, STEP, TERM, TITLE,
 };
+use crate::windows::help_video;
 use crate::windows::stable_window::WindowSize;
 use crate::*;
 
@@ -146,9 +147,8 @@ fn block_body(
             *step,
             block.steps.len(),
             now,
-            &mut clips.paused,
+            clips,
             on_screen,
-            clips.time,
             theme,
             guide.help,
         );
@@ -558,12 +558,12 @@ fn outline_topic_info(
     if !clips.is_empty() {
         let low = clips
             .iter()
-            .map(|clip| clip.duration())
+            .map(|clip| help_video::duration(*clip))
             .fold(f32::INFINITY, f32::min)
             .ceil() as u32;
         let high = clips
             .iter()
-            .map(|clip| clip.duration())
+            .map(|clip| help_video::duration(*clip))
             .fold(0.0_f32, f32::max)
             .ceil() as u32;
         let value = if clips.len() == 1 || low == high {

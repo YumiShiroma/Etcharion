@@ -1,19 +1,18 @@
-//! The Help window's animated clips, drawn with the board painter.
+//! The Help window's animated clips: recorded interface frames when one exists,
+//! and the drawn animation as a fallback for the rest.
 //!
-//! No video and no images: a clip is arithmetic over its own timeline. [`HelpClip::state`]
-//! answers what is visible at a progress from 0 to 1, and [`HelpClip::draw`] turns that
-//! answer into rectangles and text. The split is the same one `mode_chips` makes — data
-//! first, drawing second — so a clip is tested by comparing frames, without a GPU or a
-//! window. A frame is a handful of numbers, labels taken from the locale, a cursor and a
-//! status key; nothing here reads the clock or draws a random number.
-//!
-//! Every frame answers the same question the program answers at that point: a clip may
-//! not show a control that does not exist, a count that has not arrived, or a result the
-//! code only produces after another gesture.
+//! A fallback clip is arithmetic over its own timeline: [`HelpClip::state`]
+//! answers what is visible at a progress from 0 to 1, and [`HelpClip::draw`]
+//! turns that answer into rectangles and text. Recorded clips live in
+//! `help_video` as embedded frame sequences on the same clock. Both share the
+//! card, caption, badge and pause control, and nothing here reads the clock or
+//! draws a random number.
 
 use crate::*;
 
+use crate::windows::help::HelpClips;
 use crate::windows::help_type::{CHECK_LABEL, clip_caption};
+use crate::windows::help_video;
 
 mod draw;
 mod draw_extra;
@@ -299,13 +298,11 @@ pub(super) fn path(a: egui::Pos2, b: egui::Pos2, k: f32) -> egui::Pos2 {
 
 /// Draws one clip, its caption and the pause toggle.
 ///
-/// The caller owns the clock and freezes it while `paused` is set; this function
-/// only asks for the next frame while the reader is watching. `step` and `steps`
-/// are the place of the gesture in its block, so the caption reads
-/// `1 / 3 · 2.4 s`. `on_screen` is false when the page is not the topic on
-/// screen or the window is not showing it, so a hidden Help page holds no frame
-/// budget. It is free rather than a method so a page can be rendered in a test
-/// with no shell.
+/// A recorded clip plays its embedded frames on the same shared clock; the
+/// drawn animation is the fallback for clips not yet recorded. `on_screen` is
+/// false when the page is not the topic on screen or the window is not showing
+/// it, so a hidden Help page holds no frame budget. It is free rather than a
+/// method so a page can be rendered in a test with no shell.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_help_clip(
     ui: &mut egui::Ui,
@@ -313,21 +310,20 @@ pub(crate) fn draw_help_clip(
     step: usize,
     steps: usize,
     now: f32,
-    paused: &mut bool,
+    clips: &mut HelpClips,
     on_screen: bool,
-    clip_time: f32,
     theme: Theme,
     localizer: &Localizer,
 ) {
-    let phase = clip_phase(*paused, clip_time, now, clip.duration());
-    let frame = clip.state(phase);
+    let duration = help_video::duration(clip);
+    let phase = clip_phase(clips.paused, clips.time, now, duration);
     let width = ui.available_width().clamp(120.0, 320.0);
-    let view_h = (width * 9.0 / 16.0).round();
+    let view_h = (width * 372.0 / 640.0).round();
     let caption_job = clip_caption(
         step,
         steps,
         &localizer.tr(clip.caption()),
-        clip.duration(),
+        duration,
         theme,
         width - 48.0,
     );
@@ -344,17 +340,109 @@ pub(crate) fn draw_help_clip(
     let painter = ui.painter_at(card);
     painter.rect_filled(card, egui::CornerRadius::same(10), footer_fill);
     painter.rect_filled(view, egui::CornerRadius::same(10), theme.background());
-    let inner = view.shrink(8.0);
-    let content = painter.with_clip_rect(view);
-    draw::grid(&content, view, theme);
-    clip.draw(&content, inner, &frame, theme, localizer);
+    let asset = help_video::asset(clip);
+    if let Some(asset) = asset {
+        if visible {
+            paint_video_frame(ui, &painter, clips, clip, phase, view, theme, asset);
+        }
+    } else {
+        let inner = view.shrink(8.0);
+        let content = painter.with_clip_rect(view);
+        draw::grid(&content, view, theme);
+        let frame = clip.state(phase);
+        clip.draw(&content, inner, &frame, theme, localizer);
+    }
     painter.hline(
         footer.x_range(),
         footer.top(),
         egui::Stroke::new(1.0, crate::windows::help_view::help_line(theme)),
     );
-    // A small video badge, like the mockup's clip card.
-    let seconds = clip.duration().ceil() as u32;
+    paint_clip_badge(&painter, view, duration, theme, localizer);
+    painter.galley(
+        egui::pos2(
+            footer.left() + 11.0,
+            footer.center().y - caption_galley.size().y * 0.5,
+        ),
+        caption_galley,
+        theme.text_secondary(),
+    );
+    painter.rect_stroke(
+        card,
+        egui::CornerRadius::same(10),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
+    paint_clip_control(ui, footer, clips, theme, localizer);
+    // The clip is the animation, so it asks for the next frame itself; a
+    // paused clip or one that is not on screen draws once and stops asking.
+    if !clips.paused && visible {
+        let ms = asset.map_or(16, |asset| u64::from(1000 / u32::from(asset.fps())));
+        ui.ctx()
+            .request_repaint_after(std::time::Duration::from_millis(ms.max(1)));
+    }
+}
+
+/// Paints the current recorded frame and its progress rule inside the view.
+#[allow(clippy::too_many_arguments)]
+fn paint_video_frame(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    clips: &mut HelpClips,
+    clip: HelpClip,
+    phase: f32,
+    view: egui::Rect,
+    theme: Theme,
+    asset: help_video::VideoAsset,
+) {
+    let count = usize::from(asset.frame_count());
+    let index = ((phase.clamp(0.0, 1.0) * count as f32) as usize).min(count.saturating_sub(1));
+    let key = clip as usize;
+    let texture = match clips.video_textures.get(&key) {
+        Some((cached, texture)) if *cached == index => texture.clone(),
+        _ => {
+            let Some(bytes) = asset.frame(index) else {
+                return;
+            };
+            let Ok(decoded) = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+            else {
+                return;
+            };
+            let decoded = decoded.to_rgba8();
+            let size = [decoded.width() as usize, decoded.height() as usize];
+            let image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+            let texture = ui.ctx().load_texture(
+                format!("help-video-{}-{index}", clip as usize),
+                image,
+                egui::TextureOptions::LINEAR,
+            );
+            clips.video_textures.insert(key, (index, texture.clone()));
+            texture
+        }
+    };
+    painter.image(
+        texture.id(),
+        view,
+        egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+        egui::Color32::WHITE,
+    );
+    if phase > 0.0 {
+        let bar = egui::Rect::from_min_size(
+            egui::pos2(view.left(), view.bottom() - 2.0),
+            egui::vec2(view.width() * phase.clamp(0.0, 1.0), 2.0),
+        );
+        painter.rect_filled(bar, 0.0, theme.accent());
+    }
+}
+
+/// The small video badge at the view's top-left corner.
+fn paint_clip_badge(
+    painter: &egui::Painter,
+    view: egui::Rect,
+    duration: f32,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    let seconds = duration.ceil() as u32;
     let badge_text = format!("▶  {} · 0:{seconds:02}", localizer.tr("help-outline-video"));
     let mut badge_job = egui::text::LayoutJob::default();
     badge_job.append(&badge_text, 0.0, CHECK_LABEL.format(theme.text_secondary()));
@@ -378,21 +466,17 @@ pub(crate) fn draw_help_clip(
         badge_galley,
         theme.text_secondary(),
     );
-    painter.galley(
-        egui::pos2(
-            footer.left() + 11.0,
-            footer.center().y - caption_galley.size().y * 0.5,
-        ),
-        caption_galley,
-        theme.text_secondary(),
-    );
-    painter.rect_stroke(
-        card,
-        egui::CornerRadius::same(10),
-        egui::Stroke::new(1.0, theme.panel_stroke()),
-        egui::StrokeKind::Inside,
-    );
-    let (glyph, hint) = if *paused {
+}
+
+/// The play/pause button at the footer's right edge.
+fn paint_clip_control(
+    ui: &mut egui::Ui,
+    footer: egui::Rect,
+    clips: &mut HelpClips,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    let (glyph, hint) = if clips.paused {
         ("▶", "help-clip-play")
     } else {
         ("⏸", "help-clip-pause")
@@ -416,12 +500,6 @@ pub(crate) fn draw_help_clip(
         .on_hover_text(localizer.tr(hint))
         .clicked()
     {
-        *paused = !*paused;
-    }
-    // The clip is the animation, so it asks for the next frame itself; a
-    // paused clip or one that is not on screen draws once and stops asking.
-    if !*paused && visible {
-        ui.ctx()
-            .request_repaint_after(std::time::Duration::from_millis(16));
+        clips.paused = !clips.paused;
     }
 }

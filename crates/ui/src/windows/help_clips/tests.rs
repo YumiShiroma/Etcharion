@@ -1,7 +1,7 @@
 //! Frames are arithmetic, so the clips are tested without a window or a GPU.
 
 use super::*;
-use crate::windows::help::HelpTopic;
+use crate::windows::help::{HelpClips, HelpTopic};
 
 /// The locale keys the painter reads besides the ones a frame carries.
 const PAINT_KEYS: [&str; 16] = [
@@ -250,31 +250,33 @@ motion_tests! {
 fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
     let localizer = crate::test_support::english();
     let mut harness = egui_kittest::Harness::new_ui_state(
-        |ui, paused: &mut bool| {
+        |ui, clips: &mut HelpClips| {
             draw_help_clip(
                 ui,
                 HelpClip::Pan,
                 2,
                 3,
                 0.0,
-                paused,
+                clips,
                 true,
-                0.0,
                 Theme::Dark,
                 &localizer,
             );
         },
-        true,
+        HelpClips {
+            paused: true,
+            ..HelpClips::default()
+        },
     );
     // Paused: the page draws once and settles.
     harness.run();
     assert!(!harness.ctx.has_requested_repaint());
 
-    *harness.state_mut() = false;
+    harness.state_mut().paused = false;
     harness.step();
     assert!(
         harness.ctx.has_requested_repaint(),
-        "a running clip must ask for a 16 ms frame"
+        "a running clip must ask for a frame"
     );
 }
 
@@ -282,21 +284,20 @@ fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
 fn a_hidden_help_page_asks_for_no_repaint() {
     let localizer = crate::test_support::english();
     let mut harness = egui_kittest::Harness::new_ui_state(
-        |ui, paused: &mut bool| {
+        |ui, clips: &mut HelpClips| {
             draw_help_clip(
                 ui,
                 HelpClip::Pan,
                 2,
                 3,
                 0.0,
-                paused,
+                clips,
                 false,
-                0.0,
                 Theme::Dark,
                 &localizer,
             );
         },
-        false,
+        HelpClips::default(),
     );
     harness.run();
     assert!(
@@ -309,7 +310,7 @@ fn a_hidden_help_page_asks_for_no_repaint() {
 fn a_clip_scrolled_out_of_view_asks_for_no_repaint() {
     let localizer = crate::test_support::english();
     let mut harness = egui_kittest::Harness::new_ui_state(
-        |ui, paused: &mut bool| {
+        |ui, clips: &mut HelpClips| {
             ui.set_clip_rect(egui::Rect::NOTHING);
             draw_help_clip(
                 ui,
@@ -317,14 +318,13 @@ fn a_clip_scrolled_out_of_view_asks_for_no_repaint() {
                 2,
                 3,
                 0.0,
-                paused,
+                clips,
                 true,
-                0.0,
                 Theme::Dark,
                 &localizer,
             );
         },
-        false,
+        HelpClips::default(),
     );
     harness.run();
     assert!(

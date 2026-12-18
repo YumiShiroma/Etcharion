@@ -21,6 +21,9 @@ egui_extras = { version = "0.36", features = ["svg"] }
 # The same resvg egui_extras's SVG loader uses, called directly so a malformed
 # pack drawing is an error naming its key at load time rather than a blank image.
 resvg = { version = "0.45.1", default-features = false }
+# Decodes the embedded JPEG frames of the recorded Help clips; no native video
+# codec is needed on any platform.
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
 ab_glyph = "0.2"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

@@ -75,6 +75,7 @@ mod help_clips;
 mod help_reference;
 mod help_topics;
 mod help_type;
+mod help_video;
 mod help_view;
 mod palette;
 mod shortcuts;

@@ -229,6 +229,8 @@ pub(crate) struct HelpClips {
     pub(crate) time: f32,
     /// The wall clock of the last frame, so a resume does not skip the pause.
     pub(crate) last_now: f32,
+    /// Last decoded texture per recorded clip on the visible page.
+    pub(crate) video_textures: std::collections::BTreeMap<usize, (usize, egui::TextureHandle)>,
 }
 
 /// Help window state: the search, the open topic, the rect force and the reading
@@ -263,6 +265,7 @@ impl HelpUi {
         self.query.clear();
         self.scroll_to = None;
         self.active_block = 0;
+        self.clips.video_textures.clear();
     }
 
     /// Reads in `code`, or follows the interface again when it is `None`.
@@ -346,6 +349,7 @@ impl Shell {
                 self.ui.help.topic = matches[0];
                 self.ui.help.active_block = 0;
                 self.ui.help.scroll_to = None;
+                self.ui.help.clips.video_textures.clear();
             }
             let body_h = ui.available_height().max(120.0);
             let (body_rect, _) = ui.allocate_exact_size(
@@ -496,6 +500,7 @@ impl Shell {
         if self.ui.help.topic != before_topic {
             self.ui.help.active_block = 0;
             self.ui.help.scroll_to = None;
+            self.ui.help.clips.video_textures.clear();
         }
     }
 
@@ -523,7 +528,6 @@ impl Shell {
         }
     }
 
-    /// The topics the search leaves in the list, in the reading language.
     /// The topics the search leaves in the list, in the reading language.
     fn help_matches(&self) -> Vec<HelpTopic> {
         matching_topics(self.ui.help.localizer(&self.localizer), &self.ui.help.query)
