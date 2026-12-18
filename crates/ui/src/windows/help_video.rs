@@ -33,6 +33,24 @@ static LAYERS_REORDER_PARTS: [&[u8]; PART_COUNT] = parts!("layers_reorder");
 static PICK_PARTS: [&[u8]; PART_COUNT] = parts!("pick");
 static BOX_PARTS: [&[u8]; PART_COUNT] = parts!("box");
 static MEASURE_PARTS: [&[u8]; PART_COUNT] = parts!("measure");
+static TRACE_DRAW_PARTS: [&[u8]; PART_COUNT] = parts!("trace_draw");
+static TRACE_PLACE_PARTS: [&[u8]; PART_COUNT] = parts!("trace_place");
+static TRIM_LINE_PARTS: [&[u8]; PART_COUNT] = parts!("trim_line");
+static TRIM_CUT_PARTS: [&[u8]; PART_COUNT] = parts!("trim_cut");
+static MOVE_PARTS: [&[u8]; PART_COUNT] = parts!("move");
+static QUICK_PART_PICK_PARTS: [&[u8]; PART_COUNT] = parts!("quick_part_pick");
+static QUICK_PART_APPLY_PARTS: [&[u8]; PART_COUNT] = parts!("quick_part_apply");
+static APERTURE_EDIT_PARTS: [&[u8]; PART_COUNT] = parts!("aperture_edit");
+static APERTURE_APPLY_PARTS: [&[u8]; PART_COUNT] = parts!("aperture_apply");
+static PANEL_PARTS: [&[u8]; PART_COUNT] = parts!("panel");
+static DFM_PARTS: [&[u8]; PART_COUNT] = parts!("dfm");
+static DFM_FILTER_PARTS: [&[u8]; PART_COUNT] = parts!("dfm_filter");
+static EXPORT_PARTS: [&[u8]; PART_COUNT] = parts!("export");
+static STENCIL_PASTE_PARTS: [&[u8]; PART_COUNT] = parts!("stencil_paste");
+static STENCIL_APERTURE_PARTS: [&[u8]; PART_COUNT] = parts!("stencil_aperture");
+static RIBBON_DRAG_PARTS: [&[u8]; PART_COUNT] = parts!("ribbon_drag");
+static PREFERENCES_APPLY_PARTS: [&[u8]; PART_COUNT] = parts!("preferences_apply");
+static DATUM_STENCIL_PARTS: [&[u8]; PART_COUNT] = parts!("datum_stencil");
 
 /// One embedded clip, presented as a single ordered frame sequence.
 #[derive(Clone, Copy)]
@@ -169,7 +187,24 @@ pub(crate) fn asset(clip: HelpClip) -> Option<VideoAsset> {
         HelpClip::Pick => &PICK_PARTS,
         HelpClip::Box => &BOX_PARTS,
         HelpClip::Measure => &MEASURE_PARTS,
-        _ => return None,
+        HelpClip::TraceDraw => &TRACE_DRAW_PARTS,
+        HelpClip::TracePlace => &TRACE_PLACE_PARTS,
+        HelpClip::TrimLine => &TRIM_LINE_PARTS,
+        HelpClip::TrimCut => &TRIM_CUT_PARTS,
+        HelpClip::Move => &MOVE_PARTS,
+        HelpClip::QuickPartPick => &QUICK_PART_PICK_PARTS,
+        HelpClip::QuickPartApply => &QUICK_PART_APPLY_PARTS,
+        HelpClip::ApertureEdit => &APERTURE_EDIT_PARTS,
+        HelpClip::ApertureApply => &APERTURE_APPLY_PARTS,
+        HelpClip::Panel => &PANEL_PARTS,
+        HelpClip::Dfm => &DFM_PARTS,
+        HelpClip::DfmFilter => &DFM_FILTER_PARTS,
+        HelpClip::Export => &EXPORT_PARTS,
+        HelpClip::StencilPaste => &STENCIL_PASTE_PARTS,
+        HelpClip::StencilAperture => &STENCIL_APERTURE_PARTS,
+        HelpClip::RibbonDrag => &RIBBON_DRAG_PARTS,
+        HelpClip::PreferencesApply => &PREFERENCES_APPLY_PARTS,
+        HelpClip::DatumStencil => &DATUM_STENCIL_PARTS,
     };
     let asset = VideoAsset::new(parts);
     asset.is_valid().then_some(asset)
@@ -184,20 +219,9 @@ pub(crate) fn duration(clip: HelpClip) -> f32 {
 mod tests {
     use super::*;
 
-    const RECORDED: [HelpClip; 8] = [
-        HelpClip::Pan,
-        HelpClip::ZoomAt,
-        HelpClip::Fit,
-        HelpClip::LayersHide,
-        HelpClip::LayersReorder,
-        HelpClip::Pick,
-        HelpClip::Box,
-        HelpClip::Measure,
-    ];
-
     #[test]
     fn every_recorded_clip_has_valid_frames_and_a_four_second_loop() {
-        for clip in RECORDED {
+        for clip in HelpClip::ALL {
             let asset = asset(clip).unwrap_or_else(|| panic!("{clip:?} has no recording"));
             assert_eq!(asset.parts.len(), PART_COUNT);
             for part in asset.parts {
@@ -227,9 +251,16 @@ mod tests {
     }
 
     #[test]
-    fn clips_without_a_recording_fall_back_to_the_drawn_animation() {
-        assert!(asset(HelpClip::TraceDraw).is_none());
-        assert!((duration(HelpClip::TraceDraw) - HelpClip::TraceDraw.duration()).abs() < 0.01);
-        assert!((duration(HelpClip::Pan) - 4.0).abs() < 0.01);
+    fn every_help_clip_now_plays_a_recording() {
+        for clip in HelpClip::ALL {
+            assert!(
+                asset(clip).is_some(),
+                "{clip:?} still falls back to drawing"
+            );
+            assert!(
+                (duration(clip) - 4.0).abs() < 0.01,
+                "{clip:?} is not four seconds"
+            );
+        }
     }
 }
