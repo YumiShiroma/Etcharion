@@ -21,14 +21,17 @@ fn reference_text(localizer: &Localizer) -> String {
 
 #[test]
 fn the_reference_group_follows_the_sixteen_guide_topics() {
-    assert_eq!(HelpTopic::ALL.len(), 23);
+    assert_eq!(HelpTopic::ALL.len(), 53);
     for (index, topic) in HelpTopic::ALL.into_iter().enumerate() {
         let group = crate::windows::help_topics::facts(topic).group;
         if index < REFERENCE_START {
-            assert_ne!(group, "help-group-reference", "{topic:?} left the guide");
+            assert!(
+                !group.starts_with("help-group-ref-"),
+                "{topic:?} left the guide"
+            );
         } else {
-            assert_eq!(
-                group, "help-group-reference",
+            assert!(
+                group.starts_with("help-group-ref-"),
                 "{topic:?} is not in the reference"
             );
         }

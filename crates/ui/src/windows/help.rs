@@ -61,24 +61,84 @@ pub(crate) enum HelpTopic {
     Limits,
     /// system page.
     Trouble,
-    /// Reference page: menus and palette.
-    RefMenus,
-    /// Reference page: ribbon command catalogue.
-    RefRibbon,
-    /// Reference page: screens, panels and tables.
-    RefScreens,
-    /// Reference page: editing windows.
-    RefEditWindows,
-    /// Reference page: file, report and program windows.
-    RefSystemWindows,
-    /// Reference page: Preferences pages.
-    RefSettings,
-    /// Reference page: every key binding.
-    RefKeys,
+    /// Reference page: ref-menu-file.
+    RefMenuFile,
+    /// Reference page: ref-menu-tools.
+    RefMenuTools,
+    /// Reference page: ref-menu-view.
+    RefMenuView,
+    /// Reference page: ref-menu-help.
+    RefMenuHelp,
+    /// Reference page: ref-ribbon-file.
+    RefRibbonFile,
+    /// Reference page: ref-ribbon-draw.
+    RefRibbonDraw,
+    /// Reference page: ref-ribbon-dfm.
+    RefRibbonDfm,
+    /// Reference page: ref-ribbon-modes.
+    RefRibbonModes,
+    /// Reference page: ref-screen-shell.
+    RefScreenShell,
+    /// Reference page: ref-screen-cam.
+    RefScreenCam,
+    /// Reference page: ref-screen-dfm.
+    RefScreenDfm,
+    /// Reference page: ref-screen-panel.
+    RefScreenPanel,
+    /// Reference page: ref-screen-stencil.
+    RefScreenStencil,
+    /// Reference page: ref-screen-dock.
+    RefScreenDock,
+    /// Reference page: ref-screen-dock-other.
+    RefScreenDockOther,
+    /// Reference page: ref-screen-cards.
+    RefScreenCards,
+    /// Reference page: ref-win-open-save.
+    RefWinOpenSave,
+    /// Reference page: ref-win-import.
+    RefWinImport,
+    /// Reference page: ref-win-export.
+    RefWinExport,
+    /// Reference page: ref-win-print.
+    RefWinPrint,
+    /// Reference page: ref-win-reports.
+    RefWinReports,
+    /// Reference page: ref-win-problem.
+    RefWinProblem,
+    /// Reference page: ref-win-dfm.
+    RefWinDfm,
+    /// Reference page: ref-win-film.
+    RefWinFilm,
+    /// Reference page: ref-win-app.
+    RefWinApp,
+    /// Reference page: ref-win-select.
+    RefWinSelect,
+    /// Reference page: ref-win-repair.
+    RefWinRepair,
+    /// Reference page: ref-win-apertures.
+    RefWinApertures,
+    /// Reference page: ref-win-stencil.
+    RefWinStencil,
+    /// Reference page: ref-win-datum.
+    RefWinDatum,
+    /// Reference page: ref-settings-cards.
+    RefSettingsCards,
+    /// Reference page: ref-settings-editing.
+    RefSettingsEditing,
+    /// Reference page: ref-settings-files.
+    RefSettingsFiles,
+    /// Reference page: ref-settings-performance.
+    RefSettingsPerformance,
+    /// Reference page: ref-keys-file-view.
+    RefKeysFileView,
+    /// Reference page: ref-keys-tools-edit.
+    RefKeysToolsEdit,
+    /// Reference page: ref-keys-windows.
+    RefKeysWindows,
 }
 impl HelpTopic {
     /// Every topic, in reading order.
-    pub(crate) const ALL: [Self; 23] = [
+    pub(crate) const ALL: [Self; 53] = [
         Self::Start,
         Self::Window,
         Self::Cam,
@@ -95,13 +155,43 @@ impl HelpTopic {
         Self::Keys,
         Self::Limits,
         Self::Trouble,
-        Self::RefMenus,
-        Self::RefRibbon,
-        Self::RefScreens,
-        Self::RefEditWindows,
-        Self::RefSystemWindows,
-        Self::RefSettings,
-        Self::RefKeys,
+        Self::RefMenuFile,
+        Self::RefMenuTools,
+        Self::RefMenuView,
+        Self::RefMenuHelp,
+        Self::RefRibbonFile,
+        Self::RefRibbonDraw,
+        Self::RefRibbonDfm,
+        Self::RefRibbonModes,
+        Self::RefScreenShell,
+        Self::RefScreenCam,
+        Self::RefScreenDfm,
+        Self::RefScreenPanel,
+        Self::RefScreenStencil,
+        Self::RefScreenDock,
+        Self::RefScreenDockOther,
+        Self::RefScreenCards,
+        Self::RefWinOpenSave,
+        Self::RefWinImport,
+        Self::RefWinExport,
+        Self::RefWinPrint,
+        Self::RefWinReports,
+        Self::RefWinProblem,
+        Self::RefWinDfm,
+        Self::RefWinFilm,
+        Self::RefWinApp,
+        Self::RefWinSelect,
+        Self::RefWinRepair,
+        Self::RefWinApertures,
+        Self::RefWinStencil,
+        Self::RefWinDatum,
+        Self::RefSettingsCards,
+        Self::RefSettingsEditing,
+        Self::RefSettingsFiles,
+        Self::RefSettingsPerformance,
+        Self::RefKeysFileView,
+        Self::RefKeysToolsEdit,
+        Self::RefKeysWindows,
     ];
 
     /// The group heading above the topic in the list.
