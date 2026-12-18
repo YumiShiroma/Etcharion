@@ -41,6 +41,21 @@ fn dashes(a: [f32; 2], b: [f32; 2], scale: f32) -> Vec<([f32; 2], [f32; 2])> {
     out
 }
 
+/// The key a rebuilt overlay is valid for: camera and viewport.
+///
+/// Part frames are culled to the viewport when the overlay is built, so any
+/// camera or size change makes those lines stale.
+pub(crate) fn overlay_view(
+    camera: etcharion_render::Camera,
+    viewport: [f32; 2],
+) -> ([u32; 2], u32, [u32; 2]) {
+    (
+        [camera.centre[0].to_bits(), camera.centre[1].to_bits()],
+        camera.scale.to_bits(),
+        [viewport[0].to_bits(), viewport[1].to_bits()],
+    )
+}
+
 impl Shell {
     /// Draws D-code labels for flashes in the viewport.
     ///
@@ -157,6 +172,7 @@ impl Shell {
 
         self.overlay.lines = std::sync::Arc::new(overlay);
         self.overlay.generation = self.overlay.generation.wrapping_add(1);
+        self.overlay.view = Some(overlay_view(*self.camera, self.frame.viewport));
     }
 
     /// Camera numbers, for diagnosing a view that does not line up.
@@ -230,6 +246,13 @@ viewport {:.0} x {:.0}
         if self.recovery.device_lost().is_some() {
             return;
         }
+        // The part frames in the overlay are culled to the viewport, so a new
+        // camera or window size rebuilds them before this frame paints. Without
+        // this, zooming out left frames culled at the old zoom missing until a
+        // click or edit refreshed the overlay.
+        if self.overlay.view != Some(overlay_view(*self.camera, self.frame.viewport)) {
+            self.refresh_overlay();
+        }
         let grid = self.board.origins.grid();
         let [r, g, b, a] = self.theme.accent_line().to_array();
         let (labels_key, labels) = if self.layout.show_labels {
@@ -298,6 +321,32 @@ viewport {:.0} x {:.0}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_pan_zoom_or_resize_makes_the_culled_overlay_stale() {
+        let camera = etcharion_render::Camera {
+            centre: [10.0, 20.0],
+            scale: 16.0,
+        };
+        let viewport = [1600.0, 900.0];
+        let base = overlay_view(camera, viewport);
+        assert_eq!(base, overlay_view(camera, viewport));
+        let pan = etcharion_render::Camera {
+            centre: [11.0, 20.0],
+            ..camera
+        };
+        assert_ne!(base, overlay_view(pan, viewport), "a pan moves the box");
+        let zoom = etcharion_render::Camera {
+            scale: 8.0,
+            ..camera
+        };
+        assert_ne!(base, overlay_view(zoom, viewport), "a zoom moves the box");
+        assert_ne!(
+            base,
+            overlay_view(camera, [1800.0, 900.0]),
+            "a resize moves the box"
+        );
+    }
 
     #[test]
     fn the_measurement_line_is_drawn_in_dashes_that_reach_both_ends() {

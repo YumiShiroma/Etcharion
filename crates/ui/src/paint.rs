@@ -22,6 +22,12 @@ pub(crate) struct Overlay {
     pub(crate) lines: Arc<Vec<OverlayLine>>,
     /// Bumped whenever `lines` changes.
     pub(crate) generation: u64,
+    /// Camera and viewport the culled lines were built for.
+    ///
+    /// The part overlay keeps only the frames in view when the lines are built,
+    /// so a pan, zoom, fit or resize must rebuild it; otherwise a frame culled
+    /// at one zoom stays missing until the next edit or click.
+    pub(crate) view: Option<([u32; 2], u32, [u32; 2])>,
 }
 
 /// One board callback, recorded into the egui paint list.
