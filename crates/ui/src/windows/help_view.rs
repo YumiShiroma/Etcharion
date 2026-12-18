@@ -9,9 +9,12 @@
 
 use super::help::{HelpClips, HelpTopic};
 use crate::windows::help_blocks::{Block, page, term_in_build};
-use crate::windows::help_clips::{HelpClip, draw_help_clip};
+use crate::windows::help_clips::{
+    HelpClip, draw_help_clip, paint_clip_badge, paint_clip_control, paint_clip_surface,
+};
 use crate::windows::help_type::{
     BODY, CHECK, CHECK_LABEL, Guide, HEADING, MEANING, MEASURE, SECTION_GAP, STEP, TERM, TITLE,
+    clip_caption,
 };
 use crate::windows::help_video;
 use crate::windows::stable_window::WindowSize;
@@ -414,6 +417,114 @@ pub(crate) fn topic_list_themed(
     }
     if let Some(index) = picked {
         *topic = matches[index];
+    }
+}
+
+/// Draws the enlarged Help video modal when a card was clicked.
+///
+/// The modal sits above the window on the tooltip level, blocks the page behind
+/// it, closes on the backdrop, the corner button or Escape, and keeps its own
+/// pause control on the same per-clip clock as the card.
+pub(crate) fn help_video_overlay(
+    ctx: &egui::Context,
+    clips: &mut HelpClips,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    let Some((clip, step, steps)) = clips.open_video else {
+        return;
+    };
+    let duration = help_video::duration(clip);
+    let wall_now = ctx.input(|input| input.time) as f32;
+    clips.advance(clip, wall_now);
+    let phase = clips.phase(clip, duration);
+    let screen = ctx.content_rect();
+    let width = (screen.width() - 96.0).clamp(280.0, 640.0);
+    let view_h = (width * 372.0 / 640.0).round();
+    let mut close = false;
+    let modal = egui::Modal::new(egui::Id::new("help-video-overlay"))
+        .backdrop_color(egui::Color32::from_black_alpha(180))
+        .frame(egui::Frame::NONE)
+        .show(ctx, |ui| {
+            let caption_job = clip_caption(
+                step,
+                steps,
+                &localizer.tr(clip.caption()),
+                duration,
+                theme,
+                width - 48.0,
+            );
+            let caption_galley = ui.painter().layout_job(caption_job);
+            let footer_h = (caption_galley.size().y + 12.0).max(34.0);
+            let (card, _) =
+                ui.allocate_exact_size(egui::vec2(width, view_h + footer_h), egui::Sense::hover());
+            let view = egui::Rect::from_min_size(card.min, egui::vec2(width, view_h));
+            let footer = egui::Rect::from_min_max(egui::pos2(card.left(), view.bottom()), card.max);
+            let painter = ui.painter_at(card);
+            painter.rect_filled(card, egui::CornerRadius::same(10), mix_surface(theme));
+            painter.rect_filled(view, egui::CornerRadius::same(10), theme.background());
+            paint_clip_surface(ui, &painter, clips, clip, phase, view, theme, localizer);
+            paint_clip_badge(&painter, view, duration, theme, localizer);
+            painter.hline(
+                footer.x_range(),
+                footer.top(),
+                egui::Stroke::new(1.0, help_line(theme)),
+            );
+            painter.galley(
+                egui::pos2(
+                    footer.left() + 11.0,
+                    footer.center().y - caption_galley.size().y * 0.5,
+                ),
+                caption_galley,
+                theme.text_secondary(),
+            );
+            painter.rect_stroke(
+                card,
+                egui::CornerRadius::same(10),
+                egui::Stroke::new(1.0, theme.panel_stroke()),
+                egui::StrokeKind::Inside,
+            );
+            let close_rect = egui::Rect::from_center_size(
+                egui::pos2(footer.right() - 19.0, footer.center().y),
+                egui::vec2(22.0, 22.0),
+            );
+            let close_button = egui::Button::new(
+                egui::RichText::new("×")
+                    .size(14.0)
+                    .color(theme.text_secondary()),
+            )
+            .fill(theme.field())
+            .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+            .corner_radius(5)
+            .min_size(egui::vec2(22.0, 22.0))
+            .small();
+            let close_response = ui
+                .put(close_rect, close_button)
+                .on_hover_text(localizer.tr("help-video-close"));
+            close_response.widget_info(|| {
+                egui::WidgetInfo::labeled(
+                    egui::WidgetType::Button,
+                    ui.is_enabled(),
+                    localizer.tr("help-video-close"),
+                )
+            });
+            if close_response.clicked() {
+                close = true;
+            }
+            let pause_rect = egui::Rect::from_center_size(
+                egui::pos2(footer.right() - 47.0, footer.center().y),
+                egui::vec2(22.0, 22.0),
+            );
+            paint_clip_control(ui, pause_rect, clip, clips, theme, localizer);
+        });
+    if modal.should_close() || close {
+        clips.open_video = None;
+        return;
+    }
+    if !clips.is_paused(clip) {
+        let ms =
+            help_video::asset(clip).map_or(16, |asset| u64::from(1000 / u32::from(asset.fps())));
+        ctx.request_repaint_after(std::time::Duration::from_millis(ms.max(1)));
     }
 }
 

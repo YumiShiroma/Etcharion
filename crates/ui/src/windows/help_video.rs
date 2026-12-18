@@ -1,43 +1,67 @@
 //! Recorded Help clips embedded as compact JPEG frame sequences.
 //!
 //! The standalone MP4/WebM recordings live in the private design repository;
-//! the window carries the same frames in a small `.ecv` container so playback
-//! needs no platform video codec. A clip is a sequence of 480 × 279 JPEG frames
-//! at a fixed frame rate; the player loops them on the existing Help clock and
-//! caches only the last frame of each visible clip.
+//! the window carries the same 640 × 372 frames at 25 fps so cards and the
+//! enlarged modal need no platform video codec. Each clip is split into three
+//! `.ecv` parts to stay under the public per-file size limit; [`VideoAsset`]
+//! presents them as one frame sequence.
 
 use super::help_clips::HelpClip;
 
 /// Width of every embedded Help clip frame.
-pub(crate) const FRAME_WIDTH: u16 = 480;
+pub(crate) const FRAME_WIDTH: u16 = 640;
 /// Height of every embedded Help clip frame.
-pub(crate) const FRAME_HEIGHT: u16 = 279;
+pub(crate) const FRAME_HEIGHT: u16 = 372;
+/// Number of parts every recorded clip is split into.
+pub(crate) const PART_COUNT: usize = 3;
 
-/// One embedded clip file, parsed from its static bytes.
+macro_rules! parts {
+    ($base:literal) => {
+        [
+            include_bytes!(concat!("../../assets/help/", $base, "_0.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_1.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_2.ecv")),
+        ]
+    };
+}
+
+static PAN_PARTS: [&[u8]; PART_COUNT] = parts!("pan");
+static ZOOM_AT_PARTS: [&[u8]; PART_COUNT] = parts!("zoom_at");
+static FIT_PARTS: [&[u8]; PART_COUNT] = parts!("fit");
+static LAYERS_HIDE_PARTS: [&[u8]; PART_COUNT] = parts!("layers_hide");
+static LAYERS_REORDER_PARTS: [&[u8]; PART_COUNT] = parts!("layers_reorder");
+static PICK_PARTS: [&[u8]; PART_COUNT] = parts!("pick");
+static BOX_PARTS: [&[u8]; PART_COUNT] = parts!("box");
+static MEASURE_PARTS: [&[u8]; PART_COUNT] = parts!("measure");
+
+/// One embedded clip, presented as a single ordered frame sequence.
 #[derive(Clone, Copy)]
 pub(crate) struct VideoAsset {
-    bytes: &'static [u8],
+    parts: &'static [&'static [u8]],
 }
 
 impl VideoAsset {
-    const fn new(bytes: &'static [u8]) -> Self {
-        Self { bytes }
+    const fn new(parts: &'static [&'static [u8]]) -> Self {
+        Self { parts }
     }
 
     pub(crate) fn width(self) -> u16 {
-        u16_at(self.bytes, 4)
+        self.parts.first().map_or(0, |part| u16_at(part, 4))
     }
 
     pub(crate) fn height(self) -> u16 {
-        u16_at(self.bytes, 6)
+        self.parts.first().map_or(0, |part| u16_at(part, 6))
     }
 
     pub(crate) fn fps(self) -> u16 {
-        u16_at(self.bytes, 8).max(1)
+        self.parts.first().map_or(1, |part| u16_at(part, 8)).max(1)
     }
 
     pub(crate) fn frame_count(self) -> u16 {
-        u16_at(self.bytes, 10)
+        self.parts
+            .iter()
+            .map(|part| u16_at(part, 10))
+            .fold(0u16, u16::saturating_add)
     }
 
     /// Seconds for one loop of the clip.
@@ -45,55 +69,86 @@ impl VideoAsset {
         f32::from(self.frame_count()) / f32::from(self.fps())
     }
 
-    /// The JPEG bytes of one frame, if the index is inside the clip.
+    /// The JPEG bytes of one frame across the clip's parts.
     pub(crate) fn frame(self, index: usize) -> Option<&'static [u8]> {
-        if !self.is_valid() || index >= usize::from(self.frame_count()) {
+        if index >= usize::from(self.frame_count()) {
             return None;
         }
-        let count = usize::from(self.frame_count());
-        let table = 12usize;
-        let mut offset = table + count * 4;
-        for current in 0..count {
-            let at = table + current * 4;
-            let len = u32::from_le_bytes([
-                self.bytes[at],
-                self.bytes[at + 1],
-                self.bytes[at + 2],
-                self.bytes[at + 3],
-            ]) as usize;
-            if current == index {
-                return self.bytes.get(offset..offset + len);
+        let mut left = index;
+        for &part in self.parts {
+            if !valid_part(part) {
+                return None;
             }
-            offset += len;
+            let count = usize::from(u16_at(part, 10));
+            if left < count {
+                return frame_in_part(part, left);
+            }
+            left -= count;
         }
         None
     }
 
     fn is_valid(self) -> bool {
-        if self.bytes.len() < 12 || &self.bytes[0..4] != b"ECV1" {
+        if self.parts.is_empty() {
             return false;
         }
-        let count = usize::from(self.frame_count());
-        if count == 0 || self.width() != FRAME_WIDTH || self.height() != FRAME_HEIGHT {
-            return false;
-        }
-        let table_end = 12 + count * 4;
-        if self.bytes.len() < table_end {
-            return false;
-        }
-        let total = self.bytes[table_end..].len();
-        let mut lengths = 0usize;
-        for current in 0..count {
-            let at = 12 + current * 4;
-            lengths = lengths.saturating_add(u32::from_le_bytes([
-                self.bytes[at],
-                self.bytes[at + 1],
-                self.bytes[at + 2],
-                self.bytes[at + 3],
-            ]) as usize);
-        }
-        lengths == total
+        let width = self.width();
+        let height = self.height();
+        let fps = self.fps();
+        self.parts.iter().all(|part| valid_part(part))
+            && self.parts.iter().all(|part| {
+                u16_at(part, 4) == width && u16_at(part, 6) == height && u16_at(part, 8) == fps
+            })
     }
+}
+
+/// Whether one `.ecv` part has a complete header, table and frame payload.
+fn valid_part(bytes: &[u8]) -> bool {
+    if bytes.len() < 12 || &bytes[0..4] != b"ECV1" {
+        return false;
+    }
+    let count = usize::from(u16_at(bytes, 10));
+    if count == 0 || u16_at(bytes, 4) != FRAME_WIDTH || u16_at(bytes, 6) != FRAME_HEIGHT {
+        return false;
+    }
+    if u16_at(bytes, 8) == 0 {
+        return false;
+    }
+    let table_end = 12 + count * 4;
+    if bytes.len() < table_end {
+        return false;
+    }
+    let total = bytes[table_end..].len();
+    let mut lengths = 0usize;
+    for current in 0..count {
+        let at = 12 + current * 4;
+        lengths = lengths.saturating_add(u32::from_le_bytes([
+            bytes[at],
+            bytes[at + 1],
+            bytes[at + 2],
+            bytes[at + 3],
+        ]) as usize);
+    }
+    lengths == total
+}
+
+fn frame_in_part(bytes: &'static [u8], index: usize) -> Option<&'static [u8]> {
+    let count = usize::from(u16_at(bytes, 10));
+    if index >= count {
+        return None;
+    }
+    let table = 12usize;
+    let mut offset = table + count * 4;
+    for current in 0..count {
+        let at = table + current * 4;
+        let len =
+            u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]]) as usize;
+        if current == index {
+            return bytes.get(offset..offset + len);
+        }
+        offset += len;
+    }
+    None
 }
 
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
@@ -105,20 +160,19 @@ fn u16_at(bytes: &[u8], at: usize) -> u16 {
 
 /// The recorded clip that replaces a drawn animation, if one has been captured.
 pub(crate) fn asset(clip: HelpClip) -> Option<VideoAsset> {
-    let bytes = match clip {
-        HelpClip::Pan => include_bytes!("../../assets/help/pan.ecv").as_slice(),
-        HelpClip::ZoomAt => include_bytes!("../../assets/help/zoom_at.ecv").as_slice(),
-        HelpClip::Fit => include_bytes!("../../assets/help/fit.ecv").as_slice(),
-        HelpClip::LayersHide => include_bytes!("../../assets/help/layers_hide.ecv").as_slice(),
-        HelpClip::LayersReorder => {
-            include_bytes!("../../assets/help/layers_reorder.ecv").as_slice()
-        }
-        HelpClip::Pick => include_bytes!("../../assets/help/pick.ecv").as_slice(),
-        HelpClip::Box => include_bytes!("../../assets/help/box.ecv").as_slice(),
-        HelpClip::Measure => include_bytes!("../../assets/help/measure.ecv").as_slice(),
+    let parts: &'static [&'static [u8]] = match clip {
+        HelpClip::Pan => &PAN_PARTS,
+        HelpClip::ZoomAt => &ZOOM_AT_PARTS,
+        HelpClip::Fit => &FIT_PARTS,
+        HelpClip::LayersHide => &LAYERS_HIDE_PARTS,
+        HelpClip::LayersReorder => &LAYERS_REORDER_PARTS,
+        HelpClip::Pick => &PICK_PARTS,
+        HelpClip::Box => &BOX_PARTS,
+        HelpClip::Measure => &MEASURE_PARTS,
         _ => return None,
     };
-    Some(VideoAsset::new(bytes))
+    let asset = VideoAsset::new(parts);
+    asset.is_valid().then_some(asset)
 }
 
 /// The clip's loop length: the recording's own length when one exists.
@@ -142,14 +196,22 @@ mod tests {
     ];
 
     #[test]
-    fn every_recorded_clip_has_valid_frames_and_a_five_second_loop() {
+    fn every_recorded_clip_has_valid_frames_and_a_four_second_loop() {
         for clip in RECORDED {
             let asset = asset(clip).unwrap_or_else(|| panic!("{clip:?} has no recording"));
+            assert_eq!(asset.parts.len(), PART_COUNT);
+            for part in asset.parts {
+                assert!(
+                    part.len() < 1_048_576,
+                    "{clip:?} has a part of {} bytes",
+                    part.len()
+                );
+            }
             assert_eq!(asset.width(), FRAME_WIDTH);
             assert_eq!(asset.height(), FRAME_HEIGHT);
-            assert_eq!(asset.fps(), 12);
-            assert_eq!(asset.frame_count(), 60);
-            assert!((asset.duration() - 5.0).abs() < 0.01);
+            assert_eq!(asset.fps(), 25);
+            assert_eq!(asset.frame_count(), 100);
+            assert!((asset.duration() - 4.0).abs() < 0.01);
             for index in 0..usize::from(asset.frame_count()) {
                 let frame = asset
                     .frame(index)
@@ -168,6 +230,6 @@ mod tests {
     fn clips_without_a_recording_fall_back_to_the_drawn_animation() {
         assert!(asset(HelpClip::TraceDraw).is_none());
         assert!((duration(HelpClip::TraceDraw) - HelpClip::TraceDraw.duration()).abs() < 0.01);
-        assert!((duration(HelpClip::Pan) - 5.0).abs() < 0.01);
+        assert!((duration(HelpClip::Pan) - 4.0).abs() < 0.01);
     }
 }

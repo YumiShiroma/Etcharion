@@ -672,15 +672,21 @@ struct Render {
     localizer: Localizer,
 }
 
+/// Every clip stopped, so page probes settle without animation frames.
+fn paused_clips() -> HelpClips {
+    let mut clips = HelpClips::default();
+    for clip in HelpClip::ALL {
+        clips.set_paused(clip, true);
+    }
+    clips
+}
+
 fn render_page(ui: &mut egui::Ui, state: &mut Render) {
     let guide = Guide {
         help: &state.localizer,
         interface: &state.localizer,
     };
-    let mut clips = HelpClips {
-        paused: true,
-        ..HelpClips::default()
-    };
+    let mut clips = paused_clips();
     help_page(ui, state.topic, guide, Theme::Dark, &mut clips, true, 0.0);
 }
 
@@ -861,10 +867,7 @@ fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
             );
             page_ui.set_clip_rect(center);
             let pane = center.width();
-            let mut clips = HelpClips {
-                paused: true,
-                ..HelpClips::default()
-            };
+            let mut clips = paused_clips();
             let guide = Guide {
                 help: &probe.localizer,
                 interface: &probe.localizer,

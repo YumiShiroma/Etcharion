@@ -513,6 +513,11 @@ impl Shell {
     fn close_floating(&mut self) {
         // A band whose release never reached the canvas leaves with Esc.
         self.drag_select = None;
+        // The enlarged Help video is a layer above the Help window: the first
+        // Esc closes only that layer and leaves Help open.
+        if self.ui.help.clips.open_video.take().is_some() {
+            return;
+        }
         let floating = self.floating_window_open();
         self.menus.palette_open = false;
         self.menus.show_help = false;

@@ -298,11 +298,12 @@ pub(super) fn path(a: egui::Pos2, b: egui::Pos2, k: f32) -> egui::Pos2 {
 
 /// Draws one clip, its caption and the pause toggle.
 ///
-/// A recorded clip plays its embedded frames on the same shared clock; the
+/// A recorded clip plays its embedded frames on the clip's own clock; the
 /// drawn animation is the fallback for clips not yet recorded. `on_screen` is
 /// false when the page is not the topic on screen or the window is not showing
-/// it, so a hidden Help page holds no frame budget. It is free rather than a
-/// method so a page can be rendered in a test with no shell.
+/// it, so a hidden Help page holds no frame budget. Clicking the picture opens
+/// the enlarged modal; the pause button toggles only this clip. It is free
+/// rather than a method so a page can be rendered in a test with no shell.
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn draw_help_clip(
     ui: &mut egui::Ui,
@@ -316,7 +317,8 @@ pub(crate) fn draw_help_clip(
     localizer: &Localizer,
 ) {
     let duration = help_video::duration(clip);
-    let phase = clip_phase(clips.paused, clips.time, now, duration);
+    clips.advance(clip, now);
+    let phase = clips.phase(clip, duration);
     let width = ui.available_width().clamp(120.0, 320.0);
     let view_h = (width * 372.0 / 640.0).round();
     let caption_job = clip_caption(
@@ -340,17 +342,8 @@ pub(crate) fn draw_help_clip(
     let painter = ui.painter_at(card);
     painter.rect_filled(card, egui::CornerRadius::same(10), footer_fill);
     painter.rect_filled(view, egui::CornerRadius::same(10), theme.background());
-    let asset = help_video::asset(clip);
-    if let Some(asset) = asset {
-        if visible {
-            paint_video_frame(ui, &painter, clips, clip, phase, view, theme, asset);
-        }
-    } else {
-        let inner = view.shrink(8.0);
-        let content = painter.with_clip_rect(view);
-        draw::grid(&content, view, theme);
-        let frame = clip.state(phase);
-        clip.draw(&content, inner, &frame, theme, localizer);
+    if visible {
+        paint_clip_surface(ui, &painter, clips, clip, phase, view, theme, localizer);
     }
     painter.hline(
         footer.x_range(),
@@ -372,14 +365,60 @@ pub(crate) fn draw_help_clip(
         egui::Stroke::new(1.0, theme.panel_stroke()),
         egui::StrokeKind::Inside,
     );
-    paint_clip_control(ui, footer, clips, theme, localizer);
+    let open = ui
+        .interact(
+            view,
+            ui.make_persistent_id(("help-clip-open", clip as usize)),
+            egui::Sense::click(),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand)
+        .on_hover_text(localizer.tr("help-video-open"));
+    open.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            ui.is_enabled(),
+            localizer.tr("help-video-open"),
+        )
+    });
+    if open.clicked() {
+        clips.open_video = Some((clip, step, steps));
+    }
+    let control_rect = egui::Rect::from_center_size(
+        egui::pos2(footer.right() - 19.0, footer.center().y),
+        egui::vec2(22.0, 22.0),
+    );
+    paint_clip_control(ui, control_rect, clip, clips, theme, localizer);
     // The clip is the animation, so it asks for the next frame itself; a
     // paused clip or one that is not on screen draws once and stops asking.
-    if !clips.paused && visible {
-        let ms = asset.map_or(16, |asset| u64::from(1000 / u32::from(asset.fps())));
+    if !clips.is_paused(clip) && visible {
+        let ms =
+            help_video::asset(clip).map_or(16, |asset| u64::from(1000 / u32::from(asset.fps())));
         ui.ctx()
             .request_repaint_after(std::time::Duration::from_millis(ms.max(1)));
     }
+}
+
+/// Paints one clip frame or fallback drawing into a view rectangle.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn paint_clip_surface(
+    ui: &egui::Ui,
+    painter: &egui::Painter,
+    clips: &mut HelpClips,
+    clip: HelpClip,
+    phase: f32,
+    view: egui::Rect,
+    theme: Theme,
+    localizer: &Localizer,
+) {
+    if let Some(asset) = help_video::asset(clip) {
+        paint_video_frame(ui, painter, clips, clip, phase, view, theme, asset);
+        return;
+    }
+    let inner = view.shrink(8.0);
+    let content = painter.with_clip_rect(view);
+    draw::grid(&content, view, theme);
+    let frame = clip.state(phase);
+    clip.draw(&content, inner, &frame, theme, localizer);
 }
 
 /// Paints the current recorded frame and its progress rule inside the view.
@@ -435,7 +474,7 @@ fn paint_video_frame(
 }
 
 /// The small video badge at the view's top-left corner.
-fn paint_clip_badge(
+pub(crate) fn paint_clip_badge(
     painter: &egui::Painter,
     view: egui::Rect,
     duration: f32,
@@ -468,23 +507,21 @@ fn paint_clip_badge(
     );
 }
 
-/// The play/pause button at the footer's right edge.
-fn paint_clip_control(
+/// The play/pause button at its rectangle, for this clip only.
+pub(crate) fn paint_clip_control(
     ui: &mut egui::Ui,
-    footer: egui::Rect,
+    button_rect: egui::Rect,
+    clip: HelpClip,
     clips: &mut HelpClips,
     theme: Theme,
     localizer: &Localizer,
 ) {
-    let (glyph, hint) = if clips.paused {
+    let paused = clips.is_paused(clip);
+    let (glyph, hint) = if paused {
         ("▶", "help-clip-play")
     } else {
         ("⏸", "help-clip-pause")
     };
-    let button_rect = egui::Rect::from_center_size(
-        egui::pos2(footer.right() - 19.0, footer.center().y),
-        egui::vec2(22.0, 22.0),
-    );
     let control = egui::Button::new(
         egui::RichText::new(glyph)
             .size(10.2)
@@ -495,11 +532,17 @@ fn paint_clip_control(
     .corner_radius(5)
     .min_size(egui::vec2(22.0, 22.0))
     .small();
-    if ui
+    let response = ui
         .put(button_rect, control)
-        .on_hover_text(localizer.tr(hint))
-        .clicked()
-    {
-        clips.paused = !clips.paused;
+        .on_hover_text(localizer.tr(hint));
+    response.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::WidgetType::Button,
+            ui.is_enabled(),
+            localizer.tr(hint),
+        )
+    });
+    if response.clicked() {
+        clips.toggle_paused(clip);
     }
 }

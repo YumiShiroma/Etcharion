@@ -2,6 +2,7 @@
 
 use super::*;
 use crate::windows::help::{HelpClips, HelpTopic};
+use egui_kittest::kittest::Queryable;
 
 /// The locale keys the painter reads besides the ones a frame carries.
 const PAINT_KEYS: [&str; 16] = [
@@ -263,16 +264,17 @@ fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
                 &localizer,
             );
         },
-        HelpClips {
-            paused: true,
-            ..HelpClips::default()
+        {
+            let mut clips = HelpClips::default();
+            clips.set_paused(HelpClip::Pan, true);
+            clips
         },
     );
     // Paused: the page draws once and settles.
     harness.run();
     assert!(!harness.ctx.has_requested_repaint());
 
-    harness.state_mut().paused = false;
+    harness.state_mut().set_paused(HelpClip::Pan, false);
     harness.step();
     assert!(
         harness.ctx.has_requested_repaint(),
@@ -331,4 +333,100 @@ fn a_clip_scrolled_out_of_view_asks_for_no_repaint() {
         !harness.ctx.has_requested_repaint(),
         "a clip outside the scroll viewport must not ask for a frame"
     );
+}
+
+#[test]
+fn pausing_one_clip_leaves_another_playing() {
+    let mut clips = HelpClips::default();
+    clips.set_paused(HelpClip::Pan, true);
+    for step in 0..=5 {
+        let now = 1.0 + step as f32 * 0.1;
+        clips.advance(HelpClip::Pan, now);
+        clips.advance(HelpClip::ZoomAt, now);
+    }
+    assert!(clips.is_paused(HelpClip::Pan));
+    assert!(!clips.is_paused(HelpClip::ZoomAt));
+    assert!(clips.phase(HelpClip::Pan, 4.0) < 0.01);
+    assert!((clips.phase(HelpClip::ZoomAt, 4.0) - 0.125).abs() < 0.02);
+}
+
+#[test]
+fn clicking_a_clip_card_opens_the_enlarged_video() {
+    let localizer = crate::test_support::english();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, clips: &mut HelpClips| {
+            draw_help_clip(
+                ui,
+                HelpClip::Pan,
+                2,
+                3,
+                0.0,
+                clips,
+                true,
+                Theme::Dark,
+                &localizer,
+            );
+        },
+        {
+            let mut clips = HelpClips::default();
+            clips.set_paused(HelpClip::Pan, true);
+            clips
+        },
+    );
+    harness.run();
+    harness.get_by_label("Open enlarged video").click();
+    harness.step();
+    assert_eq!(harness.state().open_video, Some((HelpClip::Pan, 2, 3)));
+}
+
+#[test]
+fn the_clip_pause_button_toggles_only_that_clip() {
+    let localizer = crate::test_support::english();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, clips: &mut HelpClips| {
+            draw_help_clip(
+                ui,
+                HelpClip::Pan,
+                2,
+                3,
+                0.0,
+                clips,
+                true,
+                Theme::Dark,
+                &localizer,
+            );
+        },
+        {
+            let mut clips = HelpClips::default();
+            clips.set_paused(HelpClip::Pan, true);
+            clips
+        },
+    );
+    harness.run();
+    harness.get_by_label("Resume this clip").click();
+    harness.step();
+    assert!(!harness.state().is_paused(HelpClip::Pan));
+    assert!(!harness.state().is_paused(HelpClip::ZoomAt));
+}
+
+#[test]
+fn the_enlarged_video_closes_without_closing_help() {
+    let localizer = crate::test_support::english();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, clips: &mut HelpClips| {
+            crate::windows::help_view::help_video_overlay(ui.ctx(), clips, Theme::Dark, &localizer);
+        },
+        {
+            let mut clips = HelpClips {
+                open_video: Some((HelpClip::Pan, 1, 1)),
+                ..HelpClips::default()
+            };
+            clips.set_paused(HelpClip::Pan, true);
+            clips
+        },
+    );
+    harness.run();
+    harness.get_by_label("Close enlarged video").click();
+    harness.step();
+    assert_eq!(harness.state().open_video, None);
 }

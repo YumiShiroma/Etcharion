@@ -9,6 +9,7 @@
 //! the picture cannot go stale the way a screenshot does.
 
 use crate::windows::help_blocks::{page, term_in_build};
+use crate::windows::help_clips::HelpClip;
 use crate::windows::help_topics;
 use crate::windows::help_type::Guide;
 use crate::windows::help_view::{
@@ -220,17 +221,67 @@ impl HelpTopic {
     }
 }
 
-/// The animation state of the clips on the page.
-#[derive(Default)]
-pub(crate) struct HelpClips {
-    /// Stops every clip and the still diagram in the window.
-    pub(crate) paused: bool,
-    /// Elapsed clip time: advanced only while the clips run.
+/// One clip's own playback clock.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct ClipClock {
+    /// Elapsed clip time: advanced only while this clip plays.
     pub(crate) time: f32,
     /// The wall clock of the last frame, so a resume does not skip the pause.
     pub(crate) last_now: f32,
+    /// Whether this clip alone is paused.
+    pub(crate) paused: bool,
+}
+
+/// The playback state of every clip in the window.
+#[derive(Default)]
+pub(crate) struct HelpClips {
+    /// One independent clock per clip, keyed by its discriminant.
+    pub(crate) clocks: std::collections::BTreeMap<usize, ClipClock>,
     /// Last decoded texture per recorded clip on the visible page.
     pub(crate) video_textures: std::collections::BTreeMap<usize, (usize, egui::TextureHandle)>,
+    /// The clip opened in the enlarged modal, with its step and step count.
+    pub(crate) open_video: Option<(HelpClip, usize, usize)>,
+}
+
+impl HelpClips {
+    /// Advances one clip to `wall_now`, never counting time spent paused.
+    pub(crate) fn advance(&mut self, clip: HelpClip, wall_now: f32) {
+        let clock = self.clocks.entry(clip as usize).or_default();
+        let (time, last_now) = crate::windows::help_clips::advance_clip(
+            clock.paused,
+            clock.time,
+            clock.last_now,
+            wall_now,
+        );
+        clock.time = time;
+        clock.last_now = last_now;
+    }
+
+    /// Where one clip is in its loop, from 0 to 1.
+    pub(crate) fn phase(&self, clip: HelpClip, duration: f32) -> f32 {
+        let clock = self
+            .clocks
+            .get(&(clip as usize))
+            .copied()
+            .unwrap_or_default();
+        crate::windows::help_clips::clip_phase(clock.paused, clock.time, clock.time, duration)
+    }
+
+    pub(crate) fn is_paused(&self, clip: HelpClip) -> bool {
+        self.clocks
+            .get(&(clip as usize))
+            .is_some_and(|clock| clock.paused)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_paused(&mut self, clip: HelpClip, paused: bool) {
+        self.clocks.entry(clip as usize).or_default().paused = paused;
+    }
+
+    pub(crate) fn toggle_paused(&mut self, clip: HelpClip) {
+        let clock = self.clocks.entry(clip as usize).or_default();
+        clock.paused = !clock.paused;
+    }
 }
 
 /// Help window state: the search, the open topic, the rect force and the reading
@@ -265,6 +316,7 @@ impl HelpUi {
         self.query.clear();
         self.scroll_to = None;
         self.active_block = 0;
+        self.clips.open_video = None;
         self.clips.video_textures.clear();
     }
 
@@ -349,6 +401,7 @@ impl Shell {
                 self.ui.help.topic = matches[0];
                 self.ui.help.active_block = 0;
                 self.ui.help.scroll_to = None;
+                self.ui.help.clips.open_video = None;
                 self.ui.help.clips.video_textures.clear();
             }
             let body_h = ui.available_height().max(120.0);
@@ -361,6 +414,13 @@ impl Shell {
         if to_shortcuts {
             open = false;
             self.menus.show_shortcuts = true;
+        }
+        if open {
+            let HelpUi { clips, reading, .. } = &mut self.ui.help;
+            let localizer = reading.as_ref().unwrap_or(&self.localizer);
+            crate::windows::help_view::help_video_overlay(ctx, clips, self.theme, localizer);
+        } else {
+            self.ui.help.clips.open_video = None;
         }
         let keep = keep_window_rect(
             &mut self.ui.help.rect_force,
@@ -500,6 +560,7 @@ impl Shell {
         if self.ui.help.topic != before_topic {
             self.ui.help.active_block = 0;
             self.ui.help.scroll_to = None;
+            self.ui.help.clips.open_video = None;
             self.ui.help.clips.video_textures.clear();
         }
     }
@@ -537,18 +598,6 @@ impl Shell {
     fn help_body(&mut self, ui: &mut egui::Ui, height: f32) {
         let topic = self.ui.help.topic;
         let now = ui.input(|input| input.time) as f32;
-        {
-            let clips = &mut self.ui.help.clips;
-            let (time, last_now) = crate::windows::help_clips::advance_clip(
-                clips.paused,
-                clips.time,
-                clips.last_now,
-                now,
-            );
-            clips.time = time;
-            clips.last_now = last_now;
-        }
-        let clip_time = self.ui.help.clips.time;
         let on_screen = self.menus.show_help && topic == self.ui.help.topic;
         egui::ScrollArea::vertical()
             .id_salt(("help-body", topic as usize))
@@ -576,7 +625,7 @@ impl Shell {
                             self.theme,
                             &mut self.ui.help.clips,
                             on_screen,
-                            clip_time,
+                            now,
                             &mut self.ui.help.scroll_to,
                         );
                         if topic == HelpTopic::Keys {
