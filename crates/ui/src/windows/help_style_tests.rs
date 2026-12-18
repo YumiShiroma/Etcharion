@@ -1,7 +1,7 @@
 //! Style C layout checks: the three-column rule and the outline's clicks.
 
 use super::*;
-use crate::windows::help_type::MEASURE;
+use crate::windows::help_type::{BODY, MEASURE};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -54,4 +54,67 @@ fn clicking_an_outline_row_reports_its_block() {
     harness.get_by_label(&label).click();
     harness.run();
     assert_eq!(harness.state().clicked, Some(1));
+}
+
+#[test]
+fn inline_code_chips_stay_inside_their_line_box() {
+    struct ChipProbe;
+    fn render(ui: &mut egui::Ui, _: &mut ChipProbe) {
+        let guide = Guide {
+            help: &en(),
+            interface: &en(),
+        };
+        guide.paint_code(
+            ui,
+            "The `Selection filter` panel reads `filter active` while a gate is closed.",
+            BODY,
+            Theme::Dark.text(),
+            Theme::Dark.accent_strong(),
+            Theme::Dark.accent_soft(),
+        );
+    }
+    let mut harness = Harness::builder()
+        .with_size([360.0, 160.0])
+        .build_ui_state(render, ChipProbe);
+    for _ in 0..3 {
+        harness.run();
+    }
+    let color = Theme::Dark.accent_soft();
+    let mut chips = Vec::new();
+    let mut text_rects = Vec::new();
+    fn walk(
+        shape: &egui::Shape,
+        color: egui::Color32,
+        chips: &mut Vec<egui::Rect>,
+        text_rects: &mut Vec<egui::Rect>,
+    ) {
+        match shape {
+            egui::Shape::Rect(rect) if rect.fill == color => chips.push(rect.rect),
+            egui::Shape::Text(text) => {
+                text_rects.push(text.galley.rect.translate(text.pos.to_vec2()));
+            }
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, color, chips, text_rects);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in &harness.output().shapes {
+        walk(&clipped.shape, color, &mut chips, &mut text_rects);
+    }
+    assert!(!chips.is_empty(), "the inline labels painted no chips");
+    assert_eq!(text_rects.len(), 1);
+    let text = text_rects[0];
+    for chip in chips {
+        assert!(
+            chip.height() <= BODY.line_height - 1.0,
+            "a chip is {} points tall in a {} point line",
+            chip.height(),
+            BODY.line_height
+        );
+        assert!(chip.top() >= text.top(), "chip above its text block");
+        assert!(chip.bottom() <= text.bottom(), "chip below its text block");
+    }
 }
