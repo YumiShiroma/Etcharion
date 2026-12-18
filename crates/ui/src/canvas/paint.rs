@@ -14,6 +14,19 @@ const DASH_POINTS: f32 = 5.0;
 /// The gap that follows it, in screen points.
 const DASH_GAP_POINTS: f32 = 4.0;
 
+/// Smallest scale, in screen points per millimetre, that draws D-code labels.
+///
+/// Before this a fitted D-code is only a few pixels high on the pad and the
+/// whole board turns into a field of specks. At 16 points per millimetre a
+/// one-board inspection view of a five-up panel reaches the threshold instead
+/// of hiding every label until extreme zoom.
+pub(crate) const LABEL_MIN_POINTS_PER_MM: f32 = 16.0;
+
+/// Whether the screen scale has room to draw D-code labels.
+pub(crate) fn labels_at_scale(scale: f32, pixels_per_point: f32) -> bool {
+    scale / pixels_per_point.max(0.01) >= LABEL_MIN_POINTS_PER_MM
+}
+
 /// The dashes of the measurement line, in world millimetres.
 ///
 /// The pattern is set in screen points and converted through the camera's
@@ -59,10 +72,10 @@ pub(crate) fn overlay_view(
 impl Shell {
     /// Draws D-code labels for flashes in the viewport.
     ///
-    /// Labels appear only when a millimetre is at least 25 points wide, which
-    /// is the zoom where a pad actually has room for its D-code on screen. The
-    /// index does the culling, so the cost scales with what is visible, not
-    /// with the board.
+    /// Labels appear once a millimetre is at least [`LABEL_MIN_POINTS_PER_MM`]
+    /// points wide, so a one-board view still labels its flashes while a
+    /// whole-panel fit stays clean. The index does the culling, so the cost
+    /// scales with what is visible, not with the board.
     ///
     /// The anchors come from [`LabelCache`], which queries the viewport grown by
     /// a quarter and snapped to that cell: a pan inside one cell asks the index
@@ -73,7 +86,7 @@ impl Shell {
         // While a layer row is being dragged the labels cost a viewport query
         // per frame and mean nothing; the drop matters, the numbers do not.
         let scale = self.camera.scale;
-        if self.cursor.drag_row.is_some() || scale / self.editors.ppp.max(0.01) < 25.0 {
+        if self.cursor.drag_row.is_some() || !labels_at_scale(scale, self.editors.ppp) {
             self.label_cache.clear();
             return (0, std::sync::Arc::new(Vec::new()));
         }
@@ -382,5 +395,16 @@ mod tests {
     #[test]
     fn a_point_has_no_dashes() {
         assert!(dashes([1.0, 1.0], [1.0, 1.0], 10.0).is_empty());
+    }
+
+    #[test]
+    fn dcode_labels_show_at_a_one_board_view_and_stay_off_at_a_whole_panel_fit() {
+        let ppp = 1.25;
+        let panel_fit = 4.94;
+        assert!(!labels_at_scale(panel_fit, ppp));
+        let one_board = panel_fit * 4.96;
+        assert!(labels_at_scale(one_board, ppp));
+        assert!(labels_at_scale(LABEL_MIN_POINTS_PER_MM, 1.0));
+        assert!(!labels_at_scale(LABEL_MIN_POINTS_PER_MM - 0.1, 1.0));
     }
 }
