@@ -380,6 +380,54 @@ mod tests {
     }
 
     #[test]
+    fn a_part_created_from_two_pads_enters_the_frame_cache() {
+        let pad = || Aperture {
+            code: 15,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(500_000),
+            },
+        };
+        let mut layer = Layer::new("B.CU", LayerKind::Copper, LayerSide::Bottom);
+        layer.apertures.insert(15, pad());
+        for x in [10_000_000, 12_000_000] {
+            layer.add_object(
+                ObjectKind::Flash,
+                15,
+                Nm::ZERO,
+                &[Point::new(Nm::new(x), Nm::new(5_000_000))],
+                &[],
+            );
+        }
+        let mut board = Board::new();
+        board.push(layer);
+        let mut shared = SharedBoard::new(board);
+        let index = etcharion_render::PickIndex::build(&shared);
+        let mut frames = PartFrames::default();
+        frames.refresh(&shared, Some(&index));
+        assert!(frames.parts.is_empty(), "no parts before the click");
+
+        let mut history = etcharion_ops::History::new(8);
+        let created = shared
+            .edit_components(|board| {
+                etcharion_ops::quick_part(
+                    board,
+                    &mut history,
+                    &[(0, 0), (0, 1)],
+                    LayerSide::Bottom,
+                    "R1",
+                )
+            })
+            .expect("two pads make a part");
+        frames.refresh(&shared, Some(&index));
+        let visible = frames.visible(&shared, [0.0, 0.0], [20.0, 10.0], true, true, MAX_FRAMES);
+        assert_eq!(created, 0);
+        assert_eq!(frames.built, 1, "the new part frame is built");
+        assert_eq!(visible.len(), 1, "the new part reaches the viewport");
+        assert!((visible[0].0.centroid[0] - 11.0).abs() < 0.01);
+        assert!((visible[0].0.centroid[1] - 5.0).abs() < 0.01);
+    }
+
+    #[test]
     fn the_cache_rebuilds_only_when_the_key_moves() {
         let mut shared = padded_board();
         let index = etcharion_render::PickIndex::build(&shared);

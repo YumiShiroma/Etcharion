@@ -110,6 +110,19 @@ pub(crate) fn create_quick_part(
     board.edit_components(|board| etcharion_ops::quick_part(board, history, pins, side, reference))
 }
 
+/// Makes a newly created part visible in the overlay.
+///
+/// The View menu's "Part centroids" is the master switch for every frame and
+/// crosshair, and each side has its own switch, so a part created while either
+/// was off appeared only in the list. Creating one turns both on for its side.
+pub(crate) fn reveal_part(layout: &mut crate::layout::Layout, side: LayerSide) {
+    layout.show_part_centroids = true;
+    match side {
+        LayerSide::Bottom => layout.show_bottom_parts = true,
+        _ => layout.show_top_parts = true,
+    }
+}
+
 impl Shell {
     /// Opens the dialog for the picked pads.
     pub(crate) fn begin_quick_part(&mut self) {
@@ -338,27 +351,13 @@ impl Shell {
         }
         let pins = self.ui.quick.pins.clone();
         let side = self.ui.quick.side;
-        // The first part on a side brings that view layer with it, switched on.
-        let first_on_side =
-            !self.board.components.iter().any(|component| {
-                (component.side == LayerSide::Bottom) == (side == LayerSide::Bottom)
-            });
-        let created = create_quick_part(
-            &mut self.board,
-            &mut self.history,
-            &pins,
-            self.ui.quick.side,
-            &reference,
-        );
+        let created =
+            create_quick_part(&mut self.board, &mut self.history, &pins, side, &reference);
         match created {
             Ok(_) => {
-                if first_on_side {
-                    if side == LayerSide::Bottom {
-                        self.layout.show_bottom_parts = true;
-                    } else {
-                        self.layout.show_top_parts = true;
-                    }
-                }
+                // Creating a part asks to see it: switch on the part overlay
+                // and the side it belongs to, even when both were hidden.
+                reveal_part(&mut self.layout, side);
                 self.ui.quick.last = Some(reference.clone());
                 self.ui.quick.open = false;
                 self.selection = None;
@@ -448,6 +447,27 @@ mod tests {
 
         history.redo(&mut board);
         assert_eq!(board.components.len(), 1, "redo brings the same part back");
+    }
+
+    #[test]
+    fn creating_a_part_turns_on_the_overlay_and_its_side() {
+        let mut layout = crate::layout::Layout {
+            show_part_centroids: false,
+            show_top_parts: false,
+            show_bottom_parts: false,
+            ..crate::layout::Layout::default()
+        };
+
+        reveal_part(&mut layout, LayerSide::Bottom);
+
+        assert!(layout.show_part_centroids, "the part overlay is visible");
+        assert!(layout.show_bottom_parts, "the bottom side is visible");
+        assert!(!layout.show_top_parts, "the other side stays off");
+
+        layout.show_part_centroids = false;
+        reveal_part(&mut layout, LayerSide::Top);
+        assert!(layout.show_part_centroids);
+        assert!(layout.show_top_parts);
     }
 
     #[test]
