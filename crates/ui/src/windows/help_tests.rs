@@ -195,7 +195,7 @@ fn every_topic_row_names_present_keys_and_lowercase_keywords() {
 }
 
 #[test]
-fn every_page_has_two_to_four_blocks_of_two_to_four_steps() {
+fn every_page_has_two_to_four_blocks_of_two_to_five_steps() {
     for topic in HelpTopic::ALL {
         let page = crate::windows::help_blocks::page(topic);
         assert!(
@@ -205,7 +205,7 @@ fn every_page_has_two_to_four_blocks_of_two_to_four_steps() {
         );
         for block in page.blocks {
             assert!(
-                (2..=4).contains(&block.steps.len()),
+                (2..=5).contains(&block.steps.len()),
                 "{}: {} steps",
                 block.title,
                 block.steps.len()
@@ -293,7 +293,7 @@ fn three_camera_gestures_produce_three_separately_captioned_clips() {
     );
     let captions = page(HelpTopic::Window)
         .into_iter()
-        .filter(|run| run.text.contains(" / 3 · ") && run.text.ends_with(" s"))
+        .filter(|run| run.text.contains(" / 4 · ") && run.text.ends_with(" s"))
         .collect::<Vec<_>>();
     assert_eq!(captions.len(), 3, "one caption per gesture");
     let mut texts = captions

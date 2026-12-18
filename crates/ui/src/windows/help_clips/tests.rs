@@ -256,7 +256,7 @@ fn a_running_clip_asks_for_the_next_frame_and_a_paused_one_does_not() {
                 ui,
                 HelpClip::Pan,
                 2,
-                3,
+                4,
                 0.0,
                 clips,
                 true,
@@ -291,7 +291,7 @@ fn a_hidden_help_page_asks_for_no_repaint() {
                 ui,
                 HelpClip::Pan,
                 2,
-                3,
+                4,
                 0.0,
                 clips,
                 false,
@@ -318,7 +318,7 @@ fn a_clip_scrolled_out_of_view_asks_for_no_repaint() {
                 ui,
                 HelpClip::Pan,
                 2,
-                3,
+                4,
                 0.0,
                 clips,
                 true,
@@ -359,7 +359,7 @@ fn clicking_a_clip_card_opens_the_enlarged_video() {
                 ui,
                 HelpClip::Pan,
                 2,
-                3,
+                4,
                 0.0,
                 clips,
                 true,
@@ -376,7 +376,7 @@ fn clicking_a_clip_card_opens_the_enlarged_video() {
     harness.run();
     harness.get_by_label("Open enlarged video").click();
     harness.step();
-    assert_eq!(harness.state().open_video, Some((HelpClip::Pan, 2, 3)));
+    assert_eq!(harness.state().open_video, Some((HelpClip::Pan, 2, 4)));
 }
 
 #[test]
@@ -388,7 +388,7 @@ fn the_clip_pause_button_toggles_only_that_clip() {
                 ui,
                 HelpClip::Pan,
                 2,
-                3,
+                4,
                 0.0,
                 clips,
                 true,

@@ -4,9 +4,10 @@
 //! code, and the labels, menu paths, numbers and status lines are quoted from
 //! `crates/i18n/locales/ru/etcharion.ftl` or from the `format!` that prints
 //! them. A page is two to four thematic blocks, each with a lead paragraph and
-//! two to four numbered steps; a block carries the clips of the gestures it
-//! describes, one clip per gesture. A concept that needs a single line rather
-//! than a step lives in the page's glossary as a term and its meaning.
+//! two to five numbered steps; a block carries the clips of the gestures it
+//! describes, one clip per gesture under its own step. A concept that needs a
+//! single line rather than a step lives in the page's glossary as a term and
+//! its meaning.
 //!
 //! The table is data, so the window draws it, the search indexes it and the
 //! tests check it without a shell, a window or a GPU. Keys follow one shape:
@@ -32,7 +33,7 @@ pub(super) struct Block {
     pub(crate) title: &'static str,
     /// The paragraph that says what the block is for.
     pub(crate) lead: &'static str,
-    /// Numbered steps, `-step-1` upwards; two to four of them.
+    /// Numbered steps, `-step-1` upwards; two to five of them.
     pub(crate) steps: &'static [&'static str],
     /// The clips under this block, as (gesture, the 1-based step it shows).
     pub(crate) clips: &'static [(HelpClip, usize)],
@@ -143,12 +144,13 @@ const WINDOW: Page = p(
             &[
                 "help-window-move-step-1",
                 "help-window-move-step-2",
+                "help-window-zoom-step",
                 "help-window-move-step-3",
             ],
             &[
                 (HelpClip::Pan, 2),
-                (HelpClip::ZoomAt, 2),
-                (HelpClip::Fit, 3),
+                (HelpClip::ZoomAt, 3),
+                (HelpClip::Fit, 4),
             ],
         ),
         b(
@@ -267,8 +269,9 @@ const EDIT: Page = p(
                 "help-edit-1",
                 "help-edit-trim-step-1",
                 "help-edit-trim-step-2",
+                "help-edit-trim-cut-step",
             ],
-            &[(HelpClip::TrimLine, 4), (HelpClip::TrimCut, 4)],
+            &[(HelpClip::TrimLine, 4), (HelpClip::TrimCut, 5)],
         ),
         b(
             "help-edit-transform-title",
@@ -288,20 +291,22 @@ const EDIT: Page = p(
                 "help-edit-draw-step-1",
                 "help-edit-draw-step-2",
                 "help-edit-draw-step-4",
+                "help-edit-draw-place-step",
                 "help-edit-draw-step-other",
             ],
-            &[(HelpClip::TraceDraw, 3), (HelpClip::TracePlace, 3)],
+            &[(HelpClip::TraceDraw, 3), (HelpClip::TracePlace, 4)],
         ),
         b(
             "help-edit-parts-title",
             "help-edit-parts-body",
             &[
                 "help-edit-parts-step-1",
+                "help-edit-parts-quick-apply",
                 "help-edit-parts-step-2",
                 "help-edit-parts-step-3",
                 "help-edit-parts-step-4",
             ],
-            &[(HelpClip::QuickPartPick, 2), (HelpClip::QuickPartApply, 2)],
+            &[(HelpClip::QuickPartPick, 1), (HelpClip::QuickPartApply, 2)],
         ),
     ],
     &[

@@ -57,6 +57,28 @@ fn clicking_an_outline_row_reports_its_block() {
 }
 
 #[test]
+fn every_clip_has_its_own_step() {
+    for topic in HelpTopic::ALL {
+        for block in crate::windows::help_blocks::page(topic).blocks {
+            let mut steps = block
+                .clips
+                .iter()
+                .map(|(_, step)| *step)
+                .collect::<Vec<_>>();
+            let total = steps.len();
+            steps.sort_unstable();
+            steps.dedup();
+            assert_eq!(
+                steps.len(),
+                total,
+                "{topic:?} {}: two clips share one step",
+                block.title
+            );
+        }
+    }
+}
+
+#[test]
 fn every_clip_follows_the_step_it_explains() {
     struct OrderProbe;
     fn render(ui: &mut egui::Ui, _: &mut OrderProbe) {
@@ -110,6 +132,7 @@ fn every_clip_follows_the_step_it_explains() {
         y("Pan with the middle button"),
         y("The wheel pans the view vertically"),
         y("wheel pans the board"),
+        y("zooms at the zoom anchor"),
         y("Ctrl+wheel zooms at the cursor"),
         y("to fit the board into the free area"),
         y("F fits the board"),

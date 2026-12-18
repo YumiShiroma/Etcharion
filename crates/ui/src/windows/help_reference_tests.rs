@@ -178,7 +178,7 @@ fn the_reference_pages_keep_the_block_shape() {
         assert!((2..=4).contains(&page.blocks.len()), "{topic:?}");
         for block in page.blocks {
             assert!(
-                (2..=4).contains(&block.steps.len()),
+                (2..=5).contains(&block.steps.len()),
                 "{}: {} steps",
                 block.title,
                 block.steps.len()
