@@ -27,7 +27,7 @@ pub(crate) fn term_in_build(term: &str) -> bool {
 }
 
 /// One thematic block of a page.
-pub(crate) struct Block {
+pub(super) struct Block {
     /// Heading, `help-<topic>-<block>-title`.
     pub(crate) title: &'static str,
     /// The paragraph that says what the block is for.
@@ -39,7 +39,7 @@ pub(crate) struct Block {
 }
 
 /// One page: its blocks, the glossary at its foot and the closing check line.
-pub(crate) struct Page {
+pub(super) struct Page {
     pub(crate) blocks: &'static [Block],
     pub(crate) glossary: &'static [(&'static str, &'static str)],
     pub(crate) check: Option<&'static str>,
@@ -47,7 +47,7 @@ pub(crate) struct Page {
 
 /// Builds one block; the arguments are the heading, the lead, the steps and
 /// the clips that belong to them.
-const fn b(
+pub(super) const fn b(
     title: &'static str,
     lead: &'static str,
     steps: &'static [&'static str],
@@ -62,7 +62,7 @@ const fn b(
 }
 
 /// One page; the arguments are the blocks, the glossary and the check line.
-const fn p(
+pub(super) const fn p(
     blocks: &'static [Block],
     glossary: &'static [(&'static str, &'static str)],
     check: Option<&'static str>,
@@ -738,6 +738,13 @@ pub(crate) fn page(topic: crate::windows::help::HelpTopic) -> &'static Page {
         HelpTopic::Keys => &KEYS,
         HelpTopic::Limits => &LIMITS,
         HelpTopic::Trouble => &TROUBLE,
+        HelpTopic::RefMenus => &super::help_reference::REF_MENUS,
+        HelpTopic::RefRibbon => &super::help_reference::REF_RIBBON,
+        HelpTopic::RefScreens => &super::help_reference::REF_SCREENS,
+        HelpTopic::RefEditWindows => &super::help_reference::REF_EDIT_WINDOWS,
+        HelpTopic::RefSystemWindows => &super::help_reference::REF_SYSTEM_WINDOWS,
+        HelpTopic::RefSettings => &super::help_reference::REF_SETTINGS,
+        HelpTopic::RefKeys => &super::help_reference::REF_KEYS,
     }
 }
 

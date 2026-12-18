@@ -23,7 +23,7 @@ pub(crate) struct TopicFacts {
 }
 
 /// One row per topic, in `HelpTopic::ALL` order.
-const TOPICS: [TopicFacts; 16] = [
+const TOPICS: [TopicFacts; 23] = [
     TopicFacts {
         group: "help-group-basics",
         title: "help-topic-start",
@@ -165,6 +165,55 @@ const TOPICS: [TopicFacts; 16] = [
             ("help-trouble-w1n", "help-trouble-w1p"),
             ("help-trouble-w2n", "help-trouble-w2p"),
         ],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-menus",
+        intro: "help-ref-menus-intro",
+        keywords: "help-ref-menus-keywords",
+        windows: &[("help-ref-menus-w1n", "help-ref-menus-w1p")],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-ribbon",
+        intro: "help-ref-ribbon-intro",
+        keywords: "help-ref-ribbon-keywords",
+        windows: &[("help-ref-ribbon-w1n", "help-ref-ribbon-w1p")],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-screens",
+        intro: "help-ref-screens-intro",
+        keywords: "help-ref-screens-keywords",
+        windows: &[("help-ref-screens-w1n", "help-ref-screens-w1p")],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-edit-windows",
+        intro: "help-ref-edit-windows-intro",
+        keywords: "help-ref-edit-windows-keywords",
+        windows: &[("help-ref-edit-windows-w1n", "help-ref-edit-windows-w1p")],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-system-windows",
+        intro: "help-ref-system-windows-intro",
+        keywords: "help-ref-system-windows-keywords",
+        windows: &[("help-ref-system-windows-w1n", "help-ref-system-windows-w1p")],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-settings",
+        intro: "help-ref-settings-intro",
+        keywords: "help-ref-settings-keywords",
+        windows: &[("help-ref-settings-w1n", "help-ref-settings-w1p")],
+    },
+    TopicFacts {
+        group: "help-group-reference",
+        title: "help-topic-ref-keys",
+        intro: "help-ref-keys-intro",
+        keywords: "help-ref-keys-keywords",
+        windows: &[("help-ref-keys-w1n", "help-ref-keys-w1p")],
     },
 ];
 

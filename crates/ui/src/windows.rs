@@ -72,6 +72,7 @@ mod frames_view;
 mod help;
 mod help_blocks;
 mod help_clips;
+mod help_reference;
 mod help_topics;
 mod help_type;
 mod palette;

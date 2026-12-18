@@ -1,7 +1,10 @@
-//! The Help window: short walkthroughs, one topic at a time.
+//! The Help window: walkthrough topics followed by a full reference.
 //!
-//! The centre is a list of topics on the left and the chosen walkthrough on the
-//! right, with a search field that filters by the words a user would type. Each
+//! The centre is a list of topics on the left and the chosen page on the
+//! right, with a search field that filters by the words a user would type. The
+//! first sixteen topics walk through the work; the Reference group finishes
+//! the guide with menus, commands, screens, windows, settings and every key.
+//! Each
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
@@ -58,10 +61,24 @@ pub(crate) enum HelpTopic {
     Limits,
     /// system page.
     Trouble,
+    /// Reference page: menus and palette.
+    RefMenus,
+    /// Reference page: ribbon command catalogue.
+    RefRibbon,
+    /// Reference page: screens, panels and tables.
+    RefScreens,
+    /// Reference page: editing windows.
+    RefEditWindows,
+    /// Reference page: file, report and program windows.
+    RefSystemWindows,
+    /// Reference page: Preferences pages.
+    RefSettings,
+    /// Reference page: every key binding.
+    RefKeys,
 }
 impl HelpTopic {
     /// Every topic, in reading order.
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 23] = [
         Self::Start,
         Self::Window,
         Self::Cam,
@@ -78,6 +95,13 @@ impl HelpTopic {
         Self::Keys,
         Self::Limits,
         Self::Trouble,
+        Self::RefMenus,
+        Self::RefRibbon,
+        Self::RefScreens,
+        Self::RefEditWindows,
+        Self::RefSystemWindows,
+        Self::RefSettings,
+        Self::RefKeys,
     ];
 
     /// The group heading above the topic in the list.
@@ -578,3 +602,7 @@ fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
 #[cfg(test)]
 #[path = "help_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "help_reference_tests.rs"]
+mod reference_tests;

@@ -179,7 +179,7 @@ fn every_clip_has_exactly_one_section() {
 
 #[test]
 fn the_help_list_keeps_its_width_and_topic() {
-    assert_eq!(HelpTopic::ALL.len(), 16);
+    assert_eq!(HelpTopic::ALL.len(), 23);
     assert_eq!(HelpTopic::default(), HelpTopic::Start);
     assert_eq!(crate::windows::topic_window::TOPIC_WIDTH, 170.0);
 }
