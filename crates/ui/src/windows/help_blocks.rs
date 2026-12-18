@@ -91,7 +91,11 @@ const START: Page = p(
         b(
             "help-start-project-title",
             "help-start-project-body",
-            &["help-start-project-step-1", "help-start-project-step-2"],
+            &[
+                "help-start-project-step-1",
+                "help-start-project-step-2",
+                "help-start-project-step-3",
+            ],
             &[],
         ),
         b(
@@ -125,7 +129,12 @@ const WINDOW: Page = p(
         b(
             "help-window-panels-title",
             "help-window-panels-body",
-            &["help-window-panels-step-1", "help-window-panels-step-2"],
+            &[
+                "help-window-panels-step-1",
+                "help-window-panels-step-2",
+                "help-window-panels-step-3",
+                "help-window-panels-step-4",
+            ],
             &[],
         ),
         b(
@@ -171,6 +180,7 @@ const CAM: Page = p(
                 "help-cam-rows-step-1",
                 "help-cam-rows-step-2",
                 "help-cam-rows-step-3",
+                "help-cam-rows-step-4",
             ],
             &[(HelpClip::LayersHide, 1), (HelpClip::LayersReorder, 3)],
         ),
@@ -194,7 +204,7 @@ const CAM: Page = p(
         b(
             "help-cam-filter-title",
             "help-cam-filter-body",
-            &["help-cam-3", "help-cam-4"],
+            &["help-cam-3", "help-cam-4", "help-cam-filter-step-3"],
             &[],
         ),
     ],
@@ -215,6 +225,7 @@ const SELECT: Page = p(
                 "help-select-pick-step-1",
                 "help-select-pick-step-2",
                 "help-select-pick-step-3",
+                "help-select-pick-step-4",
             ],
             &[(HelpClip::Pick, 1), (HelpClip::Box, 2)],
         ),
@@ -311,6 +322,7 @@ const APERTURES: Page = p(
                 "help-apertures-1",
                 "help-apertures-editor-step-1",
                 "help-apertures-editor-step-2",
+                "help-apertures-editor-step-3",
             ],
             &[(HelpClip::ApertureEdit, 2)],
         ),
@@ -349,6 +361,7 @@ const PANEL: Page = p(
                 "help-panel-array-step-1",
                 "help-panel-array-step-2",
                 "help-panel-inner-rails-step-1",
+                "help-panel-layers-step",
             ],
             &[],
         ),
@@ -400,7 +413,12 @@ const STENCIL: Page = p(
         b(
             "help-stencil-edit-title",
             "help-stencil-edit-body",
-            &["help-stencil-3", "help-stencil-4"],
+            &[
+                "help-stencil-3",
+                "help-stencil-4",
+                "help-stencil-edit-step-3",
+                "help-stencil-edit-step-4",
+            ],
             &[],
         ),
         b(
@@ -435,7 +453,11 @@ const DFM: Page = p(
         b(
             "help-dfm-profile-title",
             "help-dfm-profile-body",
-            &["help-dfm-profile-step-1", "help-dfm-profile-body-2"],
+            &[
+                "help-dfm-profile-step-1",
+                "help-dfm-profile-body-2",
+                "help-dfm-profile-step-3",
+            ],
             &[],
         ),
         b(
@@ -452,7 +474,12 @@ const DFM: Page = p(
         b(
             "help-dfm-filter-title",
             "help-dfm-filter-lead",
-            &["help-dfm-run-step-2", "help-dfm-filter-step-1"],
+            &[
+                "help-dfm-run-step-2",
+                "help-dfm-filter-step-1",
+                "help-dfm-filter-step-2",
+                "help-dfm-filter-step-3",
+            ],
             &[(HelpClip::DfmFilter, 2)],
         ),
     ],
@@ -467,6 +494,16 @@ const REPORTS: Page = p(
             "help-reports-tabs-title",
             "help-reports-tabs-body",
             &["help-reports-1", "help-reports-2"],
+            &[],
+        ),
+        b(
+            "help-reports-filter-title",
+            "help-reports-filter-body",
+            &[
+                "help-reports-sort-step-1",
+                "help-reports-sort-step-2",
+                "help-reports-sort-step-3",
+            ],
             &[],
         ),
         b(
@@ -527,7 +564,7 @@ const ORIGINS: Page = p(
         b(
             "help-origins-space-title",
             "help-origins-space-body",
-            &["help-origins-1", "help-origins-3"],
+            &["help-origins-1", "help-origins-3", "help-origins-menu-step"],
             &[(HelpClip::DatumStencil, 1)],
         ),
         b(
@@ -551,6 +588,7 @@ const PREFERENCES: Page = p(
                 "help-preferences-open-step-1",
                 "help-preferences-1",
                 "help-preferences-2",
+                "help-preferences-open-step-4",
             ],
             &[(HelpClip::RibbonDrag, 1)],
         ),
@@ -581,7 +619,11 @@ const KEYS: Page = p(
         b(
             "help-keys-table-title",
             "help-keys-table-body",
-            &["help-keys-table-step-1", "help-keys-table-step-2"],
+            &[
+                "help-keys-table-step-1",
+                "help-keys-table-step-2",
+                "help-keys-table-step-3",
+            ],
             &[],
         ),
     ],
@@ -639,6 +681,7 @@ const TROUBLE: Page = p(
             &[
                 "help-trouble-symptoms-step-1",
                 "help-trouble-symptoms-step-2",
+                "help-trouble-symptoms-step-3",
             ],
             &[],
         ),
