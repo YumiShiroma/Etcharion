@@ -8,7 +8,9 @@
 use super::*;
 use crate::windows::help_blocks::Page;
 use crate::windows::help_clips::HelpClip;
-use crate::windows::help_type::{CAPTION, STEP_NUMBER};
+use crate::windows::help_type::{
+    BODY, CAPTION, CHECK, CHECK_LABEL, HEADING, MEANING, STEP, STEP_NUMBER, TERM, TITLE,
+};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 
@@ -121,6 +123,15 @@ fn every_help_key_exists_in_both_languages() {
                 topic.intro(),
                 topic.keywords(),
                 topic.group(),
+                "help-outline-title",
+                "help-outline-topic",
+                "help-outline-video",
+                "help-outline-windows",
+                "help-outline-next",
+                "help-search",
+                "help-shortcuts",
+                "help-clip-play",
+                "help-clip-pause",
             ] {
                 assert!(
                     !localizer.tr(key).starts_with('⟦'),
@@ -708,12 +719,14 @@ fn two_pages_share_the_first_three_blocks_and_their_sizes() {
         );
         assert_eq!(left.sizes, right.sizes, "{:?}", left.text);
     }
-    assert!((start[0].size() - TITLE.size).abs() < 0.01);
-    assert!((start[0].line_height() - TITLE.line_height).abs() < 0.01);
-    assert!((start[1].size() - BODY.size).abs() < 0.01);
-    assert!((start[1].line_height() - BODY.line_height).abs() < 0.01);
-    assert!((start[2].size() - HEADING.size).abs() < 0.01);
-    assert!((start[2].line_height() - HEADING.line_height).abs() < 0.01);
+    assert!((start[0].size() - CHECK_LABEL.size).abs() < 0.01);
+    assert!((start[0].line_height() - CHECK_LABEL.line_height).abs() < 0.01);
+    assert!((start[1].size() - TITLE.size).abs() < 0.01);
+    assert!((start[1].line_height() - TITLE.line_height).abs() < 0.01);
+    assert!((start[2].size() - BODY.size).abs() < 0.01);
+    assert!((start[2].line_height() - BODY.line_height).abs() < 0.01);
+    assert!((start[3].size() - HEADING.size).abs() < 0.01);
+    assert!((start[3].line_height() - HEADING.line_height).abs() < 0.01);
 }
 
 #[test]
@@ -738,16 +751,17 @@ fn every_run_uses_a_role_of_the_scale() {
                     // page role; the scale is a property of the page.
                     continue;
                 };
-                let known_size = roles.iter().any(|role| (role.size - size).abs() < 0.01)
-                    || (size - (BODY.size - 0.5)).abs() < 0.01;
+                let known_size = roles.iter().any(|role| {
+                    (role.size - size).abs() < 0.01 || (role.size - 0.5 - size).abs() < 0.01
+                });
                 if !known_size {
                     // The clip's own controls are not page blocks.
                     continue;
                 }
                 let known = roles.iter().any(|role| {
-                    (role.size - size).abs() < 0.01 && (role.line_height - line_height).abs() < 0.01
-                }) || (size - (BODY.size - 0.5)).abs() < 0.01
-                    && (line_height - BODY.line_height).abs() < 0.01;
+                    ((role.size - size).abs() < 0.01 || (role.size - 0.5 - size).abs() < 0.01)
+                        && (role.line_height - line_height).abs() < 0.01
+                });
                 assert!(
                     known,
                     "{topic:?}: {:?} is {} pt on a {} pt line",
@@ -809,7 +823,7 @@ fn a_long_word_wraps_inside_the_measure() {
     );
 }
 
-/// The page as the window lays it out: list, separator, page.
+/// The page as the window lays it out: topic rail, reading column, outline.
 struct PageProbe {
     localizer: Localizer,
     topic: HelpTopic,
@@ -820,51 +834,73 @@ struct PageProbe {
 }
 
 fn page_window(ui: &mut egui::Ui, probe: &mut PageProbe) {
+    use crate::windows::help_view::{HELP_OUTLINE_WIDTH, HELP_SIDEBAR_WIDTH};
     let size = egui::vec2(probe.width, 700.0);
     let shown = egui::Window::new("help-page-probe")
         .id(egui::Id::new("help-page-probe"))
         .fixed_size(size)
         .show(ui.ctx(), |ui| {
-            ui.horizontal_top(|ui| {
-                topic_list_column(ui, "help-page-probe-list", 600.0, |ui| {
-                    ui.add_space(10.0);
-                });
-                ui.separator();
-                ui.vertical(|ui| {
-                    let pane = ui.available_width();
-                    // Layout is the question here, not animation: freeze the
-                    // clips so the harness can settle.
-                    let mut clips = HelpClips {
-                        paused: true,
-                        ..HelpClips::default()
-                    };
-                    let guide = Guide {
-                        help: &probe.localizer,
-                        interface: &probe.localizer,
-                    };
-                    help_page(ui, probe.topic, guide, Theme::Dark, &mut clips, true, 0.0);
-                    probe.pane = pane;
-                    probe.drawn = ui.min_rect().width();
-                });
-            });
+            let (body, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), 600.0),
+                egui::Sense::hover(),
+            );
+            let left =
+                egui::Rect::from_min_size(body.min, egui::vec2(HELP_SIDEBAR_WIDTH, body.height()));
+            let right = egui::Rect::from_min_size(
+                egui::pos2(body.right() - HELP_OUTLINE_WIDTH, body.top()),
+                egui::vec2(HELP_OUTLINE_WIDTH, body.height()),
+            );
+            let center = egui::Rect::from_min_max(
+                egui::pos2(left.right() + 1.0, body.top()),
+                egui::pos2(right.left() - 1.0, body.bottom()),
+            );
+            let mut page_ui = ui.new_child(
+                egui::UiBuilder::new()
+                    .max_rect(center)
+                    .layout(egui::Layout::top_down(egui::Align::Min)),
+            );
+            page_ui.set_clip_rect(center);
+            let pane = center.width();
+            let mut clips = HelpClips {
+                paused: true,
+                ..HelpClips::default()
+            };
+            let guide = Guide {
+                help: &probe.localizer,
+                interface: &probe.localizer,
+            };
+            help_page(
+                &mut page_ui,
+                probe.topic,
+                guide,
+                Theme::Dark,
+                &mut clips,
+                true,
+                0.0,
+            );
+            probe.pane = pane;
+            probe.drawn = page_ui.min_rect().width();
         });
     probe.seen = window_rect(&shown);
 }
 
 #[test]
-fn the_whole_text_fits_the_pane_at_620_and_at_the_minimum() {
-    for width in [620.0, crate::windows::topic_window::TOPIC_WINDOW_MIN[0]] {
-        let mut harness = Harness::new_ui_state(
-            page_window,
-            PageProbe {
-                localizer: en(),
-                topic: HelpTopic::Start,
-                width,
-                pane: 0.0,
-                drawn: 0.0,
-                seen: None,
-            },
-        );
+fn the_whole_text_fits_the_pane_at_the_default_and_at_the_minimum() {
+    use crate::windows::help_view::{HELP_WINDOW_MIN, HELP_WINDOW_SIZE};
+    for width in [HELP_WINDOW_SIZE[0], HELP_WINDOW_MIN[0]] {
+        let mut harness = Harness::builder()
+            .with_size([1200.0, 900.0])
+            .build_ui_state(
+                page_window,
+                PageProbe {
+                    localizer: en(),
+                    topic: HelpTopic::Start,
+                    width,
+                    pane: 0.0,
+                    drawn: 0.0,
+                    seen: None,
+                },
+            );
         for topic in HelpTopic::ALL {
             harness.state_mut().topic = topic;
             for _ in 0..3 {

@@ -8,17 +8,17 @@
 //! topic carries a small diagram drawn with the same painter as the board, so
 //! the picture cannot go stale the way a screenshot does.
 
-use crate::windows::help_blocks::{Block, page, term_in_build};
-use crate::windows::help_clips::draw_help_clip;
+use crate::windows::help_blocks::{page, term_in_build};
 use crate::windows::help_topics;
-use crate::windows::help_type::{
-    BLOCK_GAP, BODY, CHECK, CHECK_LABEL, Guide, HEADING, MEANING, MEASURE, SECTION_GAP, STEP, TERM,
-    TITLE,
+use crate::windows::help_type::Guide;
+use crate::windows::help_view::{
+    HELP_OUTLINE_WIDTH, HELP_SIDEBAR_WIDTH, HELP_WINDOW, HELP_WINDOW_MAX, HELP_WINDOW_MIN,
+    help_bar, help_line, help_outline, help_page_tracked, help_remembered, toolbar_search,
+    topic_list_themed,
 };
-use crate::windows::topic_window::{
-    RectForce, TOPIC_WINDOW, TOPIC_WINDOW_MIN, TopicRow, keep_window_rect, topic_content_height,
-    topic_list_column, topic_pane_height, topic_rows, topic_search, topic_window_rect,
-};
+#[cfg(test)]
+pub(crate) use crate::windows::help_view::{help_page, topic_list};
+use crate::windows::topic_window::{RectForce, keep_window_rect, topic_content_height};
 use crate::*;
 
 /// One help page.
@@ -195,27 +195,27 @@ impl HelpTopic {
     ];
 
     /// The group heading above the topic in the list.
-    fn group(self) -> &'static str {
+    pub(crate) fn group(self) -> &'static str {
         help_topics::facts(self).group
     }
 
     /// Title key.
-    fn title(self) -> &'static str {
+    pub(crate) fn title(self) -> &'static str {
         help_topics::facts(self).title
     }
 
     /// One line saying what the page is for.
-    fn intro(self) -> &'static str {
+    pub(crate) fn intro(self) -> &'static str {
         help_topics::facts(self).intro
     }
 
     /// The words a search should match beyond the title.
-    fn keywords(self) -> &'static str {
+    pub(crate) fn keywords(self) -> &'static str {
         help_topics::facts(self).keywords
     }
 
     /// The windows this page talks about, as (name key, purpose key).
-    fn windows(self) -> &'static [(&'static str, &'static str)] {
+    pub(crate) fn windows(self) -> &'static [(&'static str, &'static str)] {
         help_topics::facts(self).windows
     }
 }
@@ -247,6 +247,10 @@ pub(crate) struct HelpUi {
     pub(crate) language: Option<String>,
     /// The localiser for `language`, built once when the choice changes.
     pub(crate) reading: Option<Localizer>,
+    /// Block to scroll to on the next page frame, set by the outline.
+    pub(crate) scroll_to: Option<usize>,
+    /// Block highlighted in the right-hand outline.
+    pub(crate) active_block: usize,
 }
 
 impl HelpUi {
@@ -257,6 +261,8 @@ impl HelpUi {
     pub(crate) fn open_topic(&mut self, topic: HelpTopic) {
         self.topic = topic;
         self.query.clear();
+        self.scroll_to = None;
+        self.active_block = 0;
     }
 
     /// Reads in `code`, or follows the interface again when it is `None`.
@@ -300,29 +306,27 @@ impl Shell {
         }
     }
 
-    /// The help window: topics on the left, the walkthrough on the right.
+    /// The help window: topics on the left, the reading column and its outline.
     pub(crate) fn help_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_help;
         let mut to_shortcuts = false;
-        // The shared default is wider than the old Help default; a save that
-        // still carries the old 720 by 560 frame moves to the new one so the
-        // two topic windows open at the same size. Any other resize stands.
+        // A save still holding an old Help default follows the new wider
+        // window; any rectangle the owner chose is kept.
         let remembered = self
             .layout
             .windows
             .get("help")
             .copied()
-            .filter(|rect| (rect[2] - 720.0).abs() > 1.0 || (rect[3] - 560.0).abs() > 1.0);
-        let rect = topic_window_rect(remembered, ctx.content_rect());
+            .and_then(help_remembered);
+        let rect = HELP_WINDOW.open_rect(remembered, ctx.content_rect());
         let forcing = self.ui.help.rect_force.step(open, rect);
-        let pane_h = topic_pane_height(rect.size());
         let content_h = topic_content_height(rect.size());
-        let hint = self.ui.help.localizer(&self.localizer).tr("help-search");
         let mut window = window_above_chrome(self.localizer.tr("action-help"))
             .id(egui::Id::new(("floating-window", "help")))
             .resizable(true)
             .default_rect(rect)
-            .min_size(TOPIC_WINDOW_MIN)
+            .min_size(HELP_WINDOW_MIN)
+            .max_size(HELP_WINDOW_MAX)
             .open(&mut open);
         if forcing {
             window = window.fixed_pos(rect.min).fixed_size(rect.size());
@@ -330,56 +334,25 @@ impl Shell {
         let shown = window.show(ctx, |ui| {
             ui.set_min_height(content_h);
             ui.set_max_height(content_h);
-            ui.horizontal(|ui| {
-                topic_search(ui, &mut self.ui.help.query, &hint);
-                // The chips choose the guide's reading language, not the
-                // program's: a page read in the other language is one click
-                // away and the interface, the ribbon and the title stay put.
-                let current = self.ui.help.reading_language(&self.localizer);
-                if let Some(chosen) = language::language_chips(ui, &current) {
-                    self.ui.help.read_in(Some(chosen), &self.localizer);
-                }
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let shortcuts = self.ui.help.localizer(&self.localizer).tr("help-shortcuts");
-                    if ui.button(format!("{shortcuts}  Shift+F1")).clicked() {
-                        to_shortcuts = true;
-                    }
-                });
-            });
-            ui.add_space(6.0);
+            let (bar_rect, _) = ui
+                .allocate_exact_size(egui::vec2(ui.available_width(), 46.0), egui::Sense::hover());
+            to_shortcuts = self.help_toolbar(ui, bar_rect);
             let matches = self.help_matches();
             if matches.is_empty() {
-                let guide = self.ui.help.localizer(&self.localizer);
-                let title = guide.tr("help-no-match");
-                let body = guide.tr("help-no-match-body");
-                let action = guide.tr("help-clear-search");
-                let height = ui.available_height().max(140.0);
-                let cleared = crate::ui_kit::empty_state(
-                    ui,
-                    self.theme,
-                    &title,
-                    &body,
-                    height,
-                    Some(&action),
-                );
-                if cleared {
-                    self.ui.help.query.clear();
-                }
+                self.help_empty_state(ui);
                 return;
             }
-            // The topic on screen has to be one of the matches, or the
-            // right column would show a page the list no longer offers.
             if !matches.contains(&self.ui.help.topic) {
                 self.ui.help.topic = matches[0];
+                self.ui.help.active_block = 0;
+                self.ui.help.scroll_to = None;
             }
-            ui.horizontal_top(|ui| {
-                topic_list_column(ui, "help-topics", pane_h, |ui| {
-                    let reading = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
-                    topic_list(ui, &mut self.ui.help.topic, &matches, reading);
-                });
-                ui.separator();
-                ui.vertical(|ui| self.help_body(ui, pane_h));
-            });
+            let body_h = ui.available_height().max(120.0);
+            let (body_rect, _) = ui.allocate_exact_size(
+                egui::vec2(ui.available_width(), body_h),
+                egui::Sense::hover(),
+            );
+            self.help_columns(ui, body_rect, &matches);
         });
         if to_shortcuts {
             open = false;
@@ -387,7 +360,7 @@ impl Shell {
         }
         let keep = keep_window_rect(
             &mut self.ui.help.rect_force,
-            TOPIC_WINDOW,
+            HELP_WINDOW,
             window_rect(&shown),
             rect,
             forcing,
@@ -399,17 +372,164 @@ impl Shell {
         self.menus.show_help = open;
     }
 
+    /// The fixed top bar: search, reading language and the shortcuts button.
+    fn help_toolbar(&mut self, ui: &mut egui::Ui, bar_rect: egui::Rect) -> bool {
+        ui.painter()
+            .rect_filled(bar_rect, 0.0, help_bar(self.theme));
+        ui.painter().hline(
+            bar_rect.x_range(),
+            bar_rect.bottom(),
+            egui::Stroke::new(1.0, help_line(self.theme)),
+        );
+        let mut row = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(bar_rect.shrink2(egui::vec2(14.0, 0.0)))
+                .layout(egui::Layout::left_to_right(egui::Align::Center)),
+        );
+        row.spacing_mut().item_spacing.x = 9.0;
+        let hint = self.ui.help.localizer(&self.localizer).tr("help-search");
+        toolbar_search(&mut row, &mut self.ui.help.query, &hint, self.theme);
+        let current = self.ui.help.reading_language(&self.localizer);
+        let chosen_language = egui::Frame::NONE
+            .fill(self.theme.field())
+            .stroke(egui::Stroke::new(1.0, self.theme.panel_stroke()))
+            .corner_radius(7)
+            .inner_margin(egui::Margin::symmetric(3, 2))
+            .show(&mut row, |ui| {
+                ui.spacing_mut().item_spacing.x = 1.0;
+                ui.spacing_mut().interact_size.y = 22.0;
+                language::language_chips(ui, &current)
+            })
+            .inner;
+        if let Some(chosen) = chosen_language {
+            self.ui.help.read_in(Some(chosen), &self.localizer);
+        }
+        let shortcuts = self.ui.help.localizer(&self.localizer).tr("help-shortcuts");
+        let keys_label = format!("{shortcuts}    Shift+F1");
+        let mut clicked_keys = false;
+        row.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let button = egui::Button::new(
+                egui::RichText::new(keys_label)
+                    .size(10.5)
+                    .color(self.theme.text_secondary()),
+            )
+            .fill(self.theme.row_alt())
+            .stroke(egui::Stroke::new(1.0, help_line(self.theme)))
+            .corner_radius(7)
+            .min_size(egui::vec2(0.0, 29.0));
+            if ui.add(button).clicked() {
+                clicked_keys = true;
+            }
+        });
+        clicked_keys
+    }
+
+    /// The empty state after a search with no matching topic.
+    fn help_empty_state(&mut self, ui: &mut egui::Ui) {
+        let guide = self.ui.help.localizer(&self.localizer);
+        let title = guide.tr("help-no-match");
+        let body = guide.tr("help-no-match-body");
+        let action = guide.tr("help-clear-search");
+        let height = ui.available_height().max(140.0);
+        let cleared =
+            crate::ui_kit::empty_state(ui, self.theme, &title, &body, height, Some(&action));
+        if cleared {
+            self.ui.help.query.clear();
+        }
+    }
+
+    /// The three columns inside the body: topic rail, page and outline.
+    fn help_columns(&mut self, ui: &mut egui::Ui, body_rect: egui::Rect, matches: &[HelpTopic]) {
+        let body_h = body_rect.height();
+        let left_rect =
+            egui::Rect::from_min_size(body_rect.min, egui::vec2(HELP_SIDEBAR_WIDTH, body_h));
+        let right_rect = egui::Rect::from_min_size(
+            egui::pos2(body_rect.right() - HELP_OUTLINE_WIDTH, body_rect.top()),
+            egui::vec2(HELP_OUTLINE_WIDTH, body_h),
+        );
+        let center_rect = egui::Rect::from_min_max(
+            egui::pos2(left_rect.right() + 1.0, body_rect.top()),
+            egui::pos2(right_rect.left() - 1.0, body_rect.bottom()),
+        );
+        let line = help_line(self.theme);
+        ui.painter().rect_filled(left_rect, 0.0, self.theme.field());
+        self.help_topic_rail(ui, left_rect, body_h, matches);
+        self.help_center_rail(ui, center_rect, body_h);
+        self.help_outline_rail(ui, right_rect);
+        ui.painter().vline(
+            left_rect.right(),
+            body_rect.y_range(),
+            egui::Stroke::new(1.0, line),
+        );
+        ui.painter().vline(
+            right_rect.left(),
+            body_rect.y_range(),
+            egui::Stroke::new(1.0, line),
+        );
+    }
+
+    /// The scrollable topic list on the left.
+    fn help_topic_rail(
+        &mut self,
+        ui: &mut egui::Ui,
+        left_rect: egui::Rect,
+        body_h: f32,
+        matches: &[HelpTopic],
+    ) {
+        let before_topic = self.ui.help.topic;
+        let mut side = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(left_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        side.set_clip_rect(left_rect);
+        side.set_width(left_rect.width());
+        let reading = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
+        egui::ScrollArea::vertical()
+            .id_salt("help-topics")
+            .max_height(body_h)
+            .auto_shrink([false, false])
+            .show(&mut side, |ui| {
+                ui.set_width(left_rect.width());
+                topic_list_themed(ui, &mut self.ui.help.topic, matches, reading, self.theme);
+            });
+        if self.ui.help.topic != before_topic {
+            self.ui.help.active_block = 0;
+            self.ui.help.scroll_to = None;
+        }
+    }
+
+    /// The reading column in the centre.
+    fn help_center_rail(&mut self, ui: &mut egui::Ui, center_rect: egui::Rect, body_h: f32) {
+        let mut center = ui.new_child(
+            egui::UiBuilder::new()
+                .max_rect(center_rect)
+                .layout(egui::Layout::top_down(egui::Align::Min)),
+        );
+        center.set_clip_rect(center_rect);
+        self.help_body(&mut center, body_h);
+    }
+
+    /// The right-hand outline rail; a click scrolls the page to its block.
+    fn help_outline_rail(&mut self, ui: &mut egui::Ui, right_rect: egui::Rect) {
+        let mut right = ui.new_child(egui::UiBuilder::new().max_rect(right_rect));
+        right.set_clip_rect(right_rect);
+        let active = self.ui.help.active_block;
+        let reading = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
+        let clicked = help_outline(&mut right, self.ui.help.topic, active, reading, self.theme);
+        if let Some(block) = clicked {
+            self.ui.help.active_block = block;
+            self.ui.help.scroll_to = Some(block);
+        }
+    }
+
+    /// The topics the search leaves in the list, in the reading language.
     /// The topics the search leaves in the list, in the reading language.
     fn help_matches(&self) -> Vec<HelpTopic> {
         matching_topics(self.ui.help.localizer(&self.localizer), &self.ui.help.query)
     }
 
     /// The selected page, scrolling inside a fixed viewport.
-    ///
-    /// The page is now a guide rather than a paragraph: it is long, so the
-    /// scroll area is inside the body and bounded by the same pane height the
-    /// shared topic window gives the list. Nothing in the page can grow the
-    /// window.
     fn help_body(&mut self, ui: &mut egui::Ui, height: f32) {
         let topic = self.ui.help.topic;
         let now = ui.input(|input| input.time) as f32;
@@ -427,213 +547,45 @@ impl Shell {
         let clip_time = self.ui.help.clips.time;
         let on_screen = self.menus.show_help && topic == self.ui.help.topic;
         egui::ScrollArea::vertical()
-            .id_salt("help-body")
+            .id_salt(("help-body", topic as usize))
             .max_height(height)
             .auto_shrink([false, false])
             .show(ui, |ui| {
-                ui.set_max_width(ui.available_width());
-                let help = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
-                let guide = Guide {
-                    help,
-                    interface: &self.localizer,
-                };
-                help_page(
-                    ui,
-                    topic,
-                    guide,
-                    self.theme,
-                    &mut self.ui.help.clips,
-                    on_screen,
-                    clip_time,
-                );
-                if topic == HelpTopic::Keys {
-                    ui.add_space(BLOCK_GAP);
-                    let hint = self.ui.help.localizer(&self.localizer).tr("help-keys-hint");
-                    ui.weak(hint);
-                }
+                let available = ui.available_width();
+                let content_w = (available - 48.0).clamp(120.0, crate::windows::help_type::MEASURE);
+                let pad = ((available - content_w) / 2.0).max(0.0);
+                ui.add_space(21.0);
+                ui.horizontal_top(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    ui.add_space(pad);
+                    ui.vertical(|ui| {
+                        ui.set_width(content_w);
+                        let help = self.ui.help.reading.as_ref().unwrap_or(&self.localizer);
+                        let guide = Guide {
+                            help,
+                            interface: &self.localizer,
+                        };
+                        help_page_tracked(
+                            ui,
+                            topic,
+                            guide,
+                            self.theme,
+                            &mut self.ui.help.clips,
+                            on_screen,
+                            clip_time,
+                            &mut self.ui.help.scroll_to,
+                        );
+                        if topic == HelpTopic::Keys {
+                            ui.add_space(8.0);
+                            let hint = self.ui.help.localizer(&self.localizer).tr("help-keys-hint");
+                            ui.weak(hint);
+                        }
+                    });
+                });
+                ui.add_space(28.0);
             });
     }
 }
-
-/// One page of the guide: the heading, the blocks, the check line and the terms.
-///
-/// A free function so the layout is testable at a chosen width without a shell
-/// or a GPU. A clip is drawn under the block it explains, so the picture and the
-/// words that describe it are never separated. Every block takes its role from
-/// [`help_type`], so two pages with different amounts of text still share one
-/// column, one line height and one rhythm.
-pub(crate) fn help_page(
-    ui: &mut egui::Ui,
-    topic: HelpTopic,
-    guide: Guide<'_>,
-    theme: Theme,
-    clips: &mut HelpClips,
-    on_screen: bool,
-    now: f32,
-) {
-    let measure = ui.available_width().min(MEASURE);
-    ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-    ui.set_max_width(measure);
-    let title = guide.help.tr(topic.title());
-    guide.paint(ui, &title, TITLE, theme.text(), theme.accent());
-    ui.add_space(BLOCK_GAP);
-    ui.separator();
-    ui.add_space(BLOCK_GAP);
-    let intro = guide.help.tr(topic.intro());
-    guide.block(ui, &intro, BODY, theme.text_secondary(), theme.accent());
-    let page = page(topic);
-    for block in page.blocks {
-        help_block(ui, guide, theme, block, clips, on_screen, now);
-    }
-    if let Some(check) = page.check {
-        ui.add_space(SECTION_GAP);
-        let label = guide.help.tr("help-check-label");
-        guide.block(ui, &label, CHECK_LABEL, theme.ok(), theme.accent());
-        let text = guide.help.tr(check);
-        guide.block(ui, &text, CHECK, theme.text_secondary(), theme.accent());
-    }
-    help_glossary(ui, guide, theme, page.glossary);
-    help_windows(ui, topic, guide, theme);
-}
-
-/// One block: its heading, the lead paragraph, the numbered steps and the
-/// clips of the gestures those steps describe, each under the list.
-fn help_block(
-    ui: &mut egui::Ui,
-    guide: Guide<'_>,
-    theme: Theme,
-    block: &Block,
-    clips: &mut HelpClips,
-    on_screen: bool,
-    now: f32,
-) {
-    ui.add_space(SECTION_GAP);
-    let title = guide.help.tr(block.title);
-    guide.block(ui, &title, HEADING, theme.accent(), theme.accent());
-    let lead = guide.help.tr(block.lead);
-    guide.block(ui, &lead, BODY, theme.text_secondary(), theme.accent());
-    for (index, key) in block.steps.iter().enumerate() {
-        ui.horizontal_top(|ui| {
-            guide.step_number(ui, index, theme.accent());
-            let text = guide.help.tr(key);
-            guide.paint(ui, &text, STEP, theme.text(), theme.accent());
-        });
-        ui.add_space(BLOCK_GAP);
-    }
-    for (clip, step) in block.clips {
-        ui.add_space(BLOCK_GAP);
-        draw_help_clip(
-            ui,
-            *clip,
-            *step,
-            block.steps.len(),
-            now,
-            &mut clips.paused,
-            on_screen,
-            clips.time,
-            theme,
-            guide.help,
-        );
-    }
-}
-
-/// The terms a page carries, as a compact two-column list at its foot.
-///
-/// A concept that is one line in the program is one row here, not a heading
-/// with a paragraph under it.
-fn help_glossary(
-    ui: &mut egui::Ui,
-    guide: Guide<'_>,
-    theme: Theme,
-    glossary: &[(&'static str, &'static str)],
-) {
-    if glossary.is_empty() {
-        return;
-    }
-    ui.add_space(SECTION_GAP);
-    ui.separator();
-    ui.add_space(BLOCK_GAP);
-    let heading = guide.help.tr("help-terms").to_uppercase();
-    guide.block(
-        ui,
-        &heading,
-        CHECK_LABEL,
-        theme.text_tertiary(),
-        theme.accent(),
-    );
-    egui::Grid::new("help-glossary")
-        .num_columns(2)
-        .min_col_width(132.0)
-        .spacing([10.0, 4.0])
-        .show(ui, |ui| {
-            for (word, meaning) in glossary {
-                if !term_in_build(word) {
-                    continue;
-                }
-                let word = guide.help.tr(word);
-                guide.paint(ui, &word, TERM, theme.text(), theme.accent());
-                let meaning = guide.help.tr(meaning);
-                guide.paint(
-                    ui,
-                    &meaning,
-                    MEANING,
-                    theme.text_secondary(),
-                    theme.accent(),
-                );
-                ui.end_row();
-            }
-        });
-}
-
-/// The windows a page talks about, as name and purpose.
-fn help_windows(ui: &mut egui::Ui, topic: HelpTopic, guide: Guide<'_>, theme: Theme) {
-    let windows = topic.windows();
-    if windows.is_empty() {
-        return;
-    }
-    ui.add_space(SECTION_GAP);
-    let heading = guide.help.tr("help-windows").to_uppercase();
-    guide.block(
-        ui,
-        &heading,
-        CHECK_LABEL,
-        theme.text_tertiary(),
-        theme.accent(),
-    );
-    for (name, purpose) in windows {
-        let name = guide.help.tr(name);
-        guide.paint(ui, &name, TERM, theme.text(), theme.accent());
-        let purpose = guide.help.tr(purpose);
-        guide.block(
-            ui,
-            &purpose,
-            MEANING,
-            theme.text_secondary(),
-            theme.accent(),
-        );
-    }
-}
-
-/// The topic buttons; a free function so a kittest can click one.
-fn topic_list(
-    ui: &mut egui::Ui,
-    topic: &mut HelpTopic,
-    matches: &[HelpTopic],
-    localizer: &Localizer,
-) {
-    let rows = matches
-        .iter()
-        .map(|choice| TopicRow {
-            group: localizer.tr(choice.group()),
-            title: localizer.tr(choice.title()),
-            selected: *topic == *choice,
-        })
-        .collect::<Vec<_>>();
-    if let Some(index) = topic_rows(ui, &rows) {
-        *topic = matches[index];
-    }
-}
-
 /// The topics whose title, words, sections or steps contain the query.
 ///
 /// Every word of the page is indexed: a phrase that appears only in a later
@@ -692,6 +644,10 @@ fn topic_text(localizer: &Localizer, topic: HelpTopic) -> String {
 #[cfg(test)]
 #[path = "help_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "help_style_tests.rs"]
+mod style_tests;
 
 #[cfg(test)]
 #[path = "help_reference_tests.rs"]

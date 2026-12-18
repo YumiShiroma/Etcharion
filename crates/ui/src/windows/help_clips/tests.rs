@@ -181,7 +181,10 @@ fn every_clip_has_exactly_one_section() {
 fn the_help_list_keeps_its_width_and_topic() {
     assert_eq!(HelpTopic::ALL.len(), 53);
     assert_eq!(HelpTopic::default(), HelpTopic::Start);
-    assert_eq!(crate::windows::topic_window::TOPIC_WIDTH, 170.0);
+    let view = &crate::windows::help_view::HELP_WINDOW_SIZE;
+    assert_eq!(*view, [1000.0, 780.0]);
+    assert_eq!(crate::windows::help_view::HELP_SIDEBAR_WIDTH, 220.0);
+    assert_eq!(crate::windows::help_view::HELP_OUTLINE_WIDTH, 200.0);
 }
 
 /// A frame without its clock and pointer: what else the clip puts on screen.

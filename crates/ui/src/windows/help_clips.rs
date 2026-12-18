@@ -13,7 +13,7 @@
 
 use crate::*;
 
-use crate::windows::help_type::clip_caption;
+use crate::windows::help_type::{CHECK_LABEL, clip_caption};
 
 mod draw;
 mod draw_extra;
@@ -321,47 +321,103 @@ pub(crate) fn draw_help_clip(
 ) {
     let phase = clip_phase(*paused, clip_time, now, clip.duration());
     let frame = clip.state(phase);
-    let width = ui.available_width().min(360.0);
-    let height = if width < 340.0 { 200.0 } else { 220.0 };
-    let (rect, _) = ui.allocate_exact_size(egui::vec2(width, height), egui::Sense::hover());
+    let width = ui.available_width().clamp(120.0, 320.0);
+    let view_h = (width * 9.0 / 16.0).round();
+    let caption_job = clip_caption(
+        step,
+        steps,
+        &localizer.tr(clip.caption()),
+        clip.duration(),
+        theme,
+        width - 48.0,
+    );
+    let caption_galley = ui.painter().layout_job(caption_job);
+    let footer_h = (caption_galley.size().y + 12.0).max(34.0);
+    let (card, _) =
+        ui.allocate_exact_size(egui::vec2(width, view_h + footer_h), egui::Sense::hover());
     // A clip below the scroll viewport is laid out but not looked at; only the
     // ones the painter can see may ask for the next frame.
-    let visible = on_screen && ui.is_rect_visible(rect);
-    let painter = ui.painter_at(rect);
-    painter.rect_filled(rect, 6.0, theme.background());
+    let visible = on_screen && ui.is_rect_visible(card);
+    let view = egui::Rect::from_min_size(card.min, egui::vec2(width, view_h));
+    let footer = egui::Rect::from_min_max(egui::pos2(card.left(), view.bottom()), card.max);
+    let footer_fill = crate::windows::help_view::mix_surface(theme);
+    let painter = ui.painter_at(card);
+    painter.rect_filled(card, egui::CornerRadius::same(10), footer_fill);
+    painter.rect_filled(view, egui::CornerRadius::same(10), theme.background());
+    let inner = view.shrink(8.0);
+    let content = painter.with_clip_rect(view);
+    draw::grid(&content, view, theme);
+    clip.draw(&content, inner, &frame, theme, localizer);
+    painter.hline(
+        footer.x_range(),
+        footer.top(),
+        egui::Stroke::new(1.0, crate::windows::help_view::help_line(theme)),
+    );
+    // A small video badge, like the mockup's clip card.
+    let seconds = clip.duration().ceil() as u32;
+    let badge_text = format!("▶  {} · 0:{seconds:02}", localizer.tr("help-outline-video"));
+    let mut badge_job = egui::text::LayoutJob::default();
+    badge_job.append(&badge_text, 0.0, CHECK_LABEL.format(theme.text_secondary()));
+    let badge_galley = painter.layout_job(badge_job);
+    let badge = egui::Rect::from_min_size(
+        egui::pos2(view.left() + 11.0, view.top() + 10.0),
+        egui::vec2(badge_galley.size().x + 16.0, 20.0),
+    );
+    painter.rect_filled(badge, egui::CornerRadius::same(5), theme.background());
     painter.rect_stroke(
-        rect,
-        egui::CornerRadius::same(6),
+        badge,
+        egui::CornerRadius::same(5),
         egui::Stroke::new(1.0, theme.panel_stroke()),
         egui::StrokeKind::Inside,
     );
-    let inner = rect.shrink(8.0);
-    let content = painter.with_clip_rect(inner);
-    draw::grid(&content, inner, theme);
-    clip.draw(&content, inner, &frame, theme, localizer);
-    ui.horizontal_wrapped(|ui| {
-        clip_caption(
-            ui,
-            step,
-            steps,
-            &localizer.tr(clip.caption()),
-            clip.duration(),
-            theme,
-        );
-        let (glyph, hint) = if *paused {
-            ("▶", "help-clip-play")
-        } else {
-            ("⏸", "help-clip-pause")
-        };
-        if ui
-            .small_button(glyph)
-            .on_hover_text(localizer.tr(hint))
-            .clicked()
-        {
-            *paused = !*paused;
-        }
-    });
-    ui.add_space(4.0);
+    painter.galley(
+        egui::pos2(
+            badge.left() + 8.0,
+            badge.center().y - badge_galley.size().y * 0.5,
+        ),
+        badge_galley,
+        theme.text_secondary(),
+    );
+    painter.galley(
+        egui::pos2(
+            footer.left() + 11.0,
+            footer.center().y - caption_galley.size().y * 0.5,
+        ),
+        caption_galley,
+        theme.text_secondary(),
+    );
+    painter.rect_stroke(
+        card,
+        egui::CornerRadius::same(10),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        egui::StrokeKind::Inside,
+    );
+    let (glyph, hint) = if *paused {
+        ("▶", "help-clip-play")
+    } else {
+        ("⏸", "help-clip-pause")
+    };
+    let button_rect = egui::Rect::from_center_size(
+        egui::pos2(footer.right() - 19.0, footer.center().y),
+        egui::vec2(22.0, 22.0),
+    );
+    let control = egui::Button::new(
+        egui::RichText::new(glyph)
+            .size(10.2)
+            .color(theme.text_secondary()),
+    )
+    .fill(theme.field())
+    .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
+    .corner_radius(5)
+    .min_size(egui::vec2(22.0, 22.0))
+    .small();
+    if ui
+        .put(button_rect, control)
+        .on_hover_text(localizer.tr(hint))
+        .clicked()
+    {
+        *paused = !*paused;
+    }
     // The clip is the animation, so it asks for the next frame itself; a
     // paused clip or one that is not on screen draws once and stops asking.
     if !*paused && visible {

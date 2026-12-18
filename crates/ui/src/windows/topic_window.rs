@@ -1,13 +1,12 @@
-//! The two-column window Help and Preferences share.
+//! The topic-window metrics Preferences uses.
 //!
-//! A list of topics on the left, the chosen page on the right, with one set of
-//! metrics: an 860 by 700 default, a 170-point list, 11.5-point topic buttons
-//! that read as one row when selected, an 8.5-point muted caption above each
-//! group, a search row of the same width and a pane that scrolls in a fixed
-//! viewport. The two windows differ only in what they put in the columns, so a
-//! change to any of these belongs here and shows in both. A save from before
-//! the window grew, still holding the old 860 by 520 default, opens at the
-//! current default instead: see [`migrated_old_default`].
+//! A narrowed list of topics on the left, the chosen page on the right, with
+//! one set of metrics: an 860 by 700 default, an 11.5-point topic heading
+//! style, a muted caption above each group and a pane that scrolls in a fixed
+//! viewport. A save from before the window grew, still holding the old 860 by
+//! 520 default, opens at the current default instead: see
+//! [`migrated_old_default`]. Help now has its own three-column rule in
+//! `help_view::HELP_WINDOW`.
 
 use crate::*;
 
@@ -17,9 +16,7 @@ pub(crate) use super::stable_window::{RectForce, SIZE_SNAP, keep_window_rect};
 pub(crate) const TOPIC_WINDOW: super::stable_window::WindowSize =
     super::stable_window::WindowSize::new(TOPIC_WINDOW_SIZE, TOPIC_WINDOW_MIN, TOPIC_WINDOW_MAX);
 
-/// Width of the topic list, in points.
-pub(crate) const TOPIC_WIDTH: f32 = 170.0;
-/// Default outer size, shared by Help and Preferences.
+/// Default outer size of the Preferences topic window.
 pub(crate) const TOPIC_WINDOW_SIZE: [f32; 2] = [860.0, 700.0];
 /// The default the topic windows opened at before stage 0.0.785.
 ///
@@ -80,66 +77,6 @@ pub(crate) fn topic_content_height(size: egui::Vec2) -> f32 {
     topic_pane_height(size) + PANE_RESERVE
 }
 
-/// The search field, the same width and height in both windows.
-pub(crate) fn topic_search(ui: &mut egui::Ui, query: &mut String, hint: &str) -> egui::Response {
-    ui.add(
-        egui::TextEdit::singleline(query)
-            .hint_text(hint.to_owned())
-            .desired_width(220.0),
-    )
-}
-
-/// A topic button: one type size and one selected treatment in both windows.
-pub(crate) fn topic_button(ui: &mut egui::Ui, selected: bool, label: &str) -> bool {
-    // A button sized to its label starts on the same edge as the group caption
-    // above it; a fixed width would centre the text instead.
-    ui.add(
-        egui::Button::selectable(selected, egui::RichText::new(label).size(11.5))
-            .min_size(egui::vec2(0.0, 22.0)),
-    )
-    .clicked()
-}
-
-/// A muted caption above a run of topics or settings.
-pub(crate) fn topic_group_label(ui: &mut egui::Ui, text: &str) {
-    ui.label(
-        egui::RichText::new(text.to_uppercase())
-            .size(10.5)
-            .color(ui.visuals().weak_text_color()),
-    );
-}
-
-/// One row of the topic list, already localised.
-pub(crate) struct TopicRow {
-    /// The caption this row sits under.
-    pub(crate) group: String,
-    /// The topic's own name.
-    pub(crate) title: String,
-    /// Whether this is the page in front.
-    pub(crate) selected: bool,
-}
-
-/// The topic list with Help's captions, spacing and buttons.
-///
-/// Returns the index of the row that was clicked.
-pub(crate) fn topic_rows(ui: &mut egui::Ui, rows: &[TopicRow]) -> Option<usize> {
-    let mut group = "";
-    let mut picked = None;
-    for (index, row) in rows.iter().enumerate() {
-        if row.group != group {
-            if !group.is_empty() {
-                ui.add_space(6.0);
-            }
-            group = &row.group;
-            topic_group_label(ui, &row.group);
-        }
-        if topic_button(ui, row.selected, &row.title) {
-            picked = Some(index);
-        }
-    }
-    picked
-}
-
 /// A sub-heading inside a page, in Help's small muted type.
 pub(crate) fn topic_subheading(ui: &mut egui::Ui, text: &str, colour: egui::Color32) {
     ui.label(
@@ -147,31 +84,6 @@ pub(crate) fn topic_subheading(ui: &mut egui::Ui, text: &str, colour: egui::Colo
             .size(10.5)
             .color(colour),
     );
-}
-
-/// The left column: a fixed-width topic list that scrolls on its own.
-///
-/// Called inside the caller's `ui.horizontal_top`, before the separator and the
-/// page, so both windows open the same geometry.
-pub(crate) fn topic_list_column(
-    ui: &mut egui::Ui,
-    id: &str,
-    height: f32,
-    add: impl FnOnce(&mut egui::Ui),
-) {
-    ui.vertical(|ui| {
-        ui.set_width(TOPIC_WIDTH);
-        column_scroll(ui, id, height, add);
-    });
-}
-
-/// One column's scroll area with its fixed viewport.
-fn column_scroll(ui: &mut egui::Ui, id: &str, height: f32, add: impl FnOnce(&mut egui::Ui)) {
-    egui::ScrollArea::vertical()
-        .id_salt(id)
-        .max_height(height)
-        .auto_shrink([false, false])
-        .show(ui, add);
 }
 
 #[cfg(test)]

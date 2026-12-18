@@ -18,16 +18,13 @@ use crate::*;
 ///
 /// A narrow window uses what it has; a wide one stops here, so a page never
 /// reads as a different column from its neighbour.
-pub(crate) const MEASURE: f32 = 600.0;
+pub(crate) const MEASURE: f32 = 532.0;
 
 /// The one gap above a section heading.
-pub(crate) const SECTION_GAP: f32 = 14.0;
-
-/// The one gap after a block: a paragraph, a step, a check line, a definition.
-pub(crate) const BLOCK_GAP: f32 = 6.0;
+pub(crate) const SECTION_GAP: f32 = 20.0;
 
 /// The one indent a numbered step starts its text at, in points.
-pub(crate) const STEP_INDENT: f32 = 22.0;
+pub(crate) const STEP_INDENT: f32 = 17.0;
 
 /// One role in the page: everything a block needs to be laid out.
 #[derive(Clone, Debug, PartialEq)]
@@ -85,25 +82,25 @@ impl Role {
 }
 
 /// The page title.
-pub(crate) const TITLE: Role = Role::new(17.0, 24.0);
+pub(crate) const TITLE: Role = Role::new(27.0, 33.0);
 /// A section heading.
-pub(crate) const HEADING: Role = Role::new(12.5, 18.0);
+pub(crate) const HEADING: Role = Role::new(16.5, 22.0);
 /// A body paragraph.
-pub(crate) const BODY: Role = Role::new(11.5, 17.0);
+pub(crate) const BODY: Role = Role::new(13.5, 22.0);
 /// A numbered step's text; the same role as the body it continues.
 pub(crate) const STEP: Role = BODY;
 /// The number in front of a step.
-pub(crate) const STEP_NUMBER: Role = Role::mono(9.5, 17.0);
+pub(crate) const STEP_NUMBER: Role = Role::mono(11.0, 22.0);
 /// The "How to know it worked" caption.
 pub(crate) const CHECK_LABEL: Role = Role::new(9.5, 14.0);
 /// The line under that caption.
-pub(crate) const CHECK: Role = Role::new(10.5, 16.0);
+pub(crate) const CHECK: Role = Role::new(12.0, 18.0);
 /// A term in the glossary.
-pub(crate) const TERM: Role = Role::new(10.5, 15.0);
+pub(crate) const TERM: Role = Role::new(11.5, 16.0);
 /// What the term means.
-pub(crate) const MEANING: Role = Role::new(10.5, 15.0);
+pub(crate) const MEANING: Role = Role::new(11.5, 16.0);
 /// The numbered caption under a clip.
-pub(crate) const CAPTION: Role = Role::new(9.5, 14.0);
+pub(crate) const CAPTION: Role = Role::new(10.0, 15.0);
 
 /// The two languages a guide spans: the prose's and the labels'.
 #[derive(Clone, Copy)]
@@ -127,6 +124,42 @@ impl Guide<'_> {
         color: egui::Color32,
         accent: egui::Color32,
     ) {
+        self.paint_with_background(
+            ui,
+            text,
+            role,
+            color,
+            accent,
+            egui::Color32::TRANSPARENT,
+            0.0,
+        );
+    }
+
+    /// One block with quoted interface labels drawn as soft chips.
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn paint_code(
+        &self,
+        ui: &mut egui::Ui,
+        text: &str,
+        role: Role,
+        color: egui::Color32,
+        code_color: egui::Color32,
+        code_bg: egui::Color32,
+    ) {
+        self.paint_with_background(ui, text, role, color, code_color, code_bg, 2.0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn paint_with_background(
+        &self,
+        ui: &mut egui::Ui,
+        text: &str,
+        role: Role,
+        color: egui::Color32,
+        code_color: egui::Color32,
+        code_bg: egui::Color32,
+        expand_bg: f32,
+    ) {
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = ui.available_width().min(MEASURE);
         for (index, span) in text.split('`').enumerate() {
@@ -135,7 +168,10 @@ impl Guide<'_> {
             }
             if index % 2 == 1 {
                 let label = self.label(span);
-                job.append(&label, 0.0, role.code().format(accent));
+                let mut format = role.code().format(code_color);
+                format.background = code_bg;
+                format.expand_bg = expand_bg;
+                job.append(&label, 0.0, format);
             } else {
                 job.append(span, 0.0, role.format(color));
             }
@@ -146,23 +182,14 @@ impl Guide<'_> {
         ui.label(egui::WidgetText::LayoutJob(std::sync::Arc::new(job)));
     }
 
-    /// One block and the one gap that follows it.
-    pub(crate) fn block(
-        &self,
-        ui: &mut egui::Ui,
-        text: &str,
-        role: Role,
-        color: egui::Color32,
-        accent: egui::Color32,
-    ) {
-        self.paint(ui, text, role, color, accent);
-        ui.add_space(BLOCK_GAP);
-    }
-
     /// The number in front of a step, in the step indent's column.
     pub(crate) fn step_number(&self, ui: &mut egui::Ui, index: usize, accent: egui::Color32) {
         let mut job = egui::text::LayoutJob::default();
-        job.append(&(index + 1).to_string(), 0.0, STEP_NUMBER.format(accent));
+        job.append(
+            &format!("{:02}", index + 1),
+            0.0,
+            STEP_NUMBER.format(accent),
+        );
         ui.add_sized(
             [STEP_INDENT, STEP_NUMBER.line_height],
             egui::Label::new(egui::WidgetText::LayoutJob(std::sync::Arc::new(job))),
@@ -207,19 +234,20 @@ impl Guide<'_> {
 /// The caption under a clip: the gesture, the step it explains and the length
 /// of one loop, in the page's own caption scale.
 pub(crate) fn clip_caption(
-    ui: &mut egui::Ui,
     step: usize,
     steps: usize,
     caption: &str,
     duration: f32,
     theme: Theme,
-) {
+    max_width: f32,
+) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = max_width.max(80.0);
     job.append(caption, 0.0, CAPTION.format(theme.text_secondary()));
     job.append(
         &format!("   {step} / {steps} · {duration:.1} s"),
         0.0,
         CAPTION.monospace().format(theme.text_tertiary()),
     );
-    ui.label(egui::WidgetText::LayoutJob(std::sync::Arc::new(job)));
+    job
 }
