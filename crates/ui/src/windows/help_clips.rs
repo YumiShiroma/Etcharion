@@ -320,7 +320,8 @@ pub(crate) fn draw_help_clip(
     clips.advance(clip, now);
     let phase = clips.phase(clip, duration);
     let width = ui.available_width().clamp(120.0, 320.0);
-    let view_h = (width * 372.0 / 640.0).round();
+    let view_h =
+        (width * f32::from(help_video::FRAME_HEIGHT) / f32::from(help_video::FRAME_WIDTH)).round();
     let caption_job = clip_caption(
         step,
         steps,

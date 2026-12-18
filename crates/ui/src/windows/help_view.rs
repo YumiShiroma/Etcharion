@@ -439,8 +439,12 @@ pub(crate) fn help_video_overlay(
     clips.advance(clip, wall_now);
     let phase = clips.phase(clip, duration);
     let screen = ctx.content_rect();
-    let width = (screen.width() - 96.0).clamp(280.0, 640.0);
-    let view_h = (width * 372.0 / 640.0).round();
+    let ratio = f32::from(help_video::FRAME_WIDTH) / f32::from(help_video::FRAME_HEIGHT);
+    let width = (screen.width() - 96.0)
+        .min((screen.height() - 140.0) * ratio)
+        .clamp(280.0, f32::from(help_video::FRAME_WIDTH));
+    let view_h =
+        (width * f32::from(help_video::FRAME_HEIGHT) / f32::from(help_video::FRAME_WIDTH)).round();
     let mut close = false;
     let modal = egui::Modal::new(egui::Id::new("help-video-overlay"))
         .backdrop_color(egui::Color32::from_black_alpha(180))

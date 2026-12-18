@@ -1,19 +1,19 @@
 //! Recorded Help clips embedded as compact JPEG frame sequences.
 //!
 //! The standalone MP4/WebM recordings live in the private design repository;
-//! the window carries the same 640 × 372 frames at 25 fps so cards and the
-//! enlarged modal need no platform video codec. Each clip is split into three
-//! `.ecv` parts to stay under the public per-file size limit; [`VideoAsset`]
-//! presents them as one frame sequence.
+//! the window carries the same interface frames at 960 × 558 and 25 fps so the
+//! enlarged modal stays crisp without a platform video codec. Each clip is
+//! split into six `.ecv` parts to stay under the public per-file size limit;
+//! [`VideoAsset`] presents them as one frame sequence.
 
 use super::help_clips::HelpClip;
 
 /// Width of every embedded Help clip frame.
-pub(crate) const FRAME_WIDTH: u16 = 640;
+pub(crate) const FRAME_WIDTH: u16 = 960;
 /// Height of every embedded Help clip frame.
-pub(crate) const FRAME_HEIGHT: u16 = 372;
+pub(crate) const FRAME_HEIGHT: u16 = 558;
 /// Number of parts every recorded clip is split into.
-pub(crate) const PART_COUNT: usize = 3;
+pub(crate) const PART_COUNT: usize = 6;
 
 macro_rules! parts {
     ($base:literal) => {
@@ -21,6 +21,9 @@ macro_rules! parts {
             include_bytes!(concat!("../../assets/help/", $base, "_0.ecv")),
             include_bytes!(concat!("../../assets/help/", $base, "_1.ecv")),
             include_bytes!(concat!("../../assets/help/", $base, "_2.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_3.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_4.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_5.ecv")),
         ]
     };
 }
