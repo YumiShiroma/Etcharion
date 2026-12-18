@@ -98,10 +98,10 @@ pub(crate) fn collect_anchors(
     // overlapping glyphs. The gap is the label's fitted world box plus a small
     // margin, so shrinking a label to its pad also lets tighter neighbours show.
     let mut spread = Spread::new(8.0 / scale);
-    // One code belongs to one layer, but which layer that is depends on what is
-    // visible: a code shared by the copper pad and a mask opening must label the
-    // pad when the mask is hidden.
-    let mut owner: std::collections::BTreeMap<u32, usize> = std::collections::BTreeMap::new();
+    // D-code numbers are local to each layer: D15 on top copper and D15 on
+    // bottom copper are both labelled at their own pads. A mask opening and the
+    // copper pad under it are separated by the spread check below, with the
+    // active layer winning the shared centre by the sort above.
     let mut anchors = Vec::with_capacity(hits.len());
     for hit in hits {
         let Some(layer) = board.layers.get(hit.layer) else {
@@ -113,12 +113,6 @@ pub(crate) fn collect_anchors(
         if hidden
             .get(&layer.name)
             .is_some_and(|codes| codes.contains(&object.aperture))
-        {
-            continue;
-        }
-        if owner
-            .get(&object.aperture)
-            .is_some_and(|layer| *layer != hit.layer)
         {
             continue;
         }
@@ -144,7 +138,6 @@ pub(crate) fn collect_anchors(
         if !spread.take(world, near) {
             continue;
         }
-        owner.insert(object.aperture, hit.layer);
         let [r, g, b, _] = layer_colour(layer.kind(), layer.side);
         anchors.push(LabelAnchor {
             position: world,
@@ -567,6 +560,61 @@ mod tests {
         assert_eq!(labels_at(None), vec![26], "copper wins by default");
         assert_eq!(labels_at(Some(1)), vec![30], "the active paste layer wins");
         assert_eq!(labels_at(Some(0)), vec![26], "the active copper layer wins");
+    }
+
+    #[test]
+    fn the_same_d_code_on_two_layers_labels_both_positions() {
+        use etcharion_model::{Aperture, ApertureShape, ObjectKind};
+        let pad = || {
+            let mut layer = Layer::new("Cu", LayerKind::Copper, LayerSide::Top);
+            layer.apertures.insert(
+                15,
+                Aperture {
+                    code: 15,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(400_000),
+                    },
+                },
+            );
+            layer
+        };
+        let mut top = pad();
+        top.add_object(ObjectKind::Flash, 15, Nm::ZERO, &[Point::ORIGIN], &[]);
+        let mut bottom = pad();
+        bottom.add_object(
+            ObjectKind::Flash,
+            15,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::ZERO)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        let index = etcharion_render::PickIndex::build(&board);
+        let anchors = collect_anchors(
+            &board,
+            &index,
+            &[true, true],
+            &std::collections::BTreeMap::new(),
+            Some(1),
+            (
+                Point::new(Nm::new(-1_000_000), Nm::new(-1_000_000)),
+                Point::new(Nm::new(6_000_000), Nm::new(1_000_000)),
+            ),
+            LabelSize {
+                pixels_per_mm: SCALE,
+                pixels_per_point: 1.0,
+            },
+        );
+        assert_eq!(anchors.len(), 2, "both layers keep their D15 label");
+        let mut xs = anchors
+            .iter()
+            .map(|anchor| anchor.position[0])
+            .collect::<Vec<_>>();
+        xs.sort_by(f32::total_cmp);
+        assert!((xs[0] - 0.0).abs() < 1e-4);
+        assert!((xs[1] - 5.0).abs() < 1e-4);
     }
 
     /// A dense pad field: one copper flash every half millimetre.
