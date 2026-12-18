@@ -57,6 +57,70 @@ fn clicking_an_outline_row_reports_its_block() {
 }
 
 #[test]
+fn every_clip_follows_the_step_it_explains() {
+    struct OrderProbe;
+    fn render(ui: &mut egui::Ui, _: &mut OrderProbe) {
+        let localizer = en();
+        let guide = Guide {
+            help: &localizer,
+            interface: &localizer,
+        };
+        let mut clips = HelpClips::default();
+        for clip in HelpClip::ALL {
+            clips.set_paused(clip, true);
+        }
+        help_page(
+            ui,
+            HelpTopic::Window,
+            guide,
+            Theme::Dark,
+            &mut clips,
+            true,
+            0.0,
+        );
+    }
+    let mut harness = Harness::builder()
+        .with_size([700.0, 3200.0])
+        .build_ui_state(render, OrderProbe);
+    for _ in 0..3 {
+        harness.run();
+    }
+    let mut runs = Vec::new();
+    fn walk(shape: &egui::Shape, out: &mut Vec<(String, f32)>) {
+        match shape {
+            egui::Shape::Text(text) => out.push((text.galley.job.text.clone(), text.pos.y)),
+            egui::Shape::Vec(shapes) => {
+                for shape in shapes {
+                    walk(shape, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    for clipped in &harness.output().shapes {
+        walk(&clipped.shape, &mut runs);
+    }
+    let y = |needle: &str| {
+        runs.iter()
+            .find(|(text, _)| text.contains(needle))
+            .unwrap_or_else(|| panic!("no run contains {needle:?}"))
+            .1
+    };
+    let order = [
+        y("Pan with the middle button"),
+        y("The wheel pans the view vertically"),
+        y("wheel pans the board"),
+        y("Ctrl+wheel zooms at the cursor"),
+        y("to fit the board into the free area"),
+        y("F fits the board"),
+    ];
+    assert!(
+        order.windows(2).all(|pair| pair[0] < pair[1]),
+        "camera clips must sit under their own steps: {order:?}"
+    );
+}
+
+#[test]
 fn inline_code_chips_stay_inside_their_line_box() {
     struct ChipProbe;
     fn render(ui: &mut egui::Ui, _: &mut ChipProbe) {

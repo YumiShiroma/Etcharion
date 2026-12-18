@@ -141,28 +141,28 @@ fn block_body(
             guide.paint_code(ui, &text, STEP, theme.text(), code, code_bg);
         });
         ui.add_space(8.0);
-    }
-    for (clip, step) in block.clips {
-        ui.add_space(4.0);
-        draw_help_clip(
-            ui,
-            *clip,
-            *step,
-            block.steps.len(),
-            now,
-            clips,
-            on_screen,
-            theme,
-            guide.help,
-        );
+        for (clip, step) in block.clips.iter().filter(|(_, step)| *step == index + 1) {
+            draw_help_clip(
+                ui,
+                *clip,
+                *step,
+                block.steps.len(),
+                now,
+                clips,
+                on_screen,
+                theme,
+                guide.help,
+            );
+            ui.add_space(8.0);
+        }
     }
 }
 
 /// One page of the guide: the breadcrumb, heading, blocks, check and terms.
 ///
 /// A free function so the layout is testable at a chosen width without a shell
-/// or a GPU. A clip is drawn under the block it explains, so the picture and the
-/// words that describe it are never separated.
+/// or a GPU. A clip follows the step it explains, so the picture and the words
+/// that describe it are never separated.
 #[cfg(test)]
 pub(crate) fn help_page(
     ui: &mut egui::Ui,
