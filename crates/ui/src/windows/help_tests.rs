@@ -280,29 +280,26 @@ fn a_glossary_row_appears_for_each_single_line_concept() {
 
 #[test]
 fn three_camera_gestures_produce_three_separately_captioned_clips() {
-    let window_page = crate::windows::help_blocks::page(HelpTopic::Window);
-    let clips = window_page
+    let page_window = crate::windows::help_blocks::page(HelpTopic::Window);
+    let camera = page_window
         .blocks
         .iter()
-        .flat_map(|block| block.clips.iter().map(|(clip, _)| *clip))
+        .find(|block| block.title == "help-window-camera-title")
+        .expect("camera block");
+    let clips = camera
+        .clips
+        .iter()
+        .map(|(clip, _)| *clip)
         .collect::<Vec<_>>();
-    assert_eq!(
-        clips,
-        vec![HelpClip::Pan, HelpClip::ZoomAt, HelpClip::Fit],
-        "the camera block lost or fused a gesture"
-    );
+    assert_eq!(clips, vec![HelpClip::Pan, HelpClip::ZoomAt, HelpClip::Fit]);
     let captions = page(HelpTopic::Window)
         .into_iter()
         .filter(|run| run.text.contains(" / 4 · ") && run.text.ends_with(" s"))
         .collect::<Vec<_>>();
-    assert_eq!(captions.len(), 3, "one caption per gesture");
-    let mut texts = captions
-        .iter()
-        .map(|run| run.text.clone())
-        .collect::<Vec<_>>();
-    texts.sort();
-    texts.dedup();
-    assert_eq!(texts.len(), 3, "two gestures share a caption");
+    assert_eq!(captions.len(), 4, "one caption per window clip");
+    let texts: std::collections::BTreeSet<_> =
+        captions.iter().map(|run| run.text.clone()).collect();
+    assert_eq!(texts.len(), 4, "two gestures share a caption");
     for run in &captions {
         assert!(
             run.sizes.iter().any(|(size, height)| {

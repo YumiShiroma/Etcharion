@@ -82,12 +82,36 @@ pub(crate) enum HelpClip {
     PreferencesApply,
     /// The datum window while it moves the Stencil origin.
     DatumStencil,
+    /// `Import` loads the board into an empty scene.
+    StartImport,
+    /// The chevron hides the left column and its edge tab brings it back.
+    WindowPanels,
+    /// A selection-filter category rejects a click until it is unlocked.
+    SelectFilter,
+    /// Three columns rebuild the panel array.
+    PanelSetup,
+    /// `Collect fiducials` copies two pads into the Fiducials layer.
+    StencilFiducial,
+    /// The Reports tabs switch between D-codes, BOM and centroids.
+    ReportsTabs,
+    /// `Save` opens the report card and `Enter` writes the CSV.
+    ReportsSave,
+    /// `Shortcuts` (`Shift+F1`) filters its list by a search word.
+    ShortcutsOpen,
+    /// The `NC Mill` export card is marked `soon`.
+    LimitNcMill,
+    /// A hidden layer's dot turns the click into nothing selected.
+    HiddenLayer,
+    /// `Report a problem…` collects the build, log and description.
+    ReportProblem,
+    /// `Save project` writes the project archive.
+    SaveProject,
 }
 
 impl HelpClip {
     /// Every clip, in reading order.
     #[cfg(test)]
-    pub(crate) const ALL: [Self; 26] = [
+    pub(crate) const ALL: [Self; 38] = [
         Self::Pan,
         Self::ZoomAt,
         Self::Fit,
@@ -114,6 +138,18 @@ impl HelpClip {
         Self::RibbonDrag,
         Self::PreferencesApply,
         Self::DatumStencil,
+        Self::StartImport,
+        Self::WindowPanels,
+        Self::SelectFilter,
+        Self::PanelSetup,
+        Self::StencilFiducial,
+        Self::ReportsTabs,
+        Self::ReportsSave,
+        Self::ShortcutsOpen,
+        Self::LimitNcMill,
+        Self::HiddenLayer,
+        Self::ReportProblem,
+        Self::SaveProject,
     ];
 
     /// The hint under the picture, naming the one gesture.
@@ -145,6 +181,18 @@ impl HelpClip {
             Self::RibbonDrag => "help-clip-ribbon",
             Self::PreferencesApply => "help-clip-preferences",
             Self::DatumStencil => "help-clip-datum",
+            Self::StartImport => "help-clip-start-import",
+            Self::WindowPanels => "help-clip-window-panels",
+            Self::SelectFilter => "help-clip-select-filter",
+            Self::PanelSetup => "help-clip-panel-setup",
+            Self::StencilFiducial => "help-clip-stencil-fiducial",
+            Self::ReportsTabs => "help-clip-reports-tabs",
+            Self::ReportsSave => "help-clip-reports-save",
+            Self::ShortcutsOpen => "help-clip-shortcuts-open",
+            Self::LimitNcMill => "help-clip-limit-nc-mill",
+            Self::HiddenLayer => "help-clip-hidden-layer",
+            Self::ReportProblem => "help-clip-report-problem",
+            Self::SaveProject => "help-clip-save-project",
         }
     }
 
@@ -159,6 +207,13 @@ impl HelpClip {
             Self::TrimLine | Self::Move | Self::QuickPartPick | Self::ApertureEdit => 2.6,
             Self::ApertureApply | Self::PreferencesApply | Self::DatumStencil => 2.0,
             Self::Export => 2.8,
+            Self::StartImport | Self::LimitNcMill => 2.8,
+            Self::WindowPanels | Self::SelectFilter | Self::ShortcutsOpen => 2.4,
+            Self::PanelSetup => 2.6,
+            Self::StencilFiducial | Self::ReportProblem => 3.0,
+            Self::ReportsTabs | Self::ReportsSave => 2.6,
+            Self::HiddenLayer => 2.4,
+            Self::SaveProject => 2.2,
         }
     }
 

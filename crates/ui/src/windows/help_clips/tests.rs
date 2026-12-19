@@ -443,6 +443,34 @@ fn the_enlarged_video_closes_without_closing_help() {
 }
 
 #[test]
+fn closing_the_enlarged_video_stops_playback() {
+    let localizer = crate::test_support::english();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, clips: &mut HelpClips| {
+            crate::windows::help_view::help_video_overlay(ui.ctx(), clips, Theme::Dark, &localizer);
+        },
+        {
+            let mut clips = HelpClips {
+                open_video: Some((HelpClip::Pan, 1, 1)),
+                ..HelpClips::default()
+            };
+            clips.set_paused(HelpClip::Pan, false);
+            clips
+        },
+    );
+    harness.step();
+    harness.step();
+    assert!(!harness.state().is_paused(HelpClip::Pan));
+    harness.get_by_label("Close enlarged video").click();
+    harness.step();
+    assert_eq!(harness.state().open_video, None);
+    assert!(
+        harness.state().is_paused(HelpClip::Pan),
+        "collapsing the full video must stop the clip"
+    );
+}
+
+#[test]
 fn the_enlarged_video_lies_above_the_help_window() {
     let localizer = crate::test_support::english();
     struct Probe {

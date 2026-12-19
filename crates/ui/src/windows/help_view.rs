@@ -547,7 +547,7 @@ pub(crate) fn help_video_overlay(
     // the enlarged video and left only the backdrop dimming the page.
     ctx.move_to_top(modal.response.layer_id);
     if modal.should_close() || close {
-        clips.open_video = None;
+        clips.close_video();
         return;
     }
     if !clips.is_paused(clip) {

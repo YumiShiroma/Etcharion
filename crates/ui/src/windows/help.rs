@@ -285,7 +285,6 @@ impl HelpClips {
             .is_none_or(|clock| clock.paused)
     }
 
-    #[cfg(test)]
     pub(crate) fn set_paused(&mut self, clip: HelpClip, paused: bool) {
         self.clocks.entry(clip as usize).or_default().paused = paused;
     }
@@ -293,6 +292,16 @@ impl HelpClips {
     pub(crate) fn toggle_paused(&mut self, clip: HelpClip) {
         let clock = self.clocks.entry(clip as usize).or_default();
         clock.paused = !clock.paused;
+    }
+
+    /// Closes the enlarged video and stops the clip it was playing.
+    ///
+    /// Collapsing from the full view returns to the card paused, so the small
+    /// card does not keep moving on its own while the reader scrolls on.
+    pub(crate) fn close_video(&mut self) {
+        if let Some((clip, _, _)) = self.open_video.take() {
+            self.set_paused(clip, true);
+        }
     }
 }
 
@@ -328,7 +337,7 @@ impl HelpUi {
         self.query.clear();
         self.scroll_to = None;
         self.active_block = 0;
-        self.clips.open_video = None;
+        self.clips.close_video();
         self.clips.video_textures.clear();
     }
 
@@ -416,7 +425,7 @@ impl Shell {
                 self.ui.help.topic = matches[0];
                 self.ui.help.active_block = 0;
                 self.ui.help.scroll_to = None;
-                self.ui.help.clips.open_video = None;
+                self.ui.help.clips.close_video();
                 self.ui.help.clips.video_textures.clear();
             }
             let body_h = ui.available_height().max(120.0);
@@ -435,7 +444,7 @@ impl Shell {
             let localizer = reading.as_ref().unwrap_or(&self.localizer);
             crate::windows::help_view::help_video_overlay(ctx, clips, self.theme, localizer);
         } else {
-            self.ui.help.clips.open_video = None;
+            self.ui.help.clips.close_video();
         }
         let keep = keep_window_rect(
             &mut self.ui.help.rect_force,
@@ -575,7 +584,7 @@ impl Shell {
         if self.ui.help.topic != before_topic {
             self.ui.help.active_block = 0;
             self.ui.help.scroll_to = None;
-            self.ui.help.clips.open_video = None;
+            self.ui.help.clips.close_video();
             self.ui.help.clips.video_textures.clear();
         }
     }

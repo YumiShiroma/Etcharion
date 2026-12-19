@@ -97,7 +97,7 @@ const START: Page = p(
                 "help-start-project-step-2",
                 "help-start-project-step-3",
             ],
-            &[],
+            &[(HelpClip::StartImport, 1)],
         ),
         b(
             "help-start-scene-title",
@@ -136,7 +136,7 @@ const WINDOW: Page = p(
                 "help-window-panels-step-3",
                 "help-window-panels-step-4",
             ],
-            &[],
+            &[(HelpClip::WindowPanels, 1)],
         ),
         b(
             "help-window-camera-title",
@@ -207,7 +207,7 @@ const CAM: Page = p(
             "help-cam-filter-title",
             "help-cam-filter-body",
             &["help-cam-3", "help-cam-4", "help-cam-filter-step-3"],
-            &[],
+            &[(HelpClip::SelectFilter, 1)],
         ),
     ],
     &[
@@ -368,7 +368,7 @@ const PANEL: Page = p(
                 "help-panel-inner-rails-step-1",
                 "help-panel-layers-step",
             ],
-            &[],
+            &[(HelpClip::PanelSetup, 2)],
         ),
         b(
             "help-panel-features-title",
@@ -445,7 +445,7 @@ const STENCIL: Page = p(
                 "help-stencil-fiducial-step-2",
                 "help-stencil-fiducial-step-3",
             ],
-            &[],
+            &[(HelpClip::StencilFiducial, 1)],
         ),
     ],
     &[("help-stencil-recipes-term", "help-stencil-recipes-term-def")],
@@ -499,7 +499,7 @@ const REPORTS: Page = p(
             "help-reports-tabs-title",
             "help-reports-tabs-body",
             &["help-reports-1", "help-reports-2"],
-            &[],
+            &[(HelpClip::ReportsTabs, 1)],
         ),
         b(
             "help-reports-filter-title",
@@ -515,7 +515,7 @@ const REPORTS: Page = p(
             "help-reports-save-title",
             "help-reports-save-body",
             &["help-reports-save-step-1", "help-reports-test-points-body"],
-            &[],
+            &[(HelpClip::ReportsSave, 1)],
         ),
     ],
     &[],
@@ -545,7 +545,7 @@ const FILES: Page = p(
                 "help-files-film-body",
                 "help-files-coordinates-body",
             ],
-            &[],
+            &[(HelpClip::SaveProject, 1)],
         ),
         b(
             "help-files-import-title",
@@ -619,7 +619,7 @@ const KEYS: Page = p(
             "help-keys-reference-title",
             "help-keys-reference-body",
             &["help-keys-1", "help-keys-2", "help-keys-3", "help-keys-4"],
-            &[],
+            &[(HelpClip::ShortcutsOpen, 1)],
         ),
         b(
             "help-keys-table-title",
@@ -664,7 +664,7 @@ const LIMITS: Page = p(
                 "help-limits-3",
                 "help-limits-4",
             ],
-            &[],
+            &[(HelpClip::LimitNcMill, 1)],
         ),
         b(
             "help-limits-help-title",
@@ -688,7 +688,7 @@ const TROUBLE: Page = p(
                 "help-trouble-symptoms-step-2",
                 "help-trouble-symptoms-step-3",
             ],
-            &[],
+            &[(HelpClip::HiddenLayer, 2)],
         ),
         b(
             "help-trouble-status-title",
@@ -704,7 +704,7 @@ const TROUBLE: Page = p(
                 "help-trouble-report-step-2",
                 "help-trouble-report-step-3",
             ],
-            &[],
+            &[(HelpClip::ReportProblem, 1)],
         ),
     ],
     &[

@@ -10,6 +10,18 @@ fn en() -> Localizer {
 }
 
 #[test]
+fn every_walkthrough_topic_has_a_clip() {
+    for topic in &HelpTopic::ALL[..=HelpTopic::Trouble as usize] {
+        let count: usize = crate::windows::help_blocks::page(*topic)
+            .blocks
+            .iter()
+            .map(|block| block.clips.len())
+            .sum();
+        assert!(count > 0, "{topic:?} is a walkthrough topic with no video");
+    }
+}
+
+#[test]
 fn the_help_window_has_its_own_three_column_rule() {
     use crate::windows::help_view::{
         HELP_OUTLINE_WIDTH, HELP_SIDEBAR_WIDTH, HELP_WINDOW_MAX, HELP_WINDOW_MIN, HELP_WINDOW_SIZE,

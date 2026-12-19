@@ -38,6 +38,17 @@ pub(super) fn state(clip: HelpClip, progress: f32) -> ClipFrame {
         HelpClip::PreferencesApply => preferences_apply(t),
         HelpClip::DatumStencil => datum_stencil(t),
         HelpClip::DfmFilter => dfm_filter(t),
+        HelpClip::StartImport
+        | HelpClip::ReportsTabs
+        | HelpClip::ReportsSave
+        | HelpClip::ShortcutsOpen
+        | HelpClip::LimitNcMill
+        | HelpClip::ReportProblem
+        | HelpClip::SaveProject => export(t),
+        HelpClip::WindowPanels | HelpClip::HiddenLayer => layers_hide(t),
+        HelpClip::SelectFilter => pick(t),
+        HelpClip::PanelSetup => panel(t),
+        HelpClip::StencilFiducial => stencil_aperture(t),
     }
 }
 

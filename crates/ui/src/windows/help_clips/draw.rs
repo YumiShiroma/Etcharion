@@ -69,6 +69,23 @@ pub(super) fn draw(
         HelpClip::DfmFilter => {
             super::draw_extra::dfm_filter(painter, rect, frame, theme, localizer)
         }
+        HelpClip::StartImport
+        | HelpClip::ReportsTabs
+        | HelpClip::ReportsSave
+        | HelpClip::ShortcutsOpen
+        | HelpClip::LimitNcMill
+        | HelpClip::ReportProblem
+        | HelpClip::SaveProject => {
+            super::draw_tools::export(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::WindowPanels | HelpClip::HiddenLayer => {
+            layers(painter, rect, frame, theme, localizer)
+        }
+        HelpClip::SelectFilter => select(painter, rect, frame, theme, localizer),
+        HelpClip::PanelSetup => super::draw_tools::panel(painter, rect, frame, theme, localizer),
+        HelpClip::StencilFiducial => {
+            super::draw_extra::stencil_aperture(painter, rect, frame, theme, localizer)
+        }
     }
     overlay(painter, rect, frame, theme);
 }

@@ -67,6 +67,18 @@ static STENCIL_APERTURE_PARTS: [&[u8]; PART_COUNT] = parts!("stencil_aperture");
 static RIBBON_DRAG_PARTS: [&[u8]; PART_COUNT] = parts!("ribbon_drag");
 static PREFERENCES_APPLY_PARTS: [&[u8]; PART_COUNT] = parts!("preferences_apply");
 static DATUM_STENCIL_PARTS: [&[u8]; PART_COUNT] = parts!("datum_stencil");
+static START_IMPORT_PARTS: [&[u8]; PART_COUNT] = parts!("start_import");
+static WINDOW_PANELS_PARTS: [&[u8]; PART_COUNT] = parts!("window_panels");
+static SELECT_FILTER_PARTS: [&[u8]; PART_COUNT] = parts!("select_filter");
+static PANEL_SETUP_PARTS: [&[u8]; PART_COUNT] = parts!("panel_setup");
+static STENCIL_FIDUCIAL_PARTS: [&[u8]; PART_COUNT] = parts!("stencil_fiducial");
+static REPORTS_TABS_PARTS: [&[u8]; PART_COUNT] = parts!("reports_tabs");
+static REPORTS_SAVE_PARTS: [&[u8]; PART_COUNT] = parts!("reports_save");
+static SHORTCUTS_OPEN_PARTS: [&[u8]; PART_COUNT] = parts!("shortcuts_open");
+static LIMIT_NC_MILL_PARTS: [&[u8]; PART_COUNT] = parts!("limit_nc_mill");
+static HIDDEN_LAYER_PARTS: [&[u8]; PART_COUNT] = parts!("hidden_layer");
+static REPORT_PROBLEM_PARTS: [&[u8]; PART_COUNT] = parts!("report_problem");
+static SAVE_PROJECT_PARTS: [&[u8]; PART_COUNT] = parts!("save_project");
 
 /// One embedded clip, presented as a single ordered frame sequence.
 #[derive(Clone, Copy)]
@@ -221,6 +233,18 @@ pub(crate) fn asset(clip: HelpClip) -> Option<VideoAsset> {
         HelpClip::RibbonDrag => &RIBBON_DRAG_PARTS,
         HelpClip::PreferencesApply => &PREFERENCES_APPLY_PARTS,
         HelpClip::DatumStencil => &DATUM_STENCIL_PARTS,
+        HelpClip::StartImport => &START_IMPORT_PARTS,
+        HelpClip::WindowPanels => &WINDOW_PANELS_PARTS,
+        HelpClip::SelectFilter => &SELECT_FILTER_PARTS,
+        HelpClip::PanelSetup => &PANEL_SETUP_PARTS,
+        HelpClip::StencilFiducial => &STENCIL_FIDUCIAL_PARTS,
+        HelpClip::ReportsTabs => &REPORTS_TABS_PARTS,
+        HelpClip::ReportsSave => &REPORTS_SAVE_PARTS,
+        HelpClip::ShortcutsOpen => &SHORTCUTS_OPEN_PARTS,
+        HelpClip::LimitNcMill => &LIMIT_NC_MILL_PARTS,
+        HelpClip::HiddenLayer => &HIDDEN_LAYER_PARTS,
+        HelpClip::ReportProblem => &REPORT_PROBLEM_PARTS,
+        HelpClip::SaveProject => &SAVE_PROJECT_PARTS,
     };
     let asset = VideoAsset::new(parts);
     asset.is_valid().then_some(asset)
