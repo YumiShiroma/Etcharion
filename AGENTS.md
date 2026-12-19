@@ -97,6 +97,7 @@ in `docs/architecture.md` and in `xtask/src/main.rs`.
 | `etcharion-dfm` | model, netlist |
 | `etcharion-netlist` | model |
 | `etcharion-diff` | model |
+| `etcharion-dxf` | model |
 | `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |
 | `etcharion-render` | model |
 | `etcharion-i18n` | — |

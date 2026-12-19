@@ -40,6 +40,7 @@ const RULES: &[(&str, &[&str])] = &[
     ("etcharion-dfm", &["etcharion-model", "etcharion-netlist"]),
     ("etcharion-netlist", &["etcharion-model"]),
     ("etcharion-diff", &["etcharion-model"]),
+    ("etcharion-dxf", &["etcharion-model"]),
     (
         "etcharion-project",
         &[
@@ -79,6 +80,7 @@ const RULES: &[(&str, &[&str])] = &[
             "etcharion-dfm",
             "etcharion-netlist",
             "etcharion-diff",
+            "etcharion-dxf",
             "etcharion-project",
             "etcharion-render",
             "etcharion-ui",

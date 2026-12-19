@@ -1,6 +1,6 @@
 # Fuzzing the parsers
 
-Five targets, all with the same property: **untrusted bytes produce a
+Six targets, all with the same property: **untrusted bytes produce a
 `Result`, never a panic, an abort or a hang.** Everything else the parser
 decides is covered by unit and conformance tests; fuzzing looks for the crash
 the format specification did not mention.
@@ -12,6 +12,7 @@ the format specification did not mention.
 | `ipc2581` | `etcharion_ipc2581::parse` |
 | `odbpp` | `etcharion_odbpp::read`, through a per-process scratch file |
 | `project` | `etcharion_project::read`, through a per-process scratch file |
+| `dxf` | `etcharion_dxf::read_dxf` |
 
 The last two readers take a path rather than bytes, so their targets write the
 input to one scratch file in the system temporary directory per process and
@@ -31,6 +32,7 @@ cargo +nightly fuzz run excellon target/fuzz-corpus/excellon fuzz/seeds/excellon
 cargo +nightly fuzz run odbpp target/fuzz-corpus/odbpp fuzz/seeds/odbpp -- -runs=100000
 cargo +nightly fuzz run ipc2581 target/fuzz-corpus/ipc2581 fuzz/seeds/ipc2581 -- -runs=100000
 cargo +nightly fuzz run project target/fuzz-corpus/project fuzz/seeds/project -- -runs=100000
+cargo +nightly fuzz run dxf target/fuzz-corpus/dxf fuzz/seeds/dxf -- -runs=100000
 ```
 
 The first directory is where new corpus entries are written; it is under
@@ -40,7 +42,8 @@ directories first:
 
 ```bash
 mkdir -p target/fuzz-corpus/gerber target/fuzz-corpus/excellon \
-  target/fuzz-corpus/odbpp target/fuzz-corpus/ipc2581 target/fuzz-corpus/project
+  target/fuzz-corpus/odbpp target/fuzz-corpus/ipc2581 target/fuzz-corpus/project \
+  target/fuzz-corpus/dxf
 ```
 
 To explore without a run limit:

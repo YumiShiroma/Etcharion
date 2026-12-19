@@ -1501,6 +1501,7 @@ version = "0.0.1"
 dependencies = [
  "etcharion-dfm",
  "etcharion-diff",
+ "etcharion-dxf",
  "etcharion-excellon",
  "etcharion-geom",
  "etcharion-gerber",
@@ -1538,6 +1539,14 @@ version = "0.0.1"
 dependencies = [
  "etcharion-model",
  "serde",
+]
+
+[[package]]
+name = "etcharion-dxf"
+version = "0.0.1"
+dependencies = [
+ "etcharion-model",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

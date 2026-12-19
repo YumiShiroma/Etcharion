@@ -23,6 +23,7 @@ etcharion-ipc2581 = { workspace = true }
 etcharion-dfm = { workspace = true }
 etcharion-netlist = { workspace = true }
 etcharion-diff = { workspace = true }
+etcharion-dxf = { workspace = true }
 serde_json.workspace = true
 zip = "9.1.3"
 

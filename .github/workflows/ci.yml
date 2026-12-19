@@ -177,6 +177,7 @@ jobs:
         run: >-
           mkdir -p target/fuzz-corpus/gerber target/fuzz-corpus/excellon
           target/fuzz-corpus/odbpp target/fuzz-corpus/ipc2581 target/fuzz-corpus/project
+          target/fuzz-corpus/dxf
       - name: Gerber must not panic
         run: cargo +nightly fuzz run gerber target/fuzz-corpus/gerber fuzz/seeds/gerber -- -runs=50000
       - name: Excellon must not panic
@@ -187,6 +188,8 @@ jobs:
         run: cargo +nightly fuzz run ipc2581 target/fuzz-corpus/ipc2581 fuzz/seeds/ipc2581 -- -runs=50000
       - name: Project archive must not panic
         run: cargo +nightly fuzz run project target/fuzz-corpus/project fuzz/seeds/project -- -runs=50000
+      - name: DXF must not panic
+        run: cargo +nightly fuzz run dxf target/fuzz-corpus/dxf fuzz/seeds/dxf -- -runs=50000
 
   bench:
     runs-on: ubuntu-latest

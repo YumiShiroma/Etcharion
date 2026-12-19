@@ -162,13 +162,19 @@ pub(crate) fn load_ipc2581(path: &Path) -> Result<Loaded, String> {
 
 /// Reads a 2D DXF drawing.
 fn load_dxf(path: &Path) -> Result<Loaded, String> {
+    let meta = std::fs::metadata(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    etcharion_dxf::check_size(meta.len()).map_err(|error| format!("DXF: {error}"))?;
     let text = std::fs::read_to_string(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
-    let board = crate::dxf::read_dxf(&text)?;
+    let (board, stats) =
+        etcharion_dxf::read_dxf_with_stats(&text).map_err(|error| format!("DXF: {error}"))?;
     let summary = format!(
-        "\n{} layers, {} objects",
+        "\n{} layers, {} objects ({} entities, {} skipped)",
         board.layers.len(),
-        board.object_count()
+        board.object_count(),
+        stats.entities,
+        stats.skipped
     );
     let board_name = path.file_stem().map_or_else(
         || "drawing".to_owned(),

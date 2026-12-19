@@ -23,6 +23,7 @@ etcharion-ops = { path = "crates/ops" }
 etcharion-dfm = { path = "crates/dfm" }
 etcharion-netlist = { path = "crates/netlist" }
 etcharion-diff = { path = "crates/diff" }
+etcharion-dxf = { path = "crates/dxf" }
 etcharion-project = { path = "crates/project" }
 etcharion-render = { path = "crates/render" }
 etcharion-ui = { path = "crates/ui" }

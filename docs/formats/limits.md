@@ -155,6 +155,27 @@ dropped and counted in `Stats::skipped`, the reader's usual lenient path for a
 record it cannot use. The parser never recurses and decodes a field at a time,
 so a long line costs linear work and cannot overflow the stack.
 
+## DXF
+
+Implemented in `crates/dxf`.
+
+| Limit | Value | Above it |
+|---|---:|---|
+| File size before reading | 64 MiB | `DxfError::TooLarge`, names the size and the cap |
+| Top-level entities processed | 1 000 000 | `DxfError::TooManyEntities` |
+| Stored vertices across entities | 4 000 000 | `DxfError::TooManyPoints` |
+| Empty input | 0 pairs | `DxfError::Empty` |
+| Unpaired group code | — | `DxfError::Unpaired`, names the code |
+| Non-decimal group code | — | `DxfError::GroupCode`, names the line |
+| No accepted entity | — | `DxfError::NoEntities` |
+
+`MAX_BYTES`, `MAX_ENTITIES` and `MAX_POINTS` live in
+`crates/dxf/src/lib.rs`; `check_size` runs on the file metadata before
+`read_to_string`, `ensure_entity_budget` before each top-level entity and
+`ensure_point_budget` before a ring or entity is stored. A coordinate or radius
+that is `NaN`, infinite or outside the `Nm` range skips only its entity and is
+counted in `DxfStats::skipped`, never saturated.
+
 ## IPC-2581
 
 Implemented in `crates/ipc2581`.
