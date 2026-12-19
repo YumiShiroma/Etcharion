@@ -97,6 +97,27 @@ fn export_reports_its_file_count() {
 }
 
 #[test]
+fn a_recorded_animation_advances_and_rewinds_for_seeking() {
+    let asset = crate::windows::help_video::asset(HelpClip::Pan).expect("Pan recording");
+    let mut clips = HelpClips::default();
+    let first = clips.decode_video_frame(HelpClip::Pan, asset, 0).unwrap();
+    assert_eq!(first.dimensions(), (1280, 744));
+    let next = clips.decode_video_frame(HelpClip::Pan, asset, 1).unwrap();
+    assert_eq!(next.dimensions(), (1280, 744));
+    let last = usize::from(asset.frame_count()) - 1;
+    let tail = clips
+        .decode_video_frame(HelpClip::Pan, asset, last)
+        .unwrap();
+    assert_eq!(tail.dimensions(), (1280, 744));
+    let back = clips.decode_video_frame(HelpClip::Pan, asset, 0).unwrap();
+    assert_eq!(
+        back.as_raw(),
+        first.as_raw(),
+        "rewinding must reproduce the first frame"
+    );
+}
+
+#[test]
 fn pausing_stops_the_phase() {
     let held = 2.0;
     let duration = 5.0;

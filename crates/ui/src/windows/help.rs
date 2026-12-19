@@ -251,6 +251,9 @@ pub(crate) struct HelpClips {
     pub(crate) clocks: std::collections::BTreeMap<usize, ClipClock>,
     /// Last decoded texture per recorded clip on the visible page.
     pub(crate) video_textures: std::collections::BTreeMap<usize, (usize, egui::TextureHandle)>,
+    /// Sequential WebP animation decoders, kept per clip while its page is open.
+    pub(crate) video_players:
+        std::collections::BTreeMap<usize, crate::windows::help_clips::VideoPlayer>,
     /// The clip opened in the enlarged modal, with its step and step count.
     pub(crate) open_video: Option<(HelpClip, usize, usize)>,
 }
@@ -292,6 +295,12 @@ impl HelpClips {
     pub(crate) fn toggle_paused(&mut self, clip: HelpClip) {
         let clock = self.clocks.entry(clip as usize).or_default();
         clock.paused = !clock.paused;
+    }
+
+    /// Drops decoded textures and animation decoders when the page changes.
+    pub(crate) fn reset_video_cache(&mut self) {
+        self.video_textures.clear();
+        self.video_players.clear();
     }
 
     /// Closes the enlarged video and stops the clip it was playing.
@@ -338,7 +347,7 @@ impl HelpUi {
         self.scroll_to = None;
         self.active_block = 0;
         self.clips.close_video();
-        self.clips.video_textures.clear();
+        self.clips.reset_video_cache();
     }
 
     /// Reads in `code`, or follows the interface again when it is `None`.
@@ -426,7 +435,7 @@ impl Shell {
                 self.ui.help.active_block = 0;
                 self.ui.help.scroll_to = None;
                 self.ui.help.clips.close_video();
-                self.ui.help.clips.video_textures.clear();
+                self.ui.help.clips.reset_video_cache();
             }
             let body_h = ui.available_height().max(120.0);
             let (body_rect, _) = ui.allocate_exact_size(
@@ -585,7 +594,7 @@ impl Shell {
             self.ui.help.active_block = 0;
             self.ui.help.scroll_to = None;
             self.ui.help.clips.close_video();
-            self.ui.help.clips.video_textures.clear();
+            self.ui.help.clips.reset_video_cache();
         }
     }
 
