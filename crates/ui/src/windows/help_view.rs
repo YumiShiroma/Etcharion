@@ -446,7 +446,10 @@ pub(crate) fn help_video_overlay(
     let view_h =
         (width * f32::from(help_video::FRAME_HEIGHT) / f32::from(help_video::FRAME_WIDTH)).round();
     let mut close = false;
+    let area =
+        egui::Modal::default_area(egui::Id::new("help-video-overlay")).order(egui::Order::Tooltip);
     let modal = egui::Modal::new(egui::Id::new("help-video-overlay"))
+        .area(area)
         .backdrop_color(egui::Color32::from_black_alpha(180))
         .frame(egui::Frame::NONE)
         .show(ctx, |ui| {
@@ -521,6 +524,11 @@ pub(crate) fn help_video_overlay(
             );
             paint_clip_control(ui, pause_rect, clip, clips, theme, localizer);
         });
+    // Help itself is a Foreground window and raises itself when clicked. The
+    // modal shares that order, so put its area back on top every frame; without
+    // this a click inside the modal over the Help rectangle raised Help above
+    // the enlarged video and left only the backdrop dimming the page.
+    ctx.move_to_top(modal.response.layer_id);
     if modal.should_close() || close {
         clips.open_video = None;
         return;

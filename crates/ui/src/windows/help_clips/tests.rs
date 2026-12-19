@@ -430,3 +430,52 @@ fn the_enlarged_video_closes_without_closing_help() {
     harness.step();
     assert_eq!(harness.state().open_video, None);
 }
+
+#[test]
+fn the_enlarged_video_lies_above_the_help_window() {
+    let localizer = crate::test_support::english();
+    struct Probe {
+        clips: HelpClips,
+        top: Option<egui::LayerId>,
+    }
+    let help_layer = egui::LayerId::new(
+        egui::Order::Foreground,
+        egui::Id::new(("floating-window", "help")),
+    );
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, probe: &mut Probe| {
+            let ctx = ui.ctx().clone();
+            egui::Window::new("Help")
+                .id(egui::Id::new(("floating-window", "help")))
+                .order(egui::Order::Foreground)
+                .fixed_pos([0.0, 0.0])
+                .show(&ctx, |ui| {
+                    ui.label(localizer.tr("help-terms"));
+                });
+            ctx.move_to_top(help_layer);
+            crate::windows::help_view::help_video_overlay(
+                &ctx,
+                &mut probe.clips,
+                Theme::Dark,
+                &localizer,
+            );
+            probe.top = ctx.layer_id_at(ctx.content_rect().center());
+        },
+        Probe {
+            clips: {
+                let mut clips = HelpClips {
+                    open_video: Some((HelpClip::Pan, 1, 1)),
+                    ..HelpClips::default()
+                };
+                clips.set_paused(HelpClip::Pan, true);
+                clips
+            },
+            top: None,
+        },
+    );
+    for _ in 0..3 {
+        harness.run();
+    }
+    let modal = egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("help-video-overlay"));
+    assert_eq!(harness.state().top, Some(modal));
+}
