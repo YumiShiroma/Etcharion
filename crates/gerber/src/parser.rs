@@ -160,11 +160,11 @@ pub(crate) struct Parser<'a> {
     repeat: Option<crate::transform::Repeat>,
     /// Apertures rebuilt under the transform, keyed by the original code and
     /// the transform that produced them, so a repeated flash shares one shape.
-    turned: HashMap<(u32, u64), u32>,
+    pub(crate) turned: HashMap<(u32, u64), u32>,
     /// Block apertures as the objects they draw, by the D-code that flashes them.
     pub(crate) blocks: HashMap<u32, Vec<BlockObject>>,
-    /// The block being read: what to restore when `%AB*%` closes it.
-    pub(crate) block: Option<BlockOpen>,
+    /// Open block apertures: what to restore when `%AB*%` closes the innermost.
+    pub(crate) block: Vec<BlockOpen>,
     /// Next code for a transformed aperture.
     pub(crate) next_turned: u32,
 }
@@ -197,7 +197,7 @@ impl<'a> Parser<'a> {
             repeat: None,
             turned: HashMap::new(),
             blocks: HashMap::new(),
-            block: None,
+            block: Vec::new(),
             next_turned: 100_000,
             layer: Layer::new(name, kind, side),
             stats: ParseStats::default(),

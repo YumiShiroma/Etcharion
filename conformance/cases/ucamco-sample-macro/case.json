@@ -7,8 +7,8 @@
   },
   "expect": {
     "kind": "parse",
-    "objects": 53,
-    "unsupported_commands": 6,
+    "objects": 315,
+    "unsupported_commands": 0,
     "unknown_macros": 0
   },
   "requires": [
@@ -17,6 +17,5 @@
   "provenance": {
     "origin": "ucamco-gerber",
     "note": "published reference test file, downloaded by hash, not committed"
-  },
-  "known_gap": "layer transform (LM/LR/LS) is ignored: geometry of this file is not trusted yet"
+  }
 }

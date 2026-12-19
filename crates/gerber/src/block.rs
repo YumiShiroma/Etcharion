@@ -34,15 +34,18 @@ pub(crate) struct BlockOpen {
 }
 
 impl<'a> Parser<'a> {
-    /// `%ABD12*%` opens a block aperture; a bare `%AB*%` closes it.
+    /// `%ABD12*%` opens a block aperture; a bare `%AB*%` closes the innermost.
     ///
-    /// The block is a little image of its own: its own format, units, apertures
-    /// and transform. It is read into a temporary layer with the same code that
-    /// reads a file, and a flash of its D-code replays that layer's objects at
-    /// the flash point.
+    /// A block is a little image of its own: its own layer, apertures and
+    /// transform. Block apertures can be defined inside another block and
+    /// inherit the aperture table that surrounds them.
     pub(crate) fn block_command(&mut self, body: &[u8]) {
-        if let Some(open) = self.block.take() {
-            self.close_block(open);
+        if body.is_empty() {
+            if let Some(open) = self.block.pop() {
+                self.close_block(open);
+            } else {
+                self.stats.unsupported_commands += 1;
+            }
             return;
         }
         let Some(code) = body
@@ -53,17 +56,20 @@ impl<'a> Parser<'a> {
             self.stats.unsupported_commands += 1;
             return;
         };
-        self.block = Some(BlockOpen {
+        let layer_name = self.layer.name.clone();
+        let kind = self.layer.ty;
+        let side = self.layer.side;
+        let outer_layer =
+            std::mem::replace(&mut self.layer, Layer::with_type(layer_name, kind, side));
+        let outer_apertures = self.apertures.clone();
+        self.apertures = outer_apertures.clone();
+        self.turned.clear();
+        self.block.push(BlockOpen {
             code,
-            outer_layer: std::mem::take(&mut self.layer),
-            outer_apertures: std::mem::take(&mut self.apertures),
+            outer_layer,
+            outer_apertures,
             outer_transform: self.transform,
         });
-        let open = self
-            .block
-            .as_ref()
-            .map(|open| open.outer_layer.name.clone());
-        self.layer = Layer::with_type(open.unwrap_or_default(), self.layer.ty, self.layer.side);
         self.transform = crate::transform::Transform::default();
     }
 
@@ -72,6 +78,7 @@ impl<'a> Parser<'a> {
         let built = std::mem::replace(&mut self.layer, open.outer_layer);
         self.apertures = open.outer_apertures;
         self.transform = open.outer_transform;
+        self.turned.clear();
         let mut objects = Vec::with_capacity(built.objects.len());
         let mut moved = HashMap::new();
         for object in &built.objects {
@@ -163,6 +170,21 @@ impl<'a> Parser<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nested_blocks_inherit_outer_apertures_and_replay() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\n\
+%ABD100*%\nD10*\nX0Y0D03*\n%AB*%\n\
+%ABD101*%\nD100*\nX0Y0D03*\nX2000000Y0D03*\n%AB*%\n\
+D101*\nX10000000Y0D03*\nM02*\n";
+        let parsed = crate::parse("nested.gbr", text).unwrap();
+        assert_eq!(parsed.stats.unsupported_commands, 0);
+        assert_eq!(parsed.layer.len(), 2, "two nested flashes replayed");
+        let points = parsed.layer.object_points(&parsed.layer.objects[0]);
+        assert_eq!(points[0].x, Nm::new(10_000_000));
+        let points = parsed.layer.object_points(&parsed.layer.objects[1]);
+        assert_eq!(points[0].x, Nm::new(12_000_000));
+    }
 
     #[test]
     fn a_block_flash_shares_the_object_budget() {

@@ -1,0 +1,20 @@
+{
+  "id": "ucamco-block-orientations",
+  "title": "A block aperture follows LM/LR/LS around its flash point",
+  "operation": {
+    "kind": "info",
+    "input": "target/conformance/ucamco-gerber/2026_03_24_Gerber_Layer_Format_Test_Files/Block_with_different_orientations.gbr"
+  },
+  "expect": {
+    "kind": "parse",
+    "objects": 20,
+    "unsupported_commands": 0,
+    "unknown_macros": 0
+  },
+  "requires": [],
+  "provenance": {
+    "origin": "ucamco-gerber",
+    "note": "published reference test file, downloaded by hash, not committed"
+  },
+  "known_gap": "LM/LR/LS move coordinates instead of transforming apertures and replayed blocks around their flash point"
+}

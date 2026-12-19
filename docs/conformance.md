@@ -15,8 +15,8 @@ A requirement is a cited limit, a case is an executable check.
 | Public / fabricator / own | 6 / 21 / 3 |
 | Covered by a case | 30 |
 | Checked against the source | 13 |
-| Cases | 64 |
-| Cases with a known gap | 2 |
+| Cases | 65 |
+| Cases with a known gap | 1 |
 
 ### Reading the table
 
@@ -121,10 +121,11 @@ A requirement is a cited limit, a case is an executable check.
 | `legacy-simple-info` | info | facts `tests/legacy/simple/report/info.json` | — | — |
 | `legacy-x2-dfm` | dfm | facts `tests/legacy/x2/report/dfm.json` | — | — |
 | `legacy-x2-info` | info | facts `tests/legacy/x2/report/info.json` | — | — |
+| `ucamco-block-orientations` | info | parse | — | LM/LR/LS move coordinates instead of transforming apertures and replayed blocks around their flash point |
 | `ucamco-drill-file` | info | parse | — | — |
-| `ucamco-nested-blocks` | info | parse | — | blocks (AB) are not supported: the objects inside are not instantiated |
+| `ucamco-nested-blocks` | info | parse | — | — |
 | `ucamco-polarities-and-apertures` | info | parse | `gerber.region-polarity` | — |
-| `ucamco-sample-macro` | info | parse | `gerber.aperture-macro` | layer transform (LM/LR/LS) is ignored: geometry of this file is not trusted yet |
+| `ucamco-sample-macro` | info | parse | `gerber.aperture-macro` | — |
 | `ucamco-smd-prim-21` | info | parse | `gerber.aperture-macro` | — |
 | `ucamco-two-square-boxes` | info | parse | `gerber.region-polarity` | — |
 | `xnc-routed-slot` | info | parse | `xnc.rout-slots` | — |
