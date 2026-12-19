@@ -444,6 +444,10 @@ fn a_rotated_pad_is_drawn_at_its_angle() {
     let mut layer = Layer::new("F.CU", LayerKind::Copper, LayerSide::Top);
     let stats = features::parse_features_with_font(text, &mut layer, None);
     assert_eq!(stats.pads, 1);
+    // The rotated copy takes the next normal D-code instead of an internal
+    // million-range id that showed up in Info Selected.
+    assert_eq!(layer.apertures.keys().copied().collect::<Vec<_>>(), [11]);
+    assert_eq!(layer.objects[0].aperture, 11);
     let rings = layer.object_rings(&layer.objects[0]);
     let points = rings.first().expect("a ring");
     // A record angle of 45° turns the pad clockwise a quarter less a right
@@ -595,4 +599,46 @@ fn a_job_with_no_netlist_names_nothing() {
     let parsed = read_job(root.path()).unwrap();
     assert_eq!(parsed.stats.nets, 0);
     assert!(net_names(&parsed.board).iter().all(Option::is_none));
+}
+
+#[test]
+fn cp1251_component_files_survive_invalid_utf8() {
+    let root = synthetic_job("cp1251-components", None);
+    let layer = root.path().join("steps/pcb/layers/comp_+_top");
+    std::fs::create_dir_all(&layer).unwrap();
+    let mut bytes = b"UNITS=MM\r\n\
+CMP 0 10.0 20.0 90.0 N R1 R0402\r\n\
+PRP Value '10"
+        .to_vec();
+    bytes.push(0xEA);
+    bytes.extend_from_slice(
+        b"'\r\n\
+PRP Value_BOM '\xCA\xEE\xED\xF2\xE0\xEA\xF2\xED\xFB\xE5 \xEF\xEB\xEE\xF9\xE0\xE4\xEA\xE8'\r\n\
+TOP 0 9.0 20.0 90.0 N 0 1 1\r\n\
+TOP 1 11.0 20.0 90.0 N 0 2 2\r\n",
+    );
+    std::fs::write(layer.join("components"), bytes).unwrap();
+    let parsed = read_job(root.path()).unwrap();
+    assert_eq!(parsed.stats.components, 1);
+    let part = &parsed.board.components[0];
+    assert_eq!(part.reference, "R1");
+    assert_eq!(part.footprint, "R0402");
+    assert_eq!(part.value, "10к");
+    assert_eq!(part.pins.len(), 2);
+    assert_eq!(part.pins[0].number, "1");
+    assert_eq!(
+        part.properties.get("Value_BOM").map(String::as_str),
+        Some("Контактные площадки")
+    );
+}
+
+#[test]
+fn cp1251_eda_net_names_are_decoded() {
+    let root = synthetic_job("cp1251-nets", None);
+    let eda = root.path().join("steps/pcb/eda");
+    std::fs::create_dir_all(&eda).unwrap();
+    let bytes = b"UNITS=MM\r\nLYR F.CU\r\nNET \xCF\xE5\xF7\xE0\xF2\xFC\r\nFID C 0 0\r\n";
+    std::fs::write(eda.join("data"), bytes).unwrap();
+    let parsed = read_job(root.path()).unwrap();
+    assert_eq!(net_names(&parsed.board)[0].as_deref(), Some("Печать"));
 }

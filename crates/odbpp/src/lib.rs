@@ -122,10 +122,12 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         .parent()
         .and_then(Path::parent)
         .ok_or(OdbError::NoMatrix)?;
-    let text = std::fs::read_to_string(&matrix).map_err(|source| OdbError::Io {
-        path: matrix.display().to_string(),
-        source,
-    })?;
+    let text = std::fs::read(&matrix)
+        .map(|bytes| decode_text(&bytes))
+        .map_err(|source| OdbError::Io {
+            path: matrix.display().to_string(),
+            source,
+        })?;
 
     let (step, layers) = parse_matrix(&text);
     let job_root = job_root.canonicalize().map_err(|source| OdbError::Io {
@@ -186,7 +188,7 @@ fn read_user_symbols(
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let Ok(text) = std::fs::read_to_string(entry.path().join("features")) else {
+        let Some(text) = read_text(&entry.path().join("features")) else {
             continue;
         };
         if let Some(shape) = symbols::parse_user_symbol(&text) {
@@ -199,9 +201,8 @@ fn read_user_symbols(
 /// The job's stroke font draws any text feature; a job without one falls back
 /// to the model's font.
 fn read_font(job_root: &Path) -> Option<font::Font> {
-    let stroke_font = std::fs::read_to_string(job_root.join("fonts/standard"))
-        .ok()
-        .map(|text| font::parse_font(&text));
+    let stroke_font =
+        read_text(&job_root.join("fonts/standard")).map(|text| font::parse_font(&text));
     if std::env::var_os("ETCHARION_DEBUG_ODB").is_some() {
         eprintln!(
             "odb font: {} glyphs",
@@ -232,7 +233,9 @@ fn read_layers(
                 .join("features"),
             &entry.name,
         )?;
-        let text = std::fs::read_to_string(&features).ok();
+        let text = std::fs::read(&features)
+            .ok()
+            .map(|bytes| decode_text(&bytes));
         // A missing file is an empty layer, not a hole in the stack: dropping
         // it would silently renumber every layer after it. A file that exists
         // but cannot be read is still an error.
@@ -315,7 +318,7 @@ fn parse_eda_nets(path: &Path) -> EdaNets {
         names: BTreeMap::new(),
         conflicts: BTreeSet::new(),
     };
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Some(text) = read_text(path) else {
         return result;
     };
     let mut current: Option<String> = None;
@@ -383,7 +386,7 @@ fn read_components(
             step_root.join("layers").join(directory).join("components"),
             directory,
         )?;
-        if let Ok(text) = std::fs::read_to_string(&path) {
+        if let Some(text) = read_text(&path) {
             let mut components = parse_components(&text, fallback, &netlist);
             stats.components += components.len();
             stats.component_pins += components
@@ -419,7 +422,7 @@ fn classify_mid_stack(board: &mut etcharion_model::Board) {
 
 /// Reads `$<id> <name>` net definitions.
 fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    let Some(text) = read_text(path) else {
         return BTreeMap::new();
     };
     let mut nets = BTreeMap::new();
@@ -434,6 +437,96 @@ fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
         }
     }
     nets
+}
+
+/// Reads a job text file, accepting text in the local Windows code page.
+///
+/// ODB++ is nominally UTF-8, but Altium on a Russian Windows writes component
+/// values, footprint names and net names in CP1251. Failing the whole file
+/// silently dropped both component layers; decoding the high bytes keeps the
+/// ASCII grammar and turns the names into readable text.
+fn read_text(path: &Path) -> Option<String> {
+    std::fs::read(path).ok().map(|bytes| decode_text(&bytes))
+}
+
+/// Decodes file bytes as UTF-8, falling back to Windows-1251.
+fn decode_text(bytes: &[u8]) -> String {
+    match std::str::from_utf8(bytes) {
+        Ok(text) => text.to_owned(),
+        Err(_) => bytes.iter().map(|&byte| cp1251(byte)).collect(),
+    }
+}
+
+/// One Windows-1251 byte as the character it names.
+fn cp1251(byte: u8) -> char {
+    match byte {
+        0x80 => '\u{0402}',
+        0x81 => '\u{0403}',
+        0x82 => '\u{201A}',
+        0x83 => '\u{0453}',
+        0x84 => '\u{201E}',
+        0x85 => '\u{2026}',
+        0x86 => '\u{2020}',
+        0x87 => '\u{2021}',
+        0x88 => '\u{20AC}',
+        0x89 => '\u{2030}',
+        0x8A => '\u{0409}',
+        0x8B => '\u{2039}',
+        0x8C => '\u{040A}',
+        0x8D => '\u{040C}',
+        0x8E => '\u{040B}',
+        0x8F => '\u{040F}',
+        0x90 => '\u{0452}',
+        0x91 => '\u{2018}',
+        0x92 => '\u{2019}',
+        0x93 => '\u{201C}',
+        0x94 => '\u{201D}',
+        0x95 => '\u{2022}',
+        0x96 => '\u{2013}',
+        0x97 => '\u{2014}',
+        0x99 => '\u{2122}',
+        0x9A => '\u{0459}',
+        0x9B => '\u{203A}',
+        0x9C => '\u{045A}',
+        0x9D => '\u{045D}',
+        0x9E => '\u{045B}',
+        0x9F => '\u{045F}',
+        0xA0 => '\u{00A0}',
+        0xA1 => '\u{040E}',
+        0xA2 => '\u{045E}',
+        0xA3 => '\u{0408}',
+        0xA4 => '\u{00A4}',
+        0xA5 => '\u{0490}',
+        0xA6 => '\u{00A6}',
+        0xA7 => '\u{00A7}',
+        0xA8 => '\u{0401}',
+        0xA9 => '\u{00A9}',
+        0xAA => '\u{0404}',
+        0xAB => '\u{00AB}',
+        0xAC => '\u{00AC}',
+        0xAD => '\u{00AD}',
+        0xAE => '\u{00AE}',
+        0xAF => '\u{0407}',
+        0xB0 => '\u{00B0}',
+        0xB1 => '\u{00B1}',
+        0xB2 => '\u{0406}',
+        0xB3 => '\u{0456}',
+        0xB4 => '\u{0491}',
+        0xB5 => '\u{00B5}',
+        0xB6 => '\u{00B6}',
+        0xB7 => '\u{00B7}',
+        0xB8 => '\u{0451}',
+        0xB9 => '\u{2116}',
+        0xBA => '\u{0454}',
+        0xBB => '\u{00BB}',
+        0xBC => '\u{0458}',
+        0xBD => '\u{0405}',
+        0xBE => '\u{0455}',
+        0xBF => '\u{0457}',
+        0xC0..=0xFF => char::from_u32(0x0410 + u32::from(byte - 0xC0)).unwrap_or('\u{FFFD}'),
+        0x98 => '\u{FFFD}',
+        _ => char::from(byte),
+    }
 }
 
 fn mm_to_nm(value: &str) -> i64 {

@@ -1,0 +1,160 @@
+use super::*;
+
+#[test]
+fn a_rounded_rectangle_pad_is_read_as_a_pad() {
+    // The shape a CAM tool silently drops. A reader that leaves the symbol
+    // unknown loses the pad, and the layer comes out short by however many
+    // of them the board has.
+    let text = "UNITS=MM\n\
+$1 rect1200.00014x660.00122xr164.9984\n\
+P 255.024 131.33 1 P 0 0\n";
+    let mut layer = Layer::new(
+        "top",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 1);
+    assert_eq!(stats.unknown, 0);
+    assert_eq!(layer.objects.len(), 1);
+    assert!(matches!(
+        layer
+            .apertures
+            .values()
+            .next()
+            .map(|aperture| &aperture.shape),
+        Some(etcharion_model::ApertureShape::RoundedRectangle { .. })
+    ));
+}
+
+#[test]
+fn a_text_feature_uses_the_job_font_when_it_has_one() {
+    const FONT: &str = "XSIZE  0.302000\n\
+YSIZE  0.302000\n\
+CHAR A\n\
+LINE -0.100000 -0.100000 0.000000 0.200000 P R 0.012000\n\
+LINE 0.000000 0.200000 0.100000 -0.100000 P R 0.012000\n\
+ECHAR\n";
+    let font = crate::font::parse_font(FONT);
+    let mut layer = Layer::new(
+        "text",
+        etcharion_model::LayerKind::Silkscreen,
+        etcharion_model::LayerSide::Top,
+    );
+    // Without the job font the model's own glyphs draw the letter.
+    let plain = Layer::new(
+        "plain",
+        etcharion_model::LayerKind::Silkscreen,
+        etcharion_model::LayerSide::Top,
+    );
+    let mut plain = plain;
+    parse_features_with_font("UNITS=MM\nT 10.0 20.0 standard P 0 A\n", &mut plain, None);
+    let stats = parse_features_with_font(
+        "UNITS=MM\nT 10.0 20.0 standard P 0 A\n",
+        &mut layer,
+        Some(&font),
+    );
+    assert_eq!(stats.texts, 1);
+    // The job font draws this letter as two strokes; the model's font as
+    // more, so the two pictures differ and the job's one won.
+    assert_eq!(layer.objects.len(), 2);
+    assert_ne!(layer.objects.len(), plain.objects.len());
+    // The stroke width comes from the file: 0.012 of a 1 mm cell.
+    assert_eq!(layer.objects[0].width, Nm::new(39_735));
+}
+
+#[test]
+fn a_text_feature_is_drawn_from_the_stroke_font() {
+    let mut layer = Layer::new(
+        "text",
+        etcharion_model::LayerKind::Silkscreen,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\nT 10.0 20.0 standard_1_0 P 0 R12\n";
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.texts, 1);
+    assert!(stats.skipped == 0);
+    assert_eq!(layer.apertures.keys().copied().collect::<Vec<_>>(), [10]);
+    // Three characters, drawn as several strokes each.
+    assert!(layer.objects.len() > 6, "{} strokes", layer.objects.len());
+    let first = layer.object_points(&layer.objects[0]);
+    // The text starts at the point the record names.
+    assert!(first[0].x.get() >= 10_000_000 && first[0].y.get() >= 19_000_000);
+}
+
+#[test]
+fn a_symbol_index_at_the_u32_limit_is_skipped_not_a_panic() {
+    // The D-code is the file's symbol index plus ten; `u32::MAX + 10`
+    // aborted a debug build. The feature is counted as skipped instead.
+    let mut layer = Layer::new(
+        "pads",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\n$4294967295 r100\nP 0 0 4294967295 P 0 0\n";
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 0);
+    assert_eq!(stats.skipped, 1);
+    assert!(layer.objects.is_empty());
+}
+
+#[test]
+fn an_arc_at_the_coordinate_limits_does_not_panic() {
+    // The sampler subtracts the centre from the ends; a job that puts them
+    // at opposite `i64` limits must produce a polyline, not an abort.
+    let mut layer = Layer::new(
+        "arcs",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\n$1 r100\nA 1e300 0 0 1e300 -1e300 0 1 P 0\n";
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.arcs, 1);
+    assert!(!layer.objects.is_empty());
+}
+
+#[test]
+fn a_polygon_symbol_count_above_the_limit_is_unknown() {
+    // A symbol is optional, so an absurd count makes it unknown rather
+    // than a ring of four billion points when the pad is drawn.
+    assert!(crate::symbols::parse_symbol("p1000x1e30x0").is_none());
+    assert!(crate::symbols::parse_symbol("p1000x4294967295x0").is_none());
+    assert!(crate::symbols::parse_symbol("p1000x6x0").is_some());
+}
+
+#[test]
+fn a_symbol_with_a_negative_size_is_unknown() {
+    // A negative pad side is not a shape this reader can draw, and drawing
+    // it would put a negative diameter into the layer. The symbol is
+    // refused, so the pad is counted as unknown like any foreign family.
+    for symbol in ["r-100", "rect-100x200", "e100x-200", "rect100x200xr-5"] {
+        assert!(
+            crate::symbols::parse_symbol(symbol).is_none(),
+            "{symbol} was accepted"
+        );
+    }
+    let mut layer = Layer::new(
+        "pads",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\n$1 r-100\nP 0 0 1 P 0 0\n";
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 0);
+    assert_eq!(stats.unknown, 1);
+    assert!(layer.objects.is_empty());
+}
+#[test]
+fn an_arc_feature_becomes_a_stroked_arc() {
+    let mut layer = Layer::new(
+        "arcs",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\n$3 r254.0\nA 1.0 0.0 0.0 1.0 0.0 0.0 3 P 0\n";
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.arcs, 1);
+    let object = &layer.objects[0];
+    assert_eq!(object.kind, ObjectKind::Arc);
+    assert!(layer.object_points(object).len() > 4);
+}
