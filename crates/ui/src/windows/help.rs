@@ -250,7 +250,8 @@ pub(crate) struct HelpClips {
     /// One independent clock per clip, keyed by its discriminant.
     pub(crate) clocks: std::collections::BTreeMap<usize, ClipClock>,
     /// Last decoded texture per recorded clip on the visible page.
-    pub(crate) video_textures: std::collections::BTreeMap<usize, (usize, egui::TextureHandle)>,
+    pub(crate) video_textures:
+        std::collections::BTreeMap<usize, ((usize, usize), egui::TextureHandle)>,
     /// Sequential WebP animation decoders, kept per clip while its page is open.
     pub(crate) video_players:
         std::collections::BTreeMap<usize, crate::windows::help_clips::VideoPlayer>,

@@ -55,31 +55,32 @@ impl VideoPlayer {
 }
 
 impl HelpClips {
-    /// Decodes one frame of `clip`'s animated WebP, advancing the cached
-    /// decoder when the clip plays forward and restarting it for a seek back.
+    /// Decodes one frame from one WebP part, keeping a sequential decoder
+    /// for the current part and restarting it for a part switch or seek back.
     pub(crate) fn decode_video_frame(
         &mut self,
         clip: HelpClip,
         asset: help_video::VideoAsset,
+        part: usize,
         target: usize,
     ) -> Option<image::RgbaImage> {
+        let bytes = *asset.parts().get(part)?;
         let key = clip as usize;
         let restart = match self.video_players.get(&key) {
             None => true,
-            Some(player) => player.bytes.as_ptr() != asset.bytes().as_ptr() || target < player.next,
+            Some(player) => player.bytes.as_ptr() != bytes.as_ptr() || target < player.next,
         };
         if restart {
             if let Some(player) = self.video_players.get_mut(&key) {
-                if player.bytes.as_ptr() == asset.bytes().as_ptr() {
+                if player.bytes.as_ptr() == bytes.as_ptr() {
                     if !player.rewind() {
                         return None;
                     }
                 } else {
-                    *player = VideoPlayer::new(asset.bytes())?;
+                    *player = VideoPlayer::new(bytes)?;
                 }
             } else {
-                self.video_players
-                    .insert(key, VideoPlayer::new(asset.bytes())?);
+                self.video_players.insert(key, VideoPlayer::new(bytes)?);
             }
         }
         let player = self.video_players.get_mut(&key)?;
@@ -560,28 +561,31 @@ fn paint_video_frame(
     theme: Theme,
     asset: help_video::VideoAsset,
 ) {
-    let index = asset.frame_index(phase);
+    let Some((part, index)) = asset.locate(phase) else {
+        return;
+    };
     let key = clip as usize;
+    let marker = (part, index);
     let needs_decode = !clips
         .video_textures
         .get(&key)
-        .is_some_and(|(cached, _)| *cached == index);
+        .is_some_and(|(cached, _)| *cached == marker);
     if needs_decode {
-        let Some(decoded) = clips.decode_video_frame(clip, asset, index) else {
+        let Some(decoded) = clips.decode_video_frame(clip, asset, part, index) else {
             return;
         };
         let size = [decoded.width() as usize, decoded.height() as usize];
         let image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
         if let Some((cached, texture)) = clips.video_textures.get_mut(&key) {
             texture.set(image, egui::TextureOptions::LINEAR);
-            *cached = index;
+            *cached = marker;
         } else {
             let texture = ui.ctx().load_texture(
                 format!("help-video-{}", key),
                 image,
                 egui::TextureOptions::LINEAR,
             );
-            clips.video_textures.insert(key, (index, texture));
+            clips.video_textures.insert(key, (marker, texture));
         }
     }
     let Some((_, texture)) = clips.video_textures.get(&key) else {
