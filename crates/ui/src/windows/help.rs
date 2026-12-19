@@ -14,8 +14,8 @@ use crate::windows::help_topics;
 use crate::windows::help_type::Guide;
 use crate::windows::help_view::{
     HELP_OUTLINE_WIDTH, HELP_SIDEBAR_WIDTH, HELP_WINDOW, HELP_WINDOW_MAX, HELP_WINDOW_MIN,
-    help_bar, help_line, help_outline, help_page_tracked, help_remembered, toolbar_search,
-    topic_list_themed,
+    help_bar, help_line, help_outline, help_page_tracked, help_remembered, help_work_area,
+    toolbar_search, topic_list_themed,
 };
 #[cfg(test)]
 pub(crate) use crate::windows::help_view::{help_page, topic_list};
@@ -222,7 +222,7 @@ impl HelpTopic {
 }
 
 /// One clip's own playback clock.
-#[derive(Clone, Copy, Default)]
+#[derive(Clone, Copy)]
 pub(crate) struct ClipClock {
     /// Elapsed clip time: advanced only while this clip plays.
     pub(crate) time: f32,
@@ -230,6 +230,18 @@ pub(crate) struct ClipClock {
     pub(crate) last_now: f32,
     /// Whether this clip alone is paused.
     pub(crate) paused: bool,
+}
+
+impl Default for ClipClock {
+    /// Clips start stopped: the reader starts a recording deliberately, so a
+    /// page full of clips does not decode every frame at once.
+    fn default() -> Self {
+        Self {
+            time: 0.0,
+            last_now: 0.0,
+            paused: true,
+        }
+    }
 }
 
 /// The playback state of every clip in the window.
@@ -270,7 +282,7 @@ impl HelpClips {
     pub(crate) fn is_paused(&self, clip: HelpClip) -> bool {
         self.clocks
             .get(&(clip as usize))
-            .is_some_and(|clock| clock.paused)
+            .is_none_or(|clock| clock.paused)
     }
 
     #[cfg(test)]
@@ -373,7 +385,10 @@ impl Shell {
             .get("help")
             .copied()
             .and_then(help_remembered);
-        let rect = HELP_WINDOW.open_rect(remembered, ctx.content_rect());
+        let screen = ctx.content_rect();
+        let ribbon_bottom = self.layout.visible_rect(screen).min.y;
+        let work = help_work_area(screen, ribbon_bottom);
+        let rect = HELP_WINDOW.open_rect(remembered, work);
         let forcing = self.ui.help.rect_force.step(open, rect);
         let content_h = topic_content_height(rect.size());
         let mut window = window_above_chrome(self.localizer.tr("action-help"))
@@ -428,7 +443,7 @@ impl Shell {
             window_rect(&shown),
             rect,
             forcing,
-            ctx.content_rect(),
+            work,
         );
         if self.layout.windows.get("help") != Some(&keep) {
             self.layout.windows.insert("help".to_owned(), keep);

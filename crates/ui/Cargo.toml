@@ -23,7 +23,7 @@ egui_extras = { version = "0.36", features = ["svg"] }
 resvg = { version = "0.45.1", default-features = false }
 # Decodes the embedded JPEG frames of the recorded Help clips; no native video
 # codec is needed on any platform.
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "webp"] }
 ab_glyph = "0.2"
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true

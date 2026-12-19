@@ -49,6 +49,23 @@ pub(crate) fn help_remembered(rect: [f32; 4]) -> Option<[f32; 4]> {
     Some(rect)
 }
 
+/// The area below the top bar and ribbon where Help may open.
+///
+/// Help is a large window; centring it in the full screen let its title bar
+/// cover the ribbon. The workspace's top edge is the ribbon's lower edge, so
+/// the window opens and clamps below it, with the normal screen margin.
+pub(crate) fn help_work_area(screen: egui::Rect, ribbon_bottom: f32) -> egui::Rect {
+    let margin = crate::layout::CHROME_MARGIN;
+    let top = ribbon_bottom.max(screen.min.y + margin);
+    egui::Rect::from_min_max(
+        egui::pos2(screen.min.x + margin, top),
+        egui::pos2(
+            (screen.max.x - margin).max(screen.min.x + margin + 1.0),
+            (screen.max.y - margin).max(top + 1.0),
+        ),
+    )
+}
+
 /// A colour between two theme tokens.
 fn mix(a: egui::Color32, b: egui::Color32, t: f32) -> egui::Color32 {
     let lerp = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t).round() as u8;

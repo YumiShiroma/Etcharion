@@ -1,9 +1,9 @@
-//! Recorded Help clips embedded as compact JPEG frame sequences.
+//! Recorded Help clips embedded as compact WebP frame sequences.
 //!
 //! The standalone MP4/WebM recordings live in the private design repository;
 //! the window carries the same interface frames at 1280 × 744 (the native
 //! capture size) and 25 fps so the enlarged modal stays crisp without a
-//! platform video codec. Each clip is split into twelve `.ecv` parts to stay
+//! platform video codec. Each clip is split into eighteen `.ecv` parts to stay
 //! under the public per-file size limit; [`VideoAsset`] presents them as one
 //! frame sequence.
 
@@ -14,7 +14,7 @@ pub(crate) const FRAME_WIDTH: u16 = 1280;
 /// Height of every embedded Help clip frame.
 pub(crate) const FRAME_HEIGHT: u16 = 744;
 /// Number of parts every recorded clip is split into.
-pub(crate) const PART_COUNT: usize = 12;
+pub(crate) const PART_COUNT: usize = 18;
 
 macro_rules! parts {
     ($base:literal) => {
@@ -31,6 +31,12 @@ macro_rules! parts {
             include_bytes!(concat!("../../assets/help/", $base, "_9.ecv")),
             include_bytes!(concat!("../../assets/help/", $base, "_10.ecv")),
             include_bytes!(concat!("../../assets/help/", $base, "_11.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_12.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_13.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_14.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_15.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_16.ecv")),
+            include_bytes!(concat!("../../assets/help/", $base, "_17.ecv")),
         ]
     };
 }
@@ -97,7 +103,7 @@ impl VideoAsset {
         f32::from(self.frame_count()) / f32::from(self.fps())
     }
 
-    /// The JPEG bytes of one frame across the clip's parts.
+    /// The WebP bytes of one frame across the clip's parts.
     pub(crate) fn frame(self, index: usize) -> Option<&'static [u8]> {
         if index >= usize::from(self.frame_count()) {
             return None;
@@ -132,7 +138,7 @@ impl VideoAsset {
 
 /// Whether one `.ecv` part has a complete header, table and frame payload.
 fn valid_part(bytes: &[u8]) -> bool {
-    if bytes.len() < 12 || &bytes[0..4] != b"ECV1" {
+    if bytes.len() < 12 || &bytes[0..4] != b"ECV2" {
         return false;
     }
     let count = usize::from(u16_at(bytes, 10));
@@ -230,7 +236,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_recorded_clip_has_valid_frames_and_a_four_second_loop() {
+    fn every_recorded_clip_has_valid_frames_and_an_eight_to_ten_second_loop() {
         for clip in HelpClip::ALL {
             let asset = asset(clip).unwrap_or_else(|| panic!("{clip:?} has no recording"));
             assert_eq!(asset.parts.len(), PART_COUNT);
@@ -244,17 +250,19 @@ mod tests {
             assert_eq!(asset.width(), FRAME_WIDTH);
             assert_eq!(asset.height(), FRAME_HEIGHT);
             assert_eq!(asset.fps(), 25);
-            assert_eq!(asset.frame_count(), 100);
-            assert!((asset.duration() - 4.0).abs() < 0.01);
+            assert_eq!(asset.frame_count(), 225);
+            assert!((asset.duration() - 9.0).abs() < 0.01);
             for index in 0..usize::from(asset.frame_count()) {
                 let frame = asset
                     .frame(index)
                     .unwrap_or_else(|| panic!("{clip:?} frame {index} missing"));
                 assert!(
-                    frame.starts_with(&[0xff, 0xd8]),
-                    "frame {index} is not JPEG"
+                    frame.starts_with(b"RIFF") && frame.get(8..12) == Some(b"WEBP"),
+                    "frame {index} is not WebP"
                 );
-                assert!(frame.ends_with(&[0xff, 0xd9]), "frame {index} is truncated");
+                let declared =
+                    u32::from_le_bytes([frame[4], frame[5], frame[6], frame[7]]) as usize + 8;
+                assert_eq!(frame.len(), declared, "frame {index} is truncated");
             }
             assert!(asset.frame(usize::from(asset.frame_count())).is_none());
         }
@@ -268,8 +276,8 @@ mod tests {
                 "{clip:?} still falls back to drawing"
             );
             assert!(
-                (duration(clip) - 4.0).abs() < 0.01,
-                "{clip:?} is not four seconds"
+                (8.0..=10.0).contains(&duration(clip)),
+                "{clip:?} is not 8-10 seconds"
             );
         }
     }

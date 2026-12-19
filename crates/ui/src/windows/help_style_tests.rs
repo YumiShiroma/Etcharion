@@ -29,6 +29,21 @@ fn the_help_window_has_its_own_three_column_rule() {
 }
 
 #[test]
+fn the_help_window_opens_below_the_ribbon() {
+    use crate::windows::help_view::{HELP_WINDOW, help_work_area};
+    for (width, height) in [(1280.0, 744.0), (1920.0, 1080.0)] {
+        let screen = egui::Rect::from_min_size(egui::pos2(0.0, 0.0), egui::vec2(width, height));
+        let ribbon_bottom = 150.0;
+        let work = help_work_area(screen, ribbon_bottom);
+        let rect = HELP_WINDOW.open_rect(None, work);
+        assert!(rect.min.y >= ribbon_bottom, "{width}x{height}: {rect:?}");
+        assert!(rect.max.y <= screen.max.y - 12.0 + 0.01, "{rect:?}");
+        let remembered = HELP_WINDOW.open_rect(Some([0.0, 0.0, 1000.0, 780.0]), work);
+        assert!(remembered.min.y >= ribbon_bottom, "{remembered:?}");
+    }
+}
+
+#[test]
 fn clicking_an_outline_row_reports_its_block() {
     let block_title = crate::windows::help_blocks::page(HelpTopic::Start).blocks[1].title;
     let localizer = en();
@@ -135,7 +150,7 @@ fn every_clip_follows_the_step_it_explains() {
         y("zooms at the zoom anchor"),
         y("Ctrl+wheel zooms at the cursor"),
         y("to fit the board into the free area"),
-        y("F fits the board"),
+        y("fits the board"),
     ];
     assert!(
         order.windows(2).all(|pair| pair[0] < pair[1]),

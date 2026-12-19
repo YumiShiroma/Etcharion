@@ -174,43 +174,42 @@ pub(crate) fn grid_step_field(
         f64::from(step_mm)
     };
     let mut chosen = None;
-    ui.horizontal(|ui| {
-        let font = egui::FontId::proportional(COORD_LABEL_SIZE);
-        let label_w = ui
-            .painter()
-            .layout_no_wrap(label.to_owned(), font, theme.text_tertiary())
-            .size()
-            .x;
-        ui.allocate_ui_with_layout(
-            egui::vec2(label_w, crate::panels::FIELD_HEIGHT),
-            egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
-            |ui| {
-                ui.label(
-                    egui::RichText::new(label)
-                        .size(COORD_LABEL_SIZE)
-                        .color(theme.text_tertiary()),
-                );
-            },
-        );
-        crate::panels::field_area(ui, theme, |ui| {
-            ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
-            ui.style_mut()
-                .text_styles
-                .insert(egui::TextStyle::Monospace, egui::FontId::monospace(16.0));
-            // The field's range is in the unit shown; the millimetres are what
-            // the snap code keeps.
-            let response = ui.add_sized(
-                [slot, crate::panels::FIELD_VALUE_H],
-                egui::DragValue::new(&mut typed)
-                    .speed(if mils { 0.01 } else { 0.001 })
-                    .range(0.000_1..=99_999.999_9)
-                    .max_decimals(if mils { 2 } else { 4 }),
+    let font = egui::FontId::proportional(COORD_LABEL_SIZE);
+    let label_w = ui
+        .painter()
+        .layout_no_wrap(label.to_owned(), font, theme.text_secondary())
+        .size()
+        .x;
+    ui.allocate_ui_with_layout(
+        egui::vec2(label_w, crate::panels::FIELD_HEIGHT),
+        egui::Layout::centered_and_justified(egui::Direction::LeftToRight),
+        |ui| {
+            ui.label(
+                egui::RichText::new(label)
+                    .size(COORD_LABEL_SIZE)
+                    .strong()
+                    .color(theme.text_secondary()),
             );
-            if response.changed() {
-                chosen = Some(step_in_mm(typed, mils));
-            }
-            response
-        });
+        },
+    );
+    crate::panels::field_area(ui, theme, |ui| {
+        ui.style_mut().drag_value_text_style = egui::TextStyle::Monospace;
+        ui.style_mut()
+            .text_styles
+            .insert(egui::TextStyle::Monospace, egui::FontId::monospace(16.0));
+        // The field's range is in the unit shown; the millimetres are what
+        // the snap code keeps.
+        let response = ui.add_sized(
+            [slot, crate::panels::FIELD_VALUE_H],
+            egui::DragValue::new(&mut typed)
+                .speed(if mils { 0.01 } else { 0.001 })
+                .range(0.000_1..=99_999.999_9)
+                .max_decimals(if mils { 2 } else { 4 }),
+        );
+        if response.changed() {
+            chosen = Some(step_in_mm(typed, mils));
+        }
+        response
     });
     chosen
 }
@@ -256,15 +255,21 @@ impl Shell {
         let available = ui.available_width();
         if let Some(slot) = uniform_slot(available, labels) {
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 5.0;
+                ui.spacing_mut().item_spacing.x = 6.0;
                 self.cursor_status(ui, slot);
                 ui.add_space(2.0);
                 self.coords_step(ui, slot);
             });
         } else {
             let slot = axis_slot(available);
-            self.cursor_status(ui, slot);
-            self.coords_step(ui, slot);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                self.cursor_status(ui, slot);
+            });
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                self.coords_step(ui, slot);
+            });
         }
         ui.add_space(2.0);
         self.coords_zoom(ui);

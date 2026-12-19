@@ -20,6 +20,8 @@ use etcharion_model::{Board, LayerSide, Nm, Point};
 const MAX_LABELS: usize = 400;
 /// Below this zoom a label covers the board it describes.
 const LABEL_ZOOM: f32 = 28.0;
+/// Part designators read at the same one-board scale as D-code labels.
+const PART_LABEL_ZOOM: f32 = 16.0;
 /// Below this zoom the pad stack is a field of rings.
 const STACK_ZOOM: f32 = 10.0;
 
@@ -167,8 +169,8 @@ impl Shell {
         if (self.layout.show_pin_numbers || self.layout.show_net_names) && zoom >= LABEL_ZOOM {
             self.paint_pin_labels(painter, rect, view, &to_screen);
         }
-        if references && zoom >= LABEL_ZOOM {
-            self.paint_part_references(painter, rect, view, &to_screen);
+        if references && zoom >= PART_LABEL_ZOOM {
+            self.paint_part_references(painter, rect, view, &to_screen, pixels_per_point);
         }
     }
 
@@ -232,6 +234,7 @@ impl Shell {
         rect: egui::Rect,
         view: View,
         to_screen: &impl Fn([f32; 2]) -> egui::Pos2,
+        pixels_per_point: f32,
     ) {
         let (min, max) = self.world_box(view, rect);
         let labels = part_references(
@@ -242,12 +245,13 @@ impl Shell {
             self.layout.show_top_parts,
             self.layout.show_bottom_parts,
         );
+        let size = etcharion_render::label_font_points(self.camera.scale, pixels_per_point);
         for label in labels {
-            let at = to_screen(label.at) + egui::vec2(0.0, -18.0);
+            let at = to_screen(label.at) + egui::vec2(0.0, -size - 6.0);
             if !rect.contains(at) {
                 continue;
             }
-            plate(painter, at, label.text, self.theme.text(), 12.0, self.theme);
+            plate(painter, at, label.text, self.theme.text(), size, self.theme);
         }
     }
 
@@ -463,6 +467,17 @@ mod tests {
         assert_eq!(labels.len(), 3, "five parts in view, the cap keeps three");
         let labels = part_references(&board, [0.0, 0.0], [5.0, 5.0], 100, true, true);
         assert!(labels.is_empty());
+    }
+
+    #[test]
+    fn part_designators_grow_with_zoom_like_d_code_labels() {
+        // Normal inspection keeps the screen minimum; a very strong zoom
+        // follows the board at the D-code world height instead of shrinking.
+        let normal = etcharion_render::label_font_points(10.0, 1.0);
+        let strong = etcharion_render::label_font_points(200.0, 1.0);
+        assert!(normal >= 11.0);
+        assert!(strong > normal * 2.0, "{normal} -> {strong}");
+        assert!((strong - 60.0).abs() < 0.01);
     }
 
     /// The measurement behind `docs/metrics-log.md` 0.0.766.

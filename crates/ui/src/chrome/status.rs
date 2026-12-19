@@ -16,6 +16,7 @@ fn axis_readout(
     value: &mut f32,
     theme: Theme,
     slot: f32,
+    hint: &str,
 ) -> AxisField {
     let font = egui::FontId::proportional(crate::panels::COORD_LABEL_SIZE);
     let label_w = ui
@@ -50,7 +51,8 @@ fn axis_readout(
                 .max_decimals(4)
                 .custom_formatter(|number, _| format!("{number:.4}")),
         )
-    });
+    })
+    .on_hover_text(hint);
     AxisField {
         changed: response.changed(),
         focused: response.has_focus(),
@@ -116,22 +118,19 @@ impl Shell {
         // squeezes the slots instead of the boxed figures running together.
         // Each value keeps its own field area; the letters and the row itself
         // stay outside so the border marks only the editable part.
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 6.0;
-            let x = axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot);
-            field.changed |= x.changed;
-            field.focused |= x.focused;
-            field.dragged |= x.dragged;
-            field.released |= x.released;
-            ui.add_space(10.0);
-            let y = axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot);
-            field.changed |= y.changed;
-            field.focused |= y.focused;
-            field.dragged |= y.dragged;
-            field.released |= y.released;
-        })
-        .response
-        .on_hover_text(goto_hint);
+        // The caller owns the readout row, so Grid step shares the same
+        // horizontal and vertical alignment as X and Y.
+        let x = axis_readout(ui, "X", &mut self.cursor.goto_x, theme, slot, &goto_hint);
+        field.changed |= x.changed;
+        field.focused |= x.focused;
+        field.dragged |= x.dragged;
+        field.released |= x.released;
+        ui.add_space(10.0);
+        let y = axis_readout(ui, "Y", &mut self.cursor.goto_y, theme, slot, &goto_hint);
+        field.changed |= y.changed;
+        field.focused |= y.focused;
+        field.dragged |= y.dragged;
+        field.released |= y.released;
         // Only an operator edit counts. While the card follows the pointer it
         // has just written the figure itself, so a `DragValue::changed` there is
         // the readout's own write, not a command; treating it as one is the loop

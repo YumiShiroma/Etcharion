@@ -206,7 +206,10 @@ pub(crate) fn stable_rect(
     min: [f32; 2],
     max: [f32; 2],
 ) -> egui::Rect {
-    let default = egui::vec2(default[0], default[1]);
+    let default = egui::vec2(
+        clamp_side(default[0], min[0], max[0], screen.width()),
+        clamp_side(default[1], min[1], max[1], screen.height()),
+    );
     let Some([x, y, saved_w, saved_h]) = remembered else {
         return egui::Rect::from_center_size(screen.center(), default);
     };

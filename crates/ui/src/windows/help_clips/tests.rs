@@ -336,9 +336,12 @@ fn a_clip_scrolled_out_of_view_asks_for_no_repaint() {
 }
 
 #[test]
-fn pausing_one_clip_leaves_another_playing() {
+fn all_clips_start_paused_until_the_reader_starts_one() {
     let mut clips = HelpClips::default();
-    clips.set_paused(HelpClip::Pan, true);
+    for clip in HelpClip::ALL {
+        assert!(clips.is_paused(clip), "{clip:?} started playing by itself");
+    }
+    clips.set_paused(HelpClip::ZoomAt, false);
     for step in 0..=5 {
         let now = 1.0 + step as f32 * 0.1;
         clips.advance(HelpClip::Pan, now);
@@ -377,10 +380,14 @@ fn clicking_a_clip_card_opens_the_enlarged_video() {
     harness.get_by_label("Open enlarged video").click();
     harness.step();
     assert_eq!(harness.state().open_video, Some((HelpClip::Pan, 2, 4)));
+    assert!(
+        harness.state().is_paused(HelpClip::Pan),
+        "opening the modal must not start playback by itself"
+    );
 }
 
 #[test]
-fn the_clip_pause_button_toggles_only_that_clip() {
+fn the_clip_pause_button_starts_only_that_clip() {
     let localizer = crate::test_support::english();
     let mut harness = egui_kittest::Harness::new_ui_state(
         |ui, clips: &mut HelpClips| {
@@ -403,10 +410,14 @@ fn the_clip_pause_button_toggles_only_that_clip() {
         },
     );
     harness.run();
-    harness.get_by_label("Resume this clip").click();
+    assert!(harness.state().is_paused(HelpClip::ZoomAt));
+    harness.get_by_label("Play this clip").click();
     harness.step();
     assert!(!harness.state().is_paused(HelpClip::Pan));
-    assert!(!harness.state().is_paused(HelpClip::ZoomAt));
+    assert!(
+        harness.state().is_paused(HelpClip::ZoomAt),
+        "another clip must stay stopped"
+    );
 }
 
 #[test]

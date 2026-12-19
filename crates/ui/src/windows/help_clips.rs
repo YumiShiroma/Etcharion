@@ -437,13 +437,28 @@ fn paint_video_frame(
     let count = usize::from(asset.frame_count());
     let index = ((phase.clamp(0.0, 1.0) * count as f32) as usize).min(count.saturating_sub(1));
     let key = clip as usize;
-    let texture = match clips.video_textures.get(&key) {
+    let texture = match clips.video_textures.get_mut(&key) {
         Some((cached, texture)) if *cached == index => texture.clone(),
-        _ => {
+        Some((cached, texture)) => {
             let Some(bytes) = asset.frame(index) else {
                 return;
             };
-            let Ok(decoded) = image::load_from_memory_with_format(bytes, image::ImageFormat::Jpeg)
+            let Ok(decoded) = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
+            else {
+                return;
+            };
+            let decoded = decoded.to_rgba8();
+            let size = [decoded.width() as usize, decoded.height() as usize];
+            let image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+            texture.set(image, egui::TextureOptions::LINEAR);
+            *cached = index;
+            texture.clone()
+        }
+        None => {
+            let Some(bytes) = asset.frame(index) else {
+                return;
+            };
+            let Ok(decoded) = image::load_from_memory_with_format(bytes, image::ImageFormat::WebP)
             else {
                 return;
             };
@@ -451,7 +466,7 @@ fn paint_video_frame(
             let size = [decoded.width() as usize, decoded.height() as usize];
             let image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
             let texture = ui.ctx().load_texture(
-                format!("help-video-{}-{index}", clip as usize),
+                format!("help-video-{}", clip as usize),
                 image,
                 egui::TextureOptions::LINEAR,
             );
