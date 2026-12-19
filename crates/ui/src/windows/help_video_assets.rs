@@ -11,12 +11,15 @@ pub(super) static PAN_PARTS: &[&[u8]] = &[
     include_bytes!("../../assets/help/pan_7.webp"),
     include_bytes!("../../assets/help/pan_8.webp"),
     include_bytes!("../../assets/help/pan_9.webp"),
+    include_bytes!("../../assets/help/pan_10.webp"),
+    include_bytes!("../../assets/help/pan_11.webp"),
 ];
 
 pub(super) static ZOOM_AT_PARTS: &[&[u8]] = &[
     include_bytes!("../../assets/help/zoom_at_0.webp"),
     include_bytes!("../../assets/help/zoom_at_1.webp"),
     include_bytes!("../../assets/help/zoom_at_2.webp"),
+    include_bytes!("../../assets/help/zoom_at_3.webp"),
 ];
 
 pub(super) static FIT_PARTS: &[&[u8]] = &[
@@ -42,6 +45,7 @@ pub(super) static BOX_PARTS: &[&[u8]] = &[
 
 pub(super) static MEASURE_PARTS: &[&[u8]] = &[
     include_bytes!("../../assets/help/measure_0.webp"),
+    include_bytes!("../../assets/help/measure_1.webp"),
 ];
 
 pub(super) static TRACE_DRAW_PARTS: &[&[u8]] = &[
@@ -58,6 +62,7 @@ pub(super) static TRIM_LINE_PARTS: &[&[u8]] = &[
 
 pub(super) static TRIM_CUT_PARTS: &[&[u8]] = &[
     include_bytes!("../../assets/help/trim_cut_0.webp"),
+    include_bytes!("../../assets/help/trim_cut_1.webp"),
 ];
 
 pub(super) static MOVE_PARTS: &[&[u8]] = &[

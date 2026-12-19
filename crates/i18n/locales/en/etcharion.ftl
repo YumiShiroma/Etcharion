@@ -1983,12 +1983,6 @@ help-clip-box = Shift with a box adds the area to the set
 help-clip-quick-part-apply = Apply names the part R12 and closes the window
 help-clip-aperture-edit = Cut and corner reshape the home plate
 help-clip-aperture-apply = Apply to D14 rewrites its 256 objects and closes
-help-start-install-title = Install and first launch
-help-start-install-body = Etcharion is a desktop CAM/DFM station for Linux: the interface is built around one scene, and the board lies on it.
-help-start-install-step-1 = Build the program from the source directory with `cargo build --release`; the binary appears in `target/release/etcharion-app`.
-help-start-install-step-2 = Run `target/release/etcharion-app` with no arguments, or `target/release/etcharion-app view path/to/board` to open a board at once. A Vulkan adapter is required; `--gpu software` picks the software adapter, and without a Vulkan driver the program does not start.
-help-start-language-body = The first launch takes the system language (`LC_ALL`, `LC_MESSAGES`, `LANG`); on an English system the window opens in English, and a language without a translation falls back to English.
-help-start-language-body-2 = Russian is switched on in `Preferences → Look → Language`, with the `ETCHARION_LANG=ru` variable or the `--lang ru` flag. The `EN`/`RU` chips in the help window change only the language this guide is read in; the menus, the panels and the title keep the interface language. This guide quotes labels in English.
 help-start-project-title = A project or an imported job
 help-start-project-body = Until a board is open most commands have nothing to apply: they stay clickable and change nothing. The first step is always the same — get a board onto the scene.
 help-start-project-step-1 = `File → Import…` (`Ctrl+I`): in the left column `Import type` offers `Automatic`, `Gerber X2`, `ODB++`, `IPC-2581`, `NC Drill (Excellon)`, `NC Mill (Excellon)` and `DXF`; on the right choose a file or a folder.

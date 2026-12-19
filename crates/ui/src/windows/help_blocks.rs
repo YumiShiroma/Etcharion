@@ -75,20 +75,9 @@ pub(super) const fn p(
     }
 }
 
-/// "First steps": install, language, a project or an import, the first look.
+/// "First steps": a project or an import, the first look.
 const START: Page = p(
     &[
-        b(
-            "help-start-install-title",
-            "help-start-install-body",
-            &[
-                "help-start-install-step-1",
-                "help-start-install-step-2",
-                "help-start-language-body",
-                "help-start-language-body-2",
-            ],
-            &[],
-        ),
         b(
             "help-start-project-title",
             "help-start-project-body",
