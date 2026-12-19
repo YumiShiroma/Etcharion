@@ -10,6 +10,15 @@ Implemented in `crates/odbpp`.
   read, and removed; a `.tgz` is recognised but not unpacked yet.
 - `matrix/matrix` is authoritative for layer order, type and polarity. A layer
   directory is found by the matrix name lowercased, never by scanning.
+- `steps/<step>/profile` is read as the `Profile` layer (`Outline`, side None)
+  when `matrix/matrix` names no outline layer; an outline or border-named layer
+  already in the matrix stays authoritative and the profile is not added beside
+  it.
+- Every job text file is decoded in the encoding the exporter used: UTF-8,
+  UTF-16 or UTF-32 (BOM or alternating zero bytes), otherwise `chardetng`
+  chooses a code page decoded by `encoding_rs` (Windows, DOS, ISO-8859, KOI8,
+  GBK/GB18030, Shift_JIS, EUC, Big5), so component names, nets and `eda/data`
+  never depend on a CP1251 guess.
 - `steps/<step>/layers/<name>/features`: `P` pads and `L` lines. Surfaces and
   arcs are counted as skipped and left for the next slice.
 - `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:

@@ -2,9 +2,10 @@
 //!
 //! A job is a directory — or a ZIP of one — containing `matrix/matrix`, a
 //! per-step `layers/<name>/features` tree and a `netlists` tree. This reader
-//! takes the board layers from the matrix, the pads and lines from their
-//! features files, and placed components with their pins and nets from the
-//! `comp_+_top` and `comp_+_bot` component files. Surfaces become filled
+//! takes the board layers from the matrix, the board outline from the step
+//! `profile` when the matrix names no outline layer, the pads and lines from
+//! their features files, and placed components with their pins and nets from
+//! the `comp_+_top` and `comp_+_bot` component files. Surfaces become filled
 //! regions, arcs become stroked arcs, and their openings and centres survive.
 //!
 //! The matrix is authoritative for layer order and type; file names are whatever
@@ -33,6 +34,7 @@ use etcharion_model::{
 use thiserror::Error;
 
 mod features;
+mod profile;
 mod writer;
 
 pub use writer::write;
@@ -43,7 +45,7 @@ const NM_PER_INCH: i64 = 25_400_000;
 /// What the reader saw, including what it skipped.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OdbStats {
-    /// Layers taken from the matrix.
+    /// Layers loaded: the matrix layers plus the step profile when used.
     pub layers: usize,
     /// Pads.
     pub pads: usize,
@@ -222,6 +224,13 @@ fn read_layers(
     board: &mut etcharion_model::Board,
     stats: &mut OdbStats,
 ) -> Result<(), OdbError> {
+    // `MatrixLayer` keeps the coarse kind, but `Layer::new` promotes a
+    // border-named layer such as `EDGE.CUTS` to Outline as well, so both forms
+    // count as an outline the matrix already supplies.
+    let has_outline = layers.iter().any(|entry| {
+        entry.kind == LayerKind::Outline
+            || etcharion_model::LayerType::looks_like_border(&entry.name)
+    });
     let mut named: BTreeSet<String> = BTreeSet::new();
     for entry in layers {
         matrix_component(&entry.name)?;
@@ -275,6 +284,7 @@ fn read_layers(
         stats.layers += 1;
         board.push(layer);
     }
+    profile::read_profile(job_root, step_root, has_outline, &layer_text, board, stats)?;
     stats.nets = named.len();
     Ok(())
 }
@@ -439,93 +449,85 @@ fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
     nets
 }
 
-/// Reads a job text file, accepting text in the local Windows code page.
-///
-/// ODB++ is nominally UTF-8, but Altium on a Russian Windows writes component
-/// values, footprint names and net names in CP1251. Failing the whole file
-/// silently dropped both component layers; decoding the high bytes keeps the
-/// ASCII grammar and turns the names into readable text.
+/// Reads a job text file in whatever encoding the exporter wrote.
 fn read_text(path: &Path) -> Option<String> {
     std::fs::read(path).ok().map(|bytes| decode_text(&bytes))
 }
 
-/// Decodes file bytes as UTF-8, falling back to Windows-1251.
+/// Decodes file bytes using BOM, valid UTF-8, UTF-16 or encoding detection.
+///
+/// ODB++ is nominally UTF-8, but exporters write the local Windows, DOS,
+/// ISO-8859, Macintosh or Asian code page. Invalid UTF-8 used to fail the whole
+/// read silently and drop every component or net in the file. `chardetng` plus
+/// `encoding_rs` cover the legacy encodings (Windows-1251/1252/1253 and the
+/// rest, KOI8, IBM866, GBK/GB18030, Big5, EUC-JP, Shift_JIS, EUC-KR and
+/// ISO-8859-*), and explicit BOM/heuristic paths cover UTF-8, UTF-16 and
+/// UTF-32.
 fn decode_text(bytes: &[u8]) -> String {
-    match std::str::from_utf8(bytes) {
-        Ok(text) => text.to_owned(),
-        Err(_) => bytes.iter().map(|&byte| cp1251(byte)).collect(),
+    if let Some(text) = decode_utf32(bytes) {
+        return text;
     }
+    if let Some((encoding, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
+        let (text, _, _) = encoding.decode(&bytes[bom_len..]);
+        return text.into_owned();
+    }
+    if let Some(encoding) = utf16_guess(bytes) {
+        let (text, _, _) = encoding.decode(bytes);
+        return text.into_owned();
+    }
+    if let Ok(text) = std::str::from_utf8(bytes) {
+        return text.to_owned();
+    }
+    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Allow);
+    detector.feed(bytes, true);
+    let encoding = detector.guess(None, chardetng::Utf8Detection::Deny);
+    let (text, _, _) = encoding.decode(bytes);
+    text.into_owned()
 }
 
-/// One Windows-1251 byte as the character it names.
-fn cp1251(byte: u8) -> char {
-    match byte {
-        0x80 => '\u{0402}',
-        0x81 => '\u{0403}',
-        0x82 => '\u{201A}',
-        0x83 => '\u{0453}',
-        0x84 => '\u{201E}',
-        0x85 => '\u{2026}',
-        0x86 => '\u{2020}',
-        0x87 => '\u{2021}',
-        0x88 => '\u{20AC}',
-        0x89 => '\u{2030}',
-        0x8A => '\u{0409}',
-        0x8B => '\u{2039}',
-        0x8C => '\u{040A}',
-        0x8D => '\u{040C}',
-        0x8E => '\u{040B}',
-        0x8F => '\u{040F}',
-        0x90 => '\u{0452}',
-        0x91 => '\u{2018}',
-        0x92 => '\u{2019}',
-        0x93 => '\u{201C}',
-        0x94 => '\u{201D}',
-        0x95 => '\u{2022}',
-        0x96 => '\u{2013}',
-        0x97 => '\u{2014}',
-        0x99 => '\u{2122}',
-        0x9A => '\u{0459}',
-        0x9B => '\u{203A}',
-        0x9C => '\u{045A}',
-        0x9D => '\u{045D}',
-        0x9E => '\u{045B}',
-        0x9F => '\u{045F}',
-        0xA0 => '\u{00A0}',
-        0xA1 => '\u{040E}',
-        0xA2 => '\u{045E}',
-        0xA3 => '\u{0408}',
-        0xA4 => '\u{00A4}',
-        0xA5 => '\u{0490}',
-        0xA6 => '\u{00A6}',
-        0xA7 => '\u{00A7}',
-        0xA8 => '\u{0401}',
-        0xA9 => '\u{00A9}',
-        0xAA => '\u{0404}',
-        0xAB => '\u{00AB}',
-        0xAC => '\u{00AC}',
-        0xAD => '\u{00AD}',
-        0xAE => '\u{00AE}',
-        0xAF => '\u{0407}',
-        0xB0 => '\u{00B0}',
-        0xB1 => '\u{00B1}',
-        0xB2 => '\u{0406}',
-        0xB3 => '\u{0456}',
-        0xB4 => '\u{0491}',
-        0xB5 => '\u{00B5}',
-        0xB6 => '\u{00B6}',
-        0xB7 => '\u{00B7}',
-        0xB8 => '\u{0451}',
-        0xB9 => '\u{2116}',
-        0xBA => '\u{0454}',
-        0xBB => '\u{00BB}',
-        0xBC => '\u{0458}',
-        0xBD => '\u{0405}',
-        0xBE => '\u{0455}',
-        0xBF => '\u{0457}',
-        0xC0..=0xFF => char::from_u32(0x0410 + u32::from(byte - 0xC0)).unwrap_or('\u{FFFD}'),
-        0x98 => '\u{FFFD}',
-        _ => char::from(byte),
+/// Decodes UTF-32 with a byte-order mark, a code page the WHATWG set omits.
+fn decode_utf32(bytes: &[u8]) -> Option<String> {
+    let (little, body) = if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE, 0x00, 0x00]) {
+        (true, rest)
+    } else {
+        let rest = bytes.strip_prefix(&[0x00, 0x00, 0xFE, 0xFF])?;
+        (false, rest)
+    };
+    let text = body
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|chunk| {
+            let code = if little {
+                u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+            } else {
+                u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
+            };
+            char::from_u32(code).unwrap_or('\u{FFFD}')
+        })
+        .collect();
+    Some(text)
+}
+
+/// Recognises BOM-less UTF-16 from the alternating zero bytes of its ASCII.
+fn utf16_guess(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
+    if bytes.len() < 4 || !bytes.len().is_multiple_of(2) {
+        return None;
+    }
+    let pairs = bytes.len() / 2;
+    let even_zero = bytes.iter().step_by(2).filter(|&&byte| byte == 0).count();
+    let odd_zero = bytes
+        .iter()
+        .skip(1)
+        .step_by(2)
+        .filter(|&&byte| byte == 0)
+        .count();
+    if odd_zero * 4 >= pairs * 3 && even_zero * 8 <= pairs {
+        Some(encoding_rs::UTF_16LE)
+    } else if even_zero * 4 >= pairs * 3 && odd_zero * 8 <= pairs {
+        Some(encoding_rs::UTF_16BE)
+    } else {
+        None
     }
 }
 

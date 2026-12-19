@@ -642,3 +642,159 @@ fn cp1251_eda_net_names_are_decoded() {
     let parsed = read_job(root.path()).unwrap();
     assert_eq!(net_names(&parsed.board)[0].as_deref(), Some("Печать"));
 }
+
+const PROFILE: &str = "UNITS=MM\n\
+S P 0\n\
+OB 0 0 I\n\
+OS 0 10.0\n\
+OS 10.0 10.0\n\
+OS 10.0 0\n\
+OS 0 0\n\
+OE\n\
+SE\n";
+
+/// A job whose matrix already names an outline layer, plus a different profile.
+fn job_with_matrix_outline(type_name: &str, name: &str) -> tempfile::TempDir {
+    let root = synthetic_job("matrix-outline", None);
+    std::fs::write(
+        root.path().join("matrix/matrix"),
+        format!(
+            "STEP {{\n    NAME=PCB\n}}\n\n\
+LAYER {{\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}}\n\n\
+LAYER {{\n    CONTEXT=MISC\n    TYPE={type_name}\n    NAME={name}\n    POLARITY=POSITIVE\n}}\n"
+        ),
+    )
+    .unwrap();
+    let directory = root
+        .path()
+        .join("steps/pcb/layers")
+        .join(name.to_lowercase());
+    std::fs::create_dir_all(&directory).unwrap();
+    std::fs::write(
+        directory.join("features"),
+        "UNITS=MM\n\
+S P 0\n\
+OB 0 0 I\n\
+OS 20.0 0\n\
+OS 20.0 10.0\n\
+OS 0 10.0\n\
+OS 0 0\n\
+OE\n\
+SE\n",
+    )
+    .unwrap();
+    std::fs::write(root.path().join("steps/pcb/profile"), PROFILE).unwrap();
+    root
+}
+
+#[test]
+fn the_step_profile_becomes_the_board_outline() {
+    let root = synthetic_job("profile", None);
+    std::fs::write(root.path().join("steps/pcb/profile"), PROFILE).unwrap();
+
+    let parsed = read_job(root.path()).unwrap();
+    let outline = parsed
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.kind() == LayerKind::Outline)
+        .expect("the profile is the outline layer");
+    assert_eq!(outline.name, "Profile");
+    assert_eq!(outline.side, LayerSide::None);
+    assert_eq!(outline.ty, etcharion_model::LayerType::Border);
+    assert_eq!(outline.objects.len(), 1);
+    let bounds = parsed
+        .board
+        .outline_bounds()
+        .expect("the profile gives the board bounds");
+    assert_eq!(bounds.min(), Point::new(Nm::new(0), Nm::new(0)));
+    assert_eq!(
+        bounds.max(),
+        Point::new(Nm::new(10_000_000), Nm::new(10_000_000))
+    );
+    assert_eq!(parsed.stats.layers, 2);
+    assert_eq!(parsed.stats.surfaces, 1);
+}
+
+#[test]
+fn a_profile_does_not_duplicate_an_outline_in_the_matrix() {
+    for (type_name, name) in [("ROUT", "BOARD_EDGE"), ("DOCUMENT", "EDGE.CUTS")] {
+        let root = job_with_matrix_outline(type_name, name);
+        let parsed = read_job(root.path()).unwrap();
+        let outlines = parsed
+            .board
+            .layers
+            .iter()
+            .filter(|layer| layer.kind() == LayerKind::Outline)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            outlines.len(),
+            1,
+            "{type_name} {name}: profile was duplicated"
+        );
+        assert_eq!(outlines[0].name, name);
+        let bounds = parsed
+            .board
+            .outline_bounds()
+            .expect("the matrix outline has bounds");
+        assert_eq!(
+            bounds.max(),
+            Point::new(Nm::new(20_000_000), Nm::new(10_000_000)),
+            "the matrix outline, not the profile, defines the border"
+        );
+        assert_eq!(parsed.stats.layers, 2);
+    }
+}
+
+#[test]
+fn a_job_with_neither_profile_nor_matrix_outline_has_no_outline() {
+    let root = synthetic_job("no-outline", None);
+    let parsed = read_job(root.path()).unwrap();
+    assert!(
+        parsed
+            .board
+            .layers
+            .iter()
+            .all(|layer| layer.kind() != LayerKind::Outline)
+    );
+    assert!(parsed.board.outline_bounds().is_none());
+    assert_eq!(parsed.stats.layers, 1);
+}
+
+#[test]
+fn any_common_encoding_decodes_to_the_same_text() {
+    let chinese = "元器件清单：电容、电阻、集成电路与连接器。".repeat(3);
+    let gbk = [
+        0xd4, 0xaa, 0xc6, 0xf7, 0xbc, 0xfe, 0xc7, 0xe5, 0xb5, 0xa5, 0xa3, 0xba, 0xb5, 0xe7, 0xc8,
+        0xdd, 0xa1, 0xa2, 0xb5, 0xe7, 0xd7, 0xe8, 0xa1, 0xa2, 0xbc, 0xaf, 0xb3, 0xc9, 0xb5, 0xe7,
+        0xc2, 0xb7, 0xd3, 0xeb, 0xc1, 0xac, 0xbd, 0xd3, 0xc6, 0xf7, 0xa1, 0xa3,
+    ];
+    let gbk = gbk.repeat(3);
+    assert_eq!(decode_text(&gbk), chinese);
+
+    let russian = "Список элементов: конденсаторы, резисторы и микросхемы.".repeat(3);
+    let koi = [
+        0xf3, 0xd0, 0xc9, 0xd3, 0xcf, 0xcb, 0x20, 0xdc, 0xcc, 0xc5, 0xcd, 0xc5, 0xce, 0xd4, 0xcf,
+        0xd7, 0x3a, 0x20, 0xcb, 0xcf, 0xce, 0xc4, 0xc5, 0xce, 0xd3, 0xc1, 0xd4, 0xcf, 0xd2, 0xd9,
+        0x2c, 0x20, 0xd2, 0xc5, 0xda, 0xc9, 0xd3, 0xd4, 0xcf, 0xd2, 0xd9, 0x20, 0xc9, 0x20, 0xcd,
+        0xc9, 0xcb, 0xd2, 0xcf, 0xd3, 0xc8, 0xc5, 0xcd, 0xd9, 0x2e,
+    ];
+    let koi = koi.repeat(3);
+    assert_eq!(decode_text(&koi), russian);
+
+    let french = "Résumé des composants électroniques: condensateurs et résistances.".repeat(3);
+    let cp1252 =
+        b"R\xe9sum\xe9 des composants \xe9lectroniques: condensateurs et r\xe9sistances.".repeat(3);
+    assert_eq!(decode_text(&cp1252), french);
+
+    let with_bom = [0xFF, 0xFE, 0x4F, 0x00, 0x4B, 0x00, 0x20, 0x00, 0x16, 0x04];
+    assert_eq!(decode_text(&with_bom), "OK Ж");
+    let be = [0xFE, 0xFF, 0x00, 0x4F, 0x00, 0x4B, 0x00, 0x20, 0x04, 0x16];
+    assert_eq!(decode_text(&be), "OK Ж");
+    let no_bom = [0x4F, 0x00, 0x4B, 0x00, 0x20, 0x00, 0x16, 0x04];
+    assert_eq!(decode_text(&no_bom), "OK Ж");
+    let utf32 = [
+        0xFF, 0xFE, 0x00, 0x00, 0x4F, 0x00, 0x00, 0x00, 0x16, 0x04, 0x00, 0x00,
+    ];
+    assert_eq!(decode_text(&utf32), "OЖ");
+}
