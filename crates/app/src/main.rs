@@ -196,7 +196,7 @@ fn usage() {
     );
     println!("  debris <path> [--json]           report zero-length, duplicate and stray objects");
     println!("  accept <path> [--profile <id>]   release gate over DFM findings");
-    println!("  batch <root> --recipe <file>     run one recipe on every board directory");
+    println!("  batch <root> --recipe <file> [--jobs N]  run one recipe on every board directory");
     println!(
         "  assembly <path> -o <file.pdf>   an assembly drawing: frame, parts, notes
   testpoints <path> [--min mm] [--csv file] [--ipc356 file] [--json]

@@ -27,7 +27,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [gerber, excellon, odbpp, ipc2581, project]
+        target: [gerber, excellon, odbpp, ipc2581, project, dxf]
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@nightly

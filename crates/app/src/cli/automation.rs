@@ -84,6 +84,7 @@ pub(crate) fn build(args: &[String]) -> i32 {
 pub(crate) fn batch(args: &[String]) -> i32 {
     let mut root: Option<&str> = None;
     let mut recipe: Option<PathBuf> = None;
+    let mut jobs: Option<usize> = None;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -93,6 +94,20 @@ pub(crate) fn batch(args: &[String]) -> i32 {
                     return 2;
                 };
                 recipe = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--jobs" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--jobs needs a value");
+                    return 2;
+                };
+                match value.parse::<usize>() {
+                    Ok(count) if count > 0 => jobs = Some(count),
+                    _ => {
+                        eprintln!("--jobs must be a positive number");
+                        return 2;
+                    }
+                }
                 index += 2;
             }
             other if other.starts_with("--") => {
@@ -136,38 +151,16 @@ pub(crate) fn batch(args: &[String]) -> i32 {
         return 1;
     }
 
-    let mut failed = 0;
-    for board_path in &boards {
-        let name = board_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("board");
-        let mut loaded = match load(board_path) {
-            Ok(loaded) => loaded,
-            Err(message) => {
-                println!("{name}: failed ({message})");
-                failed += 1;
-                continue;
-            }
-        };
-        match etcharion_project::run_recipe(&mut loaded.board, &recipe, false) {
-            Ok(report) => {
-                println!(
-                    "{name}: {} ({} steps)",
-                    if report.passed { "passed" } else { "failed" },
-                    report.steps.len()
-                );
-                if !report.passed {
-                    for step in report.steps.iter().filter(|step| !step.ok) {
-                        println!("  {}: {}", step.op, step.detail);
-                    }
-                    failed += 1;
-                }
-            }
-            Err(error) => {
-                println!("{name}: failed ({error})");
-                failed += 1;
-            }
+    let workers = jobs.unwrap_or_else(|| {
+        std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get)
+    });
+    let outcomes = side_by_side_jobs(&boards, workers, |board_path| {
+        run_batch_board(board_path, &recipe)
+    });
+    let failed = outcomes.iter().filter(|outcome| !outcome.passed).count();
+    for outcome in &outcomes {
+        for line in &outcome.lines {
+            println!("{line}");
         }
     }
     println!(
@@ -176,4 +169,110 @@ pub(crate) fn batch(args: &[String]) -> i32 {
         boards.len()
     );
     if failed > 0 { 1 } else { 0 }
+}
+
+/// What one board of a batch printed and whether its recipe passed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct BatchOutcome {
+    lines: Vec<String>,
+    passed: bool,
+}
+
+/// Loads and runs one board of a batch, collecting its lines so parallel workers
+/// can print them in sorted board order afterwards.
+fn run_batch_board(
+    board_path: &std::path::Path,
+    recipe: &etcharion_project::Recipe,
+) -> BatchOutcome {
+    let name = board_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or("board");
+    let mut loaded = match load(board_path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            return BatchOutcome {
+                lines: vec![format!("{name}: failed ({message})")],
+                passed: false,
+            };
+        }
+    };
+    match etcharion_project::run_recipe(&mut loaded.board, recipe, false) {
+        Ok(report) => {
+            let mut lines = vec![format!(
+                "{name}: {} ({} steps)",
+                if report.passed { "passed" } else { "failed" },
+                report.steps.len()
+            )];
+            if !report.passed {
+                lines.extend(
+                    report
+                        .steps
+                        .iter()
+                        .filter(|step| !step.ok)
+                        .map(|step| format!("  {}: {}", step.op, step.detail)),
+                );
+            }
+            BatchOutcome {
+                lines,
+                passed: report.passed,
+            }
+        }
+        Err(error) => BatchOutcome {
+            lines: vec![format!("{name}: failed ({error})")],
+            passed: false,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use etcharion_project::{Recipe, Step};
+
+    fn write_board(root: &std::path::Path, name: &str) -> std::path::PathBuf {
+        let dir = root.join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("board.gtl"),
+            "%FSLAX46Y46*%\n%MOMM*%\n%ADD10C,1.0*%\nD10*\nX1000000Y1000000D03*\nM02*\n",
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn parallel_batch_keeps_sorted_board_order() {
+        let root = tempfile::tempdir().unwrap();
+        let boards = vec![
+            write_board(root.path(), "alpha"),
+            write_board(root.path(), "beta"),
+            write_board(root.path(), "gamma"),
+        ];
+        let recipe = Recipe {
+            steps: vec![Step::Netlist],
+        };
+        let one = side_by_side_jobs(&boards, 1, |path| run_batch_board(path, &recipe));
+        let many = side_by_side_jobs(&boards, 3, |path| run_batch_board(path, &recipe));
+        assert_eq!(one, many);
+        assert!(one.iter().all(|outcome| outcome.passed));
+        assert!(one[0].lines[0].starts_with("alpha: passed (1 steps)"));
+        assert!(one[2].lines[0].starts_with("gamma: passed (1 steps)"));
+    }
+
+    #[test]
+    fn a_failed_board_does_not_hide_successful_neighbours() {
+        let root = tempfile::tempdir().unwrap();
+        let good = write_board(root.path(), "good");
+        let bad = root.path().join("bad");
+        std::fs::create_dir_all(&bad).unwrap();
+        let recipe = Recipe {
+            steps: vec![Step::Netlist],
+        };
+        let boards = vec![good, bad];
+        let outcomes = side_by_side_jobs(&boards, 2, |path| run_batch_board(path, &recipe));
+        assert!(outcomes[0].passed, "{:?}", outcomes[0]);
+        assert!(!outcomes[1].passed, "{:?}", outcomes[1]);
+        assert!(outcomes[1].lines[0].starts_with("bad: failed"));
+    }
 }

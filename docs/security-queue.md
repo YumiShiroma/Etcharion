@@ -39,8 +39,9 @@ never a hang, never a write outside the destination the user chose.
       `ipc2581`, `project` and `dxf`, each with "no panic, no hang" as the
       property and 50 000 inputs in CI. A crash becomes a test with the
       minimised input. All six targets exist; the path-based `odbpp` and
-      `project` targets use a per-process scratch file, and the existing `fuzz`
-      job runs each target, because `xtask` has no fuzz step.
+      `project` targets use a per-process scratch file, the existing `fuzz` job
+      runs each target, because `xtask` has no fuzz step, and the manual
+      `fuzz-campaign` matrix lists the same six targets.
 - [x] **Bounds before indexing.** A sweep for slicing and `as` casts on
       file-supplied values: `data[a..b]`, `bytes[0]`, `x as u32` on a negative.
       The pattern that fails is a panic inside a parser, which `unwrap` bans do

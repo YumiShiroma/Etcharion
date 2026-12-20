@@ -348,10 +348,21 @@ fn inputs(path: &Path) -> Result<Vec<PathBuf>, String> {
 /// a few files of three hundred thousand objects among thirty small ones, and
 /// blocked chunks put them all on one worker. Results come back in path order,
 /// so a failure names the same file and the layers keep their order.
-fn side_by_side<T: Send>(paths: &[PathBuf], run: impl Fn(&std::path::Path) -> T + Sync) -> Vec<T> {
-    let workers = std::thread::available_parallelism()
-        .map_or(1, std::num::NonZeroUsize::get)
-        .min(paths.len());
+pub(crate) fn side_by_side<T: Send>(
+    paths: &[PathBuf],
+    run: impl Fn(&std::path::Path) -> T + Sync,
+) -> Vec<T> {
+    let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZeroUsize::get);
+    side_by_side_jobs(paths, jobs, run)
+}
+
+/// [`side_by_side`] with an explicit worker count, clamped to the work.
+pub(crate) fn side_by_side_jobs<T: Send>(
+    paths: &[PathBuf],
+    jobs: usize,
+    run: impl Fn(&std::path::Path) -> T + Sync,
+) -> Vec<T> {
+    let workers = jobs.max(1).min(paths.len());
     if workers < 2 {
         return paths.iter().map(|path| run(path)).collect();
     }

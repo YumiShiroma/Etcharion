@@ -35,14 +35,16 @@ produce still reports as ready.
 ## Batch
 
 ```bash
-etcharion batch <root> --recipe <file>
+etcharion batch <root> --recipe <file> [--jobs N]
 ```
 
 Every immediate subdirectory of `<root>` is loaded as a board and the recipe runs
-against it. Failures print the failing step and its detail; the exit code is
-non-zero when any board fails. Jobs run one after another for now.
+against it. Boards are dealt round robin across workers (`--jobs N`; the default
+is the machine's available parallelism), and each board's result is printed in
+sorted directory order after the run, so output stays deterministic. Failures
+print the failing step and its detail; the exit code is non-zero when any board
+fails.
 
 ## Not built yet
 
-- Parallel batch jobs.
 - A documented Rust API surface beyond the CLI; today the crates are the API.
