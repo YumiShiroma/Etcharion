@@ -63,5 +63,8 @@ never a hang, never a write outside the destination the user chose.
       `Err`, not a panic. The fixtures live with their reader (0.0.761); the two
       lenient format readers return `Ok` for a truncated header by contract, so
       those cases assert the `Result` and the surviving geometry.
-- [ ] **`cargo audit`/`cargo deny`** already run in the gate; keep the advisory
-      ignore list to the four documented transitive entries.
+- [x] **`cargo audit`/`cargo deny`** already run in the gate; keep the advisory
+      ignore list to the four documented transitive entries. `deny.toml` now
+      fails on a yanked locked version: the lock refreshed the yanked
+      `owned_ttf_parser`/`serde` patch releases to `ab_glyph 0.2.33`,
+      `owned_ttf_parser 0.25.3` and `serde 1.0.230` (0.0.1345).

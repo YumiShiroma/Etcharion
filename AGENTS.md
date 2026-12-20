@@ -426,7 +426,8 @@ not set.
 An advisory may be suppressed only by an entry in `deny.toml` with a reason and
 the unavailability of an upgrade; there are four such entries — unmaintained
 transitives of winit and accesskit. A new advisory without a review fails the
-build instead of being added to `ignore` out of habit.
+build instead of being added to `ignore` out of habit. A yanked version in
+`Cargo.lock` also fails (`yanked = "deny"`): refresh the lock, do not suppress.
 
 ## Interface
 

@@ -43,7 +43,7 @@ skip-tree = []
 
 [advisories]
 version = 2
-yanked = "warn"
+yanked = "deny"
 # Unmaintained transitives from winit and accesskit. There is no upgrade that
 # removes them; they are recorded here so a *new* advisory still fails.
 ignore = [
