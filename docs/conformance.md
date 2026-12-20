@@ -47,10 +47,10 @@ A requirement is a cited limit, a case is an executable check.
 | `jlcpcb.silkscreen-min-width` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.silkscreen-pad-clearance` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.hole-to-hole.pad` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
-| `rezonit.trace-width` | fabricator | Rezonit PCB capabilities fetched 2026-11-09 | yes | 2 | covered |
-| `rezonit.spacing` | fabricator | Rezonit PCB capabilities fetched 2026-11-09 | yes | 2 | covered |
-| `rezonit.annular-ring` | fabricator | Rezonit PCB capabilities fetched 2026-11-09 | yes | 2 | covered |
-| `rezonit.hole-spacing` | fabricator | Rezonit PCB capabilities fetched 2026-11-09 | yes | 2 | covered |
+| `rezonit.trace-width` | fabricator | Rezonit PCB capabilities fetched 2026-12-10 | yes | 2 | covered |
+| `rezonit.spacing` | fabricator | Rezonit PCB capabilities fetched 2026-12-10 | yes | 2 | covered |
+| `rezonit.annular-ring` | fabricator | Rezonit PCB capabilities fetched 2026-12-10 | yes | 2 | covered |
+| `rezonit.hole-spacing` | fabricator | Rezonit PCB capabilities fetched 2026-12-10 | yes | 2 | covered |
 | `etcharion.mask-opening-to-trace` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
 | `etcharion.paste-stencil-wall` | ⚠ own | this project 0.0.79 | yes | 2 | covered |
 | `etcharion.pour-spacing` | ⚠ own | this project 0.0.79 | yes | 2 | covered |

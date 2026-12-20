@@ -1,8 +1,8 @@
 # Automation recipes
 
-A recipe is a JSON list of steps applied to one board, in order. The point is CI
-and batch runs: the same steps a person clicks must be expressible as a file, and
-a failing step must stop the run unless the caller asks otherwise.
+A recipe is a JSON object with a `steps` list applied to one board, in order.
+The point is CI and batch runs: the same steps a person clicks must be
+expressible as a file, and a failing step must stop the run.
 
 ## Format
 
@@ -19,7 +19,7 @@ a failing step must stop the run unless the caller asks otherwise.
 
 | Step | Fields | Does |
 | --- | --- | --- |
-| `dfm` | `profile` | runs the rule engine against a profile id from the app store or a JSON profile file, fails on any error finding |
+| `dfm` | `profile` | runs the rule engine against the JSON profile file at that path (a profile saved in the app store is named by its file path; there is no identifier table), fails on any error finding |
 | `pour` | `layer` | unions a copper layer into regions |
 | `panel` | `columns`, `rows` | arrays the board and keeps the panel |
 | `netlist` | — | extracts connectivity |
@@ -31,18 +31,6 @@ and writes nothing: an unknown DFM profile, a `pour` layer that is not on the
 board and a panel grid above `MAX_PANEL_CELLS` (100 000) fail the dry run exactly
 as they fail the real one. A step whose failure depends on the geometry it would
 produce still reports as ready.
-
-## Measured
-
-Arduino Mega, the recipe above, debug build:
-
-```text
-ok   netlist  86 nets
-ok   dfm      0 findings, 0 errors
-ok   pour     86 regions, 0 holes
-ok   export   19 files
-passed in 85 ms
-```
 
 ## Batch
 

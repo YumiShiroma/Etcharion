@@ -15,7 +15,7 @@ the discrete one by index and presents frames on it under niri/Wayland, with no
 XWayland and no GLX. The fallback ladder below is therefore **not in use**; it
 stays documented because a driver or compositor update can change that.
 
-Measured on the development machine, 1280x720, 300 frames:
+Measured on the development machine on 2026-10-28, 1280x720, 300 frames:
 
 | Device | Median frame |
 | --- | --- |
@@ -138,8 +138,8 @@ view stays the same.
 `Fab`, `Courtyard`, `User` and `overlay` artwork duplicates the copper at four
 times the instance count. Mechanical and `Other` documentation layers are hidden
 by default — as in every CAM viewer — and the layer list toggles them back on.
-`bench --all-layers` includes them in a measurement run. On the board-D board
-the difference is 140 fps against 48 fps.
+`bench --all-layers` includes them in a measurement run. In the initial 0.0.1
+board-D measurement the difference was 140 fps against 48 fps.
 
 ### Blank-frame check
 
@@ -170,10 +170,10 @@ below it emits degenerate vertices outside the clip volume, so it costs no
 fragments and no rasterisation.
 
 The threshold is `0.9` pixels: a one-pixel trace must stay visible, but a
-sub-pixel feature is a dotted mess that costs a triangle each. On the board-D
-board this lifts the fabrication scene from 200.9 to 218.8 fps and the
-documentation-laden scene from 53.8 to 58.6 fps on the 940M, and the integrated
-GPU from 60.4 to 66.5 fps.
+sub-pixel feature is a dotted mess that costs a triangle each. In the 0.0.1
+board-D measurement (2026-10-29) this lifted the fabrication scene from 200.9 to
+218.8 fps and the documentation-laden scene from 53.8 to 58.6 fps on the 940M,
+and the integrated GPU from 60.4 to 66.5 fps.
 
 Tiles were the original plan and are deferred: at the sizes measured so far a
 single draw per layer per primitive kind is not the bottleneck, and tiling would

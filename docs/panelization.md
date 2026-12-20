@@ -231,8 +231,8 @@ bottom only, or absent; `etcharion panel --rails all|sides|ends|none` sets the
 same choice, and `--tab-holes 0|3|5` chooses the perforation. Vents sit in the rails that exist, and tabs bridge to those rails
 and to the neighbours across the gap.
 
-Measured on the Arduino Mega, 2x2 with defaults: 4 instances, 3 fiducials,
-6 V-cut scribe lines, 228.90 x 127.52 mm, built in 6 ms.
+The 0.0.8 measurement on the Arduino Mega, 2x2 with defaults: 4 instances,
+3 fiducials, 6 V-cut scribe lines, 228.90 x 127.52 mm, built in 6 ms (release).
 
 The rules follow the Rezonit process note: separation by scoring or by routing
 with perforated tabs, at least three or four tabs around a board, fiducials of

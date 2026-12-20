@@ -30,7 +30,6 @@ build can be read by the other.
 | `apply_aperture` | adds a stored aperture to a layer and returns its D-code |
 | `add_footprint` | stores a footprint made of circular pads |
 | `place_footprint` | puts a footprint's pads on a layer as flashes |
-
 | `add_stencil` | stores a stencil recipe: thickness and expansion |
 | `add_symbol` | stores a documentation symbol with numbered pins |
 | `import_library` | merges a package into the board library as one undo step |

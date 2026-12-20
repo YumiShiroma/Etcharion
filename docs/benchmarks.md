@@ -3,6 +3,11 @@
 Every number here carries the machine, the driver and the date. A number without
 that context is deleted, not quoted.
 
+Last reviewed: 2026-12-21. The dated sections below keep the host they were
+measured on. The current host reports kernel 7.3.9-1-cachyos, NVIDIA driver
+580.196.11, Mesa 26.3.2 and Vulkan loader 1.4.370; a fresh criterion run was not
+recorded while an unrelated build saturated the four-thread host.
+
 ## Rules
 
 - Measure a release build (`cargo bench` or `--profile profiling`), never a debug

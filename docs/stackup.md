@@ -2,7 +2,8 @@
 
 The stackup is data, not geometry: copper and dielectric rows, top to bottom,
 with thickness, material and electrical properties. It is what makes the board a
-physical object and what impedance and 3D rules will read.
+physical object and what dielectric checks, film compensation and the stackup
+preview read.
 
 ## Model
 
@@ -65,11 +66,6 @@ three most common spans with their counts. The
 report is kept per board identity and revision; a stackup edit, which changes no
 artwork, does not rebuild it.
 
-It is a diagram, not a renderer. A real 3D view needs normals, lighting and the
-copper artwork projected onto each face, which is a separate GPU path and is
-recorded as open work.
-
-## Measured
-
-board-D AGX Thor, 10 copper layers: 19 rows, 10 copper, 1.565 mm total, validation
-clean.
+It is a diagram, not a 3D renderer. The earlier orbitable 3D preview was cut
+from the product at 0.0.1053 and kept outside this repository for rework, so
+this page describes only the 2D section.

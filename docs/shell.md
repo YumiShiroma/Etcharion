@@ -38,9 +38,6 @@ drill hit in view, the hole and the outline of the pad it sits in. Part
 centroids are a box with a centre cross; they were always on and the switch now
 hides them, with `Top parts`/`Bottom parts` filtering by side.
 
-components and mask/silkscreen are not drawn. The OBJ/STL export is still a
-geometry-only solid.
-
 CAM opens with New, Save, Open and Import; undo and redo; Move, Copy, Rotate,
 Mirror and Delete; Origins, Measure, Trim, Align, Oversize and Quick part; then
 Report, Stackup and Pour. Every other mode gets

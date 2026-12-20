@@ -9,7 +9,7 @@ file.
 
 | File | Fabricator | Board type | Levels | Source | Retrieved |
 | --- | --- | --- | --- | --- | --- |
-| [rezonit-rigid.json](rezonit-rigid.json) | Резонит | rigid | 3 tiers | <https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/> | 2026-11-26 |
+| [rezonit-rigid.json](rezonit-rigid.json) | Резонит | rigid | 3 tiers | <https://www.rezonit.ru/directory/tekhnologicheskie-osobennosti-proizvodstva/?active_tab=capabilities&type[]=urgent> | 2026-12-10 |
 | [rezonit-flex.json](rezonit-flex.json) | Резонит | flex | 3 tiers, advanced mostly blank | <https://www.rezonit.ru/pcb/gibkie/> | 2026-11-29 |
 | [jlcpcb-rigid.json](jlcpcb-rigid.json) | JLCPCB | rigid | 1 | <https://jlcpcb.com/capabilities/pcb-capabilities> | 2026-11-29 |
 | [jlcpcb-flex.json](jlcpcb-flex.json) | JLCPCB | flex | 1 | <https://jlcpcb.com/capabilities/flex-pcb-capabilities> | 2026-11-29 |

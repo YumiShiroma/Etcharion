@@ -1,13 +1,13 @@
 # Project format (`.etchio`)
 
 A project archive is a ZIP containing `project.json` plus the fabrication
-sources and the current board geometry. The manifest lists every member; the
-board is re-read from the stored members, with the sources kept verbatim beside
-it.
+sources and the current board geometry. The manifest names the source and board
+members; the board is re-read from the stored members, with the sources kept
+verbatim beside it.
 
 Declared limits and what happens above them: [limits.md](limits.md).
 
-## Decision for 0.0.x
+## Version
 
 **Read v6, write v6, with an optional geometry copy (ADR 0006).**
 
@@ -17,9 +17,6 @@ Declared limits and what happens above them: [limits.md](limits.md).
 - Edited layers are stored under `board/` and listed in `board.layers`. This is
   additive: a reader that predates the extra members ignores them and still
   reads the sources, and an archive without them is read exactly as before.
-- v7 is only considered at 0.1.0, and only if a field genuinely cannot be
-  expressed in v6.
-
 Changing the format requires an ADR.
 
 ## What this build writes
@@ -46,8 +43,9 @@ The consequence of keeping both is deliberate and worth stating:
 
 - an archive written here reopens with the edited geometry, and the sources still
   describe the board as it was imported;
-- the regenerated members went through our writer, so arcs are polylines and
-  aperture codes are reassigned;
+- the regenerated members went through our writer, so aperture codes are
+  reassigned and an arc keeps its hint as `G02`/`G03` while its samples fit the
+  circle, falling back to `G01` chords otherwise;
 - an archive without `board/` is read from the sources exactly as before.
 
 Both are valid v6.

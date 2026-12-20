@@ -18,16 +18,6 @@ iterative, so the guard itself cannot overflow the stack. This covers
 `layout.json`, the aperture library, the recipe, the DFM profile and its
 waivers, settings written by hand, and the project manifest.
 
-## Project archive
-
-| Limit | Value | Above it |
-| --- | ---: | --- |
-| Member shorter than its declared size | declared bytes | `ProjectError::Archive`, names both counts |
-
-`crates/project/src/guard.rs` reads at most the declared size plus one byte and
-refuses both a member that inflates past it and one that yields fewer bytes than
-its central-directory size: a truncated zip is an error, not a short file.
-
 ## Gerber
 
 Implemented in `crates/gerber`.
@@ -211,10 +201,14 @@ Implemented in `crates/project`.
 | Layer name used as an output file name | one component: letters, digits, `.`, `-`, `_`; no leading dot | never refused: the name is sanitised, and two names that sanitise alike gain `-2`, `-3`… |
 | Panel grid (`panel_spec` columns × rows) | 100 000 cells | `PanelError::TooManyCells`, names the count and the cap |
 | Empty, truncated or non-ZIP file | — | `ProjectError::Archive` |
+| Member shorter than its declared size | declared bytes | `ProjectError::Archive`, names both counts |
 
 `crates/project/src/guard.rs` holds `MAX_ENTRIES`, `MAX_ENTRY_BYTES`,
 `MAX_TOTAL_BYTES` and `MAX_RATIO`; `Guard::new` checks names and symlinks and
-`Guard::read` enforces the byte and ratio budgets. The manifest is read through
+`Guard::read` reads at most the declared size plus one byte and enforces the
+byte and ratio budgets, refusing both a member that inflates past its declared
+size and one that yields fewer bytes than its central-directory size: a
+truncated zip is an error, not a short file. The manifest is read through
 `etcharion_model::json::from_slice`, so the shared JSON caps above apply and a
 breach becomes `ProjectError::Manifest`. The last entry of a duplicated name
 wins, by the guard's table. The number of sources is bounded by the manifest and

@@ -31,16 +31,6 @@ took 137 seconds; with it, the same board extracts in a fraction of that and
 finds more connections, because a trace fully inside a pour has no boundary
 contact at all and the sweep alone would have missed it.
 
-## Measured
-
-Release build, `etcharion netlist`:
-
-| Fixture | Nets | Objects connected | Wall time |
-| --- | ---: | ---: | ---: |
-| board-C Universal | 66 | 775 | 24 ms |
-| board-A | 310 | 4,648 | 343 ms |
-| board-D AGX Thor | 1,904 | 56,566 | 8,385 ms |
-
 ## When the pass runs
 
 Connectivity is built only when the operator asks for it: `Extract netlist` in

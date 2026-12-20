@@ -284,12 +284,12 @@ each opening the checklist's search on that rule, then **Open checklist** as the
 primary action with **Run DFM** and **Waive…** beside it. The counts filter by
 severity. **Setup** stays collapsed in both states and remembers whether it was
 opened for the session: its summary names the limit sources and the netlist
-(`17 template · 1 IPC · 0 manual · 11 not checked · 634 imported (netlist,
+(`17 template · 1 IPC · 0 manual · 12 not checked · 634 imported (netlist,
 propagated)`), and opening it shows the profile with its origin chips (template,
 level, foil, IPC class), **Edit…** and **New profile**, the limits table, and the
 netlist file with its matched and propagated counts. With no profile the Setup
 row offers **New profile** without being opened.
-**Limits** lists the editor's 29 rows with a source column (`template`, the
+**Limits** lists the editor's 30 rows with a source column (`template`, the
 standard such as `IPC-6012F`, `manual`, `not checked`) and a trailing count line
 that opens the profile window; clicking any row does the same. At the dock's
 normal 430 points the source is a third column; below 340 each row takes two
@@ -416,7 +416,7 @@ validate is not hidden: it stays in the list as
 `rezonit-flex.json — cannot read: <reason>` with its own Delete action, and the
 row cannot be chosen until the file is fixed. A folder that cannot be read is
 reported once instead of appearing as an empty store. Import reports what it
-did — `Imported rezonit-rigid (18 rows)` — or the reader's exact refusal with
+did — `Imported rezonit-rigid (30 rows)` — or the reader's exact refusal with
 the field or row that failed, in the window and on the status line, and the
 message stays until the next action. Deleting a template removes the file only:
 a profile is separate data and is never edited by it.
@@ -441,7 +441,7 @@ A template document is the table, not a profile:
   "id": "rezonit",
   "name": "Резонит · технологические возможности производства",
   "source": "https://www.rezonit.ru/…",
-  "retrieved": "2026-11-26",
+  "retrieved": "2026-12-10",
   "note": "what the table is and is not",
   "level_note": "what each service level means",
   "board_type": "rigid",
@@ -485,7 +485,7 @@ in the editor the same template, level and foil chips choose a fill source, and
 template before (including NCAB's guideline rows). A value typed by the user and
 a value filled from an IPC standard stay as they are. The profile's id, name and
 IPC class do not change, every written limit records the new template, level and
-foil, and the window reports `Filled 12 of 29 limits; 5 manual kept`. The fill is
+foil, and the window reports `Filled 12 of 30 limits; 5 manual kept`. The fill is
 one store write: the profile book has no edit history, so there is nothing to
 undo separately from the saved file.
 
@@ -575,13 +575,15 @@ table.
 outermost copper layer and the target land the pad on the innermost one. Each
 of `microvia_capture_min_nm`, `microvia_target_min_nm`,
 `microvia_diameter_min_nm` and `microvia_diameter_max_nm` is optional, zero
-means "not checked", and only a set field fires. The values in the example
-template are NCAB's HDI guideline — capture 0.325 mm (class 2) / 0.350 mm
-(class 3), target 0.300 / 0.325 mm, drill 0.080–0.100 mm — and the profile
-records them as `NCAB, class N`, never as IPC. A template that carries the rows
-fills them; a hand edit records `manual`. A land drawn as a rectangle or an
-oblong has no single diameter and is skipped, and a span that is `no span` or
-`unknown` becomes one counted info row, not one row per hole.
+means "not checked", and only a set field fires. A template that carries the
+NCAB guideline parameter rows (`microvia_capture_min`, `microvia_target_min`,
+`microvia_diameter_min`, `microvia_diameter_max`) fills them and records
+`NCAB, class N`, never IPC; none of the five bundled tables carries them, so a
+profile created from those examples leaves the four fields unset until a
+template supplies them or the user edits them. A hand edit records `manual`. A
+land drawn as a rectangle or an oblong has no single diameter and is skipped,
+and a span that is `no span` or `unknown` becomes one counted info row, not one
+row per hole.
 
 The press-out dielectric floor is IPC-6012F (September/October 2023), a
 **secondary** source here: 0.065 mm (2.56 mil) for class 2 and 3, replacing
@@ -735,9 +737,10 @@ Waiting for the owner:
 
 - the IPC-6012F clause text, so the citation can name the clause and not only
   the edition;
-- the IPC-2226A diameter and land table: the profile now carries NCAB's
-  guideline (about 325 µm capture at class 2, 350 µm at class 3, 300/325 µm
-  target), but it is one fabricator's number and not a standard table;
+- the IPC-2226A diameter and land table: a template can carry NCAB's guideline
+  fields (about 325 µm capture at class 2, 350 µm at class 3, 300/325 µm
+  target), but none of the bundled templates does and it is one fabricator's
+  number, not a standard table;
 - a drill span carried by the format itself, so the derived span is not needed:
   the current rule reads pad centres within 5 µm and the stackup, and a reader
   that can state the span would be more exact.
@@ -762,12 +765,14 @@ because a board with four hundred near-miss pads has one problem rather than
 four hundred rows; a rule that points at one object keeps one row per object.
 `Finding::count` carries the number, and the DFM checklist shows it as `×N`.
 
-Rule families: copper width and spacing, copper to edge, annular ring, drill and
-slot size, hole spacing, mask expansion and bridging, paste expansion and area
-ratio, silkscreen width and pad clearance, outline presence, board size and
-thickness, stackup consistency, via drill and aspect ratio, assembly courtyard
-overlap, inter-layer clearance, and the panel-specific edge, rail, tab, fiducial,
-V-cut and mouse-bite checks.
+Rule families: board size and outline presence; copper width, edge clearance,
+spacing, pour spacing, shorts, junctions and unattributed copper; drill diameter,
+annular ring, missing pad, hole spacing and inner/outer plated-hole clearance;
+via diameter, aspect ratio and microvia drill/aspect/land; mask expansion, mask
+web and copper-to-mask clearance; paste wall and area ratio; silkscreen width
+and pad clearance; assembly reference, missing part and part-outside checks;
+stackup dielectric; netlist conflicts; and the panel edge, rail, board-to-board,
+tab, fiducial, V-score and mouse-bite checks.
 
 ## Waivers
 

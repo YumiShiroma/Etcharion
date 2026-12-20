@@ -29,3 +29,5 @@
 
 Rules for writing here: a page describes the current design, not a plan; a plan
 belongs to the roadmap. When behaviour and a page disagree, the page is wrong.
+
+Last complete review against the tree: 2026-12-21.
