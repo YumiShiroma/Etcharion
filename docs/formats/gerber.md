@@ -106,8 +106,10 @@ flash, the image commands `IP`/`OF`/`SF`/`MI`/`AS`/`IR`/`IO`, and the legacy
 
 Two legacy words are ignored on purpose: `%IN*%` (image name) and `%PF*%`
 (plotter film). Neither carries geometry. A negative image (`IPNEG`) sets the
-layer's polarity, which the renderer honours; the reader does not invert the
-geometry, because a negative film is a property of the film, not of the copper.
+layer's polarity; the reader does not invert the geometry, because a negative
+film is a property of the film, not of the copper, and the GPU scene currently
+does not composite negative-layer polarity (clear-polarity primitives are
+counted in `Scene::skipped_clear`).
 
 A macro whose primitives union into one ring without holes becomes an `Outline`
 aperture, which transforms as points at any angle; a macro with two islands or a

@@ -9,15 +9,16 @@ they answer with a public capability table instead, that works too: the numbers
 are what matter, and the last section says how to turn them into a profile.
 
 Everything below is the **fabricator's** claim, not ours. Etcharion ships no
-template and no ready profile: a fresh install checks nothing until you create
-a profile from this form or from a template you import. Five examples are in the
-repository, one per fabricator and board type — Резонит rigid and flex, and
-JLCPCB rigid, flex and HDI; [templates/README.md](templates/README.md) lists
-them with their sources, dates and what each leaves unset. They are files to
-import, not something the program compiles in. Import one in the profile window
-with **Import template**, or delete it there later; Delete removes the file and
-never changes a profile already created from it. The template format and the
-import rules are in [the DFM guide](dfm.md#template-format).
+ready profile: a fresh install checks nothing until you create a profile from
+this form or from a template you import. Five example capability tables are
+compiled into the build as examples — Резонит rigid and flex, and JLCPCB rigid,
+flex and HDI; [templates/README.md](templates/README.md) lists them with their
+sources, dates and what each leaves unset. `Examples…` in the profile window
+copies them into `~/.config/etcharion/dfm-templates/` once without overwriting
+an existing file; `Choose…` picks a JSON file and `Import…` validates and
+copies it into the same store. Delete removes the template file and never
+changes a profile already created from it. The template format and the import
+rules are in [the DFM guide](dfm.md#template-format).
 
 ## How to fill it
 
@@ -158,6 +159,7 @@ or a comment, so a year later you know which table it was.
 
 **Sharing it.** If your fabricator's table is public and you are willing to
 share the template, open an issue with the JSON and the link; it is imported
-like the example and credited to whoever contributed it. Templates are user
-data in `~/.config/etcharion/dfm-templates/`, not files the build ships. Do not
-send us their PDF or a scan of it — a link and the numbers are enough.
+like the built-in examples and credited to whoever contributed it. Installed
+templates are user data in `~/.config/etcharion/dfm-templates/`; the build
+carries only the five examples and `Examples…` copies them there on request.
+Do not send us their PDF or a scan of it — a link and the numbers are enough.

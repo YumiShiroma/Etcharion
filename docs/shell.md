@@ -297,9 +297,9 @@ the right. Panels size to their content and stop at the gaps; an overflowing lis
 scrolls instead of covering its neighbour. The left column has one anchor: the
 hint line owns the bottom of the stage and Coords sits directly on it, so a
 project with three layers does not lift Coords into the middle and leave a strip
-of board between it and the hint. It is
-written to `$XDG_CONFIG_HOME/etcharion/layout.json` on exit and
-read on start, so a collapsed panel stays collapsed. Windows uses
+of board between it and the hint. It is written to
+`$XDG_CONFIG_HOME/etcharion/layout.json` as settings change and read on start,
+so a collapsed panel stays collapsed. Windows uses
 `%APPDATA%\etcharion\layout.json` instead.
 
 The window asks for 1600 × 900 and leaves placement to the compositor. It does
@@ -340,52 +340,46 @@ the final window.
 
 ## Help
 
-`F1` opens one window with the whole first-run guide, not a paragraph per topic.The left column lists sixteen topics under the `Basics`, `Modes` and `System`
-captions in the 170-point column every topic window shares; the right column is
-the chosen page. The window keeps the shared 860 × 700 default, the 520 × 360
-minimum and the 1000 × 900 maximum, and no page can resize it.
+`F1` opens the three-column Help window: a 220-point topic rail, a centred
+reading column capped at 532 points and a 200-point "On this page" outline. The
+window is 1000 × 780 by default, 780 × 520 at minimum and 1240 × 900 at maximum;
+a saved old default follows the new size, while a rectangle the operator chose
+stays. The toolbar holds the search field, `EN`/`RU` reading-language chips and
+the `Shortcuts` button (`Shift+F1`).
 
-A page is a list of named sections. Each has a heading, one or two body
-paragraphs, numbered steps, an optional `How to know it worked` line and the
-terms that section introduces; the windows the page mentions follow at the end.
-Sections come from the chapters of `docs/help-guide.md`: selection and measuring
-share one topic, editing, drawing and parts share another, DFM and reports are
-separate topics, `The window at a glance`, `Files`, `Origins` and `Limits` are
-the shell's own pages, and troubleshooting has its own. The whole page and its
-clips live in one vertical
-`ScrollArea` bounded by the pane height, so a long chapter scrolls instead of
-growing the window.
+The 53 topics follow the guide and the reference: the sixteen walkthrough pages
+under `Basics`, `Modes` and `System`, then thirty-seven reference pages in four
+groups covering commands, ribbon families, screens and windows, and settings and
+keys. Each page has a lead, numbered steps and, where applicable, glossary rows,
+a check line, windows and one or more clips. The search field filters topics by
+title, keywords, intro, block headings and leads, steps, glossary, check line
+and windows, in the reading language. There is no separate index to keep in
+step.
 
-Every page is set in one scale, in `windows/help_type.rs`: the title is 17 pt on
-a 24-point line, a section heading 12.5 on 18, the body and a numbered step 11.5
-on 17, the `How to know it worked` caption 9.5 on 14 and its line 10.5 on 16, a
-term and its meaning 10.5 on 15, and a clip caption 9.5 on 14. An inline label
-uses the body size less half a point in monospace. One 6-point gap follows every
-block and 14 points open a section; a step's number sits in a 22-point column,
-so its text starts at the same indent everywhere. The column stops at 600
-points, so a wide window does not make one page read wider than its neighbour,
-and a long word wraps instead of leaving the pane.
+Every page is set in one scale, in `windows/help_type.rs`: the title is 27 pt on
+a 33-point line, a section heading 16.5 on 22, the body and a numbered step
+13.5 on 22, the `How to know it worked` caption 9.5 on 14 and its line 12 on
+18, a term and its meaning 11.5 on 16, and a clip caption 10 on 15. An inline
+interface label is set in the accent ink at the body size less half a point with
+no background chip. One gap follows every block and 20 points open a section;
+a step's number sits in a 17-point column, so its text starts at the same indent
+everywhere. The column stops at 532 points, so a wide window does not make one
+page read wider than its neighbour.
 
 The `EN`/`RU` chips in the header choose the guide's reading language, not the
 program's. The interface, the ribbon, the panels and the window title keep the
 language from Preferences; only the prose, the steps, the captions and the topic
-list follow the chips, and the choice is kept for the session, so closing and
-reopening Help returns to the same page in the same language. A label the guide
-quotes in backticks — a command, a menu path, a field name — is a label the
-operator sees in the program, so it is resolved through the interface localiser
-even when the prose around it is in the other language; a key name or a file
-name has no translation and stays as written.
+list follow the chips, and the choice is kept for the session. A label the guide
+quotes in backticks — a command, a menu path, a field name — is resolved through
+the interface localiser even when the prose around it is in the other language;
+a key name or a file name has no translation and stays as written.
 
-Where the guide has an animated clip, it sits at the end of the section it
-demonstrates: zoom under moving and zooming, layers under the layer table,
-selection and measure in their own sections, move, trace, trim and the quick part
-under the edit chapter, then apertures, panel, DFM and export. The pause button
-under any clip stops every clip in the window (`HelpUi::clips_paused`), freezes
-the phase at the frame on screen and stops the repaint request.
-
-The search field filters the topic list by any word on a page: title, keywords,
-intro, every section body, step, check line, term and the windows list, in the
-interface language. There is no separate index to keep in step.
+All 38 clips are embedded animated WebP recordings at 1280 × 744, 60 fps, nine
+seconds per loop, under 1 MiB per part, and each sits under the step it
+illustrates. A clip card starts paused on its first frame; its play/pause button
+controls only that clip, clicking the picture opens an enlarged modal, and the
+modal closes without closing Help while stopping playback. A clip outside the
+scroll viewport asks for no repaint.
 
 `Help → About` opens the compact About window: the wordmark, the version and the
 build identity, the author, and the repository and sponsorship links. Each link
@@ -416,23 +410,23 @@ pinch (`zoom_delta`) and the status slider. A pinch also reports a drag; panning
 is suppressed while zooming, and pan uses the per-frame pointer delta rather
 than the cumulative drag delta.
 
-The grid and the coordinate readout use a settable origin, stored in the layout.
-`Set` takes the cursor position, `Reset` returns to world zero; the grid and X/Y
-are drawn relative to it.
-The snapped point carries crosshair guides. The scene grid has a fixed 1 mm
-pitch in world coordinates, so zooming reveals more or fewer lines rather than
-changing the pitch.
+The Grid step field in the Coords card is editable in millimetres or mils
+(0.0001 mm floor in millimetres), and is live even when both snap chips are off;
+it is stored in `layout.json`. The `Grid` and `Object` chips decide what
+snapping does, and Object wins when both are on. The snapped point carries
+crosshair guides. The scene grid is drawn at the chosen step, so changing the
+field re-spaces it at once.
 
 The Origins menu sets Space, grid, film box, panel array and, in Stencil, the
-stencil origin. Grid follows Space until it is set and follows it again when
-cleared. The grid is the working datum: film box, panel array and the stencil
-datum follow it until each is set itself, and follow it again when cleared, so
-moving the grid carries them and an explicit origin overrides it. In Stencil
-mode the datum command (`Правка → Начало координат → Опорная точка…`), the Coords
-readout, the Info card and the stencil export read from the stencil origin when
-one is set and from the grid otherwise — and from Space when the grid is unset;
-every other mode keeps reading Space. Clearing the stencil origin returns the
-readout to the grid without erasing Space.
+stencil origin; `Edit → Datum origin…` opens the numeric/click dialog for the
+active mode. Grid follows Space until it is set and follows it again when
+cleared. Film box, panel array and the stencil datum follow the grid until each
+is set itself, and follow it again when cleared, so moving the grid carries them
+and an explicit origin overrides it. In Stencil the Coords readout, the Info card
+and the stencil export read from the stencil origin when one is set and from the
+grid otherwise — and from Space when the grid is unset; every other mode keeps
+reading Space. Clearing the stencil origin returns the readout to the grid
+without erasing Space.
 
 ## Coordinate entry and the pointer
 
@@ -449,8 +443,8 @@ not a command: the card writes it before drawing the field and does not treat
 that write as an edit, so moving the pointer over the board cannot ask for a
 warp.
 
-A Wayland compositor forbids a client moving the pointer. Preferences → Input →
-«Move the pointer when a coordinate edit ends by itself» is off by default, and
+A Wayland compositor forbids a client moving the pointer. Preferences → Editing
+→ «Move the pointer when a coordinate edit ends by itself» is off by default, and
 governs a release or a focus loss: with it off the camera and the crosshair
 still go to the coordinate and only the pointer stays put. Enter is a direct
 command to the cursor and moves it even with the setting off, as `H` does. When it is on, the program runs `wlrctl` (or `ydotool`) for the move, waits
@@ -505,9 +499,10 @@ wearing a source format's extension is a trap for the next tool that reads it.
 Inputs stay read-only: no save ever writes over the Gerber files or the archive
 it was opened from.
 
-The recent list holds ten paths, newest first, without duplicates, and lives in
-`layout.json` beside the panel geometry, so it survives a restart. The board the
-command line opened is recorded too.
+The recent list holds five paths by default (`Preferences → Files` sets the
+limit from 3 to 20), newest first, without duplicates, and lives in `layout.json`
+beside the panel geometry, so it survives a restart. The board the command line
+opened is recorded too.
 
 `--no-recent` on a bare launch or on `view` keeps this session out of those
 lists: no opened or saved path is recorded, while the entries already in
@@ -537,10 +532,10 @@ selections until its dot brings it back.
   command line; File → Export opens the same writers as a dialog with a format
   card for each, per-layer selection and a destination browser. The release
   package stays command-line only.
-- Stencil and symbol authoring have operations but no dialogs; the aperture
-  library has its own window (`Tools → Aperture library…`, whose `Manage
-  library…` row opens it whole), and the parts library is browsed in the Parts
-  window.
+- Stencil recipes and symbols have operations but no standalone authoring
+  dialogs; the aperture library has its own window (`Tools → Aperture library…`,
+  also reached from the editor's `Manage library…`), and the parts library is
+  browsed in the Parts window.
 
 Worker threads share an `Arc<Board>`; a rebuild snapshots it once. Edited layer
 geometry is stored in the project archive (ADR 0006).

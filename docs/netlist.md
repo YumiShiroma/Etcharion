@@ -43,9 +43,9 @@ Release build, `etcharion netlist`:
 
 ## When the pass runs
 
-Connectivity is built only when the operator asks for it: `Extract nets` in DFM.
-Opening a project, switching documents, editing artwork and building a panel do
-not start it. The selection filter's net gate, the data dock's Nets tab and the
+Connectivity is built only when the operator asks for it: `Extract netlist` in
+DFM. Opening a project, switching documents, editing artwork and building a
+panel do not start it. The selection filter's net gate, the data dock's Nets tab and the
 count in the DFM card stay empty until that command runs.
 
 The request stops early when the answers already describe the board's exact
@@ -57,7 +57,7 @@ the count when it lands.
 
 A DFM run extracts inside its own job for the report's rules; that answer is not
 reused by the cache. It does not start the automatic-looking pass because there
-is none: `Extract nets` is the only request.
+is none: `Extract netlist` is the only request.
 
 ## IPC-D-356
 

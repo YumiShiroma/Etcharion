@@ -1,8 +1,11 @@
 # Fabricator templates
 
 Five published capability tables, transcribed as JSON so a user can import one
-and create a profile from it. None is a profile and none is compiled in: a fresh
-install checks nothing until a profile exists.
+and create a profile from it. None is a profile: a fresh install checks nothing
+until a profile exists. The five files are compiled into the build as examples,
+and `Examples…` in the DFM profile window copies them into
+`~/.config/etcharion/dfm-templates/` on request without overwriting an existing
+file.
 
 | File | Fabricator | Board type | Levels | Source | Retrieved |
 |---|---|---|---|---|---|
@@ -12,8 +15,10 @@ install checks nothing until a profile exists.
 | [jlcpcb-flex.json](jlcpcb-flex.json) | JLCPCB | flex | 1 | <https://jlcpcb.com/capabilities/flex-pcb-capabilities> | 2026-11-29 |
 | [jlcpcb-hdi.json](jlcpcb-hdi.json) | JLCPCB | HDI | 1 | <https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq> | 2026-11-29 |
 
-Import in the DFM window with **Import template**, or pass the file to
-`Template::read`. The format is described in
+In the DFM profile window `Choose…` picks a JSON file and `Import…` validates
+and copies it into the template store; `Examples…` installs the bundled copies.
+A file can also be passed to `Template::read` or to `--profile <file>` on the
+CLI. The format is described in
 [../dfm.md#template-format](../dfm.md#template-format); how to ask a fabricator
 for the numbers is in [../fabricator-template.md](../fabricator-template.md).
 

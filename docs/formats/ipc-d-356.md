@@ -19,8 +19,8 @@ P  VER IPC-D-356A
 P  NNAME1     GND
 ```
 
-A file whose first 64 lines never name `IPC-D-356` is refused with
-`Error::Header`; the CLI prints `netlist: not an IPC-D-356 file...`. `C` lines
+A file whose first 64 lines within its first 4 KiB never name `IPC-D-356` is
+refused with `Error::Header`; the CLI prints `netlist: not an IPC-D-356 file...`. `C` lines
 are comments, `P` lines are parameters, `999` ends the file.
 
 `P  UNITS CUST 1` means micrometres: `X 032050` is 32.050 mm. `CUST 0` and

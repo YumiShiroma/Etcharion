@@ -6,7 +6,7 @@ DFM, export, artwork, diff — works without a panel-specific code path.
 
 ## Panel specification
 
-`PanelSpec` is Qt-free, serializable and stored in the project next to the
+`PanelSpec` is a serializable struct stored in the project next to the
 unflattened source board. The built array is stored with it, so reopening a
 project shows the panel as it was saved; Build rebuilds it from the
 specification and the source. A panel is a board, so it can be edited after it
@@ -16,13 +16,13 @@ It carries:
 
 | Field | Meaning |
 |---|---|
-| array | columns, rows, gaps, margins, origin |
-| instances | per-instance transform, identifier, side, bad-board flag |
-| rails | width, tooling holes, rail templates |
-| fiducials | global, local, panel and image scope; copper, mask, clearance, shape |
-| venting | solid, dot, hatched and robber-bar patterns with polarity and partial coverage |
-| separation | mill tabs, mouse bites, V-cut seams |
-| attributes | panel-level metadata and outline copy |
+| array | columns, rows, gap between instances |
+| instances | rotation and bad-board marks |
+| rails | sides (`rail_mm`), routed channel (`rail_gap_mm`), inner rails and width |
+| fiducials | diameter, mask opening, margin from the field edge, top/bottom/both side |
+| attachment | V-cut, tabs or mixed; tabs per edge, minimum/fallback tab width, holes per tab, mouse-bite drill |
+| vents | rail vent drill diameter and holes per rail |
+| manual tabs and cuts | placed tabs, repeating cell patterns, suppressed automatic bridges, extra cuts |
 
 ## What this build does
 
@@ -162,10 +162,11 @@ feeds the copies through the same path as an absolute tab, so one click places
 the same tab on every board. `PanelSpec::placed_tabs` is the older absolute
 list, in panel millimetres for a single spot, and both kinds add up.
 
-For every tab the build draws the `width_mm × depth_mm` body as a
-and `depth_mm` across it, a `holes` count at `pitch_mm` and `hole_mm`, a
-`copper_free` switch and the `rows` mode (`Both`, `Low`, `High` or the legacy
-`Centre`). For every entry the build draws the `width_mm × depth_mm` body as a
+A cell tab carries its point in the cell, the cells it repeats in, its
+`angle_deg`, a `width_mm` across the cut and a `depth_mm` across it, a `holes`
+count at `pitch_mm` and `hole_mm`, a `copper_free` switch and the `rows` mode
+(`Both`, `Low`, `High` or the legacy `Centre`). For every entry the build draws
+the `width_mm × depth_mm` body as a
 closed filleted contour on `Mouse-bite`, drills every row on `Mouse-bite_Drill`
 (the same layer the automatic bites use, so the Excellon writer carries them),
 and, when `copper_free` is set, clears the `TAB_KEEPOUT_MM` (0.3 mm) strip
@@ -272,9 +273,11 @@ Each document keeps its own camera. Only the visible document is drawn: its GPU
 buffers are uploaded when it comes in front, and a parked document costs no
 render work. The source scene is kept while it is parked; a panel scene is kept
 only while the panel is small enough (up to 500 000 objects), and a larger panel
-rebuilds its scene when it returns. The panel specification is saved in the
-layout, so its numbers survive a restart; the panel itself is rebuilt from the
-source on demand.
+rebuilds its scene when it returns. The panel specification is stored in the
+project manifest (`board.panel_spec`) and in `layout.json` for the session, so
+its numbers survive a restart. The built panel is stored under `panel/` in the
+archive with its own layers, origins, library and frozen summary; an archive
+written before stored panels rebuilds it from the specification and source.
 
 ## Applying a specification
 
@@ -341,6 +344,6 @@ bytes of before, which the round-trip and old-JSON tests pin.
 
 ## Deliberately out of scope
 
-Vendor-specific panel formats, bed-of-nails fixtures (0.0.10 handles test data)
-and automatic panel optimization. The specification is explicit; the tool does
+Vendor-specific panel formats, bed-of-nails fixtures and automatic panel
+optimization. The specification is explicit; the tool does
 not guess a panel for you.

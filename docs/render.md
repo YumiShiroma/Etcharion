@@ -8,7 +8,7 @@ This is the structural difference from the Qt attempts, where a
 `QQuickWidget` was composited under a repainting `QGraphicsView` and the
 application could not choose the GPU at all.
 
-## Status (2026-10-28)
+## Status
 
 `etcharion gpu-probe --gpu discrete` enumerates both Vulkan devices, requests
 the discrete one by index and presents frames on it under niri/Wayland, with no
@@ -56,10 +56,12 @@ The development machine exposes both devices to one Vulkan loader:
 #1 NVIDIA GeForce 940M                  [Vulkan, discrete, driver 580.178.04]
 ```
 
-`--gpu index:N` refers to this enumeration order. The backends are pinned to
-Vulkan: enabling the GL backend makes Mesa initialise EGL and print driver noise
-on every start, and Vulkan is the only backend this renderer targets. A GL
-fallback would be a separate decision, not an accident of enumeration.
+`--gpu index:N` refers to this enumeration order. On Unix the backends are pinned
+to Vulkan: enabling the GL backend makes Mesa initialise EGL and print driver
+noise on every start. On Windows the loader asks for Vulkan first and DX12
+second, and an adapter's backend ranks before its device type; see
+[windows.md](windows.md#gpu-backends). A GL fallback would be a separate
+decision, not an accident of enumeration.
 
 ## Failure ladder
 
@@ -134,9 +136,10 @@ view stays the same.
 ### Documentation layers
 
 `Fab`, `Courtyard`, `User` and `overlay` artwork duplicates the copper at four
-times the instance count. They are hidden by default — as in every CAM viewer —
-and `--show-documentation` draws them. On the board-D board the difference is
-140 fps against 48 fps.
+times the instance count. Mechanical and `Other` documentation layers are hidden
+by default — as in every CAM viewer — and the layer list toggles them back on.
+`bench --all-layers` includes them in a measurement run. On the board-D board
+the difference is 140 fps against 48 fps.
 
 ### Blank-frame check
 
@@ -149,14 +152,14 @@ at a window.
 
 - Geometry is built once per layer and kept in static vertex and index buffers.
   Nothing is rebuilt during pan or zoom.
-- Layers above a threshold are split into a square tile grid; each tile stores
-  its world-space bounds for culling.
 - Traces are drawn as instanced segments with a signed-distance fragment shader,
   which gives round caps and antialiasing without CPU expansion.
 - Flashes are instanced quads with the aperture shape evaluated in the shader;
   custom outlines fall back to a triangulated instance.
-- Regions are triangulated once, with holes, and cached per tile.
-- Negative layers are resolved with the stencil buffer, not by CPU subtraction.
+- Regions are triangulated once, with holes, and cached.
+- Clear-polarity primitives are skipped by the GPU scene and counted in
+  `Scene::skipped_clear`; layer polarity is preserved in the model and writers
+  rather than inverted in this pass.
 - Text (D-code labels, measurements) comes from a glyph atlas.
 
 ## Level of detail

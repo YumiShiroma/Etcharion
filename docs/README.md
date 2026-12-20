@@ -17,7 +17,7 @@
 | [diff.md](diff.md) | Comparing two revisions of a board |
 | [stackup.md](stackup.md) | Physical layer stack, materials and validation |
 | [libraries.md](libraries.md) | Reusable apertures, footprints, stencils and symbols |
-| [stencil.md](stencil.md) | Stencil frames: storage by reference, origin, panel and export |
+| [stencil.md](stencil.md) | The stencil document, frames, fiducials, openings and export |
 | [automation.md](automation.md) | JSON recipes that run the pipeline headlessly |
 | [shell.md](shell.md) | Modes, overlay panels, layout persistence and keys |
 | [windows.md](windows.md) | The Windows x64 build: cross-compilation, GPU backend, settings, installer |

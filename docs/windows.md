@@ -1,8 +1,8 @@
 # Windows
 
-Etcharion 0.0.1 is developed and tested on Linux. This page describes the
-Windows 10/11 x64 build: how it is cross-compiled, what it expects from the GPU,
-where it stores state, and what the word "tested" means for it.
+Etcharion development builds are developed and tested on Linux. This page
+describes the Windows 10/11 x64 build: how it is cross-compiled, what it expects
+from the GPU, where it stores state, and what the word "tested" means for it.
 
 The package contains `Etcharion.exe`, built from the same source as the Linux
 binary, `README.txt`, `LICENSE` and `THIRD-PARTY.md`, delivered as a single
@@ -129,8 +129,8 @@ out of reach: file system permissions are the security boundary.
 
 ## What "tested" means here
 
-The 0.0.1 Windows binary is **cross-compiled on Linux and smoke-tested under
-wine 11.22**, not on real Windows hardware. The checks that were run are:
+The Windows package is **cross-compiled on Linux and smoke-tested under wine
+11.22**, not on real Windows hardware. The checks that were run are:
 
 - `Etcharion.exe --help` and `Etcharion.exe version` under wine;
 - `Etcharion.exe info <fixture>` on `tests/legacy/simple/input/simple.ger`;
@@ -194,8 +194,8 @@ the version, the executable path, the working directory, the requested locale,
 the config file and theme, every adapter wgpu saw with its backend and driver,
 the adapter actually used, font installation, window creation and, on an early
 return or a panic, the full message with its source chain. The panic hook writes
-and flushes before the default hook, so the line survives `panic = "abort"` in
-release builds.
+and flushes before the default hook; the release profile uses `panic = "unwind"`,
+so the hook also runs on a worker or UI panic without losing the log line.
 
 If the file itself is missing, the process died before `main`: most often the
 Windows loader could not find a DLL. The packaged exe links the CRT statically
@@ -220,5 +220,5 @@ To report a Windows bug, redirect the output to a file and include it:
 `Etcharion.exe gpu-probe --list >> version.txt`. Send both files, the startup
 log, the failing board or Gerber, and the steps.
 The Windows-specific code lives in `packaging/windows/` and the cfg guards in
-`crates/ui/src/layout.rs` (settings folder) and `crates/app/src/print.rs`
+`crates/ui/src/layout/mod.rs` (settings folder) and `crates/app/src/print.rs`
 (CUPS).

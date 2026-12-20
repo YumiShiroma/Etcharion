@@ -127,9 +127,9 @@ ticked as well is not written twice.
 `New stencil aperture` is the Stencil command that builds an opening: it arms
 the collection, copper flashes on the top or bottom layer join by a click or a
 box, the right button confirms and `Esc` drops the tool and the set. The
-status line calls it `Stencil aperture`. `New aperture` is the other command:
-it always opens the `Stencil aperture` editor, in every mode, so a stored
-`new_aperture` key from an older layout still loads the editor it named.
+status line calls it `Stencil aperture`. `New aperture` is the standard aperture
+editor command: it opens `Aperture editor` from every mode. A stored
+`new_aperture` key from an older layout still loads the editor it names.
 
 ## Tests
 

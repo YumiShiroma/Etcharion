@@ -27,7 +27,10 @@ either fixed or deliberately accepted, and the acceptance is written down.
 
 1. Open the board and switch to **DFM**.
 2. Choose a **profile**. The card under the chips shows the limits that will be
-   used; multilayer boards resolve to tighter numbers than two-layer ones.
+   used; multilayer boards resolve to tighter numbers than two-layer ones. If
+   none exists yet, create one from a fabricator template — five example tables
+   are compiled in and `Examples…` copies them into the template store, while
+   `Choose…`/`Import…` loads another JSON — or start from an empty form.
 3. **Extract netlist** if the count shows `—`.
 4. **Run DFM**. The checklist fills with rule groups.
 5. **Read the groups, not the instances.** Each row is one rule with the number
@@ -81,6 +84,12 @@ finding that is far outside the process window.
 | `copper.spacing` | Error | Two pieces of copper on different nets are closer than the profile allows. | Move or reroute one of them; if the netlist is missing, extract it first. |
 | `copper.pour_spacing` | Error | A pour is closer to an object (or another pour) than allowed. | Increase the pour clearance and re-pour, or move the object. |
 | `copper.copper_to_edge` | Error | Copper is closer to the board outline than allowed. | Pull the copper in, or move the outline; a routed edge needs more room than a scored one. |
+| `copper.short` | Error | One connected copper group carries more than one imported net. | Remove the bridge or fix the net assignment; only imported names can prove a short. |
+| `copper.pth_clearance` | Error | Copper on an inner layer is too close to a plated hole. | Move the copper or pad, or enlarge the hole clearance. |
+| `copper.npth_clearance` | Error | Copper on any layer is too close to a non-plated hole. | Move the copper or the hole. |
+| `copper.scored_edge` | Error | Copper sits closer to the edge than allowed on a job marked by a `V-Cut` layer. | Pull the copper back from the score line. |
+| `copper.junctions` | Info | Junctions where extracted net numbers disagree; connect a netlist for short checking. | No action unless short checking matters. |
+| `copper.unattributed` | Info | Conductors that no name reaches, especially with an imported netlist. | Attach or complete the netlist. |
 
 ### Drill and via
 
@@ -91,7 +100,10 @@ finding that is far outside the process window.
 | `drill.no_pad` | Error | The drill has no copper pad at its centre on any layer. | Add the pad the hole was meant to sit in, or remove the stray drill. |
 | `drill.hole_to_hole` | Error | Two holes are closer than the web the shop can keep. | Move the holes apart. |
 | `via.aspect_ratio` | Error | Board thickness divided by drill diameter is too high. | Larger drill, thinner board, or a different via style. |
+| `via.diameter` | Error | A hole marked as a via is outside the profile's via-diameter range. | Change the via size. |
 | `via.microvia_drill` | Info | The hole is microvia-sized; it needs laser drilling. | No action, or confirm with the shop that laser vias are available. |
+| `via.microvia_aspect` | Error / Info | Derived microvia aspect exceeds the limit (error), or its span/stackup is missing (info). | Adjust the via or the stackup. |
+| `via.microvia_land` | Error / Info | Capture/target land and drill against the optional fabricator guideline. | Adjust the pad or drill to the guideline. |
 
 ### Solder mask, paste and silkscreen
 
@@ -101,6 +113,7 @@ finding that is far outside the process window.
 | `mask.web` | Warning | Two mask openings are so close that the mask web between them will not form. | Widen the gap or merge the openings. |
 | `mask.copper` | Warning | Copper sits too close to a mask opening; the mask may not cover it. | Move the copper or the opening. |
 | `paste.stencil_wall` | Warning | A paste opening is narrower than the stencil wall the shop can make. | Enlarge the opening, or use a thinner stencil. |
+| `paste.area_ratio` | Warning / Info | Opening area against its wall area at the stencil thickness is below the process ratio. | Enlarge the opening or use a thinner stencil. |
 | `silkscreen.min_width` | Warning | A silkscreen stroke is thinner than the printer resolves. | Thicken the line or delete it. |
 | `silkscreen.pad_clearance` | Warning | Silkscreen touches or nearly touches a pad; it will be printed on solder. | Move the text or trim the line. |
 
@@ -113,6 +126,24 @@ finding that is far outside the process window.
 | `assembly.reference` | Error | A component has no reference designator. | Give it one. |
 | `assembly.missing` | Warning | A component is in the netlist but not placed. | Place it or remove it from the schematic. |
 | `assembly.component_outside` | Warning | A component sits outside the board outline. | Move it inside. |
+| `stackup.dielectric` | Error / Info | The thinnest dielectric between adjacent copper rows is below the minimum (or thickness is missing). | Set or increase the dielectric thickness in the stackup. |
+| `netlist.conflict` | Warning | The IPC-D-356 netlist and the artwork name a pad differently; the artwork name stays. | Fix the netlist or the artwork net attribute. |
+
+### Panel handling
+
+Panel rules run on an array rather than on the artwork, through the same DFM
+report when the job carries a panel specification:
+
+| Rule | Severity | Meaning | Usual fix |
+|---|---|---|---|
+| `panel.edge_clearance` | Error | Material between an image and the panel edge is too thin. | Add a rail or widen the margin. |
+| `panel.rail_clearance` | Error | A rail is narrower than required, or rails are required and absent. | Widen or add the rail. |
+| `panel.board_to_board` | Error | Neighbouring images are closer than the router allows. | Increase the gap. |
+| `panel.tab_width` | Error | A bridging tab is narrower than the process minimum. | Add holes or widen the tab. |
+| `panel.fiducial_count` | Error | Too few fiducials for the assembly requirement. | Add fiducials to the rails. |
+| `panel.vscore` | Error | A V-score seam is narrower than the profile allows. | Move the seam or use routing. |
+| `panel.mouse_bite` | Error | A mouse-bite drill is outside the fabrication range. | Change the mouse-bite diameter. |
+| `panel.bad_board` | Info | Images deliberately marked bad. | None; the fabricator is told. |
 
 ## The order that works
 

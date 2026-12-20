@@ -19,7 +19,7 @@ a failing step must stop the run unless the caller asks otherwise.
 
 | Step | Fields | Does |
 |---|---|---|
-| `dfm` | `profile` | runs the rule engine against a JSON profile file, fails on any error finding |
+| `dfm` | `profile` | runs the rule engine against a profile id from the app store or a JSON profile file, fails on any error finding |
 | `pour` | `layer` | unions a copper layer into regions |
 | `panel` | `columns`, `rows` | arrays the board and keeps the panel |
 | `netlist` | — | extracts connectivity |

@@ -128,7 +128,7 @@ did not move by accident.
 
 The GUI. The interface is designed in Rust, so screenshots and widget behaviour
 have no golden file. UI acceptance is `egui_kittest` scenarios plus a screenshot
-review. The scenarios live with the widgets they drive (`ui/src/widgets.rs`,
-`ui/src/shortcuts.rs`) because the shell needs a wgpu device to exist. They click
-real buttons through AccessKit: mode chips, the CAM ribbon, the tool row and its
-disabled states. Screenshot regression is still manual.
+review. The scenarios live with the widgets they drive across `crates/ui/src`
+and `crates/app/src`; they click real buttons through AccessKit (mode chips, the
+ribbon and its disabled states, dialogs, Help layout and keys). Screenshot
+regression is still manual.

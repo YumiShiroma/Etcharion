@@ -77,9 +77,9 @@ with one region per compound, holes included. It is one undo step: the old
 objects are kept on the commit and the layer is emptied, so ten pours in a row
 leave ten regions, not ten layers of dead records.
 
-The shell exposes it as **Edit > Pour layer**, on the selection's layer or the
-first visible copper layer. `etcharion pour <board> --layer N -o out.gbr` runs
-the same path headlessly.
+The CAM and DFM ribbons expose `Pour layer`; it fills the active copper layer
+or the first visible copper layer when no target is chosen.
+`etcharion pour <board> --layer N -o out.gbr` runs the same path headlessly.
 
 Traces and arcs are stroked: the centreline and the width become the copper the
 stroke covers, with round caps and joins. The round cap is a polyline, so a

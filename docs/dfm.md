@@ -7,7 +7,7 @@ not edit geometry without being asked.
 ## Shape of the engine
 
 ```text
-profile (fabrication limits, from the rules database)
+profile (fabrication limits, from a fabricator table or hand edit)
    +
 stream  (which rules run, with per-rule enable / severity / limit overrides)
    +
@@ -16,7 +16,7 @@ board or panel (canonical model)
         v
 immutable findings: rule, severity, layer, measured value, limit, position
         |
-        +--> Error Explorer (UI)
+        +--> DFM and Reports windows
         +--> JSON report
         +--> Markdown report
         +--> CLI exit code for CI
@@ -78,7 +78,7 @@ an array is not a board: the same source may be panelized a dozen ways.
 An array with no rails is not asked to carry fiducials: there is nowhere to put
 one, and a finding for a mark nobody requested is noise.
 
-`copper.to_edge` uses bounding boxes, which is conservative: a rotated object
+`copper.copper_to_edge` uses bounding boxes, which is conservative: a rotated object
 whose box touches the edge is reported even if its copper does not.
 
 `copper.spacing` narrows pads and traces with an R-tree, then runs the exact
@@ -221,7 +221,7 @@ can be waived with a reason. One template value is a **minimum**; the maximum
 stays unset and is not checked until the user writes one. A stage-1 profile that
 copied 0.025 mm into both fields keeps that value on disk, but the rule
 recognises the template-sourced mirror, treats the maximum as unset, and so the
-old profile is not silently re-read as a range. `silkscreen.over_pad` indexes mask
+old profile is not silently re-read as a range. `silkscreen.pad_clearance` indexes mask
 openings by box, then uses outline distance or containment, so a stroke inside an
 opening is caught even when it never touches the outline.
 
@@ -229,7 +229,7 @@ opening is caught even when it never touches the outline.
 aspect limit allows, so the finding points at a hole that can be changed rather
 than at a ratio.
 
-`annular.ring` compares the pad radius with the drill radius. Pads and drills
+`drill.annular_ring` compares the pad radius with the drill radius. Pads and drills
 share a centre in every format this build reads, so the rule is a positional
 lookup. Polygons, outlines and macros have no single radius and are skipped
 rather than guessed at. The limit is chosen per copper layer: a top or bottom
@@ -790,7 +790,7 @@ with a different verdict.
 A clearance rule reports once per layer with a count and the worst measurement,
 because a board with four hundred near-miss pads has one problem rather than
 four hundred rows; a rule that points at one object keeps one row per object.
-`Finding::count` carries the number, and the Error Explorer shows it as `×N`.
+`Finding::count` carries the number, and the DFM checklist shows it as `×N`.
 
 Rule families: copper width and spacing, copper to edge, annular ring, drill and
 slot size, hole spacing, mask expansion and bridging, paste expansion and area
@@ -838,7 +838,7 @@ This is what makes the parity corpus possible.
 ## What the engine is not
 
 - Not a netlist-driven electrical rule check.
-- Not an auto-fixer. The Error Explorer offers repairs for single-object rules
+- Not an auto-fixer. The DFM window offers repairs for single-object rules
   and nothing else.
 - Not a substitute for the shop's own process qualification. A clean report means
   "no rule in this profile was violated", nothing more.

@@ -21,7 +21,7 @@ model                                          integer-nanometre board
         +--> netlist       connectivity extraction and IPC-D-356
         +--> diff          revision comparison
         |
-        +--> render        wgpu batches, tiles, LOD
+        +--> render        wgpu batches, LOD, glyph atlas
         +--> ui            egui shell
 ```
 
@@ -70,22 +70,26 @@ and `xtask` in the same commit.
 - **`model` depends on nothing.** It is reused by the CLI, by tests and by the
   frozen-corpus comparator. Any dependency here leaks into all of them.
 - **Parsers do not know about operations.** A Gerber reader that can launch a
-  boolean operation has stopped being a parser. `project` is the only crate that
-  knows every format, because it has to write and read archives.
+  boolean operation has stopped being a parser. `project` owns the `.etchio`
+  archive and the source records it bundles; format dispatch for a path lives
+  in `etcharion-app`, which implements the open hook the UI calls.
 - **`render` does not know about `ops`.** Drawing is a projection of the model,
   not a participant in editing. Overlays arrive as plain data from `ui`.
-- **`ui` never depends on a parser.** Loading goes through `project`, which
-  decides which adapter to call. That keeps the GUI honest when a new format
-  arrives and keeps parser changes out of UI review.
-- **`i18n` depends on nothing** so that every layer, including `model`'s future
-  error messages, may use it without a cycle.
+- **`ui` never depends on a parser.** Loading goes through the `OpenHook`
+  implemented by `etcharion-app`, which decides which adapter to call and hands
+  the UI a board, a name and its sources. That keeps the GUI honest when a new
+  format arrives and keeps parser changes out of UI review.
+- **`i18n` depends on nothing** so the UI, the application and the guide can
+  share one string catalogue without a cycle.
 
 ## Format adapters
 
 Each adapter converts into the canonical model and never leaks source-library
-types upward. Auto detection recognises an ODB++ `matrix/matrix` first, then an
-IPC-2581 root element, and otherwise falls back to Gerber/Excellon suffix rules.
-A mismatch between a forced type and the detected type is an error, not a guess.
+types upward. For a path the application loader recognises a `.etchio` project
+by extension, an ODB++ job from its `matrix/matrix` or archive, an IPC-2581
+root element and a DXF file by extension before falling back to Gerber/Excellon
+content and suffix rules. The Import type card only narrows what the dialog
+offers; the loader still detects the actual format from the file bytes.
 
 ## Standards and conformance
 

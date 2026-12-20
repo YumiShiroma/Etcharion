@@ -20,7 +20,7 @@ icons.zip
 - `manifest.json` sits at the root and is the only member the loader looks for
   by name.
 - One `icons/<key>.svg` per icon, keyed by the name the code uses: `fit`,
-  `run`, `run`, and the rest of the keys listed in Preferences.
+  `run`, and the rest of the keys listed in Preferences.
 - A `.zip` may use deflate or stored members; no other container is read.
 
 ### manifest.json
@@ -71,8 +71,8 @@ The pack is `icons.zip` beside the layout, in the platform config directory
 Windows, `%APPDATA%\etcharion\icons.zip`).
 It is read at startup.
 
-Preferences → Icons shows the pack's name and version, the number of icons it
-replaces, and the reason for any refused key. **Import** reads the path typed
+Preferences → Look → Icons shows the pack's name and version, the number of
+icons it replaces, and the reason for any refused key. **Import** reads the path typed
 there, validates every drawing, copies the archive beside the installed one and
 renames it into place, so the replacement is atomic. **Remove** deletes the
 archive.

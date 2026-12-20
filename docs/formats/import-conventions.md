@@ -139,7 +139,7 @@ unordered by a stable key. A picture of the same board must not depend on hash o
 |---|---|---|---|---|---|---|---|---|---|
 | Gerber | `%MO` | `%LN`, extension | flashes | apertures, macros | — (strokes) | — | — | clear polarity | `ParseStats` |
 | Excellon | `METRIC`/`INCH` | one drill layer | — | tools | — | native | — | — | `DrillStats` |
-| ODB++ | `UNITS=` | matrix | — | symbols | `T` + `fonts/` | native | native | surfaces | `FeatureStats` |
+| ODB++ | `UNITS=` (absent = inch) | matrix | components | symbols + `uds_` | `T` + `fonts/` | native | native | surfaces + arcs | `FeatureStats` |
 | IPC-2581 | `units` | `<Layer>` | components | `<LayerPad>` | — (strokes) | `<Hole>` | `<LayerPad>` | `<Contour>` + cutouts | `IpcStats` |
 | DXF | `$INSUNITS` | `8` | — | `CIRCLE`, `SOLID` | — | — | — | — | `DxfStats` |
 

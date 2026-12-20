@@ -23,15 +23,22 @@ Implemented in `crates/odbpp`.
   chooses a code page decoded by `encoding_rs` (Windows, DOS, ISO-8859, KOI8,
   GBK/GB18030, Shift_JIS, EUC, Big5), so component names, nets and `eda/data`
   never depend on a CP1251 guess.
-- `steps/<step>/layers/<name>/features`: `P` pads and `L` lines. Surfaces and
-  arcs are counted as skipped and left for the next slice.
+- `steps/<step>/layers/<name>/features`: `P` pads, `L` lines, `A` arcs, `T`
+  text and `S` surfaces (`OB`/`OS`/`OE` outer islands and `IB`/`IS`/`IE` holes);
+  `F`, `@` and `&` lines are metadata. Every feature carries its clear polarity.
 - `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:
   `CMP` placement, `PRP` properties and `TOP` pins. Pin net indices resolve
   through `steps/<step>/netlists/cadnet/netlist`; `$NONE$` and
   `unconnected-…` become `None` rather than fake net names.
-- Symbols: `r<d>`, `c<d>`, `rect<w>x<h>`, `oval<w>x<h>`, `p<d>x<n>x<angle>`.
-  Anything else, such as `donut_r…`, is counted as an unknown symbol and the
-  feature is dropped rather than guessed at.
+- Symbols: `r`/`c` (round), `s` (square), `rect` with optional `xr` corner
+  radius, `oval`, `e`/`el`, `h`, `donut_r`, `oct`, `th`, `tri`, `p`, and
+  job-defined `uds_<name>` symbols read from `symbols/<name>/features`.
+  Anything else is counted as an unknown symbol and the feature is dropped
+  rather than guessed at.
+- Text uses the job's `fonts/standard` when present, otherwise the model's
+  stroke font; its cap height comes from the font-name suffix in millimetres.
+- `attrlist` stackup metadata (dielectric, copper weight, thickness) is not
+  parsed; the physical stackup stays empty.
 
 ### Nets
 
@@ -85,15 +92,16 @@ Both imports were poured and compared:
 
 The 4 µm width difference is symbol rounding, not a parsing error.
 
-## Original scope notes
+## Scope notes
 
-- Job directories and ZIP or `.tgz` archives.
-- `matrix/matrix` for layer order and type; the matrix is authoritative, never
-  the file names.
-- `features` for pads, traces, surfaces and their attributes.
-- `netlists/cadnet/netlist` for nets and component connectivity.
-- Component files for placement, rotation, side and properties.
-- `attrlist` for stackup properties: thickness, material, copper weight.
+- Job directories and ZIP or `.tgz` archives; the matrix is authoritative for
+  layer order and type, never the directory names.
+- Every feature kind in `features` (`P`, `L`, `A`, `T`, `S`) is read, including
+  user symbols and the job's own stroke font.
+- `eda/data` carries per-object nets and `netlists/cadnet/netlist` carries
+  component pin nets; component files carry placement, rotation, side and
+  properties.
+- Component outlines and stackup `attrlist` rows are not yet imported.
 
 ## Write (implemented)
 
@@ -168,16 +176,19 @@ Round trip on sample's top copper: **3407 objects in, 3407 out**. The 1236
 flashes reopen as 1093 pads and 143 region contours, the 15 regions stay
 regions, and the 2156 traces stay traces. No object is dropped.
 
-## Write (spec notes)
+## Write notes
 
-- Directory, ZIP and `.tgz` output.
-- Matrix layers, features, drills, nets, components and stackup attrlists.
-- The same geometry subset the reader accepts, so a round trip is exact.
+- Output is a job directory: `matrix/matrix` plus `steps/pcb/layers/...` and the
+  component and netlist members. No ZIP or `.tgz` archive writer is included.
+- Matrix layers, features, drills, nets and components are written; stackup
+  `attrlist` rows are not.
+- The geometry subset the reader accepts is written back, so a round trip is
+  exact.
 
 ## Must round-trip
 
-Layer order and type, nets, component placement and pins, stackup rows, and
-drill layers.
+Layer order and type, nets, component placement and pins, drill layers and
+geometry.
 
 ## Symbols and features
 
@@ -187,10 +198,11 @@ optional `xr` corner radius, `oval`, `e`/`el` (ellipse, drawn as a stadium),
 the rim), `tri` and `p` (regular polygon). A symbol this build does not know
 leaves the pad out and is counted in `unknown` rather than guessed.
 
-Features read: `P` (pad), `L` (line), `A` (arc, sampled), `T` (text, drawn with
-the model's stroke font — the size comes from the font name, because the
-`fonts/` section is not loaded), and `S`/`OB`/`OS`/`OC`/`OE`/`SE` surfaces.
-`F`, `@` and `&` lines are counts, nets and attributes: metadata, not geometry.
+Features read: `P` (pad), `L` (line), `A` (arc), `T` (text, drawn with the
+job's `fonts/standard` when present and the model's stroke font otherwise; the
+cap height comes from the font-name suffix), and `S`/`OB`/`OS`/`OC`/`OE`/`SE`
+surfaces with inner `IB`/`IS`/`IE` boundaries. `F`, `@` and `&` lines are
+counts, nets and attributes: metadata, not geometry.
 
 ## The `xr` corner radius
 

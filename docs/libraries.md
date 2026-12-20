@@ -67,9 +67,9 @@ A `.zip` path writes the same document as `apertures.json` inside an archive;
 reading takes the first JSON member, so a library ZIP can be mailed as one file.
 
 The interface has a search field in the aperture and component panels; it
-matches names and tags. Aperture mode also has a **library manager**: every
-aperture with its own outline drawn beside the name and size, a delete that is
-one undo step, and import/export with the added/replaced report.
+matches names and tags. The **Aperture library** window lists every aperture
+with its own outline drawn beside the name and size, a delete that is one undo
+step, and import/export with the added/replaced report.
 
 ## Apertures out of a Gerber
 
@@ -88,11 +88,11 @@ but this is the same debt the first board load carries and it is recorded with i
 
 ## What is not built yet
 
-The editors beyond apertures and footprints: stencil recipes and symbols can be
-authored through the operations, but there is no dialog for them yet, and a part
-is still a list of pads rather than a footprint with pins, pads and a symbol
-reference. The manager lists and edits apertures only; a part or a stencil item
-is shown by its kind and not by a preview.
+Stencil recipes and symbols can be authored through the operations, but there is
+no standalone editor dialog for a recipe or a symbol yet, and a part is still a
+list of pads rather than a full footprint with pins, pads and a symbol
+reference. The library window lists and edits apertures with previews; other
+item kinds are shown by kind without a preview.
 
 ## Testing
 

@@ -144,7 +144,7 @@ Implemented in `crates/dfm/src/d356.rs`.
 | Limit | Value | Above it |
 |---|---:|---|
 | Empty input | 0 bytes | `Error::Empty` |
-| A file without a line naming `IPC-D-356` in its first 4 KiB | — | `Error::Header` |
+| A file without a line naming `IPC-D-356` in its first 4 KiB (first 64 lines) | — | `Error::Header` |
 | File size | 256 MiB | `Error::TooLarge`, names the size and the cap |
 | `317`/`327` records | 1 000 000 | `Error::TooMany`, names the count and the cap |
 
