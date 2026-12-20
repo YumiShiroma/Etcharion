@@ -1,135 +1,152 @@
-# Etcharion
+<div align="center">
 
-Open-source CAM/DFM workstation for PCB fabrication. Linux and Windows 10/11
-x64, Rust, native Vulkan (DX12 on Windows when Vulkan is absent).
+<img src="design/logo/etcharion-wordmark.svg" width="460" alt="Etcharion">
 
-Etcharion prepares printed circuit boards for production: Gerber, Excellon,
-ODB++, IPC-2581 and DXF import, layer and drill review, CAM editing,
-panelization, design-for-manufacturing checks, fabrication exports and revision
-comparison.
+Open-source CAM/DFM workstation for PCB fabrication
 
-This repository is a **from-scratch Rust port**. It starts at 0.0.1 and grows one
-stage at a time. The output is checked against a frozen corpus and the standards
-in `standards/`; see [`docs/legacy-parity.md`](docs/legacy-parity.md) and
-[`docs/conformance.md`](docs/conformance.md).
+Turn Gerber, drill and CAD files into checked, editable, production-ready boards — locally, in one native Rust application.
+
+![License: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2ea043?style=flat-square&labelColor=1f2328)
+![Rust](https://img.shields.io/badge/Rust-1.95%2B-dea584?style=flat-square&labelColor=1f2328)
+![Renderer](https://img.shields.io/badge/renderer-wgpu%20%2F%20Vulkan-2ea043?style=flat-square&labelColor=1f2328)
+
+<a href="#what-it-is">What it is</a> · <a href="#status">Status</a> · <a href="#features">Features</a> · <a href="#formats">Formats</a> · <a href="#build-and-run">Build and run</a> · <a href="#documentation">Documentation</a>
+
+<p><img src="design/readme/board-cam.png" width="100%" alt="Etcharion CAM workspace: layer stack, board canvas, inspector and status line"></p>
+
+</div>
+
+## What it is
+
+Etcharion is a desktop preparation tool for printed circuit boards. It reads the files a
+fabricator receives, shows the board on the GPU, lets you inspect and edit the artwork,
+checks it against fabrication limits, arrays it into a panel and exports the result.
+
+Everything happens in one local application. There is no service, account, database or
+network access: the program only opens the files you point it at. The model uses exact
+integer nanometres, and every edit and geometry operation is deterministic.
+
+- One project, many formats. Bring in Gerber, Excellon, ODB++, IPC-2581 and DXF sources,
+  work on them together, and save the result as an .etchio project archive.
+- A native desktop view. The board is drawn by a wgpu renderer on Vulkan (DX12 on
+  Windows when Vulkan is absent), with layers, drills, overlays, picking and hit-testing
+  on the same scene.
+- Fabrication checks with editable rules. DFM profiles are user data built from a
+  template or an empty form, with waivers and reports; each requirement in standards/
+  cites its source.
 
 ## Status
 
-Stages up to the current one are complete: the viewer, the canonical model,
-Gerber and Excellon writers, ODB++ and IPC-2581, DXF import, editing with undo
-including the two Trim modes, DFM against cited fabricator requirements, panelization,
-stackup, connectivity, libraries, recipes, the release package, the first-run
-guide and the About window, the file dialog's places and volume list, the Linux
-and Windows 10/11 x64 builds, conformance cases and the test machinery. What
-each stage accepted is in [`docs/roadmap.md`](docs/roadmap.md).
+Pre-1.0 development build. The core workflow — import, review, edit, DFM, panel,
+stencil and export — works end to end and is covered by the repository gate. Stages and
+measurements are recorded in [docs/roadmap.md](docs/roadmap.md) and
+[docs/metrics-log.md](docs/metrics-log.md). 0.1.0 has not been declared yet.
 
-What remains is tracked privately by the maintainer and is not part
-of this repository. `0.1.0` is not declared:
-it waits for an explicit decision from the maintainer.
+Windows packages are cross-built from Linux and are not code-signed yet, so SmartScreen
+may warn on first launch. On Linux the build expects a Vulkan 1.2 driver (Intel, AMD,
+NVIDIA or lavapipe).
 
-## Requirements
+## Features
 
-- Linux (X11 or Wayland) or Windows 10/11 x64
-- Rust 1.100.1 (pinned in `rust-toolchain.toml`; MSRV is 1.95)
-- A Vulkan 1.2 driver (Intel, AMD, NVIDIA, or lavapipe); on Windows a DX12
-  driver is the fallback when no Vulkan adapter is present
-- On Linux, the build needs a C linker, `pkg-config`, the X11/Wayland and
-  `libxkbcommon` development headers and a Vulkan loader. Debian and Ubuntu:
-  `sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev
-  libvulkan-dev mesa-vulkan-drivers`
+Import and inspect. Gerber RS-274X/X2/X3, Excellon drill and routed data, ODB++
+job directories, ZIP and .tgz archives, IPC-2581 XML, DXF mechanical drawings and
+.etchio projects. Layers, apertures, drills, components, nets, attributes and bounds
+are all available in the viewer and the CLI; info --nets and IPC-D-356A test-netlist
+comparison help follow connectivity.
+
+CAM editing with undo. Move, copy, rotate, mirror, delete, trim, measure, align layers,
+draw traces, place flashes, place quick parts, edit apertures and move datum origins.
+Edits are reversible and snapshot-based; saves go through a temporary file so a refused
+write leaves the previous project intact.
+
+DFM in the board. Build a profile from a fabricator template or an empty form, run
+copper, mask, paste, silkscreen, drill, annular-ring, board-edge and stackup rules, and
+waive individual findings. Net-aware checks distinguish real shorts and junctions from
+copper that only touches inside one net; reports open in the window, as Markdown/JSON and
+through the CLI.
+
+Panelization. Array a board into a panel with rails, V-cut scoring, routed tabs,
+mouse bites, fiducials and vent holes. A panel is a normal board, so the same
+viewer, DFM, export and diff tools apply to it.
+
+Stencils. Generate paste openings from the board with editable expansion and stencil
+thickness, keep reusable aperture recipes and stencil frames, and export the paste job
+from the Stencil mode.
+
+Stackup, film and release. Edit and validate the physical stackup, estimate film
+compensation, generate assembly drawings and build a fabrication package. A revision
+diff compares two .etchio projects or source inputs layer by layer, with component,
+pin, net and connectivity summaries.
+
+The interface is available in English and Russian.
+
+## Formats
+
+| Format | Read | Write |
+|---|---|---|
+| Gerber RS-274X/X2/X3 | Layers, apertures, attributes, regions and holes | Gerber and Excellon, with naming and precision options |
+| Excellon | Drill, tools, routed slots and mills | NC drill; separate or single-file output |
+| ODB++ | Job directory, ZIP and .tgz, including nets, components and pins | ODB++ job directory |
+| IPC-2581 | Layers, pads, user primitives, inline features, nets, components and pins | IPC-2581 XML with round-trip shapes |
+| DXF | Lines, arcs, circles, polylines, solids and units | R12 DXF in millimetres or mils |
+| .etchio project | v6 archives with edits and optional board sources | v6 archives with source members and edits |
+
+Limits and refusal rules for every reader are listed in
+[docs/formats/limits.md](docs/formats/limits.md).
 
 ## Build and run
 
+Requirements: Rust 1.100.1 (pinned in rust-toolchain.toml; MSRV 1.95) and, on
+Linux, a C linker, pkg-config, X11/Wayland and libxkbcommon headers plus a Vulkan
+loader. Debian/Ubuntu:
+
 ```bash
-cargo xtask check            # arch, style, standards, conformance cases and
-                             # matrix, links, i18n, fmt, clippy, tests
-cargo xtask conformance --local --allow-missing   # conformance cases against the app
-cargo xtask legacy           # frozen legacy corpus byte comparison
-cargo run --package etcharion-app                        # empty scene, open a file from the dialog
-cargo run --package etcharion-app -- view <path>         # a board straight away
-cargo run --package etcharion-app -- parts <path> --frames  # the part frame the viewer draws, as numbers
+sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev libvulkan-dev mesa-vulkan-drivers
 ```
 
-`cargo xtask check` is the one command to run before a commit. CI runs the same
-static checks in the `lint` job and the suite in `test`; standards,
-conformance and the frozen corpus have their own jobs.
-
-On Windows the package is cross-built from Linux with
-`packaging/windows/build.sh`; [docs/windows.md](docs/windows.md) covers the
-toolchain, the GPU backends and the installer. A downloaded setup carries the
-Mark of the Web: unblock it before running (file Properties → Unblock) or
-Windows SmartScreen may refuse to start the exe without a message.
-
-`ETCHARION_LANG=en|ru` selects the interface language and wins over everything
-else. Without it the interface follows the system locale (`LC_ALL`,
-`LC_MESSAGES`, `LANG`) and falls back to English for a language it is not
-translated into; a language chosen in the settings is stored in `layout.json`
-and survives restarts.
-
-## Troubleshooting
-
-If no window appears, read the startup log first:
-`$XDG_STATE_HOME/etcharion/startup.log` (usually
-`~/.local/state/etcharion/startup.log`) on Linux, `%LOCALAPPDATA%\etcharion\startup.log`
-on Windows. It names the step that failed, every GPU adapter the program saw
-and the full error. If the file itself is missing, the process died before
-`main`; on Windows that is almost always the loader, not the interface.
-
-## Layout
-
-```text
-crates/
-  model/     canonical integer-nanometre model, units, geometry
-  geom/      integer geometry: booleans, offsets, tessellation, arcs
-  gerber/    RS-274X/X2/X3 read and write
-  excellon/  drill and mill data
-  odbpp/     ODB++ job directories and archives
-  ipc2581/   IPC-2581 XML
-  ops/       editing commands, booleans, panelization, stencils
-  dfm/       rule engine, profiles, streams, reports
-  netlist/   connectivity extraction and IPC-D-356 comparison
-  diff/      revision comparison
-  dxf/       DXF drawings: outlines, drills and placements
-  project/   .etchio archive and format migrations
-  render/    wgpu renderer: batches, tiles, LOD, glyph atlas
-  ui/        egui interface
-  i18n/      Fluent resources and the `tr!` surface
-  app/       binary and command-line dispatch
-fuzz/        cargo-fuzz targets, outside the workspace
-xtask/       repository tasks: check, check-arch, check-style, i18n-check,
-             standards, conformance, legacy, bench
+```bash
+cargo xtask check                                    # architecture, style, standards,
+                                                     # conformance, links, i18n, fmt,
+                                                     # clippy and the test suite
+cargo run --package etcharion-app                    # empty workspace
+cargo run --package etcharion-app -- view <path>     # open a board or a source folder
 ```
+
+cargo xtask conformance --local --allow-missing runs the conformance cases against the
+built application, and cargo xtask legacy checks the frozen legacy corpus byte for byte.
+Windows packaging is described in [docs/windows.md](docs/windows.md); the cross-build
+script is packaging/windows/build.sh.
+
+If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.log
+(usually ~/.local/state/etcharion/startup.log) on Linux or
+%LOCALAPPDATA%\etcharion\startup.log on Windows.
 
 ## Documentation
 
+- [Documentation index](docs/README.md)
 - [Architecture and crate boundaries](docs/architecture.md)
 - [Geometry, units and determinism](docs/geometry.md)
-- [Renderer and GPU selection](docs/render.md)
-- [Roadmap](docs/roadmap.md). Remaining work and the current agreed plan are
-  kept privately by the maintainer.
-- [A practical DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))
-- [Fabricator capability form](docs/fabricator-template.md) — what to ask a
-  shop for, and how to turn the answers into a profile
-- [The Windows package](docs/windows.md)
-- [The icon pack](docs/icons.md)
-- [Conformance matrix](docs/conformance.md)
 - [Format notes and declared limits](docs/formats/limits.md)
+- [DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))
+- [Panelization](docs/panelization.md) and [stackup](docs/stackup.md)
+- [Stencil](docs/stencil.md), [netlist](docs/netlist.md) and [diff](docs/diff.md)
+- [Help guide](docs/help-guide.md) (Russian)
+- [Conformance matrix](docs/conformance.md)
 - [Security queue](docs/security-queue.md)
-- [Frozen parity corpus](docs/legacy-parity.md)
+- [Frozen legacy corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)
-- [Decisions](docs/adr/)
+- [Windows package](docs/windows.md)
+- [Decisions (ADRs)](docs/adr/)
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) and [`CONTRIBUTING.md`](CONTRIBUTING.md). The
-engineering rules are written in Russian with a short English summary at the
-top; the detailed first-run guide (`docs/help-guide.md`) is Russian-only.
-Every commit needs a `Signed-off-by` line (`git commit -s`).
+Read [AGENTS.md](AGENTS.md) and [CONTRIBUTING.md](CONTRIBUTING.md). Every commit needs
+a Signed-off-by line (git commit -s). Real customer fabrication data is never
+committed; use a synthetic fixture or point the tests at a local file through
+ETCHARION_FIXTURES.
 
-## Licensing
+## License
 
-GPL-3.0-or-later. See [`LICENSE`](LICENSE).
-
-The name and logo are covered by the trademark policy in
-[`TRADEMARK.md`](TRADEMARK.md): forks are welcome, but they must not use the
-Etcharion name or artwork.
+GPL-3.0-or-later. See [LICENSE](LICENSE). The Etcharion name and logo are covered by
+[TRADEMARK.md](TRADEMARK.md): forks are welcome, but they must not use the Etcharion
+name or artwork.
