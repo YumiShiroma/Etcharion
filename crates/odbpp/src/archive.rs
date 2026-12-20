@@ -72,6 +72,11 @@ const MAX_RATIO: u64 = 200;
 /// names has no features file.
 pub fn read(path: &Path) -> Result<Parsed, OdbError> {
     if path.is_dir() {
+        if find_matrix(path).is_none()
+            && let Some(archive) = wrapped_archive(path)
+        {
+            return read(&archive);
+        }
         return read_job(path);
     }
 
@@ -355,10 +360,25 @@ fn extract_tar_gz(file: std::fs::File, target: &Path) -> Result<(), OdbError> {
 #[must_use]
 pub fn is_job(path: &Path) -> bool {
     if path.is_dir() {
-        return find_matrix(path).is_some();
+        return find_matrix(path).is_some() || wrapped_archive(path).is_some();
     }
     let lower = path.to_string_lossy().to_ascii_lowercase();
     lower.ends_with(".zip") || lower.ends_with(".tgz")
+}
+
+/// One archive inside a folder that wraps it, as unpacked downloads do.
+fn wrapped_archive(dir: &Path) -> Option<PathBuf> {
+    let mut entries = std::fs::read_dir(dir).ok()?;
+    let entry = entries.next()?.ok()?;
+    if entries.next().is_some() {
+        return None;
+    }
+    let path = entry.path();
+    if !path.is_file() {
+        return None;
+    }
+    let lower = path.to_string_lossy().to_ascii_lowercase();
+    (lower.ends_with(".zip") || lower.ends_with(".tgz")).then_some(path)
 }
 
 pub(crate) fn find_matrix(root: &Path) -> Option<PathBuf> {
@@ -600,6 +620,23 @@ mod tar_tests {
             b"UNITS=MM\n$0 r1000.0\nP 1.0 1.0 0 P 0 0\nP 4.0 1.0 0 P 0 0\nL 1.0 1.0 4.0 1.0 0 P 0\n",
         ),
     ];
+
+    #[test]
+    fn a_folder_wrapping_one_archive_reads_as_the_job() {
+        let dir = tempfile::tempdir().unwrap();
+        let wrapper = dir.path().join("odb_inch");
+        std::fs::create_dir_all(&wrapper).unwrap();
+        let entries = JOB_TGZ
+            .iter()
+            .map(|(name, data)| (*name, *data, 0))
+            .collect::<Vec<_>>();
+        let archive = wrapper.join("job.zip");
+        std::fs::write(&archive, super::tests::zip_bytes(&entries)).unwrap();
+        assert!(is_job(&wrapper));
+        let parsed = read(&wrapper).expect("the wrapped archive reads");
+        assert_eq!(parsed.stats.pads, 2);
+        assert_eq!(parsed.stats.lines, 1);
+    }
 
     #[test]
     fn a_gzipped_tar_job_reads_by_magic_not_extension() {

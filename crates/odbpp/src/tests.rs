@@ -356,6 +356,41 @@ SE\n";
 }
 
 #[test]
+fn a_job_without_units_defaults_to_inches() {
+    // ODB++'s absent UNITS directive means imperial, not metric. Altium's
+    // inch export writes no UNITS lines at all: its coordinates are inches
+    // and its symbol numbers are mils.
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("matrix")).unwrap();
+    std::fs::write(
+        root.join("matrix/matrix"),
+        "STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n",
+    )
+    .unwrap();
+    let layer = root.join("steps/pcb/layers/f.cu");
+    std::fs::create_dir_all(&layer).unwrap();
+    std::fs::write(layer.join("features"), "$0 r1000.0\nP 1.0 2.0 0 P 0 0\n").unwrap();
+    let parsed = read_job(root).unwrap();
+    assert_eq!(parsed.stats.pads, 1);
+    assert_eq!(parsed.stats.unknown_symbols, 0);
+    let layer = &parsed.board.layers[0];
+    let object = &layer.objects[0];
+    // A 1000 mil pad is one inch across; its centre is at (1, 2) inches.
+    assert_eq!(
+        layer.apertures[&object.aperture].shape,
+        etcharion_model::ApertureShape::Circle {
+            diameter: Nm::new(25_400_000)
+        }
+    );
+    let points = layer.object_points(object);
+    assert_eq!(
+        points[0],
+        Point::new(Nm::new(25_400_000), Nm::new(50_800_000))
+    );
+}
+
+#[test]
 fn an_inch_surface_keeps_the_file_units() {
     // The pour reader had its own millimetre factor while every other
     // feature read `UNITS=`; an inch job came out 25.4 times too small.

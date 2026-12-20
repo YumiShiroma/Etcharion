@@ -6,12 +6,12 @@ Declared limits and what happens above them: [limits.md](limits.md).
 
 Implemented in `crates/odbpp`.
 
-- Job directories, ZIP archives and gzipped tar (`.tgz`) archives. An archive
-  is unpacked to a temporary directory, read, and removed. The format is chosen
-  by the magic bytes, not the extension: a ZIP named `.tgz` and a gzipped tar
-  named `.zip` both read as what they are. Archive members are checked against
-  path escape, symlinks, entry count and decompression bounds before anything
-  is kept.
+- Job directories, ZIP archives and gzipped tar (`.tgz`) archives, plus a
+  folder that wraps exactly one such archive. An archive is unpacked to a
+  temporary directory, read, and removed. The format is chosen by the magic
+  bytes, not the extension: a ZIP named `.tgz` and a gzipped tar named `.zip`
+  both read as what they are. Archive members are checked against path escape,
+  symlinks, entry count and decompression bounds before anything is kept.
 - `matrix/matrix` is authoritative for layer order, type and polarity. A layer
   directory is found by the matrix name lowercased, never by scanning.
 - `steps/<step>/profile` is read as the `Profile` layer (`Outline`, side None)
@@ -57,21 +57,21 @@ Component pins keep their own path through
 `steps/<step>/netlists/cadnet/netlist`; the two files agree on the names and
 each is read where it is authoritative.
 
-### The micrometre quirk
+### Units and symbols
 
-ODB++ declares that symbol dimensions use the file's units. KiCad writes them in
-micrometres while declaring millimetres, which turns a 1.7 mm pad into a 1700 mm
-one. Every fixture here follows that convention, so this reader treats symbol
-numbers as micrometres. A file from another exporter may disagree; the symptom
-would be pads three orders of magnitude too large, which is loud rather than
-subtle.
+A `UNITS=MM` or `UNITS=INCH` line sets the file's unit. When the directive is
+absent the file is imperial: ODB++ defaults to inches. Symbol numbers are
+thousandths of the file's unit (micrometres for `UNITS=MM`, mils for
+`UNITS=INCH` and for an absent directive), so `r255.9055` in an inch job is a
+6.5 mm round pad. Symbol values are rounded to whole micrometres after the
+conversion: the sub-micrometre digits are exporter arithmetic, not a dimension.
+Without the rounding a 0.5 mm pad written as `r499.999` became 499 999 nm and a
+0.15 mm annular ring measured 149 999 nm against a 150 000 nm limit.
 
-The micrometre is the symbol's resolution, so the fraction below it is rounded
-away. A millimetre value converted through mils arrives as `r499.999` for a
-0.5 mm pad; keeping 499 999 nm made a pad whose 0.15 mm annular ring measured
-149 999 nm against a 150 000 nm limit, one nanometre short, and every such via
-became a DFM error. Rounding to the whole micrometre gives the pad the file
-means and leaves the geometry no coarser than the format already is.
+An Altium Designer inch export writes inch coordinates, mil symbols and no
+`UNITS=` line anywhere in the job; reading it as millimetres made the whole
+board 25.4 times too small. Components without `UNITS=` use the same imperial
+default.
 
 ### Cross-check against Gerber
 

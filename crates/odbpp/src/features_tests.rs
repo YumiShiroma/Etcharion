@@ -117,9 +117,9 @@ fn an_arc_at_the_coordinate_limits_does_not_panic() {
 fn a_polygon_symbol_count_above_the_limit_is_unknown() {
     // A symbol is optional, so an absurd count makes it unknown rather
     // than a ring of four billion points when the pad is drawn.
-    assert!(crate::symbols::parse_symbol("p1000x1e30x0").is_none());
-    assert!(crate::symbols::parse_symbol("p1000x4294967295x0").is_none());
-    assert!(crate::symbols::parse_symbol("p1000x6x0").is_some());
+    assert!(crate::symbols::parse_symbol("p1000x1e30x0", crate::NM_PER_MM).is_none());
+    assert!(crate::symbols::parse_symbol("p1000x4294967295x0", crate::NM_PER_MM).is_none());
+    assert!(crate::symbols::parse_symbol("p1000x6x0", crate::NM_PER_MM).is_some());
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn a_symbol_with_a_negative_size_is_unknown() {
     // refused, so the pad is counted as unknown like any foreign family.
     for symbol in ["r-100", "rect-100x200", "e100x-200", "rect100x200xr-5"] {
         assert!(
-            crate::symbols::parse_symbol(symbol).is_none(),
+            crate::symbols::parse_symbol(symbol, crate::NM_PER_MM).is_none(),
             "{symbol} was accepted"
         );
     }

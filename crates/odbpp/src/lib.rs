@@ -42,6 +42,22 @@ pub use writer::write;
 const NM_PER_MM: i64 = 1_000_000;
 const NM_PER_INCH: i64 = 25_400_000;
 
+/// Nanometres per file unit when a file carries no `UNITS=` directive.
+///
+/// ODB++ defaults to imperial units when the directive is absent; Altium's
+/// inch export writes inch coordinates, mil symbols and no `UNITS=` line at
+/// all, so reading it as millimetres made the whole board 25.4 times too small.
+pub(crate) const DEFAULT_UNITS: i64 = NM_PER_INCH;
+
+/// Nanometres per file unit for one `UNITS=` directive value.
+pub(crate) fn unit_scale(units: &str) -> i64 {
+    if units.trim().to_ascii_uppercase().starts_with("INCH") {
+        NM_PER_INCH
+    } else {
+        NM_PER_MM
+    }
+}
+
 /// What the reader saw, including what it skipped.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct OdbStats {
@@ -531,12 +547,10 @@ fn utf16_guess(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
     }
 }
 
-fn mm_to_nm(value: &str) -> i64 {
-    Nm::from_mm(value.parse::<f64>().unwrap_or(0.0)).get()
-}
-
-fn point(x: &str, y: &str) -> Point {
-    Point::new(Nm::new(mm_to_nm(x)), Nm::new(mm_to_nm(y)))
+/// One `components`/`TOP` point in the units the file declared.
+fn unit_point(x: &str, y: &str, scale: i64) -> Point {
+    let nm = |value: &str| Nm::new((value.parse::<f64>().unwrap_or(0.0) * scale as f64) as i64);
+    Point::new(nm(x), nm(y))
 }
 
 /// A box in nanometres, `min_x, min_y, max_x, max_y`.
@@ -747,9 +761,14 @@ fn parse_components(
 ) -> Vec<Component> {
     let mut result = Vec::new();
     let mut current: Option<Component> = None;
+    let mut scale = DEFAULT_UNITS;
 
     for line in text.lines() {
         let line = line.trim();
+        if let Some(units) = line.strip_prefix("UNITS=") {
+            scale = unit_scale(units);
+            continue;
+        }
         if let Some(rest) = line.strip_prefix("CMP ") {
             if let Some(component) = current.take() {
                 result.push(component);
@@ -769,7 +788,7 @@ fn parse_components(
                 "",
                 fields[6],
                 side,
-                point(fields[1], fields[2]),
+                unit_point(fields[1], fields[2], scale),
                 Deg::new(fields[3].parse().unwrap_or(0.0)),
             ));
         } else if let Some(rest) = line.strip_prefix("PRP ") {
@@ -790,7 +809,7 @@ fn parse_components(
             if fields.len() < 8 {
                 continue;
             }
-            let mut pin = ComponentPin::new(fields[7], point(fields[1], fields[2]));
+            let mut pin = ComponentPin::new(fields[7], unit_point(fields[1], fields[2], scale));
             pin.rotation = Deg::new(fields[3].parse().unwrap_or(0.0));
             let index = fields[5].parse::<usize>().unwrap_or(0);
             pin.net = nets.get(&index).and_then(|name| {
@@ -931,5 +950,17 @@ TOP 1 11.0 -20.0 90.0 N 2 0 2\n";
         assert_eq!(component.pins.len(), 2);
         assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
         assert_eq!(component.pins[1].net, None);
+    }
+
+    #[test]
+    fn a_component_without_units_defaults_to_inches() {
+        let text = "CMP 0 1.0 2.0 90.0 N R1 R0402 ;0=1\nTOP 0 1.0 2.0 90.0 N 1 0 1\n";
+        let components = parse_components(text, LayerSide::Top, &BTreeMap::new());
+        assert_eq!(components.len(), 1);
+        let component = &components[0];
+        // 1 inch = 25.4 mm and 2 inches = 50.8 mm.
+        assert_eq!(component.position.x.get(), 25_400_000);
+        assert_eq!(component.position.y.get(), 50_800_000);
+        assert_eq!(component.pins[0].position, component.position);
     }
 }

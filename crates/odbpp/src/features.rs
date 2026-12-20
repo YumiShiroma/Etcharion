@@ -11,7 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use etcharion_model::{Aperture, ApertureShape, Layer, Nm, ObjectKind, Point};
 
-use crate::{NM_PER_INCH, NM_PER_MM};
+use crate::{DEFAULT_UNITS, unit_scale};
 
 #[derive(Default)]
 pub(crate) struct FeatureStats {
@@ -64,7 +64,7 @@ pub(crate) fn read_features(
     // copies and text strokes the reader derives itself.
     let reserved = reserved_symbol_codes(text);
     let mut next_synthetic = next_synthetic_code(&reserved);
-    let mut scale = NM_PER_MM;
+    let mut scale = DEFAULT_UNITS;
     let mut surface = Surface::default();
 
     for line in text.lines() {
@@ -73,15 +73,11 @@ pub(crate) fn read_features(
             continue;
         }
         if let Some(units) = line.strip_prefix("UNITS=") {
-            scale = if units.starts_with("INCH") {
-                NM_PER_INCH
-            } else {
-                NM_PER_MM
-            };
+            scale = unit_scale(units);
             continue;
         }
         if line.starts_with('$') {
-            define_symbol(line, user_symbols, &mut symbols);
+            define_symbol(line, user_symbols, &mut symbols, scale);
             continue;
         }
         // `F` is a count, `@` a net definition, `&` an attribute: metadata,
@@ -187,6 +183,7 @@ fn define_symbol(
     line: &str,
     user_symbols: &BTreeMap<String, ApertureShape>,
     symbols: &mut BTreeMap<u32, Option<ApertureShape>>,
+    scale: i64,
 ) {
     let Some(symbol) = line.strip_prefix('$') else {
         return;
@@ -196,7 +193,7 @@ fn define_symbol(
     let rest = parts.next();
     // A symbol the job defines itself lives in `symbols/<name>/features`; the
     // record names it `uds_<name>`.
-    let shape = rest.and_then(|text| user_symbol(text, user_symbols));
+    let shape = rest.and_then(|text| user_symbol(text, user_symbols, scale));
     if shape.is_none()
         && std::env::var_os("ETCHARION_DEBUG_ODB").is_some()
         && let Some(text) = rest
@@ -899,10 +896,14 @@ fn rotate_points(points: &[Point], degrees: f64) -> Vec<Point> {
         .collect()
 }
 
-fn user_symbol(text: &str, user: &BTreeMap<String, ApertureShape>) -> Option<ApertureShape> {
+fn user_symbol(
+    text: &str,
+    user: &BTreeMap<String, ApertureShape>,
+    scale: i64,
+) -> Option<ApertureShape> {
     match text.starts_with("uds_") {
         true => user.get(text).cloned(),
-        false => crate::symbols::parse_symbol(text),
+        false => crate::symbols::parse_symbol(text, scale),
     }
 }
 
