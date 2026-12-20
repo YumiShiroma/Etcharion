@@ -33,14 +33,14 @@ the reader does not need it.
 Two record types are read:
 
 | Type | Meaning |
-|---|---|
+| --- | --- |
 | `317` | plated through hole |
 | `327` | SMD pad |
 
 The columns are fixed and counted from zero in the reader:
 
 | Columns | Field |
-|---|---|
+| --- | --- |
 | 0–2 | record type, `317` or `327` |
 | 3–16 | net name, 14 characters |
 | 20–25 | reference designator |

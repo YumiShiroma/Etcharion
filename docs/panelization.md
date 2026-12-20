@@ -15,7 +15,7 @@ was created.
 It carries:
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | array | columns, rows, gap between instances |
 | instances | rotation and bad-board marks |
 | rails | sides (`rail_mm`), routed channel (`rail_gap_mm`), inner rails and width |

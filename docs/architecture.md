@@ -40,7 +40,7 @@ Read `a <- b` as "b depends on a". The graph is enforced by
 is not in the table below.
 
 | Crate | May depend on |
-|---|---|
+| --- | --- |
 | `etcharion-model` | — |
 | `etcharion-geom` | model |
 | `etcharion-gerber` | model, geom |

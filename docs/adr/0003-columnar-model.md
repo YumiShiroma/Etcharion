@@ -18,7 +18,7 @@ Parsing was never the bottleneck. Object construction was.
 ## Options
 
 | Option | Load | Memory | Complexity |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `Vec<GraphicObject>` per layer | 7–8 s per million | ~600 MiB | lowest |
 | Columnar per layer with an object view | 4.2 s per million | ~224 MiB | medium |
 | Arena / index handles | fastest | low | highest; every call site changes |

@@ -36,7 +36,7 @@ contact at all and the sweep alone would have missed it.
 Release build, `etcharion netlist`:
 
 | Fixture | Nets | Objects connected | Wall time |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | board-C Universal | 66 | 775 | 24 ms |
 | board-A | 310 | 4,648 | 343 ms |
 | board-D AGX Thor | 1,904 | 56,566 | 8,385 ms |

@@ -19,7 +19,7 @@ that makes it cheap to follow.
 ## Shared code
 
 | What | Where |
-|---|---|
+| --- | --- |
 | A number with a unit: `30mil`, `1.5mm`, `-0.00001` + `mm` | `etcharion_model::import::{split, unit, millimetres}` |
 | A placement: origin, turn, flip; point and angle | `etcharion_model::import::Placement` |
 | A stroke font for text a format does not draw itself | `etcharion_model::stroke_font` |
@@ -136,7 +136,7 @@ unordered by a stable key. A picture of the same board must not depend on hash o
 ## Status
 
 | Reader | Units | Layers | Placement | Pads | Text | Drill | Mask/paste | Pours | Report |
-|---|---|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Gerber | `%MO` | `%LN`, extension | flashes | apertures, macros | — (strokes) | — | — | clear polarity | `ParseStats` |
 | Excellon | `METRIC`/`INCH` | one drill layer | — | tools | — | native | — | — | `DrillStats` |
 | ODB++ | `UNITS=` (absent = inch) | matrix | components | symbols + `uds_` | `T` + `fonts/` | native | native | surfaces + arcs | `FeatureStats` |

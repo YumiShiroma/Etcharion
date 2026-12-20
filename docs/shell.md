@@ -316,7 +316,7 @@ the final window.
 ## Keys
 
 | Key | Action |
-|---|---|
+| --- | --- |
 | `V` | Select tool |
 | `P` | Pan tool |
 | `H` | move the cursor to the middle of the board |

@@ -3,7 +3,7 @@
 `etcharion release <board> -o <dir|file.zip>` writes everything a fabrication
 house needs from one board, plus a manifest that says where each file came from.
 
-```
+```text
 release <board> -o out/             # a directory
 release <board> -o out/board.zip    # the same files in an archive
 ```
@@ -11,7 +11,7 @@ release <board> -o out/board.zip    # the same files in an archive
 ## Contents
 
 | File | What it is |
-|---|---|
+| --- | --- |
 | `<layer>.gbr` | one Gerber per layer |
 | `<layer>.drl` | Excellon for drill layers |
 | `dfm.json` / `dfm.md` | the design-rule report in both formats |

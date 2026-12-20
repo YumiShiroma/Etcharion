@@ -1,3 +1,4 @@
+<!-- markdownlint-disable-next-line MD041 -->
 ## What and why
 
 <!-- What changes, and what problem it solves. Link the roadmap stage. -->

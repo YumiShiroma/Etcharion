@@ -30,7 +30,7 @@ a licence is a risk this project cannot take.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Keep the Python oracle as the only reference | Exact but wrong: it freezes a draft's guesses, and it needs Python in CI |
 | Find a certified reference implementation | Does not exist: no vendor certifies a DFM engine against IPC |
 | Buy the IPC standards and embed them | The project cannot buy them; the text still could not be redistributed |
@@ -66,7 +66,7 @@ and carry their source class.
 Three source classes are visible everywhere, including the generated matrix:
 
 | Class | Meaning | Claim allowed |
-|---|---|---|
+| --- | --- | --- |
 | `public` | free specification, citable | "per the Gerber specification, revision …" |
 | `fabricator` | public capability page of a shop | "profile JLCPCB, fetched …" |
 | `own` | this project's interpretation | "this project's rule, unverified" |

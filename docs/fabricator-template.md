@@ -38,13 +38,13 @@ rules are in [the DFM guide](dfm.md#template-format).
 ## 1. Copper features, mm
 
 | Parameter | Foil 18 µm | Foil 35 µm | Foil 70 µm | Foil 105 µm |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Minimum conductor width | | | | |
 | Minimum conductor spacing | | | | |
 | Minimum spiral conductor width (coils, heaters) | | | | |
 | Minimum spiral conductor spacing | | | | |
 | Clearance between a polygon and other copper | | | | |
-| Hatched polygon: minimum line / minimum gap | | / | / | / | / |
+| Hatched polygon: minimum line / minimum gap | / | / | / | / |
 | Copper to routed contour, outer layers | | | | |
 | Copper to routed contour, inner layers | | | | |
 | Copper to board edge when scored, outer | | | | |
@@ -57,7 +57,7 @@ rules are in [the DFM guide](dfm.md#template-format).
 ## 2. Holes and vias, mm
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | Smallest plated hole (drill) | |
 | Largest plated hole | |
 | Via diameter range (min–max) | |
@@ -75,7 +75,7 @@ rules are in [the DFM guide](dfm.md#template-format).
 ## 3. Solder mask, mm
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | Mask expansion beyond copper (min / max) | / |
 | Minimum mask web between two openings (green/blue/red) | |
 | Minimum mask web (black/white/film) | |
@@ -85,7 +85,7 @@ rules are in [the DFM guide](dfm.md#template-format).
 ## 4. Silkscreen, mm
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | Minimum line width | |
 | Minimum text height | |
 | Minimum silk-to-mask-opening clearance | |
@@ -93,7 +93,7 @@ rules are in [the DFM guide](dfm.md#template-format).
 ## 5. Paste and stencil (if they stencil)
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | Stencil area ratio limit | |
 | Stencil aspect ratio limit | |
 | Stencil thickness range | |
@@ -102,7 +102,7 @@ rules are in [the DFM guide](dfm.md#template-format).
 ## 6. Board and panel
 
 | Parameter | Value |
-|---|---|
+| --- | --- |
 | Board type (rigid / flex / rigid-flex / HDI) | |
 | Minimum board size | |
 | Maximum board size | |

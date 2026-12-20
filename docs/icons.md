@@ -8,7 +8,7 @@ toolbar.
 
 ## The archive
 
-```
+```text
 icons.zip
 ├── manifest.json
 └── icons/
@@ -34,7 +34,7 @@ icons.zip
 ```
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | `name` | The pack's name, shown in Preferences. Must not be empty. |
 | `version` | The pack format version. This build reads `1` and refuses any other. |
 | `keys` | The icon keys the pack carries. |

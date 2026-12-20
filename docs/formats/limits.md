@@ -8,7 +8,7 @@ lenient about that field and names what it skips.
 Two limits are shared by every format:
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Document size for a JSON file | 1 MiB | `JsonError::TooLarge` |
 | Nesting depth for a JSON file | 64 | `JsonError::TooDeep` |
 
@@ -21,7 +21,7 @@ waivers, settings written by hand, and the project manifest.
 ## Project archive
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Member shorter than its declared size | declared bytes | `ProjectError::Archive`, names both counts |
 
 `crates/project/src/guard.rs` reads at most the declared size plus one byte and
@@ -33,7 +33,7 @@ its central-directory size: a truncated zip is an error, not a short file.
 Implemented in `crates/gerber`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Empty input | 0 bytes | `GerberError::Empty` |
 | Polygon aperture vertices (`P`) | 4 096 | `GerberError::Limit`, `what = "polygon vertices"` |
 | Macro polygon vertices | 4 096 | `GerberError::Limit`, `what = "macro polygon vertices"` |
@@ -84,7 +84,7 @@ budget bounds.
 Implemented in `crates/excellon`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Empty input | 0 bytes | `ExcellonError::Empty` |
 | Coordinate before any unit line | — | `ExcellonError::NoUnits` |
 | `;FILE_FORMAT=` digits per side | 9 | `ExcellonError::Format` |
@@ -103,7 +103,7 @@ few objects.
 Implemented in `crates/odbpp`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Archive entries | 4 096 | `OdbError::Archive`, names the count |
 | Uncompressed bytes per entry | 256 MiB | `OdbError::Archive`, names the entry and size |
 | Uncompressed bytes in total | 1 GiB | `OdbError::Archive` |
@@ -142,7 +142,7 @@ planted in a job cannot turn a layer lookup into a read elsewhere.
 Implemented in `crates/dfm/src/d356.rs`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Empty input | 0 bytes | `Error::Empty` |
 | A file without a line naming `IPC-D-356` in its first 4 KiB (first 64 lines) | — | `Error::Header` |
 | File size | 256 MiB | `Error::TooLarge`, names the size and the cap |
@@ -160,7 +160,7 @@ so a long line costs linear work and cannot overflow the stack.
 Implemented in `crates/dxf`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | File size before reading | 64 MiB | `DxfError::TooLarge`, names the size and the cap |
 | Top-level entities processed | 1 000 000 | `DxfError::TooManyEntities` |
 | Stored vertices across entities | 4 000 000 | `DxfError::TooManyPoints` |
@@ -181,7 +181,7 @@ counted in `DxfStats::skipped`, never saturated.
 Implemented in `crates/ipc2581`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Malformed XML | — | `IpcError::Xml` |
 | Declared count limit | none | — |
 
@@ -197,7 +197,7 @@ refusal the reader makes today.
 Implemented in `crates/project`.
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | Archive entries | 4 096 | `ProjectError::Archive`, names the count |
 | Uncompressed bytes per entry | 256 MiB | `ProjectError::Archive`, names the entry and size |
 | Uncompressed bytes in total | 1 GiB | `ProjectError::Archive` |

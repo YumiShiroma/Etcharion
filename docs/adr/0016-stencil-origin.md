@@ -28,7 +28,7 @@ and is only considered at 0.1.0.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Reuse `space` for the stencil job | No archive change, but the stencil datum and the project datum stay one number; setting either moves the other |
 | Let `stencil` follow `space` when unset | Consistent with the other optional origins, but setting `space` then moves the stencil job, and "unset" cannot be told from "set to `space`" |
 | Add `stencil` as an independent optional pair in `board.origins` | One more optional field; old readers ignore it, old archives read it as absent, and only the stencil paths read it |

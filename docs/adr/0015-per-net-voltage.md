@@ -24,7 +24,7 @@ an existing key.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Keep the board-wide voltage only | No archive change, but the over-report stays and the fact the user stated has nowhere to live |
 | Store the voltage on each copper object | Duplicates one number across thousands of objects, and the same net can disagree with itself |
 | Store a map of net name to volts in `board` | One optional object, keyed by the name the artwork already carries; old readers ignore it and old archives read as empty |

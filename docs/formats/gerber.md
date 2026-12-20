@@ -58,7 +58,7 @@ not.
 - RS-274D, Fire 9XXX and other legacy dialects are out of scope.
 - A macro that cannot be evaluated is an error, not a silent rectangle.
 
-## Write
+## Write details
 
 `gerber_text` reproduces the reference writer line for line: leading zero
 suppression with `FSLAX46Y46`, six-decimal aperture fields, `G01` before the
@@ -69,7 +69,7 @@ through `LPC`/`LPD`, and X2 file attributes emitted verbatim before the header.
 Measured against the committed golden files on the fixtures:
 
 | Fixture | Gerber files | Byte-identical |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Arduino Mega (standard apertures) | 18 | **18 / 18** |
 | board-D AGX Thor (rounded pads) | 35 | 27 / 35 |
 
@@ -138,7 +138,7 @@ The distinction is what makes a report comparable. On the sample export set the
 four counters agree, file for file, with a fabrication tool's own report:
 
 | file | flash | draw | arc | region |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | GTL | 1 239 | 2 156 | 0 | 111 |
 | GBL | 1 158 | 2 512 | 0 | 85 |
 | GTO | 0 | 4 984 | 112 | 15 |
@@ -159,7 +159,7 @@ The dialog and the CLI choose what the writer emits. The defaults are the bytes
 the golden fixtures pin; every other value is a separate path.
 
 | option | default | values | what changes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | units | `mm` | `mm` / `mil` | `%MOMM` or `%MOIN`. A mil package is an inch file: the coordinates and the aperture sizes are inches, because `%ADD` carries the file's unit. `%ADD10C,0.039370*%` is a 1 mm tool in a mil file. |
 | precision | `4:6` | `4:4` / `4:5` / `4:6` | Four integer digits and four, five or six fractional ones (`%FSLAX44Y44` …). Coordinates are rounded to 0.1 µm, 0.01 µm or 1 nm; in inches the last digit is 1e-4, 1e-5 or 1e-6 in. Aperture sizes stay decimal millimetres (inches in a mil file). |
 | names | as the layer | as the layer / Protel / KiCad | `as the layer` writes `<layer>.gbr`; `Protel` writes the canonical extension of the kind and side (`.gtl`, `.gbl`, `.gtp`, `.gm1`, …); `KiCad` writes `<stem>-F_Cu.gbr`, `-B_Paste`, `-Edge_Cuts`, `-In1_Cu`, `-PTH.drl`, … |

@@ -21,7 +21,7 @@ open in the oracle.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Serialise `Board` to JSON | The model has private point pools and no serde; deriving it would tie the format to internal storage |
 | Bump to v7 and break the oracle | Loses the interop check that has caught several divergences |
 | Add an optional `board/` copy of the layers to v6 | +one member per layer, oracle ignores unknown members |

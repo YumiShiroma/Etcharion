@@ -18,7 +18,7 @@ that context is deleted, not quoted.
 ## Budgets
 
 | Check | Budget | Measured by | Current |
-|---|---:|---|---:|
+| --- | ---: | --- | ---: |
 | Frame, 1280×720, fabricated view | 16.7 ms median | `bench --size 1280x720` | 3.2 ms (2026-11-15) |
 | Load, 29 Gerber files, OpenAir-Max | 2 s | `info` (release) | 56 ms (2026-10-29) |
 | DFM, OpenAir-Max, 29 files, net-aware | 1 s | `dfm` (release) | 639 ms (2026-10-29) |
@@ -43,7 +43,7 @@ learned to append coordinates instead of formatting each into a `String`, and th
 DFM hole rule had just learned to ask an rstar tree instead of every other hole.
 
 | Bench | Median | Previous | Change | Budget |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | `dfm/run/4k-pads` | 77.1 ms | 84.3 ms (2026-10-29) | −8.5 % | 200 ms |
 | `gerber/parse/20k-flashes` | 5.05 ms | 4.91 ms | +2.9 %, inside the budget | 10 ms |
 | `gerber/write/20k-flashes` | 4.50 ms | 7.43 ms | −39.4 % | — |
@@ -66,7 +66,7 @@ Command: `etcharion bench <board> --gpu <adapter> --frames 300 --size 1280x720`,
 release build. Median of 300 frames, 120 for the ODB++ job.
 
 | Board | Objects | Instances | Intel HD 520 | NVIDIA 940M |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | board-A | 3 304 | 2 220 | 2.559 ms | 1.896 ms |
 | Gerber_board-C-Universal | 4 592 | 5 875 | 1.661 ms | 1.292 ms |
 | tets-odb (ODB++) | 12 462 | 5 028 | 3.114 ms | 2.191 ms |
@@ -82,7 +82,7 @@ order, because there the PRIME copy to the laptop panel dominated.
 for: 993 714 objects, 199 414 drawn instances.
 
 | Adapter | 320×180 | 640×360 | 1280×720 | 1920×1080 |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | Intel HD 520 | — | — | 71.082 ms | — |
 | NVIDIA 940M | 25.146 ms | 25.247 ms | 26.266 ms | 28.591 ms |
 
@@ -91,7 +91,7 @@ Command: `etcharion bench <board> --gpu <adapter> --frames 60 --size WxH`.
 Since 0.0.417 the report splits the frame into CPU recording and the wait for the
 GPU, and prints the scene's geometry:
 
-```
+```text
 jetson-agx-thor-baseboard, 1280x720, NVIDIA 940M
 segments: 1038235, shapes: 42926, triangles: 4492611
 median frame: 26.141 ms
@@ -103,7 +103,6 @@ record: 0.267 ms, wait: 70.830 ms
 ```
 
 Recording the frame costs a third of a millisecond; the GPU holds the frame.
-
 
 Two things followed from that measurement, and both have since changed.
 
@@ -127,7 +126,7 @@ every hole's 32-point boundary against every point of the ring, and recomputed
 the ring's box once per hole; a full-board pour meets a thousand drills.
 
 | Phase | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Parse, 27 Gerbers and a drill, 993 714 objects | 4.7 s | 4.0 s (four threads) |
 | Scene build | 76.3 s | 41.0 s |
 | — of it, cutting region holes | 75.3 s | 0.37 s |
@@ -147,7 +146,7 @@ shaded twice. A four-vertex triangle strip draws the same two triangles with a
 third less vertex work. Measured on the heavy board at 1280×720, 30 frames:
 
 | Adapter | Six-vertex list | Four-vertex strip | |
-|---|---:|---:|---|
+| --- | ---: | ---: | --- |
 | NVIDIA 940M | 26.16 ms | 21.87 ms | −16% |
 | Intel HD 520 | 70.10 ms | 70.00 ms | — |
 | openair-max, 940M | 3.173 ms | 2.971 ms | −6% |
@@ -169,7 +168,7 @@ inside the budget.
 ## Development machine
 
 | Field | Value |
-|---|---|
+| --- | --- |
 | CPU | Intel Core i5-6200U, 4 threads, 2.30–2.80 GHz |
 | Integrated GPU | Intel HD Graphics 520 (SKL GT2), Mesa 26.2.4 |
 | Discrete GPU | NVIDIA GeForce 940M, driver 580.178.04 |
@@ -195,7 +194,7 @@ cargo xtask bench
 ```
 
 | Benchmark | Median | Throughput |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `gerber/parse/20k-flashes` | 4.92 ms | 109.6 MiB/s |
 | `gerber/write/20k-flashes` | 7.42 ms | 72.6 MiB/s |
 | `gerber-corpus/parse/29 files` (OpenAir-Max) | 41.1 ms | 67.4 MiB/s |
@@ -210,7 +209,7 @@ are inside the budgets above, measured with `target/release/etcharion-app`.
 Allocation, `dhat` in testing mode, 2 000 objects:
 
 | Parser | Blocks | Bytes |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Gerber, 2 000 flashes | 43 | 361 833 |
 | Excellon, 2 000 hits | 33 | 360 833 |
 
@@ -221,7 +220,7 @@ budget.
 ## 0.0.1 — GPU selection spike
 
 | Check | Result | Date |
-|---|---|---|
+| --- | --- | --- |
 | Adapters enumerated (Vulkan) | 2: Intel HD 520 integrated, NVIDIA 940M discrete | 2026-10-28 |
 | Discrete adapter requested | `#1 NVIDIA GeForce 940M [Vulkan, discrete, driver 580.178.04]` | 2026-10-28 |
 | Presentation on discrete | 300 frames, 1280x720, median **3.213 ms** (311 fps) | 2026-10-28 |
@@ -252,7 +251,7 @@ board-D AGX Thor baseboard: 27 Gerber layers plus one Excellon drill file.
 `etcharion view`, 1600x900, vertical sync on.
 
 | Device | FPS |
-|---|---:|
+| --- | ---: |
 | NVIDIA 940M | 60.0 (display-paced) |
 | Intel HD 520 | 60.0 (display-paced) |
 
@@ -266,7 +265,7 @@ proves the frame budget is met; it does not show the headroom.
 on, so the number is independent of the compositor and of vertical sync.
 
 | Scene | Device | Resolution | Instances drawn | Median frame | FPS |
-|---|---|---|---:|---:|---:|
+| --- | --- | --- | ---: | ---: | ---: |
 | Fabrication layers | NVIDIA 940M | 1920x1080 | 193,070 | 4.571 ms | **218.8** |
 | Fabrication layers | Intel HD 520 | 1920x1080 | 193,070 | 15.040 ms | 66.5 |
 | All 28 layers | NVIDIA 940M | 1920x1080 | 1,364,764 | 17.051 ms | 58.6 |
@@ -302,7 +301,7 @@ What the numbers say:
 board-D board, 958,957 objects, release build.
 
 | Metric | Target | Result |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Pick index build | — | **463 ms** |
 | Pick latency | < 5 ms | **0.004 ms** |
 | Hits at a known pad, 50 repeats | — | 50/50 |
@@ -323,7 +322,7 @@ cargo run --release -p etcharion-app -- pick <board> --x 100 --y -100
 board-D `F_Cu`, release build, `etcharion boolean --layer 8`.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Rings in | 6,082 |
 | Compounds out | 4,804 (812 holes) |
 | Copper area | 4,399.295 mm² |
@@ -336,7 +335,7 @@ Runs on `i32` nanometres, so this is the whole board's copper as one union.
 Whole-layer union including stroked traces, release build, `etcharion pour`.
 
 | Fixture | Rings in | Regions out | Holes | Wall time |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | board-C Universal, copper | 140 | 140 | 0 | 5 ms |
 | board-A, copper | 1,484 | 48 | 1,360 | 84 ms |
 | board-D AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
@@ -349,7 +348,7 @@ pads and their traces became one piece of copper, as they should.
 ## 0.0.2 — model and load
 
 | Metric | Target | Result | Date |
-|---|---:|---:|---|
+| --- | ---: | ---: | --- |
 | 1M-object model load | < 6 s | — | — |
 | Model RSS | < 250 MiB | — | — |
 | Fit frame build | < 30 ms | — | — |
@@ -367,7 +366,7 @@ debug build, 30 runs, median. Machine: Intel Core i5-6200U, 11 GiB, CachyOS.
 A debug figure is an upper bound.
 
 | Call | Frames built | Emitted | Median |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | before, fit and high zoom | 212 | 212 | 20.1 ms |
 | after, fit zoom, warm cache | 0 | 212 | 0.038 ms |
 | after, high zoom, warm cache | 0 | 48 | 0.012 ms |
@@ -388,7 +387,7 @@ debug build, 10 runs, median. Machine: Intel Core i5-6200U, 11 GiB, CachyOS. A
 debug figure is an upper bound.
 
 | Call | Rows built | Median |
-|---|---:|---:|
+| --- | ---: | ---: |
 | before, `drill_rows` | 64 | 33.327 ms |
 | after, `DrillRows::rows`, warm | 0 | below 0.001 ms |
 
@@ -408,7 +407,7 @@ Command: `cargo test -p etcharion-ui three_hundred_holes -- --ignored
 11 GiB, CachyOS. A debug figure is an upper bound.
 
 | Call | Outlines built | Median |
-|---|---:|---:|
+| --- | ---: | ---: |
 | before, every frame | 300 | 18.769 ms |
 | after, warm cache | 0 | 0.112 ms |
 
@@ -427,13 +426,12 @@ Command: `cargo test -p etcharion-ui five_thousand_findings -- --ignored
 11 GiB, CachyOS. A debug figure is an upper bound.
 
 | Call | Walks | Median |
-|---|---:|---:|
+| --- | ---: | ---: |
 | before, twelve `count` calls | 12 | 1.544 ms |
 | after, twelve cached reads | 0 | 0.00039 ms |
 
 The key is the report epoch and the waived count, so a new report, a waiver or
 a cleared waiver set rebuilds the three numbers.
-
 
 ## Info panel sizes, windowed, 2026-11-21
 
@@ -452,7 +450,7 @@ Command: `ETCHARION_STAGE_TIMES=1 … view project.etchio --frames 200 --zoom 20
 Wayland/niri.
 
 | Stage, ms/frame | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | frame start (poll, nets, waivers) | 0.13 | 0.13 |
 | inspector (Info Selected) | **4.52** | **0.16** |
 | — of which the size walk | 4.40 | 0.00 |
@@ -486,7 +484,7 @@ Command: `cargo test -p etcharion-ui a_large_drawing_measures_its_bounds_once --
 bound.
 
 | Call | Median |
-|---|---:|
+| --- | ---: |
 | before, two bounds walks per frame | 6.894 ms |
 | after, `BoardSizes::refresh`, warm | 0.00003 ms |
 
@@ -505,7 +503,7 @@ Command: `cargo test -p etcharion-ui a_large_parts_table_measures_its_search --
 bound.
 
 | Call, 10 000 synthetic parts | Median |
-|---|---:|
+| --- | ---: |
 | before, format and lowercase per part per frame | 4.503 ms |
 | cold, spellings plus the row list, once per board and needle | 5.196 ms |
 | after, a redraw with the same board and search | 0.00007 ms |
@@ -526,7 +524,7 @@ Command: `cargo test -p etcharion-ui a_large_parts_list_measures_its_labels --
 bound.
 
 | Call, 10 000 synthetic parts | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | labels formatted per frame | 1.244 ms (10 000) | 0.00349 ms (30) |
 | rows laid out per frame | 10 000 | 29 |
 
@@ -545,7 +543,7 @@ Command: `cargo test -p etcharion-ui a_full_label_cap_measures_its_clones --
 --ignored --nocapture`, debug build, 10 runs, median, both caps full.
 
 | Call, 400 pin labels and 400 references | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | one frame of both walks | 0.356 ms, 800 clones | 0.070 ms, 0 clones |
 
 `PinLabel` and `PartLabel` now hold `&str` borrowed from the board's pin and
@@ -564,7 +562,7 @@ debug build, 10 cold builds, median, one layer with 4 000 D-codes each used
 once.
 
 | Call, 4 000 codes | Median |
-|---|---:|
+| --- | ---: |
 | before, linear scan per code | 76.933 ms |
 | after, map query per code | 15.481 ms |
 
@@ -583,7 +581,7 @@ a_wide_stencil_board_measures_its_override_list -- --ignored --nocapture`,
 debug build, 10 runs, median, two copper layers with 4 000 codes each.
 
 | Call, 2 × 4 000 codes | Median |
-|---|---:|
+| --- | ---: |
 | before, rebuilt per frame, collapsed or not | 1.752 ms, 8 000 name clones |
 | cold, once per board | 1.492 ms |
 | after, a redraw and a collapsed header | 0.00005 ms, 0 built |
@@ -603,7 +601,7 @@ calls -- --ignored --nocapture`, debug build, 10 runs, median, 11 layers, three
 calls as a frame asks.
 
 | Call | Median |
-|---|---:|
+| --- | ---: |
 | three calls × 11 layers | 0.00248 ms |
 
 Measured and refused: 2.5 µs is 0.015% of a 16.7 ms frame, and a vector kept in
@@ -621,7 +619,7 @@ the_stackup_window_measures -- --ignored --nocapture`, plus a temporary bump
 counter (removed; its numbers are here and in `metrics-log.md` 0.0.772).
 
 | Synthetic board, 11 layers, 38 060 objects | Median |
-|---|---:|
+| --- | ---: |
 | net extraction, once per revision bump | 1 230 ms cold, 1 010–1 035 ms warm (3 rounds) |
 | `BoardSizes`, once per bump | 8.6 ms cold, 5.8 ms warm |
 | pin report and aperture rows, once per bump | below 0.05 ms each |
@@ -632,7 +630,7 @@ The window's own draw on a 19-row stackup, same harness, 24 frames, median of
 five runs:
 
 | Frame | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | first frame | 6.9 ms | 8.5 ms |
 | warm median | 0.50 ms | 0.55 ms |
 | preview slabs built on an idle frame | 19 | 0 |
@@ -653,7 +651,7 @@ and the same with `--release`; median of three, synthetic board of 11 layers and
 and is not in the test, so the before column is a lower bound.
 
 | One edit, 38 060 objects | Before, on the frame | After, request to worker |
-|---|---:|---:|
+| --- | ---: | ---: |
 | debug | 904.2 ms | 0.062 ms |
 | release | 66.9 ms | 0.043 ms |
 
@@ -679,7 +677,7 @@ also compares the two scans on the same fixture, and the indexed one must return
 the same crossings.
 
 | One trim line, 32 000 objects | Full walk | Index query |
-|---|---:|---:|
+| --- | ---: | ---: |
 | debug | 5.781 ms | 0.331 ms |
 | release | 1.364 ms | 0.065 ms |
 
@@ -700,7 +698,7 @@ frame after two settling frames, 5 000 rows of a checkbox, a code, a shape name
 and a use count — the aperture table's row.
 
 | 5 000 rows, one frame | Full list | Band in view |
-|---|---:|---:|
+| --- | ---: | ---: |
 | debug | 79.781 ms | 0.408 ms |
 | release | 53.534 ms | 0.296 ms |
 
@@ -727,7 +725,7 @@ a dense field of 80 × 160 flashes, 2 000 accepted anchors. The upload is counte
 as segments × 32 B, the size of one instance.
 
 | 20 pan frames, 2 000 anchors | Per-frame query | Cached |
-|---|---:|---:|
+| --- | ---: | ---: |
 | debug, per frame | 20.774 ms | 0.0004 ms |
 | release, per frame | 2.993 ms | 0.0001 ms |
 | buffer uploaded, total | 30 000 KiB | 1 500 KiB |
@@ -757,7 +755,7 @@ frame -- --ignored --nocapture`, and the same with `--release`; median of twenty
 frames of one frame path, 300 holes, mask hidden so the round copper pad wins.
 
 | One frame, 300 holes | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | debug | 1.0252 ms | 0.1777 ms |
 | release | 0.2905 ms | 0.0162 ms |
 
@@ -766,7 +764,7 @@ The refusal, same command style:
 --nocapture`, 8 192 objects, 1 254 hits in the canvas box.
 
 | Hole scan | Before, drill walk | Pick index and sort |
-|---|---:|---:|
+| --- | ---: | ---: |
 | debug | 0.0793 ms | 1.3909 ms |
 | release | 0.0056 ms | 0.0557 ms |
 

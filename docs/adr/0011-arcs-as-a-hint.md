@@ -20,7 +20,7 @@ reference implementation does the same, and the parity corpus records it.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Replace sampled points with true arcs everywhere | Exact geometry and exact export, but every consumer grows an arc path: boolean operations on arcs, distance to an arc, arc clipping. Months of work and two representations to keep in agreement |
 | Add an optional arc descriptor to the object, leaving the samples canonical | Export becomes exact, nothing else changes; the descriptor can go stale when an edit moves points |
 | Keep chords and document the limit | Cheapest, and wrong in the shipped artwork |

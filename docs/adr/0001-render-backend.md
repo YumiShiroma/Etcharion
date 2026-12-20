@@ -33,7 +33,7 @@ GPU1  NVIDIA GeForce 940M     DISCRETE_GPU
 ## Options
 
 | Option | Cost | Risk |
-|---|---|---|
+| --- | --- | --- |
 | egui + `wgpu`, custom board pass in the same surface | immediate-mode UI means manual layout for complex tables and dialogs | egui's accessibility story is weaker than a native toolkit |
 | iced + `wgpu` | retained widget tree, better for forms | younger ecosystem for CAD viewports, fewer integration points for a custom pass |
 | Slint + custom viewport | strong declarative forms | two rendering worlds to keep in sync |

@@ -18,7 +18,7 @@ stays documented because a driver or compositor update can change that.
 Measured on the development machine, 1280x720, 300 frames:
 
 | Device | Median frame |
-|---|---|
+| --- | --- |
 | NVIDIA GeForce 940M (discrete) | 3.213 ms |
 | Intel HD Graphics 520 (integrated) | 0.520 ms |
 
@@ -85,7 +85,7 @@ failure, and it must never produce a black window.
 A parsed board becomes three buffers:
 
 | Buffer | Primitive | Instance |
-|---|---|---|
+| --- | --- | --- |
 | Segments | traces and sampled arcs | start, end, half width |
 | Shapes | flashes | centre, half extent, corner radius, rotation |
 | Triangles | regions | position, colour |
@@ -288,7 +288,7 @@ The surface callback is installed in `crates/ui/src/lib.rs` before
 `RecreateSurface`, `RecreateResources` and `ShowOverlay`.
 
 | Event | Condition | Action |
-|---|---|---|
+| --- | --- | --- |
 | `Suspend` | wall gap − monotonic gap ≥ 60 s | `Nothing` (the gap is recorded) |
 | `Resume` | after `Suspend` | `RecreateResources` |
 | `FocusGained` | while still marked asleep | `RecreateResources` |
@@ -327,7 +327,7 @@ the frame that has to observe focus.
 `Situation` and performs the one `Decision`:
 
 | Board | Edits since launch | Path | Decision |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | none | — | — | `Rebuild` — an empty window has no work to lose |
 | open | none | project or saved file | start again on that path |
 | open | any | any | write a recovery copy, start again on it |
@@ -420,7 +420,7 @@ Picking never reads the GPU. A bulk-loaded R-tree over object bounding boxes
 narrows a click to a few candidates, then an exact test runs on those only:
 
 | Kind | Test |
-|---|---|
+| --- | --- |
 | Trace, arc | point-to-segment distance against half the stroke width |
 | Region | point in polygon, plus edge distance for a near miss |
 | Flash | aperture shape: radius for circles and polygons, box for rectangles |
@@ -437,7 +437,7 @@ seconds on the board-D board; with it the cost is the R-tree itself.
 ## Budget
 
 | Scene | Target |
-|---|---|
+| --- | --- |
 | 1M objects, 1080p, full fit | 60 FPS on integrated, 120 FPS on the discrete GPU |
 | Open a 1M-object board | under 6 s, model and geometry included |
 | Interactive pan at 8x zoom | no frame above 33 ms |

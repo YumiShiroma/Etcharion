@@ -23,7 +23,7 @@ directly.
 Tool diameters, hit positions, slot endpoints and width, plating, and the
 distinction between a drill layer and a mill layer.
 
-## Write
+## Write details
 
 `excellon_text` numbers tools by diameter, emits `METRIC,TZ` and `G90`, one
 `TnnC<diameter>` line per tool, then groups hits and routed slots under their
@@ -64,7 +64,7 @@ returns "no Gerber or Excellon layers were found" with a note saying what it is.
 ## Writer options
 
 | option | default | values | what changes |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | units | `mm` | `mm` / `mil` | `METRIC` or `INCH`. A mil file has four decimals, so the last digit is 0.1 mil (0.0001 in); the geometry is never rounded to a whole mil. |
 | format | `auto` | `auto` / `2:4` / `3:3` | The integer and decimal digits of a coordinate. `auto` is 3:3 in millimetres and 2:4 in inches, which is what the units imply; a chosen pair also sets the decimal fraction's digits. |
 | zeros | `decimal` | `decimal` / `leading` / `trailing` | `decimal` writes a point. `leading` (`LZ`) and `trailing` (`TZ`) write a fixed field — 3:3 mm or 2:4 in — state it in `;FILE_FORMAT`, and suppress the end the header names. The reader pads the same end back. |

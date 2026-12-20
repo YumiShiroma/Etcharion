@@ -39,7 +39,7 @@ Returning one ring would force a contract change on the first such type.
 **2. Frozen sampling constants.**
 
 | Shape | Rings | Points |
-|---|---|---|
+| --- | --- | --- |
 | Circle | 1 | 64, starting at angle 0, counter-clockwise |
 | Rectangle | 1 | 4, `(-hw,-hh) (hw,-hh) (hw,hh) (-hw,hh)` |
 | Rounded rectangle, obround | 1 | 4 corners × 9 points, corner start angles `-90°, 0°, 90°, 180°`, step `90°/8` |
@@ -51,7 +51,7 @@ Every coordinate is rounded to the nearest nanometre.
 **3. Two consumer paths.**
 
 | Consumer | Native shape | Everything else |
-|---|---|---|
+| --- | --- | --- |
 | Gerber writer | `ADD` C/R/O/P | outline macro |
 | Renderer | instanced rounded box | triangulated rings |
 | Picking | radius or box | point in ring, then edge distance |

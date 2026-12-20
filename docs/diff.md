@@ -7,7 +7,7 @@ Both sides can be a Gerber directory, an ODB++ job, an IPC-2581 document or an
 ## What is compared
 
 | Part | Identity | Reported |
-|---|---|---|
+| --- | --- | --- |
 | Layers | by name | added, removed, object counts, retyped, bounds |
 | Geometry | full object (kind, aperture, width, polarity, points, holes) | multiset added and removed per layer, aperture changes |
 | Components | reference designator | added, removed, changed with the list of fields |
@@ -25,7 +25,7 @@ extracted connectivity.
 
 ## Text output
 
-```
+```text
 $ etcharion diff a.etchio b.etchio
 openair-max -> openair-max
 layers: +0 -0 ~1
@@ -38,7 +38,7 @@ nets: 78 -> 78 (3186 -> 3188 connected)
 
 Component and pin lines appear only when there is something to say:
 
-```
+```text
 components: +1 -0 ~1
   R12: value, position
   + R13.1: — -> GND

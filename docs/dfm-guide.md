@@ -63,7 +63,7 @@ either fixed or deliberately accepted, and the acceptance is written down.
 ## Reading one finding
 
 | Field | Meaning |
-|---|---|
+| --- | --- |
 | Rule | What was measured, e.g. `copper.spacing`. Dotted: area, then subject. |
 | Severity | **Error** — the shop cannot build it as drawn. **Warning** — it will build, but yield or quality suffers. **Info** — a note, not a defect. |
 | Layer | Where to look. Board-level rules have no layer. |
@@ -79,7 +79,7 @@ finding that is far outside the process window.
 ### Copper
 
 | Rule | Severity | Meaning | Usual fix |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `copper.trace_width` | Error | The narrowest trace is below the profile minimum. | Widen the trace, or accept a finer process and change the profile. |
 | `copper.spacing` | Error | Two pieces of copper on different nets are closer than the profile allows. | Move or reroute one of them; if the netlist is missing, extract it first. |
 | `copper.pour_spacing` | Error | A pour is closer to an object (or another pour) than allowed. | Increase the pour clearance and re-pour, or move the object. |
@@ -94,7 +94,7 @@ finding that is far outside the process window.
 ### Drill and via
 
 | Rule | Severity | Meaning | Usual fix |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `drill.diameter` | Error | A hole is smaller or larger than the process range. | Choose another tool, or resize the pad's hole. |
 | `drill.annular_ring` | Error | The copper ring around a hole is too thin: `(pad − hole) / 2`. | Enlarge the pad or shrink the hole; a ring below the limit breaks in drilling. |
 | `drill.no_pad` | Error | The drill has no copper pad at its centre on any layer. | Add the pad the hole was meant to sit in, or remove the stray drill. |
@@ -108,7 +108,7 @@ finding that is far outside the process window.
 ### Solder mask, paste and silkscreen
 
 | Rule | Severity | Meaning | Usual fix |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `mask.expansion` | Warning | The mask opening is smaller or larger than the pad by more than the profile allows. | Adjust the mask expansion. |
 | `mask.web` | Warning | Two mask openings are so close that the mask web between them will not form. | Widen the gap or merge the openings. |
 | `mask.copper` | Warning | Copper sits too close to a mask opening; the mask may not cover it. | Move the copper or the opening. |
@@ -120,7 +120,7 @@ finding that is far outside the process window.
 ### Board and assembly
 
 | Rule | Severity | Meaning | Usual fix |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `board.size` | Error | The board does not fit the shop's panel or minimum size. | Change the outline, or pick a shop with a larger panel. |
 | `outline.missing` | Warning | The board has no outline layer. | Add one; nothing can be routed without it. |
 | `assembly.reference` | Error | A component has no reference designator. | Give it one. |
@@ -135,7 +135,7 @@ Panel rules run on an array rather than on the artwork, through the same DFM
 report when the job carries a panel specification:
 
 | Rule | Severity | Meaning | Usual fix |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | `panel.edge_clearance` | Error | Material between an image and the panel edge is too thin. | Add a rail or widen the margin. |
 | `panel.rail_clearance` | Error | A rail is narrower than required, or rails are required and absent. | Widen or add the rail. |
 | `panel.board_to_board` | Error | Neighbouring images are closer than the router allows. | Increase the gap. |
@@ -206,7 +206,7 @@ below is the short version; each row says what the geometry means and who owns
 the decision.
 
 | What you see | What it is | Verdict |
-|---|---|---|
+| --- | --- | --- |
 | A trace that joins a pad but does not pass through its centre | A conductor entering a pad off-centre. Nothing in IPC-2221/2222 requires the centre entry; teardrops are a reliability measure, not a rule, and a junction is judged by the reduction of its width (IPC-A-600), not by centring | not an error; add a teardrop if the joint will carry current or see thermal cycles |
 | A pad and the trace on it reported at 0.000 mm | Two shapes of one conductor touching. Clearance is only measured between different conductors | it was a false positive; if the number came from an imported netlist, connect the netlist so the pair is known to be one net |
 | Mask openings wider or narrower than one published "припуск", including a negative expansion | Fabricators adjust mask openings in CAM; KiCad's own manual expects the design value to be zero and the shop to compensate. A different opening is a request, not a violation. A negative expansion is often a **mask-defined pad** — a deliberately smaller solderable area, common on an RF filter ground paddle or a large tab — and the fabricator accepts it | a warning at most; waive it when the opening is intentional |

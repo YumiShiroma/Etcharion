@@ -1,3 +1,4 @@
+<!-- markdownlint-disable MD033 MD041 -->
 <div align="center">
 
 <img src="design/logo/etcharion-wordmark.svg" width="460" alt="Etcharion">
@@ -83,7 +84,7 @@ The interface is available in English and Russian.
 ## Formats
 
 | Format | Read | Write |
-|---|---|---|
+| --- | --- | --- |
 | Gerber RS-274X/X2/X3 | Layers, apertures, attributes, regions and holes | Gerber and Excellon, with naming and precision options |
 | Excellon | Drill, tools, routed slots and mills | NC drill; separate or single-file output |
 | ODB++ | Job directory, ZIP and .tgz, including nets, components and pins | ODB++ job directory |

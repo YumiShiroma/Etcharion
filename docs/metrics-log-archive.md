@@ -9,7 +9,7 @@ tree limit. Entries keep their original wording.
 `etcharion gpu-probe`, 1280x720, 300 frames, clear only.
 
 | Device | Median frame | FPS |
-|---|---:|---:|
+| --- | ---: | ---: |
 | NVIDIA 940M | 3.213 ms | 311 |
 | Intel HD 520 | 0.520 ms | 1924 |
 
@@ -17,7 +17,7 @@ A clear-only frame is presentation-bound; the discrete path pays for a cross-GPU
 copy. This is why the GPU choice was revisited with a real board.
 
 | Check | Result |
-|---|---|
+| --- | --- |
 | Adapters enumerated (Vulkan) | 2 |
 | Out-of-range index rejected | `adapter index 9 is out of range; 2 adapters were found` |
 
@@ -27,7 +27,7 @@ board-D AGX Thor baseboard, 27 Gerber layers, release build, offscreen, 200 fram
 20 warmup, GPU waited each frame.
 
 | Scene | Device | Instances | Before LOD | After LOD |
-|---|---|---:|---:|---:|
+| --- | --- | ---: | ---: | ---: |
 | Fabrication layers | 940M | 193,070 | 200.9 fps | **218.8 fps** |
 | Fabrication layers | HD 520 | 193,070 | 60.4 fps | **66.5 fps** |
 | All 28 layers | 940M | 1,364,764 | 53.8 fps | **58.6 fps** |
@@ -41,7 +41,7 @@ Parsed: 958,957 objects, 0 unknown aperture macros, 0 unsupported commands,
 ## 0.0.2 — picking
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Index build, 958,957 objects | 463 ms |
 | Pick latency | 0.004 ms |
 | Hits at a known pad, 50 repeats | 50/50 |
@@ -56,7 +56,7 @@ intended threshold behaviour (25 points per millimetre).
 ## 0.0.3 — project format
 
 | Direction | Check | Result |
-|---|---|---|
+| --- | --- | --- |
 | Rust → Python | `etcharion-cli debris <archive> --json` | 19 layers analysed, no complaints |
 | Python → Rust | `etcharion project read <archive>` | 19 members, kinds and sides preserved |
 
@@ -65,7 +65,7 @@ intended threshold behaviour (25 points per millimetre).
 Byte comparison against the oracle on the same board.
 
 | Fixture | Gerber identical | Excellon identical |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Arduino Mega | **18 / 18** | 1 / 1 |
 | board-D AGX Thor | 27 / 35 | 1 / 1 |
 
@@ -77,7 +77,7 @@ reference samples corner arcs with about one degree of overlap.
 board-D `F_Cu`, rings only, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Rings in | 6,082 |
 | Compounds out | 4,804 (812 holes) |
 | Copper area | 4,399.295 mm² |
@@ -88,7 +88,7 @@ board-D `F_Cu`, rings only, release build.
 `etcharion pour`, release build.
 
 | Fixture | Rings in | Regions out | Holes | Wall time |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | board-C Universal, copper | 140 | 140 | 0 | 5 ms |
 | board-A, copper | 1,484 | 48 | 1,360 | 84 ms |
 | board-D AGX Thor, `F_Cu` | 12,657 | 3,170 | 786 | 431 ms |
@@ -101,7 +101,7 @@ pads and their traces were separate pieces of copper.
 Arduino Mega fixture, imported from `arduino-odb.zip` and poured, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Layers with geometry | 2 |
 | Pads | 86 |
 | Lines | 0 |
@@ -120,7 +120,7 @@ Cross-check against the same board imported from Gerber: 86 pads, 198.394 mm²,
 Arduino Mega, exported from the Gerber import and read back, release build.
 
 | Format | Compounds | Area | Bounds |
-|---|---:|---:|---|
+| --- | ---: | ---: | --- |
 | Original (Gerber) | 86 | 198.394 mm² | 79.424 x 49.960 mm |
 | ODB++ round trip | 86 | 198.394 mm² | 79.424 x 49.960 mm |
 | IPC-2581 round trip | 86 | 198.394 mm² | 79.424 x 49.960 mm |
@@ -133,7 +133,7 @@ and reported because the model has no field for them yet.
 `etcharion dfm`, default JLCPCB profile, release build.
 
 | Fixture | Findings | Breakdown | Wall time |
-|---|---:|---|---:|
+| --- | ---: | --- | ---: |
 | Arduino Mega | 0 | — | < 10 ms |
 | board-C Universal | 0 | — | < 10 ms |
 | board-A | 0 | — | < 10 ms |
@@ -142,7 +142,7 @@ and reported because the model has no field for them yet.
 With the spacing rule added, same profile, release build:
 
 | Fixture | Findings | Breakdown | Wall time |
-|---|---:|---|---:|
+| --- | ---: | --- | ---: |
 | board-C Universal | 715 | all `copper.spacing` | 14 ms |
 | board-A | 2,050 | all `copper.spacing` | 134 ms |
 
@@ -156,7 +156,7 @@ into what it is.
 Arduino Mega, 2x2, gap 3 mm, rail 5 mm, 1 mm fiducials, V-score on. Release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Instances | 4 |
 | Fiducials | 3 |
 | V-score seams | 2 |
@@ -174,7 +174,7 @@ instead of the first one — took that to zero.
 board-D AGX Thor, auto-built stackup.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Rows | 19 |
 | Copper rows | 10 |
 | Total thickness | 1.565 mm |
@@ -185,7 +185,7 @@ board-D AGX Thor, auto-built stackup.
 `etcharion netlist`, release build.
 
 | Fixture | Nets | Objects connected | Wall time |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | Arduino Mega | 86 | 172 | 6 ms (debug) |
 | board-C Universal | 64 | 778 | **4 ms** |
 | board-A | 180 | 4,771 | **6,607 ms** |
@@ -194,7 +194,7 @@ board-D AGX Thor, auto-built stackup.
 Two runs of board-A tell the story:
 
 | Change | Nets | Objects | Time (debug) |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | pairwise sweep only | 273 | 1,993 | 141,651 ms |
 | + drill index | 273 | 1,993 | 137,532 ms |
 | + midpoint containment | 180 | 4,771 | 39,657 ms |
@@ -205,7 +205,7 @@ inside a pour has no boundary contact, so the sweep alone missed the connection.
 The segment index replaced the pairwise sweep entirely:
 
 | Change | board-C | board-A | board-D |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | pairwise sweep (release) | 4 ms | 6,607 ms | did not finish in 600 s |
 | + segment index | 45 ms | 967 ms | 20,439 ms |
 | + separate region index | **24 ms** | **343 ms** | **8,385 ms** |
@@ -221,7 +221,7 @@ Final counts: board-C 66 nets / 775 objects, board-A 310 / 4,648, board-D 1,904 
 Arduino Mega, `etcharion library --collect`.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Aperture items collected | 18 |
 | Layers contributing | 12 |
 | Library items after collect | 18 |
@@ -231,7 +231,7 @@ Arduino Mega, `etcharion library --collect`.
 Arduino Mega, four-step recipe, debug build.
 
 | Step | Result |
-|---|---|
+| --- | --- |
 | netlist | 86 nets |
 | dfm | 0 findings |
 | pour | 86 regions |
@@ -241,7 +241,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.13 — shell
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Modes | 6 + 2D/3D toggle |
 | Panels as overlay areas | 6 |
 | Layout persisted to | `$XDG_CONFIG_HOME/etcharion/layout.json` |
@@ -251,7 +251,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.14 — CAM mode
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Layer groups | 8 (by kind, empty ones hidden) |
 | Table tabs | 3: layers, apertures, findings |
 | CAM toolbar | fit, fit window, pour, DFM, undo/redo, rotate, mirror ×2, delete, stackup, tables, labels |
@@ -260,7 +260,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.15 — Analysis mode
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Profiles selectable | 2 (JLCPCB, Rezonit) |
 | Finding card fields | rule, layer, measured, limit, message |
 | Netlist extraction | on demand, reported as a count |
@@ -269,7 +269,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.16 — Panelize mode
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Spec fields | columns, rows, gap, rail, fiducial, V-score |
 | Build | 2x2 Arduino panel in one click, then DFM runs automatically |
 | Tests | 127 |
@@ -277,7 +277,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.17 — Aperture and Component modes
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Aperture source | collect from the board: 18 items on the Arduino fixture |
 | Component source | add a 0603 footprint, or any part already in the library |
 | Apply | aperture to the target copper layer, footprint centred on the board |
@@ -286,7 +286,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.18 — Stencil mode
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Expansion range | −0.1 … +0.3 mm (negative shrinks, which fine pitch needs) |
 | Release metrics | area ratio and aspect ratio per opening |
 | Thresholds | area 0.66, aspect 1.5 |
@@ -295,7 +295,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.19 — Film compensation
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Datum | board origin; every coordinate multiplied by the scale |
 | Offset | applied to aperture dimensions and trace widths, not to polygon vertices |
 | `film` on Arduino Mega | 2 copper layers, 172 objects, 4 apertures, 0 ms |
@@ -307,7 +307,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.20 — Stackup editor
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Editable fields | kind, linked copper layer, thickness, material |
 | Row operations | add copper, add dielectric, remove, rebuild from board |
 | Validation | thickness, link, duplicate and dielectric-link issues, live |
@@ -317,7 +317,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.21 — Command palette and help
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Palette commands | 19: six modes, fit, fit window, pour, DFM, stackup, tables, save, labels, measure, theme, help, both stacks |
 | Shortcut rows in help | 15 |
 | New shortcuts | F, Shift+F, M, L, [ , ], Ctrl+P / Ctrl+K, F1, Esc |
@@ -327,7 +327,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.22 — Named workspaces
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Stored fields | name, layout, mode, theme |
 | Storage | `$XDG_CONFIG_HOME/etcharion/workspaces.json`, rewritten on save and delete |
 | Operations | save current, apply, delete; saving an existing name replaces it in place |
@@ -336,7 +336,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.23 — Recipes and authoring dialogs
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Stencil recipes | named expansion/thickness pairs, stored in `stencil-recipes.json`, applied or deleted in the panel |
 | Aperture editor | circle, rectangle, obround, rounded rectangle; added to the project library |
 | Footprint editor | pad rows with X, Y, diameter; any number of pads; added to the library |
@@ -346,7 +346,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.24 — V5 console chrome
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Tokens | near-black canvas, opaque `#11171f` panels, amber accent, 7 px panel radius |
 | Chrome | 10 px outer margin, 6 px gutters, 40 px top bar, 46 px toolbar |
 | Stacks | 288 px left with a live status panel, 322 px right |
@@ -359,7 +359,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.25 — Persistence and visual depth
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Persisted | theme, mode, geometry, collapses in `layout.json` version 1; written on change, not only on exit |
 | Migration | an older layout file is replaced once, so V5 geometry takes effect |
 | Edge stubs | appear only when a stack is collapsed; reopen it with one click |
@@ -371,7 +371,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.26 — Parity corpus
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Fixtures | 2: `simple` (Gerber + Excellon), `x2` (attributes) |
 | Files compared | 3, all byte-identical |
 | Task | `cargo xtask legacy`; `--regen` rewrites the corpus with the oracle |
@@ -382,7 +382,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.27 — Revision diff
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Matching | layer by name; object by kind, aperture, width, polarity, points and holes |
 | Reported | layers added/removed/changed, objects added/removed, apertures added/removed/retyped, bounds |
 | CLI | `etcharion diff <before> <after> [--json]` |
@@ -392,7 +392,7 @@ Arduino Mega, four-step recipe, debug build.
 ## 0.0.28 — Background jobs
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Worker | `crossbeam-channel`, bounded, one job at a time, named threads |
 | Progress | spinner in Analysis, the DFM window, the DFM stage and the status panel |
 | Stale results | the previous report stays visible until the new one arrives |
@@ -405,7 +405,7 @@ Arduino Mega, four-step recipe, debug build.
 OpenAir-Max ODB++ job, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Layers | 11 |
 | Objects | 14 393 |
 | Components | 204 (12 top, 192 bottom) |
@@ -417,7 +417,7 @@ OpenAir-Max ODB++ job, release build.
 ## 0.0.30 — IPC-2581 components
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Read fields | `refDes`, `part`, `layerRef`, `Location`, `Xform`, `Pin` number/name/net/location |
 | Synthetic fixture | 1 component, 2 pins, both connected (GND, VCC), 90° rotation |
 | Side | resolved from the component's `layerRef` |
@@ -428,7 +428,7 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max ODB++ job, release build, `etcharion dfm --json`.
 
 | Finding | Without nets | With nets |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `copper.spacing` | 3 351 | **82** |
 | `annular.ring` | 100 | 100 |
 | Total | 3 451 | **182** |
@@ -442,7 +442,7 @@ was the bulk of the noise.
 OpenAir-Max ODB++ job, 11 layers, 204 components.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Type scale | body 13, small 11, button 12.5, mono 12, heading 15 |
 | Chrome | 12 px margin, 12 px gutters, 44 px top bar, 50 px toolbar |
 | Stacks | 300 px left, 336 px right |
@@ -454,7 +454,7 @@ OpenAir-Max ODB++ job, 11 layers, 204 components.
 ## 0.0.33 — Drill aspect ratio
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Rule | board thickness / drill diameter against `aspect_max` |
 | Limits | JLCPCB 10:1, Rezonit 8:1, 1.6 mm nominal when the stackup is empty |
 | OpenAir-Max | 0 additional findings; 182 total, 1.9 s |
@@ -465,7 +465,7 @@ OpenAir-Max ODB++ job, 11 layers, 204 components.
 OpenAir-Max ODB++ job, component selected.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Inspector width | fixed 336 px; content is truncated, never widens the panel |
 | Tools before action | Select / Pan / Measure armed first; V, H, M shortcuts |
 | Snapping | independent Grid and Object checkboxes; step disabled with Grid off |
@@ -478,7 +478,7 @@ OpenAir-Max ODB++ job, component selected.
 OpenAir-Max ODB++ job, release build.
 
 | Rule | Findings |
-|---|---:|
+| --- | ---: |
 | `mask.expansion` | 678 |
 | `silkscreen.over_pad` | 79 |
 | `silkscreen.width` | 44 |
@@ -495,7 +495,7 @@ every opening is reported against the 0.05 mm profile minimum.
 OpenAir-Max ODB++ job, release build.
 
 | Command | Result |
-|---|---|
+| --- | --- |
 | `info --json` | 11 layers, 14 393 objects, 445 drills, 204 components, bounds 96.56…194.91 × −124.05…−51.02 mm |
 | `debris` | 18 zero-length traces, 0 duplicate groups, 0 missing apertures |
 | `accept` | HOLD: outline absent, 182 errors and 801 warnings, 1.9 s |
@@ -507,7 +507,7 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max ODB++ job, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Probe candidates | 111 at 1.00 mm or larger |
 | Deduplication | one candidate per position, top layer wins |
 | Nets | assigned from extracted connectivity; 110 of 111 carry a net |
@@ -519,18 +519,18 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max, release build.
 
 | Source | Mesh | Result |
-|---|---:|---|
+| --- | ---: | --- |
 | ODB++ (no outline) | 8 vertices, 12 triangles | bounded-box fallback |
 | Gerber directory (Edge_Cuts) | 1 446 vertices, 2 888 triangles | outline strokes unioned before extrusion |
 | Formats | OBJ, STL | ASCII |
-| Tests | 165 |
+| Tests | 165 | |
 
 ## 0.0.39 — Component round-trip and BOM
 
 OpenAir-Max ODB++ job, release build.
 
 | Path | Result |
-|---|---:|
+| --- | ---: |
 | ODB++ export → `parts` | 204 components, 655 pins |
 | IPC-2581 export → `parts` | 204 components, 655 pins |
 | BOM | 204 rows, LCSC column populated |
@@ -541,7 +541,7 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max ODB++ job, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Assembly findings | 0: references unique, values present, placements inside the outline |
 | `positions` | 204 rows with side, X/Y, rotation, pins |
 | Total DFM | 983 findings, unchanged |
@@ -552,7 +552,7 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max ODB++ job, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Waiver | all `silkscreen.width` findings |
 | Waived | 44 findings |
 | Active findings | 939 of 983 |
@@ -564,7 +564,7 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max Gerber directory (with pours), release build, net-aware DFM.
 
 | Rule | Findings |
-|---|---:|
+| --- | ---: |
 | `mask.expansion` | 676 |
 | `copper.spacing` | 83 |
 | `silkscreen.width` | 66 |
@@ -581,7 +581,7 @@ pours and exercises the boundary-segment pass.
 OpenAir-Max Gerber directory, release build.
 
 | Command | Result |
-|---|---|
+| --- | --- |
 | `parse` | per-file objects, apertures, bounds, unknown macros |
 | `native` | raw G/D/M/X counts and FNV-1a hash per file |
 | `schema dfm/info/diff/job` | versioned JSON Schema printed |
@@ -593,7 +593,7 @@ OpenAir-Max Gerber directory, release build.
 OpenAir-Max and the synthetic simple fixture, release build.
 
 | Command | Result |
-|---|---|
+| --- | --- |
 | `stencil` | 1 500 pads on 2 layers, min area 0.88, 15 below aspect |
 | `check-nets` | 247 nets, 3 820 of 4 037 copper objects connected, 217 unconnected, 445 drills |
 | `intersect` | simple board with itself: 7 compounds, 44.052 mm² |
@@ -606,7 +606,7 @@ OpenAir-Max and the synthetic simple fixture, release build.
 OpenAir-Max, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | 3D preview | bounds envelope, 8 vertices, 12 triangles |
 | Export mesh | hulled outline, 282 vertices, 560 triangles on OpenAir-Max |
 | Camera | drag orbits, scroll zooms (0.2–8×) |
@@ -619,7 +619,7 @@ OpenAir-Max, release build.
 OpenAir-Max Gerber directory, release build.
 
 | Rule | Findings |
-|---|---:|
+| --- | ---: |
 | `mask.expansion` | 676 |
 | `copper.spacing` | 83 |
 | `silkscreen.width` | 66 |
@@ -636,7 +636,7 @@ same-net pours are skipped.
 ## 0.0.47 — Pin net editor
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Pin list | selectable, one row per pin |
 | Edit | net text field and Clear |
 | Geometry | unchanged; no rebuild on a net edit |
@@ -647,7 +647,7 @@ same-net pours are skipped.
 OpenAir-Max ODB++ job, release build.
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Sources synthesised | 11 Gerber/Excellon members from the package |
 | Components in manifest | 204 with pins and nets |
 | Python oracle | `load_project` reads 204 components |
@@ -658,7 +658,7 @@ OpenAir-Max ODB++ job, release build.
 OpenAir-Max Gerber directory, release build.
 
 | Fix | Result |
-|---|---|
+| --- | --- |
 | Inspector and table | bodies scroll inside their rectangles; long content cannot cover the neighbour |
 | Grid pitch | fixed 1 mm in world coordinates, independent of zoom |
 | Snap | grid step defaults to 1 mm; crosshair guides at the snapped point |
@@ -670,7 +670,7 @@ OpenAir-Max Gerber directory, release build.
 OpenAir-Max Gerber directory, release build.
 
 | Fix | Result |
-|---|---|
+| --- | --- |
 | Startup fit | runs on the first frame and again on a window resize; the board fills the free area at 100% after fullscreen |
 | Camera scale | fitted in physical pixels; the zoom-under-cursor test keeps the world point fixed |
 | Object snap | nearest vertex ranked by distance, pad beats a trace with a smaller box |
@@ -681,7 +681,7 @@ OpenAir-Max Gerber directory, release build.
 OpenAir-Max Gerber directory, release build.
 
 | Fix | Result |
-|---|---|
+| --- | --- |
 | Pick priority | a flash on a trace wins; smaller boxes only break ties within a kind |
 | Object snap | follows the picked object, then its nearest vertex |
 | Refit | first frame and every window resize; 100% after fullscreen |
@@ -692,7 +692,7 @@ OpenAir-Max Gerber directory, release build.
 OpenAir-Max, release build.
 
 | Fix | Result |
-|---|---|
+| --- | --- |
 | Wheel zoom | anchor is the raw pointer; the snapped cursor is a separate readout |
 | Slider zoom | anchors at the last cursor position instead of the screen centre |
 | Panels | scroll areas get `max_width` and layer names truncate; width cannot be pushed by content |
@@ -703,7 +703,7 @@ OpenAir-Max, release build.
 OpenAir-Max, release build.
 
 | Fix | Result |
-|---|---|
+| --- | --- |
 | Pinch | `zoom_delta` handled, anchored at the pointer |
 | Pan during zoom | suppressed; per-frame pointer delta instead of cumulative drag |
 | Origin | settable from the cursor, resettable, persisted in `layout.json` |
@@ -713,7 +713,7 @@ OpenAir-Max, release build.
 ## 0.0.54 — Dependency graph cleanup
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Crates | 18 | 16 |
 | Internal edges | 76 | 39 |
 | Unused internal dependencies | 28 | 0 |
@@ -725,7 +725,7 @@ Both are retired (ADR 0005); `cargo machete` now runs in CI.
 ## 0.0.55 — Camera controller
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Extracted | `CameraController`, `fit_camera` in `ui/src/camera.rs` |
 | Tests | pan with DPI, slider zoom anchor, fit centring |
 | Tests total | 188 |
@@ -734,7 +734,7 @@ Both are retired (ADR 0005); `cargo machete` now runs in CI.
 ## 0.0.56 — UI modules
 
 | File | Lines |
-|---|---:|
+| --- | ---: |
 | `ui/src/lib.rs` | 1 976 (was 5 509) |
 | `ui/src/panels.rs` | 1 497 |
 | `ui/src/windows.rs` | 854 |
@@ -748,7 +748,7 @@ canvas now live apart. Behaviour unchanged: 188 tests, 58.7 fps on OpenAir-Max.
 ## 0.0.57 — CLI modules
 
 | File | Lines |
-|---|---:|
+| --- | ---: |
 | `app/src/main.rs` | 192 (was 3 661) |
 | `app/src/cli/convert.rs` | 1 148 |
 | `app/src/cli/inspect.rs` | 870 |
@@ -763,7 +763,7 @@ smoke test. 188 tests.
 ## 0.0.58 — DFM rule modules
 
 | File | Lines |
-|---|---:|
+| --- | ---: |
 | `dfm/src/lib.rs` | 1 423 (was 2 435) |
 | `dfm/src/rules/copper.rs` | 380 |
 | `dfm/src/rules/drill.rs` | 245 |
@@ -777,7 +777,7 @@ smoke test. 188 tests.
 ## 0.0.59 — Apply theme styles only when the theme changes
 
 | Metric | Result |
-|---|---|
+| --- | --- |
 | Removed | `set_visuals` and `all_styles_mut` on every frame |
 | Guard | `applied_theme: Option<Theme>` |
 | Tests | 188 |
@@ -785,7 +785,7 @@ smoke test. 188 tests.
 ## 0.0.60 — IPC-2581 parser split
 
 | File | Lines |
-|---|---:|
+| --- | ---: |
 | `ipc2581/src/lib.rs` | 622 (was 958) |
 | `ipc2581/src/parser.rs` | 464 |
 | `parser.rs` handlers | `start` 114, `empty` 132, `end` 127 |
@@ -796,7 +796,7 @@ event handlers are separate. Six IPC tests pass.
 ## 0.0.61 — Grid snap helper
 
 | Metric | Result |
-|---|---:|
+| --- | ---: |
 | Extracted | `snap_to_grid(world, origin, step)` |
 | Test | non-zero origin snaps to the origin-relative grid |
 | Tests | 189 |
@@ -804,7 +804,7 @@ event handlers are separate. Six IPC tests pass.
 ## 0.0.62 — UI tests
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Tests | 189 | 205 |
 | UI tests | 9 | 26 |
 | `egui_kittest` | absent | 0.36.2 (dev-dependency) |
@@ -819,7 +819,7 @@ the shortcut table — rather than a full window.
 ## 0.0.63 — Code-shape ratchet
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Files scanned | 72 |
 | Functions scanned | 850 |
 | Function limit | 120 lines |
@@ -837,7 +837,7 @@ The baseline is the current debt, not a target: 5 files over 1 000 lines
 ## 0.0.64 — Instruction audit
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Literal UI strings found | 2 |
 | Translation keys | 426 → 428 |
 | Gates | `check-style`, `i18n-check` (keys + literals), `cargo deny`, hooks |
@@ -859,7 +859,7 @@ with no upgrade path in egui 0.36. All are now explicit, and the check is green:
 ## 0.0.65 — Duplicate-version gate
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | `cargo tree --duplicates` exit code | always 0 |
 | Enforced family | 9 egui crates |
 | Current duplicates in the family | 0 |
@@ -879,7 +879,7 @@ upstream, not by us.
 ## 0.0.66 — Panel export and DFM reporting
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Files written by `panel 2×2` | 33 | 123 |
 | Layers after reading the panel back | 33 | 123 |
 | Drills after reading the panel back | 451 | 1 804 |
@@ -895,7 +895,7 @@ panel reports exactly the source board's numbers.
 ## 0.0.67 — Pointer profiles
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Gesture resolver | `ui/src/input.rs`, pure, 5 tests |
 | Profiles | mouse (wheel zoom, drag pan), touchpad (two-finger pan, pinch zoom) |
 | Persistence | `Layout::input`, defaults to mouse for old files |
@@ -912,7 +912,7 @@ the matching table.
 ## 0.0.68 — Gerber round trip
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Source objects (OpenAir-Max) | 34 699 + 445 drills |
 | First export → read | 57 056 |
 | Second export → read | 57 056 |
@@ -927,7 +927,7 @@ radius and direction in the model and an ADR; a test now pins both behaviours.
 ## 0.0.69 — Worker snapshot
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Snapshot for a job, 35 144 objects | 8.71 ms | 47 ns |
 | Extrapolated at 1 M objects | ~250 ms | 47 ns |
 | `tr()` per call | 0.49–0.69 µs | unchanged |
@@ -946,7 +946,7 @@ Both numbers come from `measure_board_clone` in `app/src/cli/tests.rs` and
 ## 0.0.70 — Panelization tails
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | New `PanelSpec` fields | 7, all defaulted |
 | Panels with tabs, bites, vents, marks | `Tabs`, `MouseBites`, `Vents`, `BadBoards` layers |
 | `panel 2x2 --rotation 90`, files written | 127 |
@@ -970,7 +970,7 @@ baseline entries.
 ## 0.0.71 — Undo coverage
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Commit kinds | object patches, layers, library, panel |
 | Commands now undoable | film, paste, panel, collect, new aperture, new footprint, apply item |
 | Tests | 231 → 236 |
@@ -984,7 +984,7 @@ four copies of the same `panelize`/`paste`/`library` block from the panels.
 ## 0.0.72 — Property editing
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | New commands | `set_layer_properties`, `set_object_aperture`, `set_object_polarity` |
 | Validation | empty name, duplicate name, unknown D-code |
 | Tests | 236 → 241 |
@@ -1001,8 +1001,8 @@ what bought the inspector the room for the object section.
 ## 0.0.73 — Release package
 
 | Metric | Value |
-|---|---:|
-| Command | `release <board> -o <dir|file.zip>` |
+| --- | ---: |
+| Command | `release <board> -o <dir \| file.zip>` |
 | Files on OpenAir-Max | 34 (30 layers, drill, 2 reports, BOM, manifest) |
 | Package size, zipped | 746 KB |
 | Gate | errors block; `--force` marks the manifest `forced` |
@@ -1016,7 +1016,7 @@ found this: their synthetic board has exactly that shape.
 ## 0.0.74 — Report parity
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Reports compared | `info` for `simple` and `x2` |
 | Facts | 6: title, layer/object/drill counts, bounds, per-layer objects |
 | Tolerance | 0.001 mm on bounds |
@@ -1031,7 +1031,7 @@ extents, so a pad is not invisible to the reported size.
 ## 0.0.75 — Edited geometry in the archive
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Edited layers saved | 0 | all |
 | Archive members, OpenAir-Max | 31 | 61 (30 sources + 30 `board/`) |
 | Round-trip of a moved pad | lost | kept |
@@ -1044,7 +1044,7 @@ the version 6 archive, which the oracle ignores and older readers never see.
 ## 0.0.76 — Diff of components and connectivity
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Component identity | reference designator |
 | Changed fields | value, footprint, side, position, rotation, pins |
 | Connectivity | net and connected-object counts, pin nets |
@@ -1054,7 +1054,7 @@ the version 6 archive, which the oracle ignores and older readers never see.
 ## 0.0.77 — Library package
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Package format | `etcharion-library`, version 1 |
 | OpenAir-Max export | 333 aperture items |
 | Import | merge by id, one undo step, stored in the archive |
@@ -1068,7 +1068,7 @@ to the components.
 ## 0.0.78 — Shell tails
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Frame, OpenAir-Max (directory) | 16.69 ms median, 91 frames |
 | Frame, OpenAir-Max (archive) | 16.62 ms median, 61 frames |
 | Recent list | 10 paths, newest first, unique |
@@ -1098,7 +1098,7 @@ went 262 → 266.
 ## 0.0.79 — DFM outcomes, part 1: limits and classification
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Copper layers on OpenAir-Max | 2 (`.g1`/`.g2` were `other`) | 4 |
 | `mask.expansion` findings | 676 | 1 (0.527 mm > 0.200) |
 | worst `drill.hole_to_hole` gap | report not comparable | 0.2025 mm against 0.45 |
@@ -1120,7 +1120,7 @@ limit per rule where the fabricator quotes two.
 Compared against the oracle on OpenAir-Max, after the limit fixes:
 
 | Rule | Oracle | This port |
-|---|---|---|
+| --- | --- | --- |
 | `drill.annular_ring` | 22 rows, 17 at 0.100 mm and 5 at 0.000 | 22 rows, same split |
 | `drill.hole_to_hole` | 12 pairs, 0.202 mm | 12 pairs, 0.202 mm |
 | `mask.expansion` | 1 row, 0.527 mm against 0.200 | 1 row, 0.527 mm against 0.200 |
@@ -1145,7 +1145,7 @@ matches copper to openings by true polygon area and distance, this port by boxes
 ## 0.0.79 — DFM outcomes, part 3: exact geometry
 
 | Metric | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `mask.trace_clearance` objects | 99 | 58 (oracle 45) |
 | `silkscreen.pad_clearance` B / F | 49 / 17 | 399 / 39 (oracle 405 / 39) |
 | `copper.spacing` pairs | 17 | 14 (oracle 11) |
@@ -1173,7 +1173,7 @@ net extraction merges more copper into one net, so more pairs are skipped.
 ## 0.0.80 — Conformance system, part 1: requirements as data
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Requirements | 30 (public 6, fabricator 17, own 7) |
 | Checked against the source by a person | 9 |
 | Covered by a conformance case | 0 |
@@ -1195,7 +1195,7 @@ limit and a link, never a clause.
 ### Cases
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Cases | 4 (`legacy-simple-info/dfm`, `legacy-x2-info/dfm`) |
 | Requirements linked to a case | 0 |
 | `cargo xtask conformance --local` | 4 of 4 match |
@@ -1212,7 +1212,7 @@ downloaded into `target/conformance/`, never committed). Ten cases run against
 it; two of them found real gaps:
 
 | File | Objects | Unsupported commands | Verdict |
-|---|---:|---:|---|
+| --- | ---: | ---: | --- |
 | `Two_square_boxes.gbr` | 8 | 0 | clean |
 | `Polarities_and_Apertures.gbr` | 23 | 0 | clean |
 | `SMD_prim_21.gbr` | 8 | 0 | clean |
@@ -1232,7 +1232,7 @@ places where the gate could pass for the wrong reason. All are fixed, not
 waived:
 
 | Problem | Fix |
-|---|---|
+| --- | --- |
 | `schema info`/`schema dfm` did not list keys the reports emit (`drill_tools`, `count`, `bbox_mm`, …) | the schemas now carry every emitted key; `schema job` was removed because `build` has no `--json` |
 | only three of the nine JSON reports had a schema | every report with `--json` has one now: `dfm`, `info`, `diff`, `debris`, `parts`, `testpoints`, `check-nets`, `boolean` and `stencil`; a unit test rejects a `required` key with no property |
 | `verified_by` was only checked one way, so a case could be named as proof without naming the requirement back | `conformance --check` now checks the link from both ends, with a unit test for a silent case and a dangling case |
@@ -1259,7 +1259,7 @@ The first campaign of 30 000 runs per target found two panics, both fixed before
 the harness was committed (commit `cc2ea08`):
 
 | Target | Input | Panic |
-|---|---|---|
+| --- | --- | --- |
 | `gerber` | `%FSLAX85Y46500000*%` | `10i128.pow(6_500_000)`: attempt to exponentiate with overflow |
 | `excellon` | `Y..X..` on one line | byte range starts at 33 but ends at 29 |
 
@@ -1272,7 +1272,7 @@ entries go under `target/`, so a run leaves the tree clean.
 Three generated checks, 112 cases in total at the default settings:
 
 | Crate | Property |
-|---|---|
+| --- | --- |
 | `gerber` | 48 random layers: write → parse keeps the object kinds, and a second write is byte-identical |
 | `excellon` | 32 random drill files: hits, slots and used tools survive write → parse |
 | `geom` | 32 random pairs of squares: each boolean is deterministic and its area obeys union/intersect/subtract bounds |
@@ -1286,7 +1286,7 @@ tools); the test now derives the expected count from the objects.
 Criterion medians, release build, 3 s measurement, 10 samples:
 
 | Benchmark | Median |
-|---|---:|
+| --- | ---: |
 | `gerber/parse/20k-flashes` | 4.92 ms |
 | `gerber/write/20k-flashes` | 7.42 ms |
 | `gerber-corpus/parse/29 files` | 41.1 ms |
@@ -1306,7 +1306,7 @@ three release runs). Both are inside the budgets in `docs/benchmarks.md`.
 Three widget snapshots, 1–6 KB each, committed as baselines:
 
 | Snapshot | What it pins |
-|---|---|
+| --- | --- |
 | `mode_chips_dark` | six mode chips, the selected one, dark palette |
 | `stage_buttons_dark` | five stages with state counters, the active one |
 | `finding_row_dark` | severity chip, rule, count, measured and limit values |
@@ -1333,7 +1333,7 @@ The preview was an untextured envelope: a box shaded by triangle index, so the
 review expects.
 
 | Change | Detail |
-|---|---|
+| --- | --- |
 | Silhouette | `board_mesh` (hulled Edge_Cuts) instead of the bounding box |
 | Copper | top and bottom copper from a `Scene`, cached next to the board and dropped by `DerefMut` on the first edit |
 | Colour | `layer_colour`: top red, bottom blue, matching 2D |
@@ -1363,7 +1363,7 @@ empty, the grid showed through the board, clicking a pad selected the mask
 opening, and fab/courtyard lines painted over every pad.
 
 | Symptom | Cause | Fix |
-|---|---|---|
+| --- | --- | --- |
 | `User_Drawings` 389 objects missing, dim dots the only clue | `default_visibility` hid `Mechanical` and `Other` | every layer is visible by default |
 | grid through the board | first tried a substrate fill; the dark fill read as a black rectangle over the grid | reverted: the grid stays visible, the board is not painted over |
 | pad click selected `F_Mask` | pick ranked object kind only, so mask and copper tied and iteration order decided | layer rank first: copper, drill, outline, silk, mask, paste, documentation |
@@ -1383,7 +1383,7 @@ no rubber band, the right button did nothing, and the snap marker appeared only
 while snapping was on.
 
 | Input | Action |
-|---|---|
+| --- | --- |
 | Wheel | pan vertically (down scrolls the view down) |
 | Shift + wheel | pan horizontally |
 | Ctrl + wheel | zoom at the cursor |
@@ -1419,7 +1419,7 @@ The app had one `origin_mm` used as both grid and coordinate reference, and it
 was never drawn.
 
 | Piece | Result |
-|---|---|
+| --- | --- |
 | Model | `Origins { space, grid, film_box, panel_array }`; grid, film box and array follow space until set |
 | Snap | grid snapping counts from `grid()`, status coordinates subtract `space()` |
 | Markers | space crosshair, grid diamond, film box and panel array squares with labels |
@@ -1451,7 +1451,7 @@ travel across the screen whenever the cursor is somewhere else. The anchor is a
 setting now:
 
 | Anchor | Behaviour |
-|---|---|
+| --- | --- |
 | Cursor (default) | the world point under the pointer stays under it; the origin moves as the board scales |
 | Space origin | the origin stays under the same screen point while the board scales around it |
 | View centre | the canvas centre stays put |
@@ -4552,7 +4552,7 @@ Default tests 549; locale keys 1684.
 ## 0.0.292 — The backlog is reconciled with the code, and the order is written down
 
 The backlog still described panel settings and the DFM mode as missing, listed
-#24, #28 and #29 as open after they had landed, and knew nothing about the
+issues #24, #28 and #29 as open after they had landed, and knew nothing about the
 document/view split, the Stencil target or the layout-persisted PanelSpec.
 The private status page is the audit: what is in the code, what is really left, which
 backlog rows are historical, and the order the maintainer approved — Stencil
@@ -6113,7 +6113,7 @@ offscreen texture and waits for the GPU after every frame.
 Measured at 1280×720, release build:
 
 | Board | Objects | Intel HD 520 | NVIDIA 940M |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | board-A | 3 304 | 2.559 ms | 1.896 ms |
 | Gerber_board-C-Universal | 4 592 | 1.661 ms | 1.292 ms |
 | tets-odb | 12 462 | 3.114 ms | 2.191 ms |
@@ -6153,7 +6153,7 @@ now times the two separately and prints the scene's geometry.
 On `jetson-agx-thor-baseboard` at 1280×720 the split is not close:
 
 | | Record (CPU) | Wait (GPU) | Frame |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | NVIDIA 940M | 0.376 ms | 25.775 ms | 26.141 ms |
 | Intel HD 520 | 0.267 ms | 70.830 ms | 71.097 ms |
 
@@ -6241,7 +6241,7 @@ The sample board arrives in three descriptions of the same copper: Gerber X2, OD
 and IPC-2581B. Reading all three exposed what the formats do to the same board:
 
 | Format | Scene build | Segments | Shapes | Triangles |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | Gerber X2 | 0.26 s | 18 991 | 4 911 | 566 049 |
 | ODB++ | 3.38 s | 21 829 | 3 254 | 774 192 |
 | IPC-2581B | 0.24 s | 20 713 | 0 | 27 669 |
@@ -6273,7 +6273,7 @@ rising to thirty-two at 6 mm. Eight sides stay within eleven micrometres of the
 circle, far below a pixel at any working zoom.
 
 | Board | Scene build | Triangles |
-|---|---:|---:|
+| --- | ---: | ---: |
 | sample, ODB++ | 3.38 s → 0.53 s | 774 192 → 652 479 |
 | jetson-agx-thor-baseboard | 25.4 s → 15.1 s | 4 492 611 → 3 639 585 |
 
@@ -6295,7 +6295,7 @@ above the inner copper as before. A hidden drill layer leaves solid copper —
 which is what the file says the copper is.
 
 | Board | Scene build | Triangles |
-|---|---:|---:|
+| --- | ---: | ---: |
 | jetson-agx-thor-baseboard | 15.1 s → 3.8 s | 4 492 611 → 3 488 049 |
 | sample, ODB++ | 0.53 s → 0.24 s | 652 479 → 641 235 |
 
@@ -6317,7 +6317,7 @@ merged into the matching layer feature at the end with their aperture codes
 renumbered.
 
 | sample, same copper | Segments | Shapes | Triangles |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | Gerber X2 | 18 991 | 4 911 | 566 049 |
 | ODB++ | 21 829 | 3 254 | 641 235 |
 | IPC-2581B, before | 20 713 | 0 | 27 669 |
@@ -6338,7 +6338,7 @@ Gerber X2, ODB++ and IPC-2581B — and holds them against each other: at least t
 copper layers in each, more than fifteen thousand objects, and every side of the
 board's box within two millimetres of the other two.
 
-```
+```text
 gerber: 11 layers, 19 786 objects, 2 copper, bounds [90.616, 99.887, 288.426, 199.935]
 odb:    18 layers, 26 648 objects, 2 copper, bounds [90.629, 99.900, 288.426, 199.922]
 ipc:    12 layers, 25 752 objects, 2 copper, bounds [90.127, 99.935, 288.391, 199.872]
@@ -6410,7 +6410,7 @@ Default tests 704; locale keys 2400.
 The design body's two simplest records are read now: `apertureDef` (a D-code, its
 shape and its drill) and `via` (its style, its centre and, crucially, its net).
 
-```
+```text
 pcad: 125 apertures, 528 vias, 123 nets on vias
 ```
 
@@ -6426,7 +6426,7 @@ The reader now assembles what it has into an `etcharion-model` board: 11 layers,
 2 of them copper, the aperture dictionary attached to the copper, and every via
 flashed on both sides.
 
-```
+```text
 pcad: board 11 layers, 2 copper, 528 vias on a side, 1056 objects
 ```
 
@@ -6443,7 +6443,7 @@ A `pattern` record names the footprint, the reference designator, the origin, th
 rotation and whether the part is flipped, and holds the footprint's own graphics
 inside it. Only the placement itself is read here; the nested graphics are skipped.
 
-```
+```text
 pcad: 312 placed patterns, 147 on the bottom
 ```
 
@@ -6460,7 +6460,7 @@ layer number, each holding `line` traces with a width and a net name and `pcbPol
 pours. The footprint's graphics use the same record name, but nested inside
 `patternGraphicsDef`, so only the direct children count.
 
-```
+```text
 pcad: board 11 layers, 2 copper, 4832 traces, 3040 objects on a side, 5892 total
 ```
 
@@ -6475,7 +6475,7 @@ Default tests 710; locale keys 2400.
 the new crate. The banner is the only reliable marker: the extension is shared with
 every CAD package's binary format, so the bytes decide, not the name.
 
-```
+```text
 Top        2677 objects  Copper Top
 Bottom     3040 objects  Copper Bottom
 Board        42 objects  Outline
@@ -6501,7 +6501,7 @@ shape for that layer.
 Pours are the `copperPour*` records in the board's own `layerContents`: each holds
 `island` areas with their own outline, drawn as regions.
 
-```
+```text
 pcad: 8974 objects — 6173 traces, 2706 flashes, 28836 triangles, 1.42 ms a frame
 ```
 
@@ -6964,7 +6964,7 @@ and a mask or paste opening is a design rule the ASCII export does not write. Th
 makes them, and the exports of the same board say how close it lands:
 
 | Layer | P-CAD reader | Gerber export |
-|---|---:|---:|
+| --- | ---: | ---: |
 | Drill | 762 | 762 (ODB++) |
 | Top mask | 1 248 | 1 253 |
 | Bottom mask | 1 156 | 1 158 |
@@ -7066,6 +7066,7 @@ text had.
 
 Default tests 750; locale keys 2402.
 
+<!-- markdownlint-disable-next-line MD024 -->
 ## 0.0.476 — P-CAD text and reference designators
 
 A P-CAD silkscreen is mostly letters: `(text (pt …) "R21" (textStyleRef "T:H61W10"))` in a
@@ -7408,6 +7409,7 @@ Default tests 771; locale keys 2406.
 ## 0.0.497 — The drawing fits the photograph to half a millimetre
 
 The photograph can be brought into the drawing's frame by fitting the board outline
+
 - exact in both, and closed - with scale, rotation and offset. On the sample top
 side the fit lands at 1.276 photo pixels per render pixel, −90.05°, and traces the
 outline along its whole length: the left and right edges, the chamfer, the notch.
@@ -7636,8 +7638,8 @@ Default tests 774; locale keys 2406.
 ## 0.0.510 — Every line is measured on its own
 
 Cutting one line can go wrong where it touches its neighbour, and a wrong cut
-used to poison the character it shared with ninety good lines. `glyphs --each
-<dir>` measures each line by itself and writes one file per line, so the lines
+used to poison the character it shared with ninety good lines.
+`glyphs --each <dir>` measures each line by itself and writes one file per line, so the lines
 can be judged and picked one at a time: 178 of the top layer's 183 and 153 of
 the bottom's 154 measure.
 
@@ -7755,7 +7757,7 @@ rule is applied to designators alone.
 Measured over the whole silkscreen, in 24 zones of the board:
 
 | Layer | Mean IoU before | after |
-|---|---|---|
+| --- | --- | --- |
 | Top silk | 0.626 | 0.697 |
 | Bottom silk | 0.601 | 0.744 |
 
@@ -7811,7 +7813,7 @@ The bench and the window now build their visibility from the same function, and
 At 1280×720, release build, fabricated view:
 
 | Board | Objects | NVIDIA 940M | Intel HD 520 |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | sample (P-CAD) | 19 947 | 3.194 ms | 3.686 ms |
 | jetson-agx-thor-baseboard | 993 714 | 10.051 ms | 19.251 ms |
 
@@ -7850,7 +7852,7 @@ waste.
 Measured at 1280×720, fabricated view:
 
 | Board | NVIDIA 940M | Intel HD 520 |
-|---|---:|---:|
+| --- | ---: | ---: |
 | sample | 3.146 ms | 3.499 ms |
 | jetson-agx-thor | 9.754 ms | 14.925 ms |
 
@@ -7876,12 +7878,13 @@ The half-pixel edge of 0.0.523 is reverted: the drawing matters more than the
 last three milliseconds. The quad is again the ink plus two pixels on every side
 and the fade is one pixel wide, which puts the fitted view back where it was -
 the silk's mean IoU reads 0.722 (top) and 0.753 (bottom) against 0.708 and 0.734
+
 - and puts the integrated adapter back over the budget on the heavy board.
 
 At 1280×720, fabricated view:
 
 | Board | NVIDIA 940M | Intel HD 520 |
-|---|---:|---:|
+| --- | ---: | ---: |
 | sample | 3.201 ms | 3.847 ms |
 | jetson-agx-thor | 10.057 ms | 18.762 ms |
 
@@ -9238,7 +9241,7 @@ Default tests 782; locale keys 2432.
 ## 0.0.618 — The length fields share one millimetre drag value
 
 The connect width, the cut position and gap, the profile length and the via pad
-and drill each built a millimetre `DragValue` with three decimals and a ` mm`
+and drill each built a millimetre `DragValue` with three decimals and a `mm`
 suffix; only their accepted range and the cut position's drag speed differed.
 `widgets::mm_drag` now builds the value and takes those two differences as
 arguments. The digits, the suffix, the range and the value written back to the
@@ -10134,7 +10137,7 @@ Default tests 1139; locale keys 2534.
 ## Test and build health
 
 | Stage | Tests | Crates | Internal edges | Locale keys |
-|---|---:|---:|---:|---:|
+| --- | ---: | ---: | ---: | ---: |
 | 0.0.1 | 41 | 18 | 68 | 18 |
 | 0.0.2 | 46 | 18 | 68 | 21 |
 | 0.0.3 | 52 | 18 | 69 | 27 |
@@ -10598,9 +10601,11 @@ the same corners.
 
 On `board-A/project.etchio`:
 
-    C247  centre 31.610, 77.730  frame 31.61,75.82  33.52,77.73  31.61,79.64  29.70,77.73
-    C268  centre 34.800, 77.730  frame 32.89,77.73  34.80,75.82  36.71,77.73  34.80,79.64
-    DA202  centre 21.520, 41.570  frame 18.55,38.60  24.49,38.60  24.49,44.54  18.55,44.54
+```text
+C247  centre 31.610, 77.730  frame 31.61,75.82  33.52,77.73  31.61,79.64  29.70,77.73
+C268  centre 34.800, 77.730  frame 32.89,77.73  34.80,75.82  36.71,77.73  34.80,79.64
+DA202  centre 21.520, 41.570  frame 18.55,38.60  24.49,38.60  24.49,44.54  18.55,44.54
+```
 
 These are not the 1.95 × 0.75 mm frames the synthetic `C247` fixture predicts,
 and the difference is the board, not the printer: every pad under those pins is
@@ -10632,9 +10637,11 @@ single rectangle describes it.
 
 On `board-A/project.etchio`:
 
-    C247  centre 31.610, 77.730  frame 31.15,76.78  32.56,78.19  32.07,78.68  30.66,77.27
-    C268  centre 34.800, 77.730  frame 33.85,78.19  35.26,76.78  35.75,77.27  34.34,78.68
-    DA202  centre 21.520, 41.570  frame 18.48,42.99  22.93,38.53  24.56,40.15  20.10,44.61
+```text
+C247  centre 31.610, 77.730  frame 31.15,76.78  32.56,78.19  32.07,78.68  30.66,77.27
+C268  centre 34.800, 77.730  frame 33.85,78.19  35.26,76.78  35.75,77.27  34.34,78.68
+DA202  centre 21.520, 41.570  frame 18.48,42.99  22.93,38.53  24.56,40.15  20.10,44.61
+```
 
 `C247` and `C268` are now 1.998 × 0.700 mm bands on the diagonal. Their pads are
 0.799 × 0.700 outlines, not the 0.75 mm square the synthetic fixture assumes, so
@@ -10662,8 +10669,10 @@ measured from it. `Origins::read` now states that shift once, in the model, and
 coordinate. The positions CSV gained a first line naming the datum in absolute
 millimetres and the unit, because a machine cannot see the window:
 
-    # datum: space origin absolute X 0.0000 Y 9.9998 mm; X_mm and Y_mm are mm from it
-    C138,,,Top,10.9200,72.0502,0.0,2,0
+```text
+# datum: space origin absolute X 0.0000 Y 9.9998 mm; X_mm and Y_mm are mm from it
+C138,,,Top,10.9200,72.0502,0.0,2,0
+```
 
 Fabrication files are untouched: `gerber_text` and `excellon_text` keep writing
 absolute coordinates, and a test renders the same board under two datums and gets
@@ -10689,7 +10698,7 @@ with a temporary `Instant` trace under `ETCHARION_APPLY_TRACE`, debug trace buil
 the same file):
 
 | Step | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `ops::quick_part` | 0.11 ms | 0.07 ms |
 | `rebuild`: scene, `BoardGpu::new`, upload, `PickIndex::build` | 0 (not called) | 0 (not called) |
 | net cache (`netlist::extract`) | 27 485 ms debug, 2 376 ms release | **0 — key unchanged** |
@@ -11059,7 +11068,7 @@ builder itself is not called: the numbers cover the same frame and line work it
 does. Components 212, all with a stored `outline`.
 
 | Call | Frames built | Emitted | Median |
-|---|---:|---:|---:|
+| --- | ---: | ---: | ---: |
 | before, fit and high zoom | 212 | 212 | 20.1 ms |
 | after, fit zoom, warm | 0 | 212 | 0.038 ms |
 | after, high zoom, warm | 0 | 48 | 0.012 ms |
@@ -11083,7 +11092,7 @@ layer and times `drill_rows` and a warm `DrillRows::rows`; 10 runs, median. No
 customer fixture: the drill file is synthetic. A debug figure is an upper bound.
 
 | Call | Rows built | Median |
-|---|---:|---:|
+| --- | ---: | ---: |
 | before, each call | 64 | 33.327 ms |
 | after, warm cache | 0 | below the 0.001 ms timer resolution |
 
@@ -11110,7 +11119,7 @@ Command: `cargo test -p etcharion-ui three_hundred_holes -- --ignored
 the board is synthetic. A debug figure is an upper bound.
 
 | Call | Outlines built | Median |
-|---|---:|---:|
+| --- | ---: | ---: |
 | before, every frame | 300 | 18.769 ms |
 | after, warm | 0 | 0.112 ms |
 
@@ -11134,7 +11143,7 @@ Command: `cargo test -p etcharion-ui five_thousand_findings -- --ignored
 the report is synthetic. A debug figure is an upper bound.
 
 | Call | Walks | Median |
-|---|---:|---:|
+| --- | ---: | ---: |
 | before, twelve `count` calls | 12 | 1.544 ms |
 | after, twelve cached reads | 0 | 0.00039 ms |
 
@@ -11155,7 +11164,6 @@ remain the public edit API.
 Command: `cargo test --workspace` (debug, default features). No fixture: the
 block was two widgets in the inspector. Default tests 950; locale keys 2424.
 
-
 ## 0.0.711 — the Info panel measures the board once, not every frame
 
 With nothing selected, Info Selected prints the board's outline size and the size
@@ -11173,7 +11181,7 @@ fixed 4 points per frame. Machine: Intel Core i5-6200U, 11 GiB, NVIDIA 940M,
 Wayland/niri.
 
 | Stage, ms/frame | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | frame start (poll, nets, waivers) | 0.13 | 0.13 |
 | inspector (Info Selected) | **4.52** | **0.16** |
 | — of which the size walk | 4.40 | 0.00 |
@@ -13314,7 +13322,7 @@ fixture. Default tests 1343 (13 ignored); locale keys 2678;
 
 The archive stored the window title, which is already `Etcharion — name`, and
 the reader took it back as the name and prefixed it again, so every save and
-open added one more `Etcharion — `; the owner's panel job had reached eight.
+open added one more `Etcharion —`; the owner's panel job had reached eight.
 `project::display_name` now owns the rule: the archive's `title` is the board's
 display name, and every leading occurrence of the prefix is stripped on read,
 so an archive that was already damaged opens with the name it meant. The UI
@@ -13382,7 +13390,6 @@ text and the still diagram.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No fixture.
 Default tests 1356 (13 ignored); locale keys 2724; `xtask/style-baseline.txt` unchanged
 and empty.
-
 
 ## 0.0.815 — The guide itself lives in the Help window
 
@@ -13499,7 +13506,6 @@ Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1384 (13 ignored); locale keys 3342;
 `xtask/style-baseline.txt` unchanged and empty.
 
-
 ## 0.0.819 — Help has one animation system, not two
 
 The guide page carried its sections and clips and then, below them, the old
@@ -13608,6 +13614,7 @@ back.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1407 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
+
 ## 0.0.826 — A number from a file cannot size work or overflow
 
 A manifest `panel_spec` of 65 536 × 65 536 cells made `panel_cells` allocate one
@@ -13628,7 +13635,6 @@ from the audit.
 Command: `cargo fmt --all && cargo xtask check` (debug, default features). No
 fixture. Default tests 1410 (13 ignored); locale keys 3282;
 `xtask/style-baseline.txt` unchanged and empty.
-
 
 ## 0.0.830 — A refused edit leaves the board as it was
 
@@ -13661,7 +13667,7 @@ findings of geometry that no longer existed read as current. The report now
 keeps the `BoardKey` the job started from — identity, revision, component epoch
 and a new stackup epoch — and staleness is the comparison of that key with the
 board in front, so no landing result can clear a flag: a job that saw revision
-_n_ stays stale once the revision moves. Component and part edits deliberately
+*n* stays stale once the revision moves. Component and part edits deliberately
 leave the revision alone, so `SharedBoard::key` carries the component epoch
 beside it and `edit_stackup` now moves its own epoch, which makes a part move
 and a thickness change stale the same way. Tests start a check, edit, install
@@ -14321,7 +14327,7 @@ the board pass for nothing; it now wakes only when the last frame still owed one
 and a frame gap is a suspend only in that case.
 
 | Idle window, release, 1920×1080, no board | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | CPU (`/proc/<pid>/stat` over 10 s) | 17.9 % | 0.3 % |
 | Frames in ten idle seconds (`ETCHARION_POINTER_LOG=1`) | 600 | 0 |
 
@@ -14344,7 +14350,7 @@ net, and remain. A finding now points at the copper edge where the pair meets,
 not at the object's first vertex.
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `copper.pour_spacing` | 12 | 4 |
 
 Command: `cargo run -p etcharion-app -- dfm <panel> --profile <advanced-18µm>`.
@@ -14365,7 +14371,7 @@ template-sourced mirror and treats it as unset rather than silently rewriting
 the profile.
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `mask.expansion` | 1462 | 216 |
 
 Command: `cargo run -p etcharion-app -- dfm <panel> --profile <advanced-18µm>`.
@@ -14388,7 +14394,7 @@ groups: an opening whose exposed pad is in the neighbour's group is the purpose
 of the opening, and only copper in another group is too close.
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `copper.spacing` | 1 row, 298 sites, worst 157 nm | 1 row, 176 sites, worst 19.956 µm |
 | `copper.short` | not a rule (4 touches were `copper.pour_spacing`) | 28 groups |
 | `copper.pour_spacing` | 4 | 0 |
@@ -14414,7 +14420,7 @@ outline at least 1.5 pt wide at every scale, and the overlay preference may make
 the bbox wider but never thinner.
 
 | Check | Result |
-|---|---|
+| --- | --- |
 | Selected trace at a 4 pt/mm fit zoom | tint and 2 pt rim painted |
 | Preference at 0.5 pt | overlay stroke still 1.5 pt |
 
@@ -14435,7 +14441,7 @@ display-time and read-only: a stale report indexes nothing, a hidden layer yield
 nothing but the card says the layer is hidden, and Escape drops the mark.
 
 | Check | Result |
-|---|---|
+| --- | --- |
 | Objects at the site | 1 |
 | Objects 5 mm away | 0 |
 | Card rows for eight nearby objects | 5, plus «…и ещё 3» |
@@ -14446,9 +14452,10 @@ the module's tests; no real board data.
 
 ## 0.0.881 — a short needs an imported net
 
-The net names gave the bug away: `copper.short` said "between nets #64 and
-#135" and "between #1, #4, #32, #149, #300, #301". Those numbers are the
-extractor's own, and it joins centre lines only, so a pad and the trace it sits
+The net names gave the bug away: `copper.short` said
+"between nets #64 and #135" and "between #1, #4, #32, #149, #300, #301". Those
+numbers are the extractor's own, and it joins centre lines only, so a pad and
+the trace it sits
 on, or a pour and the fragments inside it, arrive with separate numbers. One
 conductor therefore looked like a six-net short. The netlist now says where its
 ids came from: `Nets: 368 extracted` in the header. Extracted nets emit no
@@ -14458,7 +14465,7 @@ netlist. Clearance still runs between distinct connectivity groups, which is
 what the 176 sites are.
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `copper.short` | 28 rows, 28 groups | 0 |
 | `copper.junctions` | not a rule | 1 info row, 28 junctions |
 | `copper.spacing` | 1 row, 176 sites, worst 19.956 µm | 1 row, 176 sites, worst 19.956 µm |
@@ -14518,7 +14525,7 @@ two tests cover a trace crossing the closing edge (silent) and a genuine 20 µm
 gap beside it (reported).
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `copper.spacing` | 1 row, 176 sites, 19.956–98.901 µm | 0 |
 | `mask.copper` | 1 row, 64 sites, 35.000–67.329 µm | 0 |
 | `copper.junctions` | 1 info row, 28 junctions | 1 info row, 36 junctions |
@@ -14563,7 +14570,7 @@ skipped because it is a hole in the film, not an opening. A negative expansion
 keeps its warning but says a mask-defined pad is intentional.
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `mask.expansion` | 228 findings, −0.583 to +0.0229 mm | 24 findings, −0.370/−0.360 mm |
 | Report total | 449 findings | 245 findings |
 
@@ -14606,7 +14613,7 @@ no copper at its centre reports the new `drill.no_pad` instead of being skipped
 or read as a zero-width ring.
 
 | Rule | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `drill.annular_ring` | 1 171 | 9 |
 | `drill.no_pad` | not reported | 0 |
 
@@ -14667,7 +14674,7 @@ the extractor only when no copper object names a net. The header therefore says
 what the run actually had.
 
 | Source | Net header | Rows | Instances | `copper.short` | `copper.spacing` sites | `copper.pour_spacing` |
-|---|---|---:|---:|---:|---:|---:|
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
 | ODB++ before | 233 extracted | 8 670 | 12 369 | 0 | 236 | 1 |
 | ODB++ after | 634 imported | 9 149 | 19 868 | 0 | 5 041 | 24 |
 | IPC-2581 before | 223 extracted | 8 665 | 12 347 | 0 | 244 | 1 |
@@ -14694,7 +14701,7 @@ minimum comparison now goes through one helper: `CLEARANCE_TOLERANCE_NM` is
 of the limit meets the limit. Maximum comparisons stay exact.
 
 | What | Before | After |
-|---|---:|---:|
+| --- | ---: | ---: |
 | `copper.spacing` sites | 2 449 | 250 |
 | Sites within 1 µm of the limit | 2 199 | 0 |
 | Smallest measured among remaining | — | 94 367 nm |
@@ -14716,7 +14723,7 @@ with any named copper as `Imported`, names both nets in a short, and reports
 each unnamed conductor as `copper.unattributed` with its object count.
 
 | Fixture | Header | Nets | `copper.short` | Unnamed objects |
-|---|---|---:|---:|---:|
+| --- | --- | ---: | ---: | ---: |
 | synthetic Gerber: ALPHA pad + line, BETA pad + line touching it, a region on GAMMA, one unnamed pad | `Nets: 3 imported` | 3 | 1 | 1 |
 | the same copper without `%TO.N` | `extracted` | — | 0 | — |
 | customer Gerber set, 30 files, read only | `Nets: 1 669 extracted` | 1 669 | — | — |
@@ -14742,7 +14749,7 @@ started with `ETCHARION_RECOVERED=1` only rebuilds. The relaunch attempts one
 child and never a second.
 
 | Case | Decision |
-|---|---|
+| --- | --- |
 | 59 s gap | no resume |
 | 61 s gap | resume, one rebuild |
 | board unmodified, saved path | relaunch on the path |
@@ -14772,7 +14779,7 @@ prepared at resume and spawned only after the window has focus and the frame
 clock has counted 4 s since the resume.
 
 | Case | Decision |
-|---|---|
+| --- | --- |
 | resume + 3 s, focused | `relaunch: waiting for the compositor` |
 | resume + 5 s, focused and visible | spawn, `relaunch: <reason> <delay>` |
 | child, no focus for 10 s | one more spawn |
@@ -14806,7 +14813,7 @@ continues, so only a suspended interval separates them; ten minutes of idle
 leave both clocks at ten minutes.
 
 | Case | Wall | Monotonic | `resume:` | Relaunch |
-|---|---:|---:|---|---|
+| --- | ---: | ---: | --- | --- |
 | background idle, 10 min | 600 s | 600 s | none | none |
 | suspend, 10 min asleep + 3 s awake | 600 s | 3 s | `gap 600 s (monotonic 3 s)` | after 4 s and focus |
 | suspend, 60 s asleep | 60 s | 0 s | yes | after 4 s and focus |
@@ -14837,7 +14844,7 @@ name a pad: 381 are `N/C`, 5 313 carry a net, 0 are unmatched, 2 585 report
 more than one containing pad, 0 conflict and 0 are malformed.
 
 | Run | Header | Rows | Instances | `copper.spacing` sites | Unattributed objects | `copper.short` |
-|---|---|---:|---:|---:|---:|---:|
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
 | Gerber set before | 1 669 extracted | 8 784 | 14 737 | 2 564 | 40 | 0 |
 | Gerber set with the netlist | 634 imported (netlist) | 20 038 | 42 219 | 6 084 | 23 695 | 0 |
 | ODB++ job, same profile | 634 imported | 14 580 | 24 919 | 4 787 | 7 788 | 0 |
@@ -14868,7 +14875,7 @@ The header becomes `Nets: N imported (netlist, propagated)`. On a customer
 Gerber folder and its test report, read only and not in the repository:
 
 | Run | Header | Rows | Instances | `copper.spacing` | Unattributed objects | `copper.short` |
-|---|---|---:|---:|---:|---:|---:|
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
 | pads only | 634 imported (netlist) | 20 038 | 42 219 | 6 084 | 23 695 | 0 |
 | names propagated | 634 imported (netlist, propagated) | 14 659 | 26 223 | 5 996 | 7 788 | 0 |
 | ODB++ job | 634 imported | 14 580 | 24 919 | 4 787 | 7 788 | 0 |
@@ -14919,7 +14926,7 @@ layer, run with no mask, with a covering mask and with one mask opening; no
 customer data.
 
 | Voltage | Condition | Column used | Limit |
-|---:|---|---|---:|
+| ---: | --- | --- | ---: |
 | 0 V | B4 (default) | profile only | 0.150 mm |
 | 48 V | B1, inner | B1 | 0.100 mm |
 | 48 V | B2, bare outer | B2 | 0.600 mm |
@@ -14945,7 +14952,7 @@ Fixture: the existing synthetic 0.05 mm two-trace board, now with `.N` names and
 `Board::net_voltages`; no customer data.
 
 | Net A | Net B | Difference | Column | Limit |
-|---:|---:|---:|---|---:|
+| ---: | ---: | ---: | --- | ---: |
 | 240 V | absent (ground) | 240 V | B2, bare outer | 1.250 mm |
 | 240 V | 235 V | 5 V | B2, bare outer | 0.100 mm |
 | 240 V | unknown | 240 V | B2, bare outer | 1.250 mm |
@@ -14976,7 +14983,7 @@ and circular pads at one point; IPC class-3 limits 0.050 mm external and
 0.025 mm internal; no customer data.
 
 | Board | Ring | Layer | Result |
-|---|---:|---|---|
+| --- | ---: | --- | --- |
 | four copper layers | 0.030 mm | outer | error, limit 0.050 mm |
 | four copper layers | 0.030 mm | inner | silent, limit 0.025 mm |
 | four copper layers | 0.020 mm | inner | error, limit 0.025 mm |
@@ -14997,7 +15004,7 @@ side and a single dielectric row at 0, 0.060, 0.065, 0.066, 0.080 or 0.090 mm;
 IPC-6012F limit 0.065 mm unless the profile raises it; no customer data.
 
 | Row | Limit | Result |
-|---:|---:|---|
+| ---: | ---: | --- |
 | 0.060 mm | 0.065 mm | error, measured 0.060 mm, pair L1–L2 |
 | 0.065 mm | 0.065 mm | silent |
 | 0.066 mm | 0.065 mm | silent |
@@ -15019,7 +15026,7 @@ and a target pad on L3 at one point, a via-marked drill, and a 35 µm copper /
 100 µm dielectric stackup; no customer data.
 
 | Measured | Field | Guideline | Result |
-|---|---:|---:|---|
+| --- | ---: | ---: | --- |
 | capture 0.300 mm | `microvia_capture_min_nm` | 0.325 mm | error, measured 0.300 mm |
 | capture 0.350 mm | `microvia_capture_min_nm` | 0.325 mm | silent |
 | target 0.300 mm | `microvia_target_min_nm` | 0.325 mm | error, measured 0.300 mm |

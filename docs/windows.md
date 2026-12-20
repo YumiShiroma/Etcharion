@@ -9,7 +9,7 @@ binary, `README.txt`, `LICENSE` and `THIRD-PARTY.md`, delivered as a single
 installer:
 
 | File | What it is |
-|---|---|
+| --- | --- |
 | `Etcharion-<version>-x64-setup.exe` | NSIS installer for the current user |
 
 No portable zip is built.
@@ -104,7 +104,7 @@ remote desktop session do not. The headless commands (`info`, `export`, `diff`,
 ## Where state lives
 
 | What | Where |
-|---|---|
+| --- | --- |
 | Settings | `%APPDATA%\etcharion\` |
 | Layout and preferences | `%APPDATA%\etcharion\layout.json` |
 | Icon pack | `%APPDATA%\etcharion\icons.zip` |

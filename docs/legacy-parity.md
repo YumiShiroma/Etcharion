@@ -31,7 +31,7 @@ change look the same until a person reads the diff.
 Current coverage:
 
 | Fixture | Input | Export files compared | Info report | Result |
-|---|---|---:|---|---|
+| --- | --- | ---: | --- | --- |
 | `simple` | one Gerber layer with every standard aperture and a region, plus a two-tool Excellon | 2 | matches | identical |
 | `x2` | X2 file and object attributes | 1 | matches | identical |
 | `arc-region` | a region whose contour has one `G03` edge and a trace drawn as an arc | 1 | — | identical |

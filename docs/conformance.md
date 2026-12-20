@@ -10,7 +10,7 @@ A requirement is a cited limit, a case is an executable check.
 ## Summary
 
 | Metric | Value |
-|---|---:|
+| --- | ---: |
 | Requirements | 30 |
 | Public / fabricator / own | 6 / 21 / 3 |
 | Covered by a case | 30 |
@@ -29,7 +29,7 @@ A requirement is a cited limit, a case is an executable check.
 ## Requirements
 
 | Requirement | Class | Source | Checked | Cases | Status |
-|---|---|---|---:|---:|---|
+| --- | --- | --- | ---: | ---: | --- |
 | `jlcpcb.trace-width.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.trace-width.multilayer.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
 | `jlcpcb.spacing.1-2.1oz` | fabricator | JLCPCB PCB capabilities 2026.10 | no | 2 | covered |
@@ -64,7 +64,7 @@ A requirement is a cited limit, a case is an executable check.
 ## Cases
 
 | Case | Operation | Expectation | Requirements | Notes |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | `dfm-annular-ring-clean` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
 | `dfm-annular-ring-narrow` | dfm | facts `—` | `jlcpcb.annular-ring.pth.1-2.1oz` | — |
 | `dfm-copper-spacing-clean` | dfm | facts `—` | `jlcpcb.spacing.1-2.1oz` | — |

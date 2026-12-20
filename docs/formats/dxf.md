@@ -38,7 +38,7 @@ polyline).
 ## Limits
 
 | Limit | Value | Above it |
-|---|---:|---|
+| --- | ---: | --- |
 | DXF file size before reading | 64 MiB | `DxfError::TooLarge`, names the size and the cap |
 | Top-level entities processed | 1 000 000 | `DxfError::TooManyEntities` |
 | Stored vertices across entities | 4 000 000 | `DxfError::TooManyPoints` |

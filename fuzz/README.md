@@ -6,7 +6,7 @@ decides is covered by unit and conformance tests; fuzzing looks for the crash
 the format specification did not mention.
 
 | Target | Entry point |
-|---|---|
+| --- | --- |
 | `gerber` | `etcharion_gerber::parse` |
 | `excellon` | `etcharion_excellon::parse` |
 | `ipc2581` | `etcharion_ipc2581::parse` |

@@ -106,7 +106,7 @@ cannot silently grow either.
 ## Commands
 
 | Command | What it does |
-|---|---|
+| --- | --- |
 | `cargo xtask conformance --check` | validates the cases and the tree, no binary needed |
 | `cargo xtask conformance --local` | runs every case against `target/debug/etcharion-app` |
 | `cargo xtask conformance --local --case <id>` | runs one case |

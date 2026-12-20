@@ -25,7 +25,7 @@ build can be read by the other.
 ## Operations
 
 | Function | What it does |
-|---|---|
+| --- | --- |
 | `collect_apertures` | stores every aperture a board uses as library items |
 | `apply_aperture` | adds a stored aperture to a layer and returns its D-code |
 | `add_footprint` | stores a footprint made of circular pads |

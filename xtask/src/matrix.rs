@@ -49,7 +49,7 @@ pub(crate) fn render() -> Result<String, String> {
         .filter(|item| item.kind == "own")
         .count();
 
-    text.push_str("## Summary\n\n| Metric | Value |\n|---|---:|\n");
+    text.push_str("## Summary\n\n| Metric | Value |\n| --- | ---: |\n");
     let _ = writeln!(text, "| Requirements | {} |", requirements.len());
     let _ = writeln!(
         text,
@@ -71,7 +71,7 @@ pub(crate) fn render() -> Result<String, String> {
 
     text.push_str("## Requirements\n\n");
     text.push_str("| Requirement | Class | Source | Checked | Cases | Status |\n");
-    text.push_str("|---|---|---|---:|---:|---|\n");
+    text.push_str("| --- | --- | --- | ---: | ---: | --- |\n");
     for requirement in &requirements {
         let class = if requirement.kind == "own" {
             "⚠ own".to_owned()
@@ -95,7 +95,7 @@ pub(crate) fn render() -> Result<String, String> {
 
     text.push_str("\n## Cases\n\n");
     text.push_str("| Case | Operation | Expectation | Requirements | Notes |\n");
-    text.push_str("|---|---|---|---|---|\n");
+    text.push_str("| --- | --- | --- | --- | --- |\n");
     for case in &cases {
         let expectation = match case.expect.as_str() {
             "parse" => "parse".to_owned(),

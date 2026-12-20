@@ -1640,4 +1640,3 @@ are in `docs/metrics-log.md`.
 - **render:** keep the wide antialiased edge
 - keep the unfinished logo out of the tree
 - **brand:** restore the artwork the repository had
-

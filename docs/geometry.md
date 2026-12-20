@@ -3,7 +3,7 @@
 ## Units
 
 | Type | Unit | Where it may appear |
-|---|---|---|
+| --- | --- | --- |
 | `Nm(i64)` | integer nanometres | everywhere |
 | `Deg(f64)` | degrees, counter-clockwise | aperture rotation, tool angles |
 
@@ -23,7 +23,7 @@ Floating point appears at exactly two boundaries:
 ## Invariants
 
 | Type | Invariant | Enforced by |
-|---|---|---|
+| --- | --- | --- |
 | `BBox` | `min <= max` on both axes | `BBox::new` returns `GeometryError::InvertedBox` |
 | `Region` | at least three points; outer ring counter-clockwise, holes clockwise | constructor |
 | `Aperture` | parameters match the shape; outline is closed and non-degenerate | constructor |

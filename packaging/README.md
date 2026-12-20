@@ -4,7 +4,7 @@ Build inputs for the installable packages. Nothing here is a build output: the
 executables, archives and installers live in `dist/`, which is ignored by git.
 
 | Path | What it is |
-|---|---|
+| --- | --- |
 | `windows/build.sh` | cross-builds the Windows x64 exe, stages the payload and compiles the NSIS installer |
 | `windows/etcharion.nsi` | NSIS installer: per-user install, Start Menu and desktop shortcuts, uninstall entry |
 | `windows/etcharion.rc` | Windows resource script: executable icon and version block |

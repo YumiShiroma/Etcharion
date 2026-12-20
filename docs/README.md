@@ -1,7 +1,7 @@
 # Documentation
 
 | Page | What it answers |
-|---|---|
+| --- | --- |
 | [architecture.md](architecture.md) | What the crates are, what may depend on what, and who enforces it |
 | [geometry.md](geometry.md) | Which units are canonical, which invariants hold, how determinism is guaranteed |
 | [render.md](render.md) | How the board is drawn, how the GPU is chosen, what the frame budget is |

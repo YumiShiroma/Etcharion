@@ -25,7 +25,7 @@ immutable findings: rule, severity, layer, measured value, limit, position
 ## Implemented rules
 
 | Rule | What it measures | Severity |
-|---|---|---|
+| --- | --- | --- |
 | `board.size` | board bounds against the profile's min and max | error |
 | `copper.trace_width` | stroke width of every copper trace and arc | error |
 | `drill.diameter` | every drill and slot diameter | error |
@@ -65,7 +65,7 @@ numbers the specification carries. They are separate from `Board` rules because
 an array is not a board: the same source may be panelized a dozen ways.
 
 | Rule | What it measures | Severity |
-|---|---|---|
+| --- | --- | --- |
 | `panel.edge_clearance` | material between an image and the panel edge | error |
 | `panel.rail_clearance` | rail width, or the absence of rails when a profile requires them | error |
 | `panel.board_to_board` | narrowest gap between neighbouring images | error |
@@ -363,36 +363,6 @@ a broken mechanical drill. The reference validates microvias against the surface
 finish; this build only knows the diameter, so it reports information instead of
 an error.
 
-### Waivers
-
-A waiver accepts a finding without changing its measurement. The file is a JSON
-list, or an object with a `waivers` key:
-
-```json
-[
-  { "rule": "silkscreen.min_width", "layer": "B.SILKSCREEN", "reason": "accepted by the fab" },
-  { "rule": "copper.spacing", "layer": "F.CU", "position_mm": [12.5, 8.0], "reason": "known" }
-]
-```
-
-`rule` is required; `layer` and `position_mm` narrow the match; a position is
-matched within 0.01 mm. The report records the waived finding by index, so two
-findings at the same position are both waived only when both match independently.
-`dfm --waivers <file>` and `accept --waivers <file>` apply them; counts and the
-release gate ignore waived findings.
-
-## Severity policy
-
-| Severity | Meaning | Release gate |
-|---|---|---|
-| error | outside the profile's capability: the board cannot be built by this process | blocks |
-| warning | inside the process, outside the preferred range: buildable, but a shop will ask | blocks by default, waivable |
-| info | a fact about the board, not a verdict: an inner-layer projection, a laser-range hole | never blocks |
-
-`--fail-on` chooses the threshold (`never`, `info`, `warning`, `error`), and the
-release package defaults to warnings. A waiver records a decision without
-changing the measurement, so a waived board re-runs to the same numbers.
-
 ## How to read a finding
 
 A finding carries the rule, its severity, the layer it belongs to, the measured
@@ -549,7 +519,7 @@ foil, a copper thickness (18 / 35 / 70 / 105 µm, default 35). Creating resolves
 every value the template publishes into the flat fields the rules read:
 
 | Engine limit | Template row |
-|---|---|
+| --- | --- |
 | trace width, single and multilayer | Проводник |
 | spacing, single and multilayer | Зазор между проводниками |
 | copper to edge (routed) | Отступ от фрезеруемых контуров (0.250) |
@@ -754,7 +724,7 @@ reproduced, and the provenance string ends in `(secondary)`. The constants and
 their citations live beside each other in `crates/dfm/src/ipc.rs`.
 
 | Standard and edition | What is used | Where |
-|---|---|---|
+| --- | --- | --- |
 | IPC-7525B | area ratio 0.66 and aspect ratio 1.5 for stencil apertures; the standard states ratios, not a wall width, and does not split the limit by class | `paste_area_ratio_min`, checked by `paste.area_ratio`. The aspect ratio is not a DFM rule yet; the Stencil mode computes it. |
 | IPC-2226A | microvia aspect ratio 0.75:1, dielectric depth over diameter | `microvia_aspect_max`; the span is derived from pads within 5 µm and the depth from the stackup rows between them. |
 | IPC-6012 | class 3 annular floor 0.050 mm external and 0.025 mm internal | class 3 only, and only when the template is silent. The edition was not supplied, so the provenance prints `IPC-6012` without one. |
@@ -820,7 +790,7 @@ release gate ignore waived findings.
 ## Severity policy
 
 | Severity | Meaning | Release gate |
-|---|---|---|
+| --- | --- | --- |
 | error | outside the profile's capability: the board cannot be built by this process | blocks |
 | warning | inside the process, outside the preferred range: buildable, but a shop will ask | blocks by default, waivable |
 | info | a fact about the board, not a verdict: an inner-layer projection, a laser-range hole | never blocks |

@@ -1,3 +1,4 @@
+<!-- markdownlint-disable-file -->
 # Third-party notices
 
 Etcharion itself is free software under the GNU General Public License, version
@@ -6,7 +7,7 @@ below are bundled in the program or its package under their own terms, which are
 reproduced after the table.
 
 | Component | Where it comes from | Licence | Copyright |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Etcharion program and source | this repository | GPL-3.0-or-later | Copyright (C) 2026 Etcharion |
 | Symbols Nerd Font subset | `crates/ui/assets/SymbolsNerdFont-Regular.ttf` | MIT | Copyright (c) 2014 Ryan L McIntyre |
 | Noto Sans Mono subset (`SymbolsPlane`) | `crates/ui/assets/SymbolsPlane-Regular.ttf` | SIL Open Font License 1.1 | Copyright 2022 The Noto Project Authors |

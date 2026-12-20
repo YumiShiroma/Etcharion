@@ -17,7 +17,7 @@ layout, the keys and the refusal rules. An empty, oversized or malformed pack
 is reported and the compiled-in set stays in force, so the toolbar never goes
 blank.
 
-# Bundled fonts
+## Bundled fonts
 
 `SymbolsNerdFont-Regular.ttf` is a subset of Nerd Fonts `Symbols Nerd Font`
 3.5.1, <https://github.com/ryanoasis/nerd-fonts>, licence MIT (see
@@ -29,7 +29,7 @@ draws ships here, so a project looks the same on a machine with no matching
 fonts installed. To add an icon outside the range, re-subset the upstream face
 with `pyftsubset` and update this note:
 
-```
+```sh
 pyftsubset SymbolsNerdFont-Regular.ttf \
   --unicodes="U+F000-F2FF" --layout-features='' --no-hinting --desubroutinize \
   --output-file=crates/ui/assets/SymbolsNerdFont-Regular.ttf
@@ -44,7 +44,7 @@ installed after the icon face at the lowest priority, so a normal letter still
 comes from Ubuntu Light or Hack and only a missing glyph falls through to it.
 Re-subset it the same way:
 
-```
+```sh
 pyftsubset SymbolsPlane-Regular.ttf \
   --unicodes="U+2190-21FF,U+2200-22FF,U+2300-23FF,U+25A0-25FF,U+2600-27BF,U+2980-29FF" \
   --layout-features='' --no-hinting --desubroutinize \

@@ -19,7 +19,7 @@ it was supposed to check. None of that is needed to compare bytes.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Keep regenerating from Python | Preserves a generator nobody trusts; the expectation and the code under test move together, and CI needs a checkout and an interpreter |
 | Use this project's writer as its own oracle | Self-reference: whatever the writer does becomes correct by definition |
 | Write a second, independent writer as the oracle | Doubles the maintenance and the review surface to answer a question the standard already answers |

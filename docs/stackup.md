@@ -22,7 +22,7 @@ real stackup.
 `Stackup::validate` reports, rather than rejects:
 
 | Issue | Meaning |
-|---|---|
+| --- | --- |
 | `Thickness` | a row has zero or negative thickness |
 | `Link` | a copper row points at a layer that is not copper, or at nothing |
 | `Duplicate` | two copper rows point at the same layer |

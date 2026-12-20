@@ -20,7 +20,7 @@ exactly this kind of comparison inside a session.
 ## Options
 
 | Option | Cost |
-|---|---|
+| --- | --- |
 | Store the built panel layers | Exact reproduction, but the archive grows by the panel size and the copy can drift from the source |
 | Store only the spec, rebuild on open | Small, always consistent with the saved source, but a future change to the panel algorithm changes an old project's panel |
 | Store the spec and a fingerprint of the source | Detects drift explicitly, at the cost of hashing the board and a new rule for what to do when it differs |

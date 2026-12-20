@@ -86,7 +86,7 @@ The Arduino fixture exists as both Gerber and ODB++ in the reference repository.
 Both imports were poured and compared:
 
 | Source | Pads | Copper area | Bounds |
-|---|---:|---:|---|
+| --- | ---: | ---: | --- |
 | Gerber | 86 | 198.394 mm² | 79.424 x 49.960 mm |
 | ODB++ | 86 | 198.394 mm² | 79.420 x 49.960 mm |
 
@@ -117,7 +117,7 @@ A flash is written whatever its aperture: the shape either names a symbol this
 reader parses back to the same geometry, or its rings become closed contours.
 
 | Shape | Written as |
-|---|---|
+| --- | --- |
 | circle | `r<d>` |
 | square-cornered unrotated rectangle | `rect<w>x<h>` |
 | unrotated rounded rectangle | `rect<w>x<h>xr<r>` |

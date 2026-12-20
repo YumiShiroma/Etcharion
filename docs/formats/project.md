@@ -92,7 +92,7 @@ size: 958,957 objects written and read back.
 ## Contents
 
 | Member | Contents |
-|---|---|
+| --- | --- |
 | `project.json` | format version, title, view, source and board layer entries, board semantics |
 | `board/…` | current geometry, one Gerber or Excellon member per layer |
 | `etcharion/layer_types.json` | exact layer-type side-car |

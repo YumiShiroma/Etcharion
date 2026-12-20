@@ -18,7 +18,7 @@ Three failure modes matter:
 ## Options
 
 | Option | Strengths | Weaknesses |
-|---|---|---|
+| --- | --- | --- |
 | `i_overlay` | integer and fixed-point input, designed for this problem, fast, deterministic | smaller ecosystem, fewer edge cases tested by other users |
 | `clipper2` (Rust port) | battle-tested, mature offset support | float/int64 mix, API oriented to offsetting rather than boolean algebra |
 | `geo` + `geo-booleanop` | pure Rust, idiomatic types | floating point, weakest on degenerate input |
