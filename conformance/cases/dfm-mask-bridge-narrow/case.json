@@ -6,7 +6,7 @@
     "input": "conformance/cases/dfm-mask-bridge-narrow/input"
   },
   "expect": {
-    "rule": "mask.bridging",
+    "rule": "mask.web",
     "present": true,
     "measured_nm": 50000,
     "limit_nm": 100000,

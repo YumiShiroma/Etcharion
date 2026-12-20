@@ -70,9 +70,16 @@ pub(super) fn compare_dfm_report(
     )
     .map_err(|error| format!("legacy: {}: {error}", expected_path.display()))?;
 
-    let output = Command::new(app)
-        .arg("dfm")
-        .arg(input)
+    let profile = fixture
+        .ancestors()
+        .nth(3)
+        .map(|root| root.join("conformance/profiles/jlcpcb.json"));
+    let mut command = Command::new(app);
+    command.arg("dfm").arg(input);
+    if let Some(profile) = profile {
+        command.arg("--profile").arg(profile);
+    }
+    let output = command
         .arg("--json")
         .output()
         .map_err(|error| format!("legacy: cannot run dfm: {error}"))?;

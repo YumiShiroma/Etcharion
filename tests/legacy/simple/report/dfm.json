@@ -1,11 +1,25 @@
 {
   "rules": [
     {
+      "limit_mm": 0.18,
+      "rows": 3,
+      "rule": "drill.no_pad",
+      "severity": "error",
+      "worst_mm": 0.0
+    },
+    {
       "limit_mm": null,
       "rows": 1,
       "rule": "outline.missing",
       "severity": "warning",
       "worst_mm": null
+    },
+    {
+      "limit_mm": 0.065,
+      "rows": 1,
+      "rule": "stackup.dielectric",
+      "severity": "info",
+      "worst_mm": 0.0
     }
   ]
 }

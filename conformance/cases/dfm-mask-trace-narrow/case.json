@@ -6,7 +6,7 @@
     "input": "conformance/cases/dfm-mask-trace-narrow/input"
   },
   "expect": {
-    "rule": "mask.trace_clearance",
+    "rule": "mask.copper",
     "present": true,
     "measured_nm": 50000,
     "limit_nm": 90000,
