@@ -4,6 +4,8 @@ use super::*;
 use quick_xml::events::BytesEnd;
 use std::collections::BTreeSet;
 
+mod shapes;
+
 /// Which shape the points of a `PolyBegin`/`PolyStepSegment` run belong to.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PolyTarget {
@@ -54,6 +56,26 @@ struct State {
     in_standard: bool,
     /// The outline of the `<EntryStandard>` being read.
     entry_rings: Vec<Vec<Point>>,
+    /// The location stated by a `<Features>` block, for an inline shape.
+    feature_location: Option<Point>,
+    /// Whether an `<EntryUser>` definition is open.
+    in_user: bool,
+    /// Identifier of the `<EntryUser>` being read.
+    user_id: Option<String>,
+    /// Shape under construction inside `<EntryUser>`.
+    user_shape: Option<ApertureShape>,
+    /// Whether the user shape is a hollow stroke.
+    user_hollow: bool,
+    /// Stroke width of a hollow user shape.
+    user_stroke: Option<Nm>,
+    /// Shape written inline in a `<Pad>` instead of a dictionary reference.
+    pad_shape: Option<ApertureShape>,
+    /// Component reference and pin number from a pad's `<PinRef>`.
+    pad_pin: Option<(String, String)>,
+    /// One pin per distinct component reference and number, in first-seen order.
+    pending_pins: BTreeMap<String, Vec<ComponentPin>>,
+    /// Component/pin pairs already added to `pending_pins`.
+    pins_seen: BTreeSet<(String, String)>,
     line_start: Option<Point>,
     line_end: Option<Point>,
     /// The arc being read: start, end, centre and direction.
@@ -101,6 +123,16 @@ impl State {
             in_contour: false,
             in_standard: false,
             entry_rings: Vec::new(),
+            feature_location: None,
+            in_user: false,
+            user_id: None,
+            user_shape: None,
+            user_hollow: false,
+            user_stroke: None,
+            pad_shape: None,
+            pad_pin: None,
+            pending_pins: BTreeMap::new(),
+            pins_seen: BTreeSet::new(),
             line_start: Default::default(),
             line_end: Default::default(),
             arc: None,
@@ -123,7 +155,17 @@ impl State {
         if self.start_net_scope(name, start)
             || self.start_shape(name, start)
             || self.start_standard(name, start)
+            || self.start_user(name, start)
+            || self.start_component(name, start)
         {
+            return;
+        }
+        if name == "Features" {
+            self.feature_location = None;
+            return;
+        }
+        if matches!(name, "Circle" | "RectCenter" | "RectRound" | "Oval") {
+            self.shape_element(name, start);
             return;
         }
         let Self {
@@ -138,6 +180,8 @@ impl State {
             pad_primitive,
             pad_location,
             pad_layer,
+            pad_shape,
+            pad_pin,
             in_pad,
             pad_rotation,
             line_width,
@@ -146,8 +190,6 @@ impl State {
             line_start,
             line_end,
             arc,
-            component,
-            pin,
             ..
         } = self;
 
@@ -155,7 +197,7 @@ impl State {
             "CadHeader" => *scale = units_scale(start, *scale),
             // A dictionary may state units of its own; they govern the sizes
             // inside it and nothing after it.
-            "DictionaryStandard" | "DictionaryLineDesc" => {
+            "DictionaryStandard" | "DictionaryLineDesc" | "DictionaryUser" => {
                 let declared = attr(start, "units").map(|_| units_scale(start, *scale));
                 self.units_stack.push(declared.map(|_| *scale));
                 if let Some(declared) = declared {
@@ -176,43 +218,6 @@ impl State {
                     .unwrap_or((LayerKind::Other, LayerSide::None));
                 *layer = Some(Layer::new(reference, kind, side));
             }
-            "Component" => {
-                let reference = attr(start, "refDes").unwrap_or_default();
-                let part = attr(start, "part").unwrap_or_default();
-                let footprint = attr(start, "footprint")
-                    .or_else(|| attr(start, "package"))
-                    .unwrap_or_else(|| part.clone());
-                let side = attr(start, "layerRef")
-                    .and_then(|reference| layers.get(&reference).map(|(_, side)| *side))
-                    .unwrap_or(LayerSide::Top);
-                *component = Some(Component::new(
-                    reference,
-                    part,
-                    footprint,
-                    side,
-                    Point::ORIGIN,
-                    Deg::ZERO,
-                ));
-            }
-            "Pin" => {
-                if component.is_some() {
-                    let number = attr(start, "number")
-                        .or_else(|| attr(start, "name"))
-                        .unwrap_or_default();
-                    let mut created = ComponentPin::new(number, Point::ORIGIN);
-                    created.net = attr(start, "net");
-                    *pin = Some(created);
-                }
-            }
-            "Xform" => {
-                if let Some(component) = component.as_mut() {
-                    component.rotation = Deg::new(
-                        attr(start, "rotation")
-                            .and_then(|value| value.parse().ok())
-                            .unwrap_or(0.0),
-                    );
-                }
-            }
             "EntryLineDesc" => *line_ref = attr(start, "id"),
             "Line" => {
                 *line_start = point_named(start, "startX", "startY", *scale);
@@ -229,12 +234,59 @@ impl State {
             "Pad" | "LayerPad" => {
                 *pad_primitive = None;
                 *pad_location = None;
+                *pad_shape = None;
+                *pad_pin = None;
                 *pad_layer = attr(start, "layerRef");
                 *in_pad = true;
                 *pad_rotation = None;
             }
             _ => {}
         }
+    }
+
+    /// Opens a placed component, its Pin child or its Xform rotation.
+    fn start_component(&mut self, name: &str, element: &BytesStart<'_>) -> bool {
+        match name {
+            "Component" => {
+                let reference = attr(element, "refDes").unwrap_or_default();
+                let part = attr(element, "part").unwrap_or_default();
+                let footprint = attr(element, "footprint")
+                    .or_else(|| attr(element, "package"))
+                    .unwrap_or_else(|| part.clone());
+                let side = attr(element, "layerRef")
+                    .and_then(|reference| self.layers.get(&reference).map(|(_, side)| *side))
+                    .unwrap_or(LayerSide::Top);
+                self.component = Some(Component::new(
+                    reference,
+                    part,
+                    footprint,
+                    side,
+                    Point::ORIGIN,
+                    Deg::ZERO,
+                ));
+            }
+            "Pin" => {
+                if self.component.is_some() {
+                    let number = attr(element, "number")
+                        .or_else(|| attr(element, "name"))
+                        .unwrap_or_default();
+                    let mut created = ComponentPin::new(number, Point::ORIGIN);
+                    created.net = attr(element, "net");
+                    self.pin = Some(created);
+                }
+            }
+            "Xform" => {
+                if let Some(component) = self.component.as_mut() {
+                    component.rotation = Deg::new(
+                        attr(element, "rotation")
+                            .and_then(|value| value.parse().ok())
+                            .unwrap_or(0.0),
+                    );
+                }
+            }
+            _ => return false,
+        }
+        true
     }
 
     /// Opens a net scope: a `<Set net="...">` around layer features, or a
@@ -289,53 +341,32 @@ impl State {
         true
     }
 
-    /// Shape runs: a polygon, the cutouts that open it, and a polyline all
-    /// carry their points in `PolyBegin` and `PolyStepSegment`, so one place
-    /// decides which list a point joins.
-    ///
-    /// Returns true when the element was a shape start and needs no further
-    /// reading.
-    fn start_shape(&mut self, name: &str, element: &BytesStart<'_>) -> bool {
+    fn empty(&mut self, empty: &BytesStart<'_>) {
+        let name = local(empty);
         match name {
-            "Polygon" => {
-                self.polygon.clear();
-                self.poly_target = PolyTarget::Polygon;
+            "Layer" => self.empty_layer(empty),
+            "Circle" | "RectCenter" | "RectRound" | "Oval" => {
+                self.shape_element(name, empty);
             }
-            "Cutout" => {
-                self.cutout.clear();
-                self.poly_target = PolyTarget::Cutout;
-            }
-            "Polyline" => {
-                self.polyline.clear();
-                self.poly_target = PolyTarget::Line;
-            }
-            "Contour" => {
-                self.in_contour = true;
-                self.contour.clear();
-            }
-            "PolyBegin" => {
-                if let Some(point) = point_named(element, "x", "y", self.scale) {
-                    match self.poly_target {
-                        PolyTarget::Polygon => self.polygon.push(point),
-                        PolyTarget::Cutout => self.cutout.push(point),
-                        PolyTarget::Line => self.polyline.push(point),
-                    }
+            "FillDesc" => self.empty_fill_desc(empty),
+            "LineDesc" => {
+                if !self.empty_user_line_desc(empty) {
+                    self.empty_line_desc(empty);
                 }
             }
-            _ => return false,
-        }
-        true
-    }
-
-    fn empty(&mut self, empty: &BytesStart<'_>) {
-        match local(empty) {
-            "Layer" => self.empty_layer(empty),
-            "Circle" | "RectCenter" | "RectRound" | "Oval" => self.empty_primitive(empty),
-            "LineDesc" => self.empty_line_desc(empty),
             "Location" => self.empty_location(empty),
             "PolyBegin" | "PolyStepSegment" => self.empty_point(empty),
             "PolyStepCurve" => self.empty_curve(empty),
             "StandardPrimitiveRef" => self.pad_primitive = attr(empty, "id"),
+            "UserPrimitiveRef" => self.empty_user_ref(empty),
+            "PinRef" => {
+                if self.in_pad
+                    && let (Some(component), Some(pin)) =
+                        (attr(empty, "componentRef"), attr(empty, "pin"))
+                {
+                    self.pad_pin = Some((component, pin));
+                }
+            }
             "LineDescRef" => self.empty_line_ref(empty),
             "Xform" => self.empty_rotation(empty),
             "Hole" => self.empty_hole(empty),
@@ -386,29 +417,6 @@ impl State {
         self.layers.insert(layer_name, (kind, side));
     }
 
-    /// The four standard primitives: one id, one shape, one insert.
-    fn empty_primitive(&mut self, empty: &BytesStart<'_>) {
-        let id = self.primitive_id.clone().unwrap_or_default();
-        let shape = match local(empty) {
-            "Circle" => ApertureShape::Circle {
-                diameter: length_attr(empty, "diameter", self.scale),
-            },
-            "RectCenter" => rectangle_aperture(empty, self.scale),
-            "RectRound" => ApertureShape::RoundedRectangle {
-                width: length_attr(empty, "width", self.scale),
-                height: length_attr(empty, "height", self.scale),
-                radius: length_attr(empty, "radius", self.scale),
-                rotation: Deg::ZERO,
-            },
-            _ => ApertureShape::Obround {
-                width: length_attr(empty, "width", self.scale),
-                height: length_attr(empty, "height", self.scale),
-                rotation: Deg::ZERO,
-            },
-        };
-        self.primitives.insert(id, shape);
-    }
-
     fn empty_line_desc(&mut self, empty: &BytesStart<'_>) {
         let width = length_attr(empty, "lineWidth", self.scale);
         self.line_width = Some(width);
@@ -439,6 +447,7 @@ impl State {
             component.position = point;
         } else {
             self.pad_location = Some(point);
+            self.feature_location = Some(point);
         }
     }
 
@@ -511,10 +520,11 @@ impl State {
             "Cutout" => self.end_cutout(),
             "Contour" => self.end_contour(),
             "EntryStandard" => self.end_standard(),
+            "EntryUser" => self.end_user(),
             "Polyline" => self.end_polyline(),
             "Line" => self.end_line(),
             "Arc" => self.end_arc(),
-            "DictionaryStandard" | "DictionaryLineDesc" => {
+            "DictionaryStandard" | "DictionaryLineDesc" | "DictionaryUser" => {
                 if let Some(Some(previous)) = self.units_stack.pop() {
                     self.scale = previous;
                 }
@@ -535,26 +545,35 @@ impl State {
     fn end_pad(&mut self) {
         let debug = self.debug_pads;
         let primitive = self.pad_primitive.take();
+        let inline = self.pad_shape.take();
         let location = self.pad_location.take();
+        let pin = self.pad_pin.take();
         let net = self.current_net();
-        let (Some(id), Some(point)) = (primitive.clone(), location) else {
+        let Some(point) = location else {
             if debug {
-                eprintln!("ipc pad: primitive={primitive:?} location missing");
+                eprintln!("ipc pad: location missing");
             }
             return;
         };
         let rotation = self.pad_rotation.take().unwrap_or(0.0);
-
-        let Some(shape) = self
-            .primitives
-            .get(&id)
-            .map(|shape| turned(shape.clone(), rotation))
-        else {
-            if debug {
-                eprintln!("ipc pad: primitive {id} not in the dictionary");
-            }
-            return;
+        let base = if let Some(shape) = inline {
+            shape
+        } else {
+            let Some(id) = primitive else {
+                if debug {
+                    eprintln!("ipc pad: no primitive or inline shape");
+                }
+                return;
+            };
+            let Some(shape) = self.primitives.get(&id) else {
+                if debug {
+                    eprintln!("ipc pad: primitive {id} not in the dictionary");
+                }
+                return;
+            };
+            shape.clone()
         };
+        let shape = base.rotated_by(rotation);
         // A pad stack describes a component's pads per layer, outside any
         // `LayerFeature`; its `layerRef` names the layer it belongs to. Those
         // pads are collected by layer name and merged into the layer features at
@@ -579,139 +598,45 @@ impl State {
             let index = layer.objects.len();
             layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
             self.stats.pads += 1;
-            if let Some(net) = net {
+            if let Some(net) = &net {
                 self.pending_nets
                     .entry(reference)
                     .or_default()
-                    .push((index, net));
+                    .push((index, net.clone()));
             }
+            self.record_pin(pin, point, net);
             return;
         };
-        if debug && self.stats.pads < 3 {
-            eprintln!("ipc pad: {} at {:?}", id, point);
-        }
         let code = aperture_for(&mut layer.apertures, &shape);
         let index = layer.objects.len();
         layer.add_object_with_polarity(ObjectKind::Flash, code, Nm::ZERO, &[point], &[], false);
         self.stats.pads += 1;
-        if let Some(net) = net {
-            assign_net(layer, index, &net);
-            self.named_nets.insert(net);
+        if let Some(net) = &net {
+            assign_net(layer, index, net);
+            self.named_nets.insert(net.clone());
         }
+        self.record_pin(pin, point, net);
     }
 
-    fn end_polygon(&mut self) {
-        if self.polygon.len() < 3 {
-            self.polygon.clear();
+    fn record_pin(&mut self, pin: Option<(String, String)>, point: Point, net: Option<String>) {
+        let Some((component, number)) = pin else {
             return;
-        }
-        // Inside a contour a polygon waits for its cutouts: a pour with no
-        // clearance swallows every pad above it, so the openings are what makes
-        // the copper read as copper.
-        let points = std::mem::take(&mut self.polygon);
-        if self.in_contour {
-            self.contour.push((points, Vec::new()));
-            return;
-        }
-        self.emit_region(&points, &[]);
-    }
-
-    fn end_cutout(&mut self) {
-        if self.cutout.len() >= 3 && self.in_contour {
-            let points = std::mem::take(&mut self.cutout);
-            if let Some(last) = self.contour.last_mut() {
-                last.1.push(points);
+        };
+        if !self.pins_seen.insert((component.clone(), number.clone())) {
+            if net.is_some()
+                && let Some(existing) = self
+                    .pending_pins
+                    .get_mut(&component)
+                    .and_then(|pins| pins.iter_mut().find(|pin| pin.number == number))
+                && existing.net.is_none()
+            {
+                existing.net = net;
             }
-        }
-        self.cutout.clear();
-    }
-
-    fn end_contour(&mut self) {
-        self.in_contour = false;
-        let contour = std::mem::take(&mut self.contour);
-        // Inside a dictionary entry the polygon is the pad's own shape, not
-        // copper; its cutouts are the drill, which the pads repeat as `<Hole>`.
-        if self.in_standard {
-            self.entry_rings
-                .extend(contour.into_iter().map(|(points, _)| points));
             return;
         }
-        for (points, cutouts) in contour {
-            let rings = cutouts.iter().map(Vec::as_slice).collect::<Vec<_>>();
-            self.emit_region(&points, &rings);
-        }
-    }
-
-    /// Turns the outline collected inside an `<EntryStandard>` into a pad shape.
-    fn end_standard(&mut self) {
-        self.in_standard = false;
-        let rings = std::mem::take(&mut self.entry_rings);
-        let Some(points) = rings.into_iter().max_by_key(|ring| ring_area(ring)) else {
-            return;
-        };
-        if points.len() < 3 {
-            return;
-        }
-        if let Some(id) = self.primitive_id.clone() {
-            self.primitives
-                .insert(id, ApertureShape::Outline { points });
-        }
-    }
-
-    /// Adds a filled region, with the cutouts that open it as its rings.
-    fn emit_region(&mut self, points: &[Point], rings: &[&[Point]]) {
-        let Some(layer) = self.layer.as_mut() else {
-            return;
-        };
-        let index = layer.objects.len();
-        layer.add_object_with_polarity(ObjectKind::Region, 0, Nm::ZERO, points, rings, false);
-        self.stats.regions += 1;
-        self.name_last_object(index);
-    }
-
-    fn end_polyline(&mut self) {
-        if self.polyline.len() >= 2
-            && let Some(layer) = self.layer.as_mut()
-        {
-            let width = self.pending_width.unwrap_or(Nm::new(100_000));
-            let index = layer.objects.len();
-            layer.add_object_with_polarity(ObjectKind::Trace, 0, width, &self.polyline, &[], false);
-            self.stats.traces += 1;
-            self.name_last_object(index);
-        }
-        self.polyline.clear();
-    }
-
-    fn end_line(&mut self) {
-        let (Some(start), Some(end)) = (self.line_start.take(), self.line_end.take()) else {
-            return;
-        };
-        let Some(layer) = self.layer.as_mut() else {
-            return;
-        };
-        let width = self.pending_width.unwrap_or(Nm::new(100_000));
-        let index = layer.objects.len();
-        layer.add_object_with_polarity(ObjectKind::Trace, 0, width, &[start, end], &[], false);
-        self.stats.traces += 1;
-        self.name_last_object(index);
-    }
-
-    fn end_arc(&mut self) {
-        let Some((from, to, centre, clockwise)) = self.arc.take() else {
-            return;
-        };
-        let Some(layer) = self.layer.as_mut() else {
-            return;
-        };
-        let width = self.pending_width.unwrap_or(Nm::new(100_000));
-        let points = etcharion_model::arc_geometry::sample(centre, from, to, clockwise);
-        if points.len() < 2 {
-            return;
-        }
-        let index = layer.objects.len();
-        layer.add_object_with_polarity(ObjectKind::Arc, 0, width, &points, &[], false);
-        self.stats.traces += 1;
-        self.name_last_object(index);
+        let mut pin = ComponentPin::new(number, point);
+        pin.net = net;
+        self.pending_pins.entry(component).or_default().push(pin);
     }
 
     fn end_pin(&mut self) {
@@ -744,11 +669,18 @@ impl State {
             mut board,
             loose,
             pending_nets,
+            pending_pins,
             mut named_nets,
             net_conflicts,
             mut stats,
             ..
         } = self;
+        let mut pins = pending_pins;
+        for component in &mut board.components {
+            if let Some(found) = pins.remove(&component.reference) {
+                component.pins = found;
+            }
+        }
         for (name, mut loose) in loose {
             let nets = pending_nets.get(&name).cloned().unwrap_or_default();
             if let Some(existing) = board.layers.iter_mut().find(|layer| layer.name == name) {
@@ -767,6 +699,13 @@ impl State {
                 board.push(loose);
             }
         }
+        stats.component_pins = stats.component_pins.max(
+            board
+                .components
+                .iter()
+                .map(|component| component.pins.len())
+                .sum(),
+        );
         board
             .components
             .sort_by(|left, right| left.reference.cmp(&right.reference));
@@ -865,18 +804,6 @@ fn arc_spec(element: &BytesStart<'_>, scale: i64) -> Option<(Point, Point, Point
         })
 }
 
-/// Turns a point about the flash origin by an exact angle.
-fn turn_point(point: Point, degrees: f64) -> Point {
-    let radians = degrees.to_radians();
-    let (sin, cos) = (radians.sin(), radians.cos());
-    let x = point.x.get() as f64;
-    let y = point.y.get() as f64;
-    Point::new(
-        Nm::new((x * cos - y * sin).round() as i64),
-        Nm::new((x * sin + y * cos).round() as i64),
-    )
-}
-
 /// Twice the unsigned area of a ring, for keeping the outer one.
 ///
 /// `i128` because a millimetre is a million nanometres and a product of two
@@ -901,54 +828,5 @@ fn rectangle_aperture(empty: &BytesStart<'_>, scale: i64) -> ApertureShape {
         corner: etcharion_model::CornerStyle::Square,
         mirror: etcharion_model::Mirror::None,
         corner_size: etcharion_model::Nm::ZERO,
-    }
-}
-
-/// The same shape with its rotation set; a circle looks the same turned.
-fn turned(shape: ApertureShape, degrees: f64) -> ApertureShape {
-    if degrees == 0.0 {
-        return shape;
-    }
-    let rotation = etcharion_model::Deg::new(degrees);
-    match shape {
-        ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            ..
-        } => ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            rotation,
-        },
-        ApertureShape::Obround { width, height, .. } => ApertureShape::Obround {
-            width,
-            height,
-            rotation,
-        },
-        ApertureShape::Rectangle {
-            width,
-            height,
-            corner,
-            mirror,
-            corner_size,
-            ..
-        } => ApertureShape::Rectangle {
-            width,
-            height,
-            rotation,
-            corner,
-            mirror,
-            corner_size,
-        },
-        // An outline has no rotation field, so the turn is baked into it.
-        ApertureShape::Outline { points } => ApertureShape::Outline {
-            points: points
-                .into_iter()
-                .map(|point| turn_point(point, degrees))
-                .collect(),
-        },
-        other => other,
     }
 }

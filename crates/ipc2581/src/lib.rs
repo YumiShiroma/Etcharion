@@ -688,3 +688,6 @@ fn shape_name(shape: &ApertureShape) -> &'static str {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod user_shape_tests;
