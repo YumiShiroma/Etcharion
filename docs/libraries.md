@@ -47,7 +47,7 @@ build can be read by the other.
 
 ```text
 etcharion library export <board> [--collect] -o lib.json
-etcharion library import <board> lib.json -o out.etcharion
+etcharion library import <board> lib.json -o out.etchio
 ```
 
 The file is JSON with a marker and a version:

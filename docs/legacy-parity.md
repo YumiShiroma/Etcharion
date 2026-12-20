@@ -14,7 +14,7 @@ checkout and without network access.
 ```text
 tests/legacy/
   <fixture-name>/
-    input/            Gerber, Excellon, ODB++, IPC-2581 or .etcharion sources
+    input/            Gerber, Excellon, ODB++, IPC-2581 or .etchio sources
     export/           Gerber and Excellon written by this build
     report/info.json  the facts of `info` that must not drift
     report/dfm.json   the outcome of `dfm` per rule

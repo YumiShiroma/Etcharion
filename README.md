@@ -4,8 +4,9 @@ Open-source CAM/DFM workstation for PCB fabrication. Linux and Windows 10/11
 x64, Rust, native Vulkan (DX12 on Windows when Vulkan is absent).
 
 Etcharion prepares printed circuit boards for production: Gerber, Excellon,
-ODB++ and IPC-2581 import, layer and drill review, CAM editing, panelization,
-design-for-manufacturing checks, fabrication exports and revision comparison.
+ODB++, IPC-2581 and DXF import, layer and drill review, CAM editing,
+panelization, design-for-manufacturing checks, fabrication exports and revision
+comparison.
 
 This repository is a **from-scratch Rust port**. It starts at 0.0.1 and grows one
 stage at a time. The output is checked against a frozen corpus and the standards
@@ -15,8 +16,8 @@ in `standards/`; see [`docs/legacy-parity.md`](docs/legacy-parity.md) and
 ## Status
 
 Stages up to the current one are complete: the viewer, the canonical model,
-Gerber and Excellon writers, ODB++ and IPC-2581, editing with undo including
-the two Trim modes, DFM against cited fabricator requirements, panelization,
+Gerber and Excellon writers, ODB++ and IPC-2581, DXF import, editing with undo
+including the two Trim modes, DFM against cited fabricator requirements, panelization,
 stackup, connectivity, libraries, recipes, the release package, the first-run
 guide and the About window, the file dialog's places and volume list, the Linux
 and Windows 10/11 x64 builds, conformance cases and the test machinery. What
@@ -40,8 +41,10 @@ it waits for an explicit decision from the maintainer.
 ## Build and run
 
 ```bash
-cargo xtask check            # every gate: arch, style, standards, conformance,
-                             # links, egui versions, i18n, fmt, clippy, tests
+cargo xtask check            # arch, style, standards, conformance cases and
+                             # matrix, links, i18n, fmt, clippy, tests
+cargo xtask conformance --local --allow-missing   # conformance cases against the app
+cargo xtask legacy           # frozen legacy corpus byte comparison
 cargo run --package etcharion-app                        # empty scene, open a file from the dialog
 cargo run --package etcharion-app -- view <path>         # a board straight away
 cargo run --package etcharion-app -- parts <path> --frames  # the part frame the viewer draws, as numbers
@@ -53,9 +56,9 @@ conformance and the frozen corpus have their own jobs.
 
 On Windows the package is cross-built from Linux with
 `packaging/windows/build.sh`; [docs/windows.md](docs/windows.md) covers the
-toolchain, the GPU backends and the installer. A downloaded zip carries the
-Mark of the Web: unblock it before extracting or Windows may refuse to start
-the exe without a message.
+toolchain, the GPU backends and the installer. A downloaded setup carries the
+Mark of the Web: unblock it before running (file Properties → Unblock) or
+Windows SmartScreen may refuse to start the exe without a message.
 
 `ETCHARION_LANG=en|ru` selects the interface language and wins over everything
 else. Without it the interface follows the system locale (`LC_ALL`,
@@ -86,7 +89,8 @@ crates/
   dfm/       rule engine, profiles, streams, reports
   netlist/   connectivity extraction and IPC-D-356 comparison
   diff/      revision comparison
-  project/   .etcharion archive and format migrations
+  dxf/       DXF drawings: outlines, drills and placements
+  project/   .etchio archive and format migrations
   render/    wgpu renderer: batches, tiles, LOD, glyph atlas
   ui/        egui interface
   i18n/      Fluent resources and the `tr!` surface
@@ -109,6 +113,8 @@ xtask/       repository tasks: check, check-arch, check-style, i18n-check,
 - [The Windows package](docs/windows.md)
 - [The icon pack](docs/icons.md)
 - [Conformance matrix](docs/conformance.md)
+- [Format notes and declared limits](docs/formats/limits.md)
+- [Security queue](docs/security-queue.md)
 - [Frozen parity corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Decisions](docs/adr/)

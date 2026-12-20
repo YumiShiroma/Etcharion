@@ -71,7 +71,7 @@ Permissions run one way only:
 
 ```text
 model <- geom <- ops
-model <- {gerber, excellon, odbpp, ipc2581}
+model <- {gerber, excellon, odbpp, ipc2581, dxf}
 model <- {dfm, netlist, diff}
 {model, geom, gerber, excellon, ops, dfm, netlist} <- project <- ui <- app
 model <- render <- ui
@@ -113,7 +113,7 @@ External dependency limits:
 - `egui`/`eframe` — only in `ui`.
 - `wgpu`/`winit` — only in `render`.
 - `clap` is not used: arguments are parsed in `app/src/cli`.
-- Parsers (`gerber`, `excellon`, `odbpp`, `ipc2581`) know nothing about `ops`.
+- Parsers (`gerber`, `excellon`, `odbpp`, `ipc2581`, `dxf`) know nothing about `ops`.
 
 ### Units as types, not comments
 

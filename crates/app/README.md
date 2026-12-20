@@ -4,7 +4,9 @@
 
 ## Разрешённые зависимости
 
-`etcharion-model`, `etcharion-ui`, `etcharion-i18n`
+Все продуктовые крейты: `etcharion-model`, `geom`, `gerber`, `excellon`,
+`odbpp`, `ipc2581`, `dxf`, `ops`, `dfm`, `netlist`, `diff`, `project`,
+`render`, `ui`, `i18n`.
 
 Полная таблица рёбер — в `AGENTS.md` и `docs/architecture.md`. Проверяется
 `cargo xtask check-arch`.
@@ -15,4 +17,4 @@
 
 ## Что тестируется
 
-Дымовой тест запуска.
+CLI-команды и их JSON-отчёты, загрузка форматов, дымовой тест запуска.

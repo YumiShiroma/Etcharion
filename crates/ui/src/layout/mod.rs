@@ -255,7 +255,7 @@ pub struct Layout {
     /// Catalogue commands this layout has already accounted for.
     ///
     /// A command added to the build after a file was written sat in no mode's
-    /// `order` and every ribbon skipped it. [`crate::ribbon::adopt`] appends
+    /// `order` and every ribbon skipped it. `ribbon::adopt` appends
     /// such a command to the modes it applies to and records it here, so the
     /// next load changes nothing and a command the owner removes from every
     /// mode stays removed.

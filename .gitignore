@@ -14,7 +14,7 @@
 *.iml
 
 # Test and project output
-*.etcharion
+*.etchio
 /out/
 
 # Local scratch, captures and exported tables

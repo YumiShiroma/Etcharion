@@ -2,7 +2,7 @@
 
 `etcharion diff <before> <after> [--json]` compares two revisions of a board.
 Both sides can be a Gerber directory, an ODB++ job, an IPC-2581 document or an
-`.etcharion` archive, in any combination.
+`.etchio` archive, in any combination.
 
 ## What is compared
 
@@ -26,7 +26,7 @@ extracted connectivity.
 ## Text output
 
 ```
-$ etcharion diff a.etcharion b.etcharion
+$ etcharion diff a.etchio b.etchio
 openair-max -> openair-max
 layers: +0 -0 ~1
 objects: +1 -1

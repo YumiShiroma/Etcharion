@@ -87,7 +87,7 @@ pub enum NotChecked {
 
 /// One fabrication limit set.
 ///
-/// Deserialisation goes through [`ProfileWire`] so a missing
+/// Deserialisation goes through the private `ProfileWire` so a missing
 /// `dielectric_min_nm` can be derived from `ipc_class`: a plain field default
 /// cannot see another field, and a class-1 profile must stay unchecked.
 #[derive(Clone, Debug, Deserialize, Serialize)]

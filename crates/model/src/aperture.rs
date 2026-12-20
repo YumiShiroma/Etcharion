@@ -14,13 +14,13 @@ impl ApertureShape {
     /// Checks the lengths a constructor cannot: none of them may be negative.
     ///
     /// Radii above their own limit keep the documented clamp in
-    /// [`rounded_rectangle_ring`] and the home-plate helpers, so they are not
+    /// `rounded_rectangle_ring` and the home-plate helpers, so they are not
     /// rejected here. Outline and polygon points are coordinates, not sizes,
     /// and may be negative.
     ///
     /// # Errors
     ///
-    /// Returns [`ApertureError::Negative`] naming the field and its value.
+    /// Returns [`crate::ApertureError::Negative`] naming the field and its value.
     pub fn validate(&self) -> Result<(), crate::ApertureError> {
         let mut lengths: Vec<(&'static str, Nm)> = Vec::new();
         match self {

@@ -15,4 +15,5 @@
 
 ## Что тестируется
 
-Корпус соответствия, `cargo-fuzz`, round-trip тесты.
+Замороженный legacy-корпус (`cargo xtask legacy`), conformance-кейсы,
+round-trip тесты и `cargo-fuzz`.

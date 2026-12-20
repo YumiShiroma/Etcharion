@@ -4,8 +4,9 @@
 
 ## Разрешённые зависимости
 
-`etcharion-model`, `etcharion-geom`; внешние `encoding_rs` и `chardetng` для
-чтения файлов в любой кодировке.
+`etcharion-model`, `etcharion-geom`; внешние `encoding_rs`, `chardetng`,
+`zip`, `flate2` и `tar` для чтения файлов в любой кодировке и распаковки
+ZIP/`.tgz`.
 
 Полная таблица рёбер — в `AGENTS.md` и `docs/architecture.md`. Проверяется
 `cargo xtask check-arch`.

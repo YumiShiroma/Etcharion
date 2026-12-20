@@ -13,7 +13,7 @@
 //! one into a cell. A cell is one step across and, from the baseline, as tall as
 //! the line's ink, a thousand units each way.
 //!
-//! A capital or a digit steps [`STEP`] of the cap height and its ink is [`INK`]
+//! A capital or a digit steps `STEP` of the cap height and its ink is `INK`
 //! of it; a lower-case letter steps its own measured share, because the
 //! exporter's caption face is proportional. The capitals and digits were
 //! measured on a board where the export draws a 1.42 mm cap: the step is
@@ -215,7 +215,7 @@ fn cell(character: char, face: Face) -> (f64, f64) {
 
 /// Segments of one line of text, from its anchor.
 ///
-/// `height` is the cap height, so a cell scales to [`STEP`] of it; the stroke
+/// `height` is the cap height, so a cell scales to `STEP` of it; the stroke
 /// width is the caller's, because a face has no thickness of its own.
 pub fn text_segments(text: &str, height: Nm, face: Face) -> Vec<(Point, Point)> {
     let scale = height.get() as f64 * INK / UNIT;

@@ -365,7 +365,7 @@ struct Candidate {
 /// layer. A pad the artwork already named keeps its `.N`; a different name from
 /// the file is counted as a conflict and the artwork wins. The names then travel
 /// through the connectivity groups, so a trace touching a named pad is named
-/// too; see [`propagate`].
+/// too; see `propagate`.
 pub fn apply_netlist(board: &mut Board, netlist: &Netlist, label: &str) -> NetlistReport {
     let mut report = NetlistReport {
         label: label.to_owned(),

@@ -53,7 +53,7 @@ pub(crate) struct Guard {
 ///
 /// The icon pack is not a project, but it is a zip from a user and deserves the
 /// same refusal rules. Rather than a second unzip with its own caps, this wraps
-/// the same [`Guard`] the project reader uses, so the entry count, byte budgets,
+/// the same `Guard` the project reader uses, so the entry count, byte budgets,
 /// ratio and name rules cannot drift apart.
 pub struct Archive<R: Read + Seek> {
     inner: zip::ZipArchive<R>,
@@ -66,8 +66,8 @@ impl<R: Read + Seek> Archive<R> {
     /// # Errors
     ///
     /// Returns [`ProjectError::Archive`] when the zip is broken, holds more than
-    /// [`MAX_ENTRIES`] entries, or names an entry that is a symlink, absolute or
-    /// outside the archive root.
+    /// 4 096 entries, or names an entry that is a symlink, absolute or outside
+    /// the archive root.
     pub fn open(reader: R) -> Result<Self, ProjectError> {
         let mut inner = zip::ZipArchive::new(reader)
             .map_err(|error| ProjectError::Archive(error.to_string()))?;

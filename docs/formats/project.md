@@ -1,4 +1,4 @@
-# Project format (`.etcharion`)
+# Project format (`.etchio`)
 
 A project archive is a ZIP containing `project.json` plus the fabrication
 sources. The manifest lists every member; geometry is re-read from those members.
@@ -56,8 +56,8 @@ yet; they land with the model that holds them.
 The acceptance is a round trip on the Arduino Mega fixture:
 
 ```bash
-etcharion-app project write <board-dir> -o /tmp/mega.etcharion
-etcharion-app project read /tmp/mega.etcharion
+etcharion-app project write <board-dir> -o /tmp/mega.etchio
+etcharion-app project read /tmp/mega.etchio
 ```
 
 The written archive reopens with 19 members and their layer kinds and sides, and

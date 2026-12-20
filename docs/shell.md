@@ -474,7 +474,7 @@ With both unset the interface behaves exactly as before.
 
 `Ctrl+O` and File → Open… raise one dialog: a path field and the recent list.
 The interface has no native file picker, so the path is typed or picked from the
-recent list; a directory, a `.etcharion` archive, an ODB++ or an IPC-2581 file
+recent list; a directory, a `.etchio` archive, an ODB++ or an IPC-2581 file
 all land in the same field, because the parsers live in `etcharion-app` and the
 interface only receives an `OpenHook` — a function that turns a path into a
 board, a name and its sources.
@@ -494,13 +494,13 @@ rows, resets the camera to fit and drops the history. Opening a board is not an
 undoable edit; `Ctrl+Z` after opening does nothing rather than restoring the
 previous board.
 
-Saving has one rule: a project is always a `.etcharion` file. Only a board that
+Saving has one rule: a project is always a `.etchio` file. Only a board that
 was opened from a project file has a save target, and `Ctrl+S` overwrites it. A
 board built from a Gerber directory, an ODB++ or IPC-2581 file has no file of its
 own — `Ctrl+S` opens Save as… instead of inventing a name in the working
 directory, and the dialog proposes one beside the source — `gerbers/` suggests
-`gerbers.etcharion` next to the directory, not inside it. The dialog forces the
-extension: `out` and `out.zip` both become `out.etcharion`, because a project
+`gerbers.etchio` next to the directory, not inside it. The dialog forces the
+extension: `out` and `out.zip` both become `out.etchio`, because a project
 wearing a source format's extension is a trap for the next tool that reads it.
 Inputs stay read-only: no save ever writes over the Gerber files or the archive
 it was opened from.

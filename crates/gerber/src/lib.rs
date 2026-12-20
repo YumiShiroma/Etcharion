@@ -1,6 +1,6 @@
 //! Gerber reading.
 //!
-//! One file becomes one [`Layer`]. Classification from the file name follows
+//! One file becomes one `Layer`. Classification from the file name follows
 //! KiCad, Altium and PADS conventions; an unknown suffix lands in
 //! [`etcharion_model::LayerKind::Other`] rather than being guessed at.
 

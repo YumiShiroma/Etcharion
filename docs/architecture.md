@@ -7,10 +7,10 @@ third-party parsing; the UI consumes the model and is never a source of truth.
 ## Data flow
 
 ```text
-Gerber / Excellon / ODB++ / IPC-2581 / .etcharion
+Gerber / Excellon / ODB++ / IPC-2581 / DXF / .etchio
         |
         v
-gerber, excellon, odbpp, ipc2581, project      parse and normalise
+gerber, excellon, odbpp, ipc2581, dxf, project parse and normalise
         |
         v
 model                                          integer-nanometre board
@@ -28,8 +28,10 @@ model                                          integer-nanometre board
 ## Crate graph
 
 ```text
-model <- netlist <- dfm
-model <- geom <- ops <- {dfm, netlist, diff} <- project <- ui <- app
+model <- geom <- ops
+model <- {gerber, excellon, odbpp, ipc2581, dxf}
+model <- {dfm, netlist, diff}
+{model, geom, gerber, excellon, ops, dfm, netlist} <- project <- ui <- app
 model <- render <- ui
 ```
 
