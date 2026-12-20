@@ -51,10 +51,10 @@ impl WaiverBook {
         let Some(path) = path else {
             return Self::default();
         };
-        let Ok(text) = std::fs::read_to_string(path) else {
+        let Ok(text) = etcharion_model::json::read_text(path) else {
             return Self::keep(path);
         };
-        let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        let Ok(value) = etcharion_model::json::from_str::<serde_json::Value>(&text) else {
             return Self::keep(path);
         };
         let (boards, boards_damaged) = salvage_entries(value.get("boards"));
@@ -225,7 +225,7 @@ fn salvage_entries(value: Option<&serde_json::Value>) -> (BTreeMap<String, Vec<W
         };
         let mut valid = Vec::new();
         for waiver in list {
-            match serde_json::from_value::<Waiver>(waiver.clone()) {
+            match etcharion_model::json::from_value::<Waiver>(waiver) {
                 Ok(waiver) if waiver.validate().is_ok() => valid.push(waiver),
                 _ => damaged = true,
             }

@@ -226,7 +226,7 @@ pub(crate) fn apply_library(board: &mut Board, block: Option<&Value>) {
         return;
     };
     for entry in entries {
-        if let Ok(item) = serde_json::from_value::<etcharion_model::LibraryItem>(entry.clone()) {
+        if let Ok(item) = etcharion_model::json::from_value::<etcharion_model::LibraryItem>(entry) {
             board.library.insert(item);
         }
     }

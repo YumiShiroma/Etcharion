@@ -160,27 +160,44 @@ impl Library {
     pub fn from_package(text: &str) -> Result<Self, LibraryError> {
         let document: Value =
             crate::json::from_str(text).map_err(|error| LibraryError::Json(error.to_string()))?;
-        match document.get("format").and_then(Value::as_str) {
-            Some(LIBRARY_FORMAT) => {}
-            other => {
-                return Err(LibraryError::Format(
-                    other.unwrap_or("no format field").to_owned(),
+        let format = match document.get("format") {
+            None => return Err(LibraryError::Format("no format field".to_owned())),
+            Some(Value::String(format)) => format.as_str(),
+            Some(_) => {
+                return Err(LibraryError::Json(
+                    "library key `format` must be a string".to_owned(),
                 ));
             }
+        };
+        if format != LIBRARY_FORMAT {
+            return Err(LibraryError::Format(format.to_owned()));
         }
-        let version = document.get("version").and_then(Value::as_u64).unwrap_or(0) as u32;
+        let version = match document.get("version") {
+            None => 0,
+            Some(Value::Number(number)) => number.as_u64().unwrap_or(0) as u32,
+            Some(_) => {
+                return Err(LibraryError::Json(
+                    "library key `version` must be a non-negative integer".to_owned(),
+                ));
+            }
+        };
         if version != LIBRARY_VERSION {
             return Err(LibraryError::Version(version));
         }
-        let items = document
-            .get("items")
-            .and_then(Value::as_array)
-            .ok_or_else(|| LibraryError::Json("the items array is missing".to_owned()))?;
+        let items = match document.get("items") {
+            None => return Err(LibraryError::Json("the items array is missing".to_owned())),
+            Some(Value::Array(items)) => items,
+            Some(_) => {
+                return Err(LibraryError::Json(
+                    "library key `items` must be an array".to_owned(),
+                ));
+            }
+        };
         let mut library = Self::default();
         let mut seen = std::collections::BTreeSet::new();
-        for entry in items {
-            let item: LibraryItem = serde_json::from_value(entry.clone())
-                .map_err(|error| LibraryError::Json(error.to_string()))?;
+        for (index, entry) in items.iter().enumerate() {
+            let item: LibraryItem = crate::json::from_value(entry)
+                .map_err(|error| LibraryError::Json(format!("library item {index}: {error}")))?;
             if !seen.insert(item.id.clone()) {
                 return Err(LibraryError::DuplicateId(item.id));
             }
@@ -276,6 +293,25 @@ mod tests {
         let back = Library::from_package(&text).unwrap();
         assert_eq!(back, library);
         assert!(text.contains("\"format\": \"etcharion-library\""));
+    }
+
+    #[test]
+    fn a_wrong_typed_key_is_refused_by_name() {
+        let error =
+            Library::from_package(r#"{"format":"etcharion-library","version":"one","items":[]}"#)
+                .expect_err("wrong version type");
+        assert!(error.to_string().contains("version"), "{error}");
+
+        let error =
+            Library::from_package(r#"{"format":"etcharion-library","version":1,"items":{}}"#)
+                .expect_err("wrong items type");
+        assert!(error.to_string().contains("items"), "{error}");
+
+        let error = Library::from_package(
+            r#"{"format":"etcharion-library","version":1,"items":[{"id":"a","kind":"aperture","name":7,"version":1,"tags":[],"payload":{}}]}"#,
+        )
+        .expect_err("wrong name type");
+        assert!(error.to_string().contains("name"), "{error}");
     }
 
     #[test]

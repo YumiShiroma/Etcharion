@@ -46,28 +46,50 @@ pub(super) fn parse_aperture_items(text: &str) -> Result<Vec<LibraryItem>, Apert
     let value = etcharion_model::json::from_str::<Value>(text)
         .map_err(|error| ApertureFileError(error.to_string()))?;
     let items = if value.is_array() {
-        serde_json::from_value::<Vec<LibraryItem>>(value)
+        etcharion_model::json::from_value::<Vec<LibraryItem>>(&value)
             .map_err(|error| ApertureFileError(error.to_string()))?
     } else {
-        let format = value.get("format").and_then(Value::as_str);
-        if format != Some(LIBRARY_FILE_FORMAT) {
-            return Err(ApertureFileError(
-                "not an aperture library: no marker".to_owned(),
-            ));
+        let format = match value.get("format") {
+            None => {
+                return Err(ApertureFileError(
+                    "not an aperture library: no marker".to_owned(),
+                ));
+            }
+            Some(Value::String(format)) => format.as_str(),
+            Some(_) => {
+                return Err(ApertureFileError(
+                    "key `format` must be a string".to_owned(),
+                ));
+            }
+        };
+        if format != LIBRARY_FILE_FORMAT {
+            return Err(ApertureFileError(format!(
+                "not an aperture library: marker is `{format}`"
+            )));
         }
-        let version = value.get("version").and_then(Value::as_u64).unwrap_or(0);
+        let version = match value.get("version") {
+            None => 0,
+            Some(Value::Number(number)) => number.as_u64().unwrap_or(0),
+            Some(_) => {
+                return Err(ApertureFileError(
+                    "key `version` must be a non-negative integer".to_owned(),
+                ));
+            }
+        };
         if version != LIBRARY_FILE_VERSION {
             return Err(ApertureFileError(format!(
                 "library version {version} is not version {LIBRARY_FILE_VERSION}"
             )));
         }
-        serde_json::from_value::<Vec<LibraryItem>>(
-            value
-                .get("items")
-                .cloned()
-                .ok_or_else(|| ApertureFileError("no items in the library".to_owned()))?,
-        )
-        .map_err(|error| ApertureFileError(error.to_string()))?
+        let items = match value.get("items") {
+            None => return Err(ApertureFileError("no items in the library".to_owned())),
+            Some(items @ Value::Array(_)) => items,
+            Some(_) => {
+                return Err(ApertureFileError("key `items` must be an array".to_owned()));
+            }
+        };
+        etcharion_model::json::from_value::<Vec<LibraryItem>>(items)
+            .map_err(|error| ApertureFileError(error.to_string()))?
     };
     let items = items
         .into_iter()

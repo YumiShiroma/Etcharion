@@ -475,11 +475,12 @@ impl Profile {
     /// Returns [`DfmError::Profile`] when the file cannot be read or decoded,
     /// and the error from [`Profile::validate`] when a limit is impossible.
     pub fn read(path: &Path) -> Result<Self, DfmError> {
-        let text = std::fs::read_to_string(path).map_err(|error| {
-            DfmError::Profile(format!("cannot read `{}`: {error}", path.display()))
+        let profile: Self = etcharion_model::json::read(path).map_err(|error| {
+            DfmError::Profile(match error {
+                etcharion_model::json::JsonError::Read { .. } => error.to_string(),
+                other => format!("{}: {other}", path.display()),
+            })
         })?;
-        let profile: Self = etcharion_model::json::from_str(&text)
-            .map_err(|error| DfmError::Profile(format!("{}: {error}", path.display())))?;
         profile.validate()?;
         Ok(profile)
     }

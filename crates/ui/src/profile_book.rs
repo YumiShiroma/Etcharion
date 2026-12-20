@@ -207,6 +207,21 @@ mod tests {
     }
 
     #[test]
+    fn an_oversized_book_is_set_aside_without_being_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-profiles.json");
+        std::fs::write(&path, " ".repeat(2 * 1024 * 1024)).unwrap();
+
+        let book = ProfileBook::load_from(Some(&path));
+
+        assert!(book.profiles.is_empty());
+        let note = book.load_note.expect("the oversized book is reported");
+        assert!(note.moved, "the oversized file was not set aside");
+        assert_ne!(note.kept, path);
+        assert!(!path.exists());
+    }
+
+    #[test]
     fn a_refused_write_keeps_the_old_profiles() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("dfm-profiles.json");

@@ -185,7 +185,7 @@ impl TemplateLibrary {
         path: &Path,
         dir: Option<&Path>,
     ) -> Result<String, String> {
-        let text = std::fs::read_to_string(path)
+        let text = etcharion_model::json::read_text(path)
             .map_err(|error| format!("cannot read `{}`: {error}", path.display()))?;
         let template = Template::from_json(&text).map_err(|error| error.to_string())?;
         let dir = dir.ok_or_else(|| "no configuration directory".to_owned())?;
@@ -223,7 +223,7 @@ fn read_entry(path: &Path) -> TemplateEntry {
         || path.display().to_string(),
         |name| name.to_string_lossy().into_owned(),
     );
-    let parsed = std::fs::read_to_string(path)
+    let parsed = etcharion_model::json::read_text(path)
         .map_err(|error| error.to_string())
         .and_then(|text| Template::from_json(&text).map_err(|error| error.to_string()));
     match parsed {

@@ -27,8 +27,11 @@ never a hang, never a write outside the destination the user chose.
       an error rather than a stack overflow or a minute of work.
 - [x] **Numbers.** `NaN`, `±inf`, values beyond the `Nm` range and negative
       sizes are rejected at the boundary, not clamped silently.
-- [ ] **Unknown keys** stay ignored (forward compatibility), but a known key with
-      the wrong type is an error naming the key.
+- [x] **Unknown keys** stay ignored (forward compatibility), but a known key with
+      the wrong type is an error naming the key. The shared JSON reader prefixes
+      a serde error with its key/index path, the profile store and library
+      readers check container key types explicitly, and the books read through
+      the same bounded reader (0.0.1344).
 
 ## Format readers
 

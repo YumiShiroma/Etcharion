@@ -261,16 +261,19 @@ pub(crate) fn salvage<T: serde::de::DeserializeOwned>(
     key: &str,
     valid: impl Fn(&T) -> bool,
 ) -> (Vec<T>, Option<LayoutLoadNote>) {
-    let Ok(text) = std::fs::read_to_string(path) else {
+    if !path.exists() {
         return (Vec::new(), None);
+    }
+    let Ok(text) = etcharion_model::json::read_text(path) else {
+        return (Vec::new(), keep_unusable(path));
     };
     let mut damaged = false;
     let mut entries = Vec::new();
-    match serde_json::from_str::<serde_json::Value>(&text) {
+    match etcharion_model::json::from_str::<serde_json::Value>(&text) {
         Ok(serde_json::Value::Object(object)) => match object.get(key) {
             Some(serde_json::Value::Array(array)) => {
                 for entry in array {
-                    match serde_json::from_value::<T>(entry.clone()) {
+                    match etcharion_model::json::from_value::<T>(entry) {
                         Ok(entry) if valid(&entry) => entries.push(entry),
                         _ => damaged = true,
                     }

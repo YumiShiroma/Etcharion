@@ -3,7 +3,9 @@
 //! A document arrives from somebody else's tool, so it is untrusted: a depth
 //! cap keeps a deeply nested value from becoming a flood of recursive
 //! deserialiser errors, and a size cap keeps a large file from being read into
-//! memory at all. Both are checked before `serde_json` sees the bytes.
+//! memory at all. Both are checked before `serde_json` sees the bytes. A
+//! deserialisation error names the key or index it happened under, so a
+//! wrong-typed field is found without guessing from a column number.
 //!
 //! The caps are far above a real document. The largest file this program
 //! writes is a saved profile or library book of a few kilobytes; a megabyte is
@@ -102,7 +104,7 @@ pub fn read_text(path: &Path) -> Result<String, JsonError> {
 pub fn from_str<T: DeserializeOwned>(text: &str) -> Result<T, JsonError> {
     check_bytes(text.len())?;
     check_depth(text.as_bytes())?;
-    serde_json::from_str(text).map_err(|error| JsonError::Parse(error.to_string()))
+    serde_json::from_str(text).map_err(|error| JsonError::Parse(at_key(text, &error)))
 }
 
 /// Parses a document after checking its size and nesting.
@@ -114,7 +116,167 @@ pub fn from_str<T: DeserializeOwned>(text: &str) -> Result<T, JsonError> {
 pub fn from_slice<T: DeserializeOwned>(bytes: &[u8]) -> Result<T, JsonError> {
     check_bytes(bytes.len())?;
     check_depth(bytes)?;
-    serde_json::from_slice(bytes).map_err(|error| JsonError::Parse(error.to_string()))
+    serde_json::from_slice(bytes).map_err(|error| {
+        let text = std::str::from_utf8(bytes).ok();
+        JsonError::Parse(text.map_or_else(|| error.to_string(), |text| at_key(text, &error)))
+    })
+}
+
+/// Deserialises one value, naming the key or index when its type is wrong.
+///
+/// # Errors
+///
+/// Returns the same [`JsonError`] variants as [`from_str`].
+pub fn from_value<T: DeserializeOwned>(value: &serde_json::Value) -> Result<T, JsonError> {
+    if let Ok(parsed) = serde_json::from_value(value.clone()) {
+        return Ok(parsed);
+    }
+    let text = match serde_json::to_string(value) {
+        Ok(text) => text,
+        Err(error) => return Err(JsonError::Parse(error.to_string())),
+    };
+    from_str(&text)
+}
+
+/// Formats a `serde_json` error with the key path it happened under.
+fn at_key(text: &str, error: &serde_json::Error) -> String {
+    match key_path(text, error.line(), error.column()) {
+        Some(path) => format!("{path}: {error}"),
+        None => error.to_string(),
+    }
+}
+
+/// The dotted key and index path of the value at a line and column.
+///
+/// The scanner is deliberately lenient: it only needs to track containers,
+/// keys and array indices up to the error, and a document with a syntax error
+/// returns `None` instead of guessing a path.
+fn key_path(text: &str, line: usize, column: usize) -> Option<String> {
+    let start = byte_offset(text, line, column)?;
+    let bytes = text.as_bytes();
+    let mut frames: Vec<Frame> = Vec::new();
+    let mut i = 0;
+    while i <= start && i < bytes.len() {
+        match bytes[i] {
+            b' ' | b'\n' | b'\r' | b'\t' => i += 1,
+            b'{' => {
+                frames.push(Frame::Object {
+                    key: None,
+                    expect_key: true,
+                });
+                i += 1;
+            }
+            b'}' | b']' => {
+                frames.pop();
+                i += 1;
+            }
+            b'[' => {
+                frames.push(Frame::Array { index: 0 });
+                i += 1;
+            }
+            b':' => i += 1,
+            b',' => {
+                match frames.last_mut() {
+                    Some(Frame::Object { expect_key, .. }) => *expect_key = true,
+                    Some(Frame::Array { index }) => *index += 1,
+                    None => {}
+                }
+                i += 1;
+            }
+            b'"' => {
+                let (string, next) = read_string(bytes, i)?;
+                if let Some(Frame::Object { key, expect_key }) = frames.last_mut()
+                    && *expect_key
+                {
+                    *key = Some(string);
+                    *expect_key = false;
+                }
+                i = next;
+            }
+            b'-' | b'0'..=b'9' | b't' | b'f' | b'n' => {
+                let mut end = i + 1;
+                while end < bytes.len()
+                    && !matches!(
+                        bytes[end],
+                        b' ' | b'\n' | b'\r' | b'\t' | b',' | b'}' | b']'
+                    )
+                {
+                    end += 1;
+                }
+                i = end;
+            }
+            _ => i += 1,
+        }
+    }
+    let mut path = String::new();
+    for frame in &frames {
+        match frame {
+            Frame::Object { key: Some(key), .. } => {
+                if !path.is_empty() {
+                    path.push('.');
+                }
+                path.push_str(key);
+            }
+            Frame::Array { index } => path.push_str(&format!("[{index}]")),
+            Frame::Object { key: None, .. } => {}
+        }
+    }
+    (!path.is_empty()).then_some(path)
+}
+
+enum Frame {
+    Object {
+        key: Option<String>,
+        expect_key: bool,
+    },
+    Array {
+        index: usize,
+    },
+}
+
+/// A JSON string starting at the opening quote, and the byte after its close.
+fn read_string(bytes: &[u8], start: usize) -> Option<(String, usize)> {
+    let mut out = Vec::new();
+    let mut i = start + 1;
+    while i < bytes.len() {
+        match bytes[i] {
+            b'"' => return Some((String::from_utf8_lossy(&out).into_owned(), i + 1)),
+            b'\\' if i + 1 < bytes.len() => {
+                // The path only needs the key's readable text; escapes become
+                // their escaped character rather than a full Unicode decode.
+                out.push(bytes[i + 1]);
+                i += 2;
+            }
+            byte => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    None
+}
+
+/// The byte position of a 1-based line and column reported by `serde_json`.
+fn byte_offset(text: &str, line: usize, column: usize) -> Option<usize> {
+    if line == 0 || column == 0 {
+        return None;
+    }
+    let mut start = 0;
+    for _ in 1..line {
+        let newline = text[start..].find('\n')?;
+        start += newline + 1;
+    }
+    let line_len = text[start..].find('\n').unwrap_or(text.len() - start);
+    let column = (column - 1).min(line_len);
+    let offset = start + column;
+    // Columns count bytes in the ASCII keys and values this program writes; a
+    // multi-byte character before the error may put the offset inside it, so
+    // step back to a character boundary.
+    let mut offset = offset.min(text.len());
+    while offset > 0 && !text.is_char_boundary(offset) {
+        offset -= 1;
+    }
+    Some(offset)
 }
 
 fn check_bytes(bytes: usize) -> Result<(), JsonError> {
@@ -214,6 +376,46 @@ mod tests {
                 size: -12,
             }
         );
+    }
+
+    #[test]
+    fn a_wrong_type_error_names_the_key() {
+        let error = from_str::<Settings>(r#"{"name": 5, "size": 1}"#).expect_err("wrong type");
+        let text = error.to_string();
+        assert!(text.contains("name"), "{text}");
+        assert!(text.contains("invalid type"), "{text}");
+    }
+
+    #[test]
+    fn a_nested_wrong_type_error_names_the_whole_path() {
+        #[derive(Debug, Deserialize)]
+        #[allow(dead_code)]
+        struct Sheet {
+            rows: Vec<Settings>,
+        }
+
+        let error = from_str::<Sheet>(
+            r#"{"rows": [{"name": "a", "size": 1}, {"name": "b", "size": "wide"}]}"#,
+        )
+        .expect_err("wrong type");
+        let text = error.to_string();
+        assert!(text.contains("rows[1].size"), "{text}");
+    }
+
+    #[test]
+    fn from_value_names_a_wrong_typed_key_too() {
+        let value: serde_json::Value =
+            serde_json::from_str(r#"{"name": "x", "size": []}"#).expect("syntax is valid");
+        let error = from_value::<Settings>(&value).expect_err("wrong type");
+        assert!(error.to_string().contains("size"), "{error}");
+    }
+
+    #[test]
+    fn unknown_keys_are_still_ignored() {
+        let parsed: Settings =
+            from_str(r#"{"name": "shop", "size": 1, "future_key": [1, 2]}"#).expect("ignored");
+        assert_eq!(parsed.name, "shop");
+        assert_eq!(parsed.size, 1);
     }
 
     #[test]

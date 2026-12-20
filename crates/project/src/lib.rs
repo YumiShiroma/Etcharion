@@ -125,7 +125,7 @@ fn board_extra<T: serde::de::DeserializeOwned>(manifest: &Value, key: &str) -> O
         .get("board")
         .and_then(|board| board.get(key))
         .filter(|value| value.is_object())
-        .and_then(|value| serde_json::from_value(value.clone()).ok())
+        .and_then(|value| etcharion_model::json::from_value(value).ok())
 }
 
 /// A failure while reading or writing a project.
@@ -504,13 +504,12 @@ fn read_documents<R: Read + Seek>(
             let summary = block
                 .and_then(|block| block.get("summary"))
                 .cloned()
-                .and_then(|value| serde_json::from_value(value).ok())
+                .and_then(|value| etcharion_model::json::from_value(&value).ok())
                 .unwrap_or_default();
             let metrics = block
                 .and_then(|block| block.get("metrics"))
                 .filter(|value| value.is_object())
-                .cloned()
-                .and_then(|value| serde_json::from_value(value).ok());
+                .and_then(|value| etcharion_model::json::from_value(value).ok());
             Some(PanelDocument {
                 board: panel,
                 summary,
@@ -775,7 +774,7 @@ fn apply_stackup(board: &mut Board, manifest: &Value) {
     let Some(value) = manifest.get("board").and_then(|board| board.get("stackup")) else {
         return;
     };
-    if let Ok(stackup) = serde_json::from_value::<etcharion_model::Stackup>(value.clone()) {
+    if let Ok(stackup) = etcharion_model::json::from_value::<etcharion_model::Stackup>(value) {
         board.stackup = stackup;
     }
 }

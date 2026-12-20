@@ -724,7 +724,7 @@ pub(crate) fn read_waivers(path: &std::path::Path) -> Result<Vec<etcharion_dfm::
         })
         .ok_or_else(|| "waivers must be a list or an object with `waivers`".to_owned())?;
     let waivers: Vec<etcharion_dfm::Waiver> =
-        serde_json::from_value(serde_json::Value::Array(array))
+        etcharion_model::json::from_value(&serde_json::Value::Array(array))
             .map_err(|error| format!("invalid waiver: {error}"))?;
     for waiver in &waivers {
         waiver

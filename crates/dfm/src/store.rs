@@ -23,32 +23,33 @@ pub fn path() -> Option<PathBuf> {
 /// no entry with that identifier or name. An entry that exists but does not
 /// validate is refused with its own reason.
 pub fn find_in(path: &Path, key: &str) -> Result<Profile, String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            return Err(no_profile(path, key));
-        }
-        Err(error) => {
-            return Err(format!(
-                "cannot read the profile store at {}: {error}",
-                path.display()
-            ));
-        }
-    };
-    let value: serde_json::Value = serde_json::from_str(&text).map_err(|error| {
+    let read_error = |error: &dyn std::fmt::Display| {
         format!(
             "cannot read the profile store at {}: {error}",
             path.display()
         )
-    })?;
-    let profiles = value
-        .get("profiles")
-        .and_then(serde_json::Value::as_array)
-        .map_or(&[][..], Vec::as_slice);
-    for entry in profiles {
-        let Ok(profile) = serde_json::from_value::<Profile>(entry.clone()) else {
-            continue;
-        };
+    };
+    let text = match etcharion_model::json::read_text(path) {
+        Ok(text) => text,
+        Err(etcharion_model::json::JsonError::Read { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            return Err(no_profile(path, key));
+        }
+        Err(error) => return Err(read_error(&error)),
+    };
+    let value: serde_json::Value =
+        etcharion_model::json::from_str(&text).map_err(|error| read_error(&error))?;
+    let profiles = match value.get("profiles") {
+        None => &[][..],
+        Some(serde_json::Value::Array(profiles)) => profiles.as_slice(),
+        Some(_) => {
+            return Err(read_error(&"key `profiles` must be an array"));
+        }
+    };
+    for (index, entry) in profiles.iter().enumerate() {
+        let profile: Profile = etcharion_model::json::from_value(entry)
+            .map_err(|error| read_error(&format!("profiles[{index}]: {error}")))?;
         if profile.id != key && profile.name != key {
             continue;
         }
@@ -95,4 +96,31 @@ fn config_base() -> Option<PathBuf> {
     std::env::var_os("APPDATA")
         .map(PathBuf::from)
         .filter(|dir| dir.is_absolute())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_wrong_typed_profiles_key_names_the_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-profiles.json");
+        std::fs::write(&path, r#"{"profiles":"not-an-array"}"#).unwrap();
+        let error = find_in(&path, "custom-1").unwrap_err();
+        assert!(error.contains("profiles"), "{error}");
+    }
+
+    #[test]
+    fn a_wrong_typed_profile_field_names_the_field() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("dfm-profiles.json");
+        std::fs::write(
+            &path,
+            r#"{"profiles":[{"id":"custom-1","name":"Shop","spacing_nm":"wide"}]}"#,
+        )
+        .unwrap();
+        let error = find_in(&path, "custom-1").unwrap_err();
+        assert!(error.contains("spacing_nm"), "{error}");
+    }
 }

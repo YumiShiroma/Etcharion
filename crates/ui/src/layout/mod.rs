@@ -576,7 +576,7 @@ impl Layout {
     ///
     /// Returns the path and the reason when the defaults could not be written.
     pub(crate) fn adopt_installed_at(path: &std::path::Path) -> Result<&'static str, String> {
-        let compatible = std::fs::read_to_string(path)
+        let compatible = etcharion_model::json::read_text(path)
             .ok()
             .and_then(|text| Self::from_json(&text).ok())
             .is_some_and(|layout| layout.version == LAYOUT_VERSION);
