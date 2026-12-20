@@ -49,14 +49,20 @@ pub(crate) fn classify(name: &str, head: &[u8]) -> Option<Artwork> {
     // A UTF-8 BOM is the only thing in front of a signature a reader may skip.
     let head = head.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(head);
     let lines = probe_lines(head);
+    // Strong Gerber headers win over any Excellon marker. Loose commands
+    // such as `G01` are not strong: a routed Excellon slot uses `G01` too,
+    // so Excellon's header gets its say before those.
     if lines
         .iter()
-        .any(|line| gerber_parameter(line) || gerber_command(line))
+        .any(|line| gerber_parameter(line) || gerber_percent(line) || d_command(line))
     {
         return Some(Artwork::Gerber);
     }
     if lines.iter().any(|line| excellon_line(line)) {
         return Some(Artwork::Drill);
+    }
+    if lines.iter().any(|line| gerber_command(line)) {
+        return Some(Artwork::Gerber);
     }
     None
 }
@@ -152,12 +158,18 @@ fn gerber_parameter(line: &[u8]) -> bool {
     .any(|prefix| line.starts_with(prefix))
 }
 
+/// Whether a line is a `%...%` Gerber parameter rather than Excellon's bare `%`.
+fn gerber_percent(line: &[u8]) -> bool {
+    line.len() > 1 && line[0] == b'%'
+}
+
 /// Whether a line is a Gerber command that opens a file on its own.
 ///
-/// A `%` parameter is one; a lone `%` is not, because that is Excellon's end of
-/// header.
+/// A loose `G01`/`D02` line is not a strong signature by itself: routed
+/// Excellon milling uses `G01` under an Excellon header. Callers check this
+/// after [`excellon_line`].
 fn gerber_command(line: &[u8]) -> bool {
-    if line.len() > 1 && line[0] == b'%' {
+    if gerber_percent(line) {
         return true;
     }
     [
@@ -337,5 +349,12 @@ mod tests {
             classify("numbered.123", b"%TF.FileFunction,Copper,L1,Top*%\n"),
             Some(Artwork::Gerber)
         );
+    }
+
+    #[test]
+    fn a_routed_excellon_with_g01_is_a_drill() {
+        let routed =
+            b"M48\nMETRIC,TZ\nT1C1.000\n%\nT1\nG00X10.0Y10.0\nM15\nG01X15.0Y10.0\nM16\nM30\n";
+        assert_eq!(classify("drill.drl", routed), Some(Artwork::Drill));
     }
 }
