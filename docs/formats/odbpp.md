@@ -6,8 +6,12 @@ Declared limits and what happens above them: [limits.md](limits.md).
 
 Implemented in `crates/odbpp`.
 
-- Job directories and ZIP archives. A ZIP is unpacked to a temporary directory,
-  read, and removed; a `.tgz` is recognised but not unpacked yet.
+- Job directories, ZIP archives and gzipped tar (`.tgz`) archives. An archive
+  is unpacked to a temporary directory, read, and removed. The format is chosen
+  by the magic bytes, not the extension: a ZIP named `.tgz` and a gzipped tar
+  named `.zip` both read as what they are. Archive members are checked against
+  path escape, symlinks, entry count and decompression bounds before anything
+  is kept.
 - `matrix/matrix` is authoritative for layer order, type and polarity. A layer
   directory is found by the matrix name lowercased, never by scanning.
 - `steps/<step>/profile` is read as the `Profile` layer (`Outline`, side None)

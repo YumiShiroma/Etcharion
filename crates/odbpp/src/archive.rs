@@ -392,7 +392,7 @@ mod tests {
         dir
     }
 
-    fn zip_bytes(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
+    pub(super) fn zip_bytes(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
         let mut cursor = Cursor::new(Vec::new());
         {
             let mut writer = zip::ZipWriter::new(&mut cursor);
@@ -553,5 +553,136 @@ mod tests {
             }
         }
         !crc
+    }
+}
+
+#[cfg(test)]
+mod tar_tests {
+    use super::*;
+    use flate2::Compression;
+    use flate2::write::GzEncoder;
+
+    fn gz_tar(entries: &[(&str, &[u8])]) -> Vec<u8> {
+        let encoder = GzEncoder::new(Vec::new(), Compression::default());
+        let mut builder = tar::Builder::new(encoder);
+        for (name, data) in entries {
+            let mut header = tar::Header::new_gnu();
+            header.set_path(name).unwrap();
+            header.set_size(data.len() as u64);
+            header.set_mode(0o644);
+            header.set_cksum();
+            builder.append(&header, *data).unwrap();
+        }
+        builder.into_inner().unwrap().finish().unwrap()
+    }
+
+    fn gz_tar_symlink(name: &str, target: &str) -> Vec<u8> {
+        let encoder = GzEncoder::new(Vec::new(), Compression::default());
+        let mut builder = tar::Builder::new(encoder);
+        let mut header = tar::Header::new_gnu();
+        header.set_path(name).unwrap();
+        header.set_entry_type(tar::EntryType::Symlink);
+        header.set_link_name(target).unwrap();
+        header.set_size(0);
+        header.set_mode(0o777);
+        header.set_cksum();
+        builder.append(&header, &[][..]).unwrap();
+        builder.into_inner().unwrap().finish().unwrap()
+    }
+
+    const JOB_TGZ: &[(&str, &[u8])] = &[
+        (
+            "matrix/matrix",
+            b"STEP {\n    NAME=PCB\n}\n\nLAYER {\n    CONTEXT=BOARD\n    TYPE=SIGNAL\n    NAME=F.CU\n    POLARITY=POSITIVE\n}\n",
+        ),
+        (
+            "steps/pcb/layers/f.cu/features",
+            b"UNITS=MM\n$0 r1000.0\nP 1.0 1.0 0 P 0 0\nP 4.0 1.0 0 P 0 0\nL 1.0 1.0 4.0 1.0 0 P 0\n",
+        ),
+    ];
+
+    #[test]
+    fn a_gzipped_tar_job_reads_by_magic_not_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("job.tgz");
+        std::fs::write(&path, gz_tar(JOB_TGZ)).unwrap();
+        let parsed = read(&path).expect("the .tgz job reads");
+        assert_eq!(parsed.stats.layers, 1);
+        assert_eq!(parsed.stats.pads, 2);
+        assert_eq!(parsed.stats.lines, 1);
+    }
+
+    #[test]
+    fn a_zip_job_named_tgz_reads_as_a_zip() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("job.tgz");
+        let entries = JOB_TGZ
+            .iter()
+            .map(|(name, data)| (*name, *data, 0))
+            .collect::<Vec<_>>();
+        let bytes = super::tests::zip_bytes(&entries);
+        std::fs::write(&path, bytes).unwrap();
+        let parsed = read(&path).expect("the misnamed ZIP job reads");
+        assert_eq!(parsed.stats.pads, 2);
+        assert_eq!(parsed.stats.lines, 1);
+    }
+
+    /// A tar archive assembled by hand, because the `tar` builder refuses to
+    /// write a traversal name even in a test.
+    fn raw_gz_tar(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut header = [0u8; 512];
+        header[..name.len()].copy_from_slice(name.as_bytes());
+        header[100..108].copy_from_slice(b"0000644\0");
+        header[108..116].copy_from_slice(b"0000000\0");
+        header[116..124].copy_from_slice(b"0000000\0");
+        header[124..136].copy_from_slice(format!("{:011o}\0", data.len()).as_bytes());
+        header[136..148].copy_from_slice(b"00000000000\0");
+        header[148..156].copy_from_slice(b"        ");
+        header[156] = b'0';
+        header[257..263].copy_from_slice(b"ustar\0");
+        header[263..265].copy_from_slice(b"00");
+        let sum: u32 = header.iter().map(|&byte| u32::from(byte)).sum();
+        header[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+        let mut tar = header.to_vec();
+        tar.extend_from_slice(data);
+        let padding = (512 - data.len() % 512) % 512;
+        tar.resize(tar.len() + padding, 0);
+        tar.extend_from_slice(&[0u8; 1024]);
+        let mut encoder = GzEncoder::new(Vec::new(), Compression::default());
+        std::io::Write::write_all(&mut encoder, &tar).unwrap();
+        encoder.finish().unwrap()
+    }
+
+    #[test]
+    fn a_tar_parent_escape_is_refused_before_extraction() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = raw_gz_tar("../escape.txt", b"owned");
+        let dest = dir.path().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        let error = extract_tar_gz(
+            {
+                let path = dir.path().join("bad.tgz");
+                std::fs::write(&path, &bytes).unwrap();
+                std::fs::File::open(&path).unwrap()
+            },
+            &dest,
+        )
+        .unwrap_err();
+        assert!(error.to_string().contains("../escape.txt"), "{error}");
+        assert!(!dir.path().join("escape.txt").exists());
+        assert!(!dest.join("escape.txt").exists());
+    }
+
+    #[test]
+    fn a_tar_symlink_is_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let bytes = gz_tar_symlink("link", "../../outside");
+        let dest = dir.path().join("dest");
+        std::fs::create_dir_all(&dest).unwrap();
+        let path = dir.path().join("link.tgz");
+        std::fs::write(&path, &bytes).unwrap();
+        let error = extract_tar_gz(std::fs::File::open(&path).unwrap(), &dest).unwrap_err();
+        assert!(error.to_string().contains("symlink"), "{error}");
+        assert!(!dest.join("link").exists());
     }
 }
