@@ -39,10 +39,17 @@ fn field_surface(
     }
     let shown = frame.show(ui, |ui| {
         // `DragValue` is a button at rest and paints its own fill and border
-        // through `button_frame`. Suppress that inner frame so the surface
-        // drawn here is the only box, not a box inside a box.
+        // through `button_frame`; while editing it switches to a `TextEdit`
+        // whose focused frame strokes with `selection.stroke` and fills with
+        // the text-edit background. Suppress both inner frames so the surface
+        // drawn here is the only box, not a box inside a box. The selection
+        // stroke keeps its colour (selected text uses it) but loses its width.
         ui.visuals_mut().button_frame = false;
         ui.visuals_mut().extreme_bg_color = egui::Color32::TRANSPARENT;
+        ui.visuals_mut().text_edit_bg_color = Some(egui::Color32::TRANSPARENT);
+        let mut selection = ui.visuals().selection;
+        selection.stroke.width = 0.0;
+        ui.visuals_mut().selection = selection;
         add(ui)
     });
     let response = shown.inner;
@@ -73,4 +80,59 @@ pub(crate) fn field_area(
     add: impl FnOnce(&mut egui::Ui) -> egui::Response,
 ) -> egui::Response {
     field_surface(ui, theme, false, add)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+
+    struct Probe {
+        value: f64,
+    }
+
+    fn render(ui: &mut egui::Ui, probe: &mut Probe) {
+        Theme::Dark.apply(ui.ctx());
+        crate::panels::field_area(ui, Theme::Dark, |ui| {
+            ui.add(egui::DragValue::new(&mut probe.value).speed(0.1))
+        });
+    }
+
+    fn stroked_rects(shapes: &[egui::epaint::ClippedShape]) -> Vec<egui::Rect> {
+        fn walk(shape: &egui::Shape, out: &mut Vec<egui::Rect>) {
+            match shape {
+                egui::Shape::Rect(rect) if rect.stroke.width > 0.0 => out.push(rect.rect),
+                egui::Shape::Vec(shapes) => {
+                    for shape in shapes {
+                        walk(shape, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut out = Vec::new();
+        for clipped in shapes {
+            walk(&clipped.shape, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn an_editing_drag_value_keeps_only_the_outer_field_edge() {
+        let mut harness = Harness::builder()
+            .with_size([180.0, 60.0])
+            .build_ui_state(render, Probe { value: 1.25 });
+        harness.run();
+        harness
+            .get_by_role(egui::accesskit::Role::SpinButton)
+            .click();
+        harness.run();
+        let strokes = stroked_rects(&harness.output().shapes);
+        assert_eq!(
+            strokes.len(),
+            1,
+            "a focused DragValue painted an inner frame: {strokes:?}"
+        );
+    }
 }
