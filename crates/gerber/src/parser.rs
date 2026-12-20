@@ -154,13 +154,15 @@ pub(crate) struct Parser<'a> {
     pub(crate) stats: ParseStats,
     /// `G91` in force: coordinates are steps from the current point.
     incremental: bool,
-    /// `LM`, `LR` and `LS` in force for the objects that follow.
+    /// Image transform (`SF`, `MI`, `AS`, `IR`, `OF`, `IO`) in force.
     pub(crate) transform: crate::transform::Transform,
+    /// Aperture transform (`LM`, `LR`, `LS`) in force.
+    pub(crate) aperture_transform: crate::transform::Transform,
     /// The open `%SR…%` block, if any.
     repeat: Option<crate::transform::Repeat>,
     /// Apertures rebuilt under the transform, keyed by the original code and
     /// the transform that produced them, so a repeated flash shares one shape.
-    pub(crate) turned: HashMap<(u32, u64), u32>,
+    pub(crate) turned: HashMap<(u32, u64, u64), u32>,
     /// Block apertures as the objects they draw, by the D-code that flashes them.
     pub(crate) blocks: HashMap<u32, Vec<BlockObject>>,
     /// Open block apertures: what to restore when `%AB*%` closes the innermost.
@@ -194,6 +196,7 @@ impl<'a> Parser<'a> {
             attribute_code: None,
             incremental: false,
             transform: crate::transform::Transform::default(),
+            aperture_transform: crate::transform::Transform::default(),
             repeat: None,
             turned: HashMap::new(),
             blocks: HashMap::new(),

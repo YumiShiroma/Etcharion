@@ -114,8 +114,9 @@ Two different mechanisms, often confused:
 - a **negative image** (`%LPC*%`, a clear object) erases copper drawn before it — resolve
   it in the reader by subtracting from the geometry, because the renderer groups objects by
   kind and cannot paint an erase at the right moment. Gerber clears are subtracted from
-  regions only today; `clear_over_artwork` counts the traces and pads one covers, and a
-  non-zero count means the file needs the full subtraction;
+  regions, flashes, traces, arcs and polygons drawn before them; a cut pad or track becomes
+  a region with holes, while an unsupported aperture or a failed boolean stays unchanged
+  and `clear_over_artwork` counts it so a non-zero count names the remaining approximation;
 - a **pour** is an outline plus a spacing rule, and the fill is computed by the tool:
   subtract every trace and pad grown by the spacing. A pour outline is *not* copper.
 

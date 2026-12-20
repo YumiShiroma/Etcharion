@@ -6,7 +6,7 @@
 //! export bakes the transform into the coordinates — but a panelizer emits
 //! `SR`, and a file that carries one is unreadable without it.
 
-use etcharion_model::{ApertureShape, Deg, Layer, MacroShape, Nm, ObjectKind, Point};
+use etcharion_model::{ApertureShape, Deg, Layer, MacroShape, Mirror, Nm, ObjectKind, Point};
 
 /// Mirror, turn and scale applied to every following object.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -69,28 +69,27 @@ impl Transform {
 
     /// The same point under the transform.
     pub(crate) fn point(&self, point: Point) -> Point {
-        // The order is the one the standard lists for an image: axes, scale,
-        // mirror, turn, offset. A file that uses several of them at once is
-        // rare enough that the argument about the order is the whole story.
+        // Mirror before rotation: a reflection reverses the sense of a turn.
+        // Scale commutes with both, and the image offset comes last.
         let (mut x, mut y) = if self.swap_axes {
             (point.y.get() as f64, point.x.get() as f64)
         } else {
             (point.x.get() as f64, point.y.get() as f64)
         };
-        x *= self.scale;
-        y *= self.scale_y;
-        if self.rotation != 0.0 {
-            let (sin, cos) = self.rotation.to_radians().sin_cos();
-            let (tx, ty) = (x * cos - y * sin, x * sin + y * cos);
-            x = tx;
-            y = ty;
-        }
         if self.mirror_x {
             x = -x;
         }
         if self.mirror_y {
             y = -y;
         }
+        if self.rotation != 0.0 {
+            let (sin, cos) = self.rotation.to_radians().sin_cos();
+            let (tx, ty) = (x * cos - y * sin, x * sin + y * cos);
+            x = tx;
+            y = ty;
+        }
+        x *= self.scale;
+        y *= self.scale_y;
         Point::new(
             Nm::new((x.round() as i64).saturating_add(self.offset_x)),
             Nm::new((y.round() as i64).saturating_add(self.offset_y)),
@@ -109,21 +108,24 @@ impl Transform {
         transform.point(point)
     }
 
+    /// The rotation of a shape after this transform's mirror and turn.
+    fn turned(&self, rotation: Deg) -> Deg {
+        let mut angle = rotation.get();
+        if self.mirror_x ^ self.mirror_y {
+            angle = -angle;
+        }
+        if self.mirror_x && self.mirror_y {
+            angle += 180.0;
+        }
+        Deg::new(angle + self.rotation)
+    }
+
     /// The same macro primitive under the transform.
     fn macro_shape(&self, shape: &MacroShape) -> MacroShape {
         let scale = |value: Nm| Nm::new((value.get() as f64 * self.scale).round() as i64);
-        let turned = |rotation: Deg| {
-            Deg::new(
-                if self.mirror_x || self.mirror_y {
-                    -rotation.get()
-                } else {
-                    rotation.get()
-                } + self.rotation,
-            )
-        };
         match shape {
             MacroShape::Circle { centre, diameter } => MacroShape::Circle {
-                centre: self.point(*centre),
+                centre: self.vector(*centre),
                 diameter: scale(*diameter),
             },
             MacroShape::Rectangle {
@@ -132,13 +134,13 @@ impl Transform {
                 height,
                 rotation,
             } => MacroShape::Rectangle {
-                centre: self.point(*centre),
+                centre: self.vector(*centre),
                 width: scale(*width),
                 height: scale(*height),
-                rotation: turned(*rotation),
+                rotation: self.turned(*rotation),
             },
             MacroShape::Polygon { points } => MacroShape::Polygon {
-                points: points.iter().map(|point| self.point(*point)).collect(),
+                points: points.iter().map(|point| self.vector(*point)).collect(),
             },
         }
     }
@@ -155,15 +157,7 @@ impl Transform {
             return None;
         }
         let scale = |value: Nm| Nm::new((value.get() as f64 * self.scale).round() as i64);
-        let turned = |rotation: Deg| {
-            Deg::new(
-                if self.mirror_x || self.mirror_y {
-                    -rotation.get()
-                } else {
-                    rotation.get()
-                } + self.rotation,
-            )
-        };
+        let turned = |rotation: Deg| self.turned(rotation);
         Some(match shape {
             ApertureShape::Circle { diameter } => ApertureShape::Circle {
                 diameter: scale(*diameter),
@@ -175,14 +169,24 @@ impl Transform {
                 corner,
                 mirror,
                 corner_size,
-            } => ApertureShape::Rectangle {
-                width: scale(*width),
-                height: scale(*height),
-                rotation: turned(*rotation),
-                corner: *corner,
-                mirror: *mirror,
-                corner_size: scale(*corner_size),
-            },
+            } => {
+                let mirror_x = self.mirror_x ^ matches!(mirror, Mirror::X);
+                let mirror_y = self.mirror_y ^ matches!(mirror, Mirror::Y);
+                let (combined, half_turn) = match (mirror_x, mirror_y) {
+                    (false, false) => (Mirror::None, 0.0),
+                    (true, false) => (Mirror::X, 0.0),
+                    (false, true) => (Mirror::Y, 0.0),
+                    (true, true) => (Mirror::None, 180.0),
+                };
+                ApertureShape::Rectangle {
+                    width: scale(*width),
+                    height: scale(*height),
+                    rotation: Deg::new(turned(*rotation).get() + half_turn),
+                    corner: *corner,
+                    mirror: combined,
+                    corner_size: scale(*corner_size),
+                }
+            }
             ApertureShape::RoundedRectangle {
                 width,
                 height,
@@ -224,7 +228,7 @@ impl Transform {
                 rotation: turned(*rotation),
             },
             ApertureShape::Outline { points } => ApertureShape::Outline {
-                points: points.iter().map(|point| self.point(*point)).collect(),
+                points: points.iter().map(|point| self.vector(*point)).collect(),
             },
             // A macro is a list of primitives, and each one carries a centre, a
             // size and a rotation, so the list transforms primitive by

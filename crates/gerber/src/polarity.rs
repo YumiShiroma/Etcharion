@@ -8,10 +8,13 @@
 //! The renderer keeps objects by kind rather than by file order, so it cannot
 //! paint an erase at the right moment. The reader resolves the polarity instead
 //! and hands the model the copper that remains: a clear area is subtracted from
-//! the regions drawn before it, and the clear objects themselves are dropped.
+//! the copper drawn before it, and the clear objects themselves are dropped.
 //!
-//! Only regions are cut. A pad inside a clearance area is a mistake in the file
-//! rather than a pattern worth a boolean, and a track clears its own path.
+//! Regions keep their region form when cut; a flash, trace or arc that overlaps
+//! a later clear becomes its filled outline minus the clear area, a region with
+//! the resulting holes. Objects with no outline (an unsupported aperture) or a
+//! boolean that cannot be built stay as they were and are counted in
+//! `over_artwork` rather than silently erased.
 
 use std::collections::{BTreeSet, HashMap};
 
@@ -69,17 +72,31 @@ pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
         return Resolved::default();
     }
     let grid = ClearGrid::new(&clears);
-    let over_artwork = clear_over_artwork(layer, &grid);
 
     let mut fresh = shell(layer);
     let mut changed = 0;
+    let mut over_artwork = 0;
     for (index, description) in describe(layer).into_iter().enumerate() {
         if description.clear {
             continue;
         }
-        let cut = description.kind == ObjectKind::Region
-            && cut_region(&description, &grid, index, &mut fresh);
+        let cut = if description.kind == ObjectKind::Region {
+            cut_region(&description, &grid, index, &mut fresh)
+        } else {
+            cut_artwork(
+                layer,
+                index,
+                &description,
+                &grid,
+                &mut fresh,
+                &mut outlines,
+                &mut strokes,
+            )
+        };
         if !cut {
+            if description.kind != ObjectKind::Region && covers_artwork(layer, index, &grid) {
+                over_artwork += 1;
+            }
             add(
                 &mut fresh,
                 &description,
@@ -96,23 +113,65 @@ pub(crate) fn resolve(layer: &mut Layer) -> Resolved {
     }
 }
 
-/// Counts the traces and pads a clear area covers.
+/// Whether a non-region object has a point inside a later clear area.
+fn covers_artwork(layer: &Layer, index: usize, grid: &ClearGrid<'_>) -> bool {
+    let object = &layer.objects[index];
+    let points = layer.object_points(object);
+    points.iter().any(|point| grid.covers(point, index))
+}
+
+/// Subtracts the later clear areas from a flash, trace, arc or polygon.
 ///
-/// A clearance is drawn *around* what it protects, so a point of a trace or a
-/// pad lying inside one means the file erases that copper — which this reader
-/// cuts out of regions only. The count is the honest measure of what is left
-/// undone, and it is zero for every file of the corpus.
-fn clear_over_artwork(layer: &Layer, grid: &ClearGrid<'_>) -> usize {
-    let mut covered = 0;
-    for (index, object) in layer.objects.iter().enumerate() {
-        if object.clear || object.kind == ObjectKind::Region {
+/// The object's filled outline becomes one or more regions with the clear
+/// area removed; a trace or pad that the clear area covers completely leaves
+/// no objects behind.
+fn cut_artwork(
+    layer: &Layer,
+    index: usize,
+    description: &Description,
+    grid: &ClearGrid<'_>,
+    fresh: &mut Layer,
+    outlines: &mut HashMap<u32, Vec<Ring>>,
+    strokes: &mut HashMap<StrokeShape, Vec<Ring>>,
+) -> bool {
+    let subject = clear_rings(layer, &layer.objects[index], outlines, strokes);
+    if subject.is_empty() {
+        return false;
+    }
+    let mut min = [i64::MAX, i64::MAX];
+    let mut max = [i64::MIN, i64::MIN];
+    for ring in &subject {
+        let (low, high) = extent(ring);
+        for axis in 0..2 {
+            min[axis] = min[axis].min(low[axis]);
+            max[axis] = max[axis].max(high[axis]);
+        }
+    }
+    let clip = grid.clip(min, max, index);
+    if clip.is_empty() {
+        return false;
+    }
+    let Ok(result) = boolean(&subject, &clip, BooleanOp::Subtract) else {
+        return false;
+    };
+    for compound in &result {
+        if compound.outer.len() < 3 {
             continue;
         }
-        let points = layer.object_points(object);
-        let hit = points.iter().any(|point| grid.covers(point, index));
-        covered += usize::from(hit);
+        let refs = compound.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        fresh.add_object_with_polarity(
+            ObjectKind::Region,
+            0,
+            etcharion_model::Nm::ZERO,
+            &compound.outer,
+            &refs,
+            false,
+        );
+        if let Some(object) = fresh.objects.last_mut() {
+            object.attributes = description.attributes;
+        }
     }
-    covered
+    true
 }
 
 /// True when the point lies inside the ring, by the even-odd rule.

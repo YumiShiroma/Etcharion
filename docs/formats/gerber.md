@@ -95,9 +95,13 @@ reference had a usable outline for it.
 
 Every command that carries geometry is read: `FS`, `MO`, `AD`/`AM` (macros are
 evaluated; `RoundRect` and a single-polygon macro reduce to a shape), `LP` with
-clear polarity resolved against the copper drawn before it, `SR` step-and-repeat,
-`LM`/`LR`/`LS` mirror/turn/scale, `AB` block apertures replayed at the flash,
-the image commands `IP`/`OF`/`SF`/`MI`/`AS`/`IR`/`IO`, and the legacy
+clear polarity resolved against the copper drawn before it (regions cut their
+own outline; pads, traces, arcs and polygons cut by a later clear become regions
+with holes, and unsupported or failed cuts are counted in `clear_over_artwork`),
+`SR` step-and-repeat, `LM`/`LR`/`LS` mirroring, turning and scaling apertures
+and replayed blocks around their flash point without moving the flash itself,
+`AB` block apertures (nestable and inheriting outer apertures) replayed at the
+flash, the image commands `IP`/`OF`/`SF`/`MI`/`AS`/`IR`/`IO`, and the legacy
 `G70`/`G71` unit words and `G90`/`G91` absolute/incremental coordinates.
 
 Two legacy words are ignored on purpose: `%IN*%` (image name) and `%PF*%`

@@ -31,6 +31,7 @@ pub(crate) struct BlockOpen {
     outer_layer: Layer,
     outer_apertures: HashMap<u32, Aperture>,
     outer_transform: crate::transform::Transform,
+    outer_aperture_transform: crate::transform::Transform,
 }
 
 impl<'a> Parser<'a> {
@@ -69,15 +70,18 @@ impl<'a> Parser<'a> {
             outer_layer,
             outer_apertures,
             outer_transform: self.transform,
+            outer_aperture_transform: self.aperture_transform,
         });
         self.transform = crate::transform::Transform::default();
+        self.aperture_transform = crate::transform::Transform::default();
     }
 
     /// Turns the block that was just read into objects a flash can replay.
     fn close_block(&mut self, open: BlockOpen) {
         let built = std::mem::replace(&mut self.layer, open.outer_layer);
-        self.apertures = open.outer_apertures;
+        let block_apertures = std::mem::replace(&mut self.apertures, open.outer_apertures);
         self.transform = open.outer_transform;
+        self.aperture_transform = open.outer_aperture_transform;
         self.turned.clear();
         let mut objects = Vec::with_capacity(built.objects.len());
         let mut moved = HashMap::new();
@@ -85,7 +89,7 @@ impl<'a> Parser<'a> {
             let code = *moved.entry(object.aperture).or_insert_with(|| {
                 let code = self.next_turned;
                 self.next_turned += 1;
-                if let Some(aperture) = built.apertures.get(&object.aperture) {
+                if let Some(aperture) = block_apertures.get(&object.aperture) {
                     self.apertures.insert(
                         code,
                         Aperture {
@@ -131,11 +135,28 @@ impl<'a> Parser<'a> {
         if !self.within_object_budget(count) {
             return;
         }
+        let apertures = self
+            .blocks
+            .get(&code)
+            .map(|objects| {
+                objects
+                    .iter()
+                    .map(|object| object.aperture)
+                    .collect::<std::collections::BTreeSet<_>>()
+            })
+            .unwrap_or_default();
+        let mut turned_apertures = HashMap::new();
+        for original in apertures {
+            let turned = self.transformed_aperture(original);
+            turned_apertures.insert(original, turned);
+        }
+        let width_scale = self.aperture_transform.scale * self.transform.scale;
         let Some(objects) = self.blocks.get(&code) else {
             return;
         };
         let place = |at: Point| {
-            let turned = self.transform.vector(at);
+            let rotated = self.aperture_transform.vector(at);
+            let turned = self.transform.vector(rotated);
             Point::new(
                 Nm::new(turned.x.get().saturating_add(point.x.get())),
                 Nm::new(turned.y.get().saturating_add(point.y.get())),
@@ -152,10 +173,19 @@ impl<'a> Parser<'a> {
                 .iter()
                 .map(|ring| ring.iter().map(|at| place(*at)).collect::<Vec<_>>())
                 .collect::<Vec<_>>();
+            let width = if (width_scale - 1.0).abs() > f64::EPSILON {
+                Nm::new((object.width.get() as f64 * width_scale).round() as i64)
+            } else {
+                object.width
+            };
+            let aperture = turned_apertures
+                .get(&object.aperture)
+                .copied()
+                .unwrap_or(object.aperture);
             self.layer.add_object_with_polarity(
                 object.kind,
-                object.aperture,
-                object.width,
+                aperture,
+                width,
                 &moved,
                 &holes.iter().map(Vec::as_slice).collect::<Vec<_>>(),
                 object.clear,

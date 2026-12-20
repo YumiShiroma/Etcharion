@@ -3,21 +3,42 @@
 use super::*;
 
 impl<'a> Parser<'a> {
-    /// The aperture a flash draws with, rebuilt when a transform is in force.
+    /// The aperture a flash draws with, rebuilt under the aperture and image
+    /// transforms.
     pub(super) fn flash_aperture(&mut self) -> u32 {
-        if self.transform.is_identity() {
-            return self.aperture;
+        self.transformed_aperture(self.aperture)
+    }
+
+    /// Returns the code of an aperture under the current transforms, sharing
+    /// the rebuilt shape by original code and both transform keys.
+    pub(crate) fn transformed_aperture(&mut self, original: u32) -> u32 {
+        if self.aperture_transform.is_identity() && self.transform.is_identity() {
+            return original;
         }
-        let Some(shape) = self.apertures.get(&self.aperture).map(|a| a.shape.clone()) else {
-            return self.aperture;
-        };
-        let key = (self.aperture, self.transform.key());
+        let key = (
+            original,
+            self.aperture_transform.key(),
+            self.transform.key(),
+        );
         if let Some(code) = self.turned.get(&key) {
             return *code;
         }
-        let Some(turned) = self.transform.shape(&shape) else {
+        let Some(shape) = self.apertures.get(&original).map(|a| a.shape.clone()) else {
+            return original;
+        };
+        let shaped = if self.aperture_transform.is_identity() {
+            Some(shape)
+        } else {
+            self.aperture_transform.shape(&shape)
+        };
+        let shaped = match shaped {
+            Some(shape) if self.transform.is_identity() => Some(shape),
+            Some(shape) => self.transform.shape(&shape),
+            None => None,
+        };
+        let Some(turned) = shaped else {
             self.stats.unsupported_commands += 1;
-            return self.aperture;
+            return original;
         };
         let code = self.next_turned;
         self.next_turned += 1;

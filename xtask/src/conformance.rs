@@ -405,13 +405,7 @@ pub(crate) fn run_external(only: Option<&str>) -> Result<(), String> {
                 failures += 1;
             }
         }
-        let dfm = Command::new(&app)
-            .arg("dfm")
-            .arg(&fabrication)
-            .arg("--json")
-            .output()
-            .map_err(|error| format!("conformance: cannot run the app: {error}"))?;
-        let report: Value = serde_json::from_slice(&dfm.stdout).unwrap_or(Value::Null);
+        let report = run_dfm(&app, &fabrication, &root)?;
         let rules = report["findings"]
             .as_array()
             .map(|list| {
@@ -454,6 +448,19 @@ pub(crate) fn run_external(only: Option<&str>) -> Result<(), String> {
         println!("conformance: {} external case(s) agree", selected.len());
         Ok(())
     }
+}
+
+/// Runs this port's DFM on the fabrication set with the default profile.
+fn run_dfm(app: &Path, fabrication: &Path, root: &Path) -> Result<Value, String> {
+    let output = Command::new(app)
+        .arg("dfm")
+        .arg(fabrication)
+        .arg("--profile")
+        .arg(root.join("conformance/profiles/jlcpcb.json"))
+        .arg("--json")
+        .output()
+        .map_err(|error| format!("conformance: cannot run the app: {error}"))?;
+    Ok(serde_json::from_slice(&output.stdout).unwrap_or(Value::Null))
 }
 
 /// Compares the reporter's own JSON with the expectations of a `parse` case.

@@ -127,8 +127,8 @@ fn a_turned_rectangular_draw_turns_with_the_aperture() {
     let layer = &parsed.layer;
     region(layer);
     let bounds = layer.object_bounds(&layer.objects[0]).expect("bounds");
-    assert_eq!(bounds.width().get(), 500_000);
-    assert_eq!(bounds.height().get(), 3_000_000);
+    assert_eq!(bounds.width().get(), 2_500_000);
+    assert_eq!(bounds.height().get(), 1_000_000);
 }
 
 #[test]

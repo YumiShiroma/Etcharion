@@ -36,13 +36,13 @@ impl<'a> Parser<'a> {
 
     /// `%LMN*%`, `%LMX*%`, `%LMY*%` or `%LMXY*%`.
     pub(super) fn mirror(&mut self, body: &[u8]) {
-        self.transform.mirror_x = contains(body, b"X");
-        self.transform.mirror_y = contains(body, b"Y");
+        self.aperture_transform.mirror_x = contains(body, b"X");
+        self.aperture_transform.mirror_y = contains(body, b"Y");
     }
 
     /// `%LR90*%` turns the following data about the origin.
     pub(super) fn turn(&mut self, body: &[u8]) {
-        self.transform.rotation = std::str::from_utf8(body)
+        self.aperture_transform.rotation = std::str::from_utf8(body)
             .ok()
             .and_then(|text| text.trim().parse::<f64>().ok())
             .unwrap_or(0.0);
@@ -61,8 +61,8 @@ impl<'a> Parser<'a> {
             self.refuse_value("a scale factor that is not positive and finite");
             return;
         }
-        self.transform.scale = scale;
-        self.transform.scale_y = scale;
+        self.aperture_transform.scale = scale;
+        self.aperture_transform.scale_y = scale;
     }
 
     pub(super) fn normal_command(&mut self) {
@@ -294,9 +294,15 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn stroke_width(&self) -> Nm {
-        self.apertures
+        let base = self
+            .apertures
             .get(&self.aperture)
-            .map_or(Nm::ZERO, |aperture| aperture.shape.stroke_width())
+            .map_or(Nm::ZERO, |aperture| aperture.shape.stroke_width());
+        let factor = self.aperture_transform.scale * self.transform.scale;
+        if !factor.is_finite() || factor <= 0.0 {
+            return Nm::ZERO;
+        }
+        Nm::new((base.get() as f64 * factor).round() as i64)
     }
 
     /// Emits the region a non-circular aperture sweeps along a draw.
@@ -327,7 +333,15 @@ impl<'a> Parser<'a> {
         if matches!(shape, ApertureShape::Circle { .. }) {
             return false;
         }
-        let Some(rings) = shape.outline() else {
+        let oriented = if self.aperture_transform.is_identity() {
+            shape.clone()
+        } else {
+            let Some(oriented) = self.aperture_transform.shape(shape) else {
+                return false;
+            };
+            oriented
+        };
+        let Some(rings) = oriented.outline() else {
             return false;
         };
         let path = if arc {

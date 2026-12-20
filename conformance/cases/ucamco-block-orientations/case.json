@@ -7,7 +7,7 @@
   },
   "expect": {
     "kind": "parse",
-    "objects": 20,
+    "objects": 16,
     "unsupported_commands": 0,
     "unknown_macros": 0
   },
@@ -15,6 +15,5 @@
   "provenance": {
     "origin": "ucamco-gerber",
     "note": "published reference test file, downloaded by hash, not committed"
-  },
-  "known_gap": "LM/LR/LS move coordinates instead of transforming apertures and replayed blocks around their flash point"
+  }
 }

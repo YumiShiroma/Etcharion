@@ -362,23 +362,44 @@ M02*\n";
     }
 
     #[test]
-    fn a_turn_moves_the_flash_about_the_origin() {
-        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
-%LR90*%\nX1000000Y0D03*\nM02*\n";
+    fn a_turn_turns_the_aperture_not_the_flash() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10R,1.000000X0.500000*%\nD10*\n\
+%LR90*%\nX1000000Y500000D03*\nM02*\n";
         let parsed = parse("turned.gbr", text).expect("parsed");
-        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
-        assert_eq!(point.x.get(), 0);
-        assert_eq!(point.y, etcharion_model::Nm::new(1_000_000));
+        let object = &parsed.layer.objects[0];
+        let point = parsed.layer.object_points(object)[0];
+        assert_eq!(point.x, etcharion_model::Nm::new(1_000_000));
+        assert_eq!(point.y, etcharion_model::Nm::new(500_000));
+        match &parsed.layer.apertures[&object.aperture].shape {
+            etcharion_model::ApertureShape::Rectangle {
+                width,
+                height,
+                rotation,
+                ..
+            } => {
+                assert_eq!(*width, etcharion_model::Nm::new(1_000_000));
+                assert_eq!(*height, etcharion_model::Nm::new(500_000));
+                assert_eq!(rotation.get(), 90.0);
+            }
+            other => panic!("expected a rectangle, got {other:?}"),
+        }
     }
 
     #[test]
-    fn a_mirror_sends_the_flash_to_the_other_side() {
-        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\nD10*\n\
+    fn a_mirror_keeps_the_flash_and_mirrors_its_aperture() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10R,1.000000X0.500000*%\nD10*\n\
 %LMX*%\nX1000000Y500000D03*\nM02*\n";
         let parsed = parse("mirror.gbr", text).expect("parsed");
-        let point = parsed.layer.object_points(&parsed.layer.objects[0])[0];
-        assert_eq!(point.x, etcharion_model::Nm::new(-1_000_000));
+        let object = &parsed.layer.objects[0];
+        let point = parsed.layer.object_points(object)[0];
+        assert_eq!(point.x, etcharion_model::Nm::new(1_000_000));
         assert_eq!(point.y, etcharion_model::Nm::new(500_000));
+        match &parsed.layer.apertures[&object.aperture].shape {
+            etcharion_model::ApertureShape::Rectangle { mirror, .. } => {
+                assert_eq!(*mirror, etcharion_model::Mirror::X);
+            }
+            other => panic!("expected a rectangle, got {other:?}"),
+        }
     }
 
     #[test]
@@ -519,7 +540,7 @@ D12*\nX5000000Y5000000D03*\nM02*\n";
     }
 
     #[test]
-    fn a_mirrored_block_is_mirrored() {
+    fn a_mirrored_block_stays_at_its_flash_and_mirrors_locally() {
         let text = b"%FSLAX36Y36*%\n%MOMM*%\n%LMX*%\n\
 %ABD12*%\n%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.500000*%\nD10*\n\
 X0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
@@ -529,11 +550,11 @@ X0Y0D02*\nX1000000Y0D01*\n%AB*%\nD12*\nX5000000Y5000000D03*\nM02*\n";
             points,
             [
                 etcharion_model::Point::new(
-                    etcharion_model::Nm::new(-5_000_000),
+                    etcharion_model::Nm::new(5_000_000),
                     etcharion_model::Nm::new(5_000_000)
                 ),
                 etcharion_model::Point::new(
-                    etcharion_model::Nm::new(-6_000_000),
+                    etcharion_model::Nm::new(4_000_000),
                     etcharion_model::Nm::new(5_000_000)
                 ),
             ]
@@ -592,18 +613,34 @@ X1000000Y0D03*\nG91*\nX1000000Y0D03*\nM02*\n";
     }
 
     #[test]
-    fn a_clear_area_over_a_trace_is_counted() {
-        // The trace is drawn first, then a clear square lands on top of it: the
-        // file erases that copper, and this reader cuts regions only, so the
-        // count is what says the layer is not fully understood.
+    fn a_clear_area_cuts_a_trace() {
+        // The trace is drawn first, then a clear square lands on top of it and
+        // covers it completely: the copper is erased rather than kept.
         let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.100000*%\nD10*\n\
 X0Y0D02*\nX1000000Y0D01*\n\
 %LPC*%\nG36*\nX-500000Y-500000D02*\nX1500000D01*\nY500000D01*\nX-500000D01*\nY-500000D01*\nG37*\n\
 %LPD*%\nM02*\n";
         let parsed = parse("clear-over-trace.gbr", text).expect("parsed");
-        assert_eq!(parsed.stats.clear_over_artwork, 1);
-        // The trace itself survives, which is the documented limit.
-        assert_eq!(parsed.layer.objects.len(), 1);
+        assert_eq!(parsed.stats.clear_over_artwork, 0);
+        assert!(
+            parsed.layer.objects.is_empty(),
+            "the clear area erases the trace"
+        );
+    }
+
+    #[test]
+    fn a_clear_flash_opens_a_hole_in_a_larger_pad() {
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,1.000000*%\n%ADD11C,0.500000*%\nD10*\n\
+X0Y0D03*\n%LPC*%\nD11*\nX0Y0D03*\n%LPD*%\nM02*\n";
+        let parsed = parse("clear-pad.gbr", text).expect("parsed");
+        let layer = &parsed.layer;
+        assert_eq!(layer.objects.len(), 1, "the clear flash is dropped");
+        let region = &layer.objects[0];
+        assert_eq!(region.kind, etcharion_model::ObjectKind::Region);
+        let holes = layer.object_holes(region).collect::<Vec<_>>();
+        assert_eq!(holes.len(), 1, "the smaller flash cuts a hole");
+        let bounds = layer.object_bounds(region).expect("bounds");
+        assert_eq!(bounds.width(), etcharion_model::Nm::new(1_000_000));
     }
 
     #[test]
