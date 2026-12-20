@@ -106,8 +106,8 @@ fn eyebrow_job(text: &str, color: egui::Color32) -> egui::text::LayoutJob {
     job
 }
 
-fn spacing(theme: Theme) -> (egui::Color32, egui::Color32, egui::Color32) {
-    (theme.accent(), theme.accent_strong(), theme.accent_soft())
+fn spacing(theme: Theme) -> (egui::Color32, egui::Color32) {
+    (theme.accent(), theme.accent_strong())
 }
 
 fn page_rule(ui: &mut egui::Ui, theme: Theme) {
@@ -143,19 +143,19 @@ fn block_body(
     on_screen: bool,
     now: f32,
 ) {
-    let (accent, code, code_bg) = spacing(theme);
+    let (accent, code) = spacing(theme);
     let title = guide.help.tr(block.title);
     block_heading(ui, guide, theme, &title);
     ui.add_space(6.0);
     let lead = guide.help.tr(block.lead);
-    guide.paint_code(ui, &lead, BODY, theme.text_secondary(), code, code_bg);
+    guide.paint_code(ui, &lead, BODY, theme.text_secondary(), code);
     ui.add_space(10.0);
     for (index, key) in block.steps.iter().enumerate() {
         ui.horizontal_top(|ui| {
             ui.spacing_mut().item_spacing.x = 10.0;
             guide.step_number(ui, index, accent);
             let text = guide.help.tr(key);
-            guide.paint_code(ui, &text, STEP, theme.text(), code, code_bg);
+            guide.paint_code(ui, &text, STEP, theme.text(), code);
         });
         ui.add_space(8.0);
         for (clip, step) in block.clips.iter().filter(|(_, step)| *step == index + 1) {
@@ -218,7 +218,7 @@ pub(crate) fn help_page_tracked(
     let measure = ui.available_width().min(MEASURE);
     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
     ui.set_max_width(measure);
-    let (accent, code, code_bg) = spacing(theme);
+    let (accent, code) = spacing(theme);
     let group = guide.help.tr(topic.group()).to_uppercase();
     let title_upper = guide.help.tr(topic.title()).to_uppercase();
     let crumb = format!("{group}  ·  {title_upper}");
@@ -230,7 +230,7 @@ pub(crate) fn help_page_tracked(
     guide.paint(ui, &title, TITLE, theme.text(), accent);
     ui.add_space(5.0);
     let intro = guide.help.tr(topic.intro());
-    guide.paint_code(ui, &intro, BODY, theme.text_secondary(), code, code_bg);
+    guide.paint_code(ui, &intro, BODY, theme.text_secondary(), code);
     page_rule(ui, theme);
     let page = page(topic);
     for (index, block) in page.blocks.iter().enumerate() {
@@ -304,7 +304,7 @@ fn help_glossary(
     let heading = guide.help.tr("help-terms");
     section_caption(ui, theme, &heading);
     ui.add_space(7.0);
-    let (_, code, code_bg) = spacing(theme);
+    let (_, code) = spacing(theme);
     egui::Grid::new("help-glossary")
         .num_columns(2)
         .min_col_width(132.0)
@@ -315,9 +315,9 @@ fn help_glossary(
                     continue;
                 }
                 let word = guide.help.tr(word);
-                guide.paint_code(ui, &word, TERM, theme.text(), code, code_bg);
+                guide.paint_code(ui, &word, TERM, theme.text(), code);
                 let meaning = guide.help.tr(meaning);
-                guide.paint_code(ui, &meaning, MEANING, theme.text_secondary(), code, code_bg);
+                guide.paint_code(ui, &meaning, MEANING, theme.text_secondary(), code);
                 ui.end_row();
             }
         });
@@ -332,12 +332,12 @@ fn help_windows(ui: &mut egui::Ui, topic: HelpTopic, guide: Guide<'_>, theme: Th
     let heading = guide.help.tr("help-windows");
     section_caption(ui, theme, &heading);
     ui.add_space(7.0);
-    let (_, code, code_bg) = spacing(theme);
+    let (_, code) = spacing(theme);
     for (name, purpose) in windows {
         let name = guide.help.tr(name);
-        guide.paint_code(ui, &name, TERM, theme.text(), code, code_bg);
+        guide.paint_code(ui, &name, TERM, theme.text(), code);
         let purpose = guide.help.tr(purpose);
-        guide.paint_code(ui, &purpose, MEANING, theme.text_secondary(), code, code_bg);
+        guide.paint_code(ui, &purpose, MEANING, theme.text_secondary(), code);
         ui.add_space(5.0);
     }
 }

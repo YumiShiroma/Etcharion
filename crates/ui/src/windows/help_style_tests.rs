@@ -171,7 +171,7 @@ fn every_clip_follows_the_step_it_explains() {
 }
 
 #[test]
-fn inline_code_chips_stay_inside_their_line_box() {
+fn inline_code_labels_have_no_marker_background() {
     struct ChipProbe;
     fn render(ui: &mut egui::Ui, _: &mut ChipProbe) {
         let guide = Guide {
@@ -184,51 +184,43 @@ fn inline_code_chips_stay_inside_their_line_box() {
             BODY,
             Theme::Dark.text(),
             Theme::Dark.accent_strong(),
-            Theme::Dark.accent_soft(),
         );
     }
     let mut harness = Harness::builder()
-        .with_size([360.0, 160.0])
+        .with_size([360.0, 120.0])
         .build_ui_state(render, ChipProbe);
     for _ in 0..3 {
         harness.run();
     }
-    let color = Theme::Dark.accent_soft();
+    let background = Theme::Dark.accent_soft();
     let mut chips = Vec::new();
-    let mut text_rects = Vec::new();
+    let mut labels = Vec::new();
     fn walk(
         shape: &egui::Shape,
         color: egui::Color32,
         chips: &mut Vec<egui::Rect>,
-        text_rects: &mut Vec<egui::Rect>,
+        labels: &mut Vec<String>,
     ) {
         match shape {
             egui::Shape::Rect(rect) if rect.fill == color => chips.push(rect.rect),
-            egui::Shape::Text(text) => {
-                text_rects.push(text.galley.rect.translate(text.pos.to_vec2()));
-            }
+            egui::Shape::Text(text) => labels.push(text.galley.job.text.clone()),
             egui::Shape::Vec(shapes) => {
                 for shape in shapes {
-                    walk(shape, color, chips, text_rects);
+                    walk(shape, color, chips, labels);
                 }
             }
             _ => {}
         }
     }
     for clipped in &harness.output().shapes {
-        walk(&clipped.shape, color, &mut chips, &mut text_rects);
+        walk(&clipped.shape, background, &mut chips, &mut labels);
     }
-    assert!(!chips.is_empty(), "the inline labels painted no chips");
-    assert_eq!(text_rects.len(), 1);
-    let text = text_rects[0];
-    for chip in chips {
-        assert!(
-            chip.height() <= BODY.line_height - 1.0,
-            "a chip is {} points tall in a {} point line",
-            chip.height(),
-            BODY.line_height
-        );
-        assert!(chip.top() >= text.top(), "chip above its text block");
-        assert!(chip.bottom() <= text.bottom(), "chip below its text block");
-    }
+    assert!(
+        chips.is_empty(),
+        "inline labels still paint a marker background: {chips:?}"
+    );
+    assert!(
+        labels.iter().any(|text| text.contains("Selection filter")),
+        "the inline label is not painted: {labels:?}"
+    );
 }

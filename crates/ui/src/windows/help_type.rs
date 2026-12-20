@@ -102,25 +102,6 @@ pub(crate) const MEANING: Role = Role::new(11.5, 16.0);
 /// The numbered caption under a clip.
 pub(crate) const CAPTION: Role = Role::new(10.0, 15.0);
 
-/// One inline code chip, kept inside its row and clipped to the text block.
-fn paint_chip(
-    painter: &egui::Painter,
-    clip: egui::Rect,
-    left: f32,
-    right: f32,
-    top: f32,
-    height: f32,
-    color: egui::Color32,
-) {
-    let rect = egui::Rect::from_min_max(
-        egui::pos2((left - 3.0).max(clip.left()), top),
-        egui::pos2((right + 3.0).min(clip.right()), top + height),
-    );
-    if rect.width() > 0.0 && rect.height() > 0.0 {
-        painter.rect_filled(rect, egui::CornerRadius::same(3), color);
-    }
-}
-
 /// The two languages a guide spans: the prose's and the labels'.
 #[derive(Clone, Copy)]
 pub(crate) struct Guide<'a> {
@@ -162,13 +143,8 @@ impl Guide<'_> {
         ui.label(egui::WidgetText::LayoutJob(std::sync::Arc::new(job)));
     }
 
-    /// One block with quoted interface labels drawn as soft chips.
-    ///
-    /// The chips are painted behind the laid-out galley, fitted inside each
-    /// line's box. A text-format background would be as tall as the line
-    /// height and was expanded past the line bottom; the chip rectangle stays
-    /// between the row's top and bottom so it never spills into the next line.
-    #[allow(clippy::too_many_arguments)]
+    /// One block with quoted interface labels in the accent ink and no
+    /// background chip, so a label reads as text rather than a marker mark.
     pub(crate) fn paint_code(
         &self,
         ui: &mut egui::Ui,
@@ -176,20 +152,16 @@ impl Guide<'_> {
         role: Role,
         color: egui::Color32,
         code_color: egui::Color32,
-        code_bg: egui::Color32,
     ) {
         let mut job = egui::text::LayoutJob::default();
         job.wrap.max_width = ui.available_width().min(MEASURE);
-        let mut code_ranges = Vec::new();
         for (index, span) in text.split('`').enumerate() {
             if span.is_empty() {
                 continue;
             }
             if index % 2 == 1 {
                 let label = self.label(span);
-                let start = job.text.len();
                 job.append(&label, 0.0, role.code().format(code_color));
-                code_ranges.push(start..job.text.len());
             } else {
                 job.append(span, 0.0, role.format(color));
             }
@@ -197,49 +169,7 @@ impl Guide<'_> {
         if job.is_empty() {
             return;
         }
-        let plain = job.text.clone();
-        let galley = ui.painter().layout_job(job);
-        let size = galley.size();
-        let (response, painter) = ui.allocate_painter(size, egui::Sense::hover());
-        response.widget_info(|| {
-            egui::WidgetInfo::labeled(egui::WidgetType::Label, ui.is_enabled(), plain.clone())
-        });
-        let origin = response.rect.min;
-        let clip = response.rect;
-        let code_size = role.code().size;
-        let chip_height = (code_size * 1.45)
-            .min((role.line_height - 2.0).max(12.0))
-            .max(12.0);
-        let mut byte = 0usize;
-        for row in &galley.rows {
-            let line_top = origin.y + row.pos.y;
-            let chip_top = line_top + ((row.size.y - chip_height) * 0.5).max(0.0);
-            let mut run: Option<(f32, f32)> = None;
-            for glyph in &row.glyphs {
-                let start = byte;
-                byte += glyph.chr.len_utf8();
-                if code_ranges.iter().any(|range| range.contains(&start)) {
-                    let rect = glyph.logical_rect();
-                    let left = origin.x + row.pos.x + rect.left();
-                    let right = origin.x + row.pos.x + rect.right();
-                    run = Some(match run {
-                        Some((first, _)) => (first, right),
-                        None => (left, right),
-                    });
-                } else if let Some((left, right)) = run.take() {
-                    paint_chip(&painter, clip, left, right, chip_top, chip_height, code_bg);
-                }
-            }
-            if let Some((left, right)) = run.take() {
-                paint_chip(&painter, clip, left, right, chip_top, chip_height, code_bg);
-            }
-            if row.ends_with_newline {
-                while byte < plain.len() && matches!(plain.as_bytes()[byte], b'\n' | b'\r') {
-                    byte += 1;
-                }
-            }
-        }
-        painter.galley(origin, galley, color);
+        ui.label(egui::WidgetText::LayoutJob(std::sync::Arc::new(job)));
     }
 
     /// The number in front of a step, in the step indent's column.
