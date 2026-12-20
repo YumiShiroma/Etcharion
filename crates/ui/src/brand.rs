@@ -159,6 +159,20 @@ mod tests {
     }
 
     #[test]
+    fn the_wordmark_datum_corner_is_not_cut_out() {
+        let image = WORDMARK_TREE
+            .with(|tree| rasterise(tree, WORDMARK, 1800, 520))
+            .expect("the wordmark rasterises");
+        // The viewBox is (-140, -60); the old mask cut a 16 × 16 hole at
+        // user-space (70, 344), which is pixel (215, 410) at 1 px per unit.
+        let pixel = image.pixels[410 * 1800 + 215];
+        assert!(
+            pixel.a() > 0,
+            "the E's lower-left datum corner at user-space (75, 350) is transparent"
+        );
+    }
+
+    #[test]
     fn the_mark_icon_is_a_square_with_ink_in_it() {
         let icon = mark_icon(256).expect("the mark rasterises");
         assert_eq!((icon.width, icon.height), (256, 256));
