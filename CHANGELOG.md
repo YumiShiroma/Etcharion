@@ -193,6 +193,7 @@ are in `docs/metrics-log.md`.
 - **help:** add the full reference after the guide topics
 - **help:** expand the reference to thirty-seven pages
 - split metrics history and sync the roadmap
+- regenerate CHANGELOG
 
 ### Features
 
@@ -1359,6 +1360,7 @@ are in `docs/metrics-log.md`.
 - **gerber:** transform apertures and cut clear over artwork
 - **cli:** classify routed Excellon before loose Gerber commands
 - **json:** bound book reads and name mistyped keys
+- **ipc2581:** read user primitives, inline features and pin refs
 
 ### Maintenance
 
