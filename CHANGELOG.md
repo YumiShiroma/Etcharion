@@ -194,6 +194,8 @@ are in `docs/metrics-log.md`.
 - **help:** expand the reference to thirty-seven pages
 - split metrics history and sync the roadmap
 - regenerate CHANGELOG
+- regenerate CHANGELOG
+- clean up project readme and rustdoc links
 
 ### Features
 
