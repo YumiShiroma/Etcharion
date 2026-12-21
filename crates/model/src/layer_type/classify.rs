@@ -354,7 +354,10 @@ fn inner_index(lower: &str) -> Option<u32> {
             {
                 return Some(number);
             }
-            rest = &tail[1.min(tail.len())..];
+            let Some(first) = tail.chars().next() else {
+                break;
+            };
+            rest = &tail[first.len_utf8()..];
         }
     }
     None

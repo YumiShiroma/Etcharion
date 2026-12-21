@@ -611,6 +611,15 @@ mod tests {
     }
 
     #[test]
+    fn non_ascii_names_do_not_split_inside_a_character() {
+        let name = "плата_in🦀_bot";
+        assert_eq!(
+            LayerType::from_name(name, LayerKind::Copper, LayerSide::None),
+            LayerType::Bottom
+        );
+    }
+
+    #[test]
     fn a_name_without_spaces_still_parses() {
         assert_eq!(
             "negativeplane".parse::<LayerType>(),
