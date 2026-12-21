@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Etcharion
+GenericName=PCB CAM/DFM workstation
+Comment=View, check and prepare Gerber, ODB++, IPC-2581 and DXF boards
+Exec=etcharion %F
+Icon=io.github.yumi_shiroma.Etcharion
+Terminal=false
+Categories=Graphics;Engineering;
+Keywords=PCB;Gerber;ODB++;IPC-2581;DXF;CAM;DFM;
+StartupNotify=true
+StartupWMClass=etcharion

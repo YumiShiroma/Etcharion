@@ -1,0 +1,23 @@
+# Maintainer: Etcharion contributors
+pkgname=etcharion-bin
+pkgver=0.0.1362
+pkgrel=1
+pkgdesc="PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF"
+arch=('x86_64')
+url="https://github.com/yumi_shiroma/etcharion"
+license=('GPL-3.0-or-later')
+provides=('etcharion')
+conflicts=('etcharion' 'etcharion-git')
+depends=('glibc' 'gcc-libs' 'libxkbcommon' 'libx11' 'wayland' 'vulkan-icd-loader')
+optdepends=(
+  'vulkan-intel: Intel Vulkan driver'
+  'vulkan-radeon: AMD Vulkan driver'
+  'vulkan-nvidia: NVIDIA Vulkan driver'
+  'mesa-vulkan-drivers: software Vulkan fallback'
+)
+source=("${url}/releases/download/v${pkgver}/etcharion-${pkgver}-linux-x86_64.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+  cp -a "${srcdir}/usr" "${pkgdir}/"
+}

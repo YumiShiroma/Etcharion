@@ -22,6 +22,8 @@
 | [api.md](api.md) | The public Rust crate surface, conventions and examples |
 | [shell.md](shell.md) | Modes, overlay panels, layout persistence and keys |
 | [windows.md](windows.md) | The Windows x64 build: cross-compilation, GPU backend, settings, installer |
+| [macos.md](macos.md) | The macOS arm64 build: Metal backend, app bundle, Gatekeeper, state paths |
+| [linux.md](linux.md) | Linux packages: tar.gz, deb, rpm, Arch/AUR, AppImage and Flatpak |
 | [icons.md](icons.md) | The `.zip` icon pack: manifest, keys, refusal rules and where it lives |
 | [panelization.md](panelization.md) | Panel specification and fabrication features |
 | [security-queue.md](security-queue.md) | Untrusted input, archives and the robustness checklist |

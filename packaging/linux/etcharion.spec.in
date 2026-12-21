@@ -1,0 +1,33 @@
+Name:           etcharion
+Version:        @FILE_VERSION@
+Release:        1%{?dist}
+Summary:        PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF
+
+License:        GPL-3.0-or-later
+URL:            https://github.com/yumi_shiroma/etcharion
+Source0:        etcharion-@FILE_VERSION@-linux-x86_64.tar.gz
+BuildArch:      x86_64
+
+%description
+Etcharion opens fabrication artwork from Gerber, Excellon, ODB++,
+IPC-2581 and DXF, draws the board, extracts connectivity and checks
+manufacturability rules. It can edit layers and parts, panellize a
+board, build a stencil, compare revisions and export production files.
+
+%prep
+mkdir -p %{_builddir}/etcharion-%{version}
+tar -xzf %{SOURCE0} -C %{_builddir}/etcharion-%{version}
+
+%build
+# The tarball already contains the staged release binary.
+
+%install
+mkdir -p %{buildroot}
+cp -a %{_builddir}/etcharion-%{version}/usr %{buildroot}/
+
+%files
+/usr/bin/etcharion
+/usr/share/applications/io.github.yumi_shiroma.Etcharion.desktop
+/usr/share/metainfo/io.github.yumi_shiroma.Etcharion.metainfo.xml
+/usr/share/icons/hicolor/*/apps/io.github.yumi_shiroma.Etcharion.png
+/usr/share/doc/etcharion

@@ -58,9 +58,10 @@ packaging/windows/build.sh --no-build
 ```
 
 Artifacts are written to `dist/windows/`, which is ignored by git: a build
-output is never committed. No CI job builds, signs or publishes this package:
-the owner runs `build.sh` on the Linux host and attaches the setup to the
-release by hand, so a tag alone produces nothing.
+output is never committed. The manual `packages` workflow builds the installer
+on a free Ubuntu runner, but nothing is signed or published automatically: the
+owner still attaches the setup to the release by hand, so a tag alone produces
+nothing.
 
 ## Package payload
 
@@ -84,8 +85,9 @@ second** (`Backends::VULKAN | Backends::DX12`); an adapter's backend ranks
 before its device type, so a Vulkan adapter is chosen even when a DX12 one is
 discrete. Vulkan is preferred because DX12 wants `dxcompiler.dll`, which a
 clean Windows does not carry; shipping that DLL was rejected as a licence and
-payload burden. On Unix only Vulkan is requested, as before. `etcharion
-gpu-probe --list` prints every adapter it sees, with its backend:
+payload burden. On Linux and the BSDs only Vulkan is requested; on macOS only
+Metal is requested (see [macos.md](macos.md)). `etcharion gpu-probe --list`
+prints every adapter it sees, with its backend:
 
 ```text
 #0 Intel(R) HD Graphics 520 [Vulkan, integrated, driver ...]

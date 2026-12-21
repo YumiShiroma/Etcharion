@@ -30,7 +30,7 @@ integer nanometres, and every edit and geometry operation is deterministic.
 - One project, many formats. Bring in Gerber, Excellon, ODB++, IPC-2581 and DXF sources,
   work on them together, and save the result as an .etchio project archive.
 - A native desktop view. The board is drawn by a wgpu renderer on Vulkan (DX12 on
-  Windows when Vulkan is absent), with layers, drills, overlays, picking and hit-testing
+  Windows when Vulkan is absent, Metal on macOS), with layers, drills, overlays, picking and hit-testing
   on the same scene.
 - Fabrication checks with editable rules. DFM profiles are user data built from a
   template or an empty form, with waivers and reports; each requirement in standards/
@@ -44,8 +44,11 @@ measurements are recorded in [docs/roadmap.md](docs/roadmap.md) and
 [docs/metrics-log.md](docs/metrics-log.md). 0.1.0 has not been declared yet.
 
 Windows packages are cross-built from Linux and are not code-signed yet, so SmartScreen
-may warn on first launch. On Linux the build expects a Vulkan 1.2 driver (Intel, AMD,
-NVIDIA or lavapipe).
+may warn on first launch. Linux builds expect a Vulkan 1.2 driver (Intel, AMD,
+NVIDIA or lavapipe); macOS builds are Apple Silicon bundles using Metal, ad-hoc signed
+and not notarized. Linux packages include tar.gz, Debian, RPM, Arch/AUR, AppImage and
+Flatpak recipes; the free GitHub `packages` workflow builds Linux, Flatpak, macOS and
+Windows artifacts.
 
 ## Features
 
@@ -115,8 +118,8 @@ cargo run --package etcharion-app -- view <path>     # open a board or a source 
 
 cargo xtask conformance --local --allow-missing runs the conformance cases against the
 built application, and cargo xtask legacy checks the frozen legacy corpus byte for byte.
-Windows packaging is described in [docs/windows.md](docs/windows.md); the cross-build
-script is packaging/windows/build.sh.
+Packaging is described in [docs/windows.md](docs/windows.md), [docs/macos.md](docs/macos.md)
+and [docs/linux.md](docs/linux.md); the build scripts are under packaging/.
 
 If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.log
 (usually ~/.local/state/etcharion/startup.log) on Linux or
@@ -138,6 +141,8 @@ If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.lo
 - [Frozen legacy corpus](docs/legacy-parity.md)
 - [Benchmarks](docs/benchmarks.md)
 - [Windows package](docs/windows.md)
+- [macOS package](docs/macos.md)
+- [Linux packages](docs/linux.md)
 - [Decisions (ADRs)](docs/adr/)
 
 ## Contributing

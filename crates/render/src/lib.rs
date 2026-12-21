@@ -28,7 +28,7 @@ mod target;
 
 pub use adapter::{
     AdapterChoice, GpuPreference, adapter_pairs, backend_rank, backends, describe,
-    device_type_label, list_adapters, select_index,
+    device_type_label, list_adapters, no_adapter_message, select_index,
 };
 pub use bench::{BenchOptions, BenchReport, run_bench};
 pub use board_gpu::{BoardBuffers, BoardGpu, CLEAR, Camera, default_visibility};

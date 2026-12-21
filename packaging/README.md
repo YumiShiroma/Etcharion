@@ -5,6 +5,13 @@ executables, archives and installers live in `dist/`, which is ignored by git.
 
 | Path | What it is |
 | --- | --- |
+| `linux/build.sh` | stages the Linux `/usr` tree and builds tar.gz, deb, AppImage, and local Arch/RPM packages when the tools exist |
+| `linux/make_deb.py` | dependency-free Debian package builder used when `dpkg-deb` is absent |
+| `linux/etcharion.spec.in` | RPM spec template for Fedora/RHEL/openSUSE |
+| `linux/io.github.yumi_shiroma.Etcharion.desktop`, `*.metainfo.xml` | shared desktop entry and AppStream metadata |
+| `aur/etcharion-bin/PKGBUILD` | AUR binary-package recipe; steps in `aur/README.md` |
+| `flatpak/` | Flatpak manifest and bundle script for `io.github.yumi_shiroma.Etcharion` |
+| `macos/build.sh` | builds the arm64 `.app`, zip and dmg on macOS; `Info.plist` and `README.txt` are its templates |
 | `windows/build.sh` | cross-builds the Windows x64 exe, stages the payload and compiles the NSIS installer |
 | `windows/etcharion.nsi` | NSIS installer: per-user install, Start Menu and desktop shortcuts, uninstall entry |
 | `windows/etcharion.rc` | Windows resource script: executable icon and version block |
@@ -12,6 +19,22 @@ executables, archives and installers live in `dist/`, which is ignored by git.
 | `../LICENSE`, `../THIRD-PARTY.md` | the GPL text and the third-party notices staged into the payload |
 | `windows/install.cmd`, `windows/uninstall.cmd` | the self-extracting 7-Zip fallback when no NSIS compiler exists |
 | `windows/sfx-config.txt` | configuration for that fallback |
+
+## Linux, macOS and Flatpak
+
+- **Linux:** `packaging/linux/build.sh [--no-build]` writes tar.gz, `.deb` and
+  AppImage to `dist/linux/`, plus Arch `.pkg.tar.zst` and RPM when `makepkg` and
+  `rpmbuild` are installed. See [docs/linux.md](../docs/linux.md).
+- **AUR:** `packaging/aur/etcharion-bin/` holds the PKGBUILD and upload steps.
+- **Flatpak:** `packaging/flatpak/build.sh` builds the `.flatpak` bundle from the
+  source checkout; see `packaging/flatpak/README.md`.
+- **macOS:** run `packaging/macos/build.sh` on macOS with Xcode command-line
+  tools to produce `Etcharion-<version>-macos-arm64.zip` and `.dmg` in
+  `dist/macos/`. The free `macos-14` GitHub runner in
+  `.github/workflows/packages.yml` does the same; see [docs/macos.md](../docs/macos.md).
+- **All platforms:** `.github/workflows/packages.yml` is a manual workflow that
+  uploads Linux packages, the Flatpak bundle, the macOS arm64 zip/dmg and the
+  Windows setup exe.
 
 ## Windows
 

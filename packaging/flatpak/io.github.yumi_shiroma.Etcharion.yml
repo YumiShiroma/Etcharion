@@ -1,0 +1,41 @@
+app-id: io.github.yumi_shiroma.Etcharion
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+command: etcharion
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=session-bus
+  - --device=dri
+  - --filesystem=home
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin
+  # The public CI builds from the checkout; a Flathub submission should vendor
+  # crates with flatpak-cargo-generator instead of opening the sandbox network.
+  build-args:
+    - --share=network
+modules:
+  - name: etcharion
+    buildsystem: simple
+    build-commands:
+      - cargo build --release --locked -p etcharion-app
+      - install -Dm755 target/release/etcharion-app /app/bin/etcharion
+      - install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.desktop /app/share/applications/io.github.yumi_shiroma.Etcharion.desktop
+      - install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.metainfo.xml /app/share/metainfo/io.github.yumi_shiroma.Etcharion.metainfo.xml
+      - |
+        for size in 16 24 32 48 64 128 256 512; do
+          install -Dm644 "design/logo/icons/mark-${size}.png" \
+            "/app/share/icons/hicolor/${size}x${size}/apps/io.github.yumi_shiroma.Etcharion.png"
+        done
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - dist
+          - .git
+          - fixtures-private

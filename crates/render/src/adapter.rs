@@ -118,18 +118,45 @@ pub fn adapter_pairs(adapters: &[Adapter]) -> Vec<AdapterChoice> {
 /// Windows offers Vulkan and DX12. Vulkan comes first because DX12 needs
 /// `dxcompiler.dll` at runtime and a clean Windows install does not have it;
 /// DX12 stays as the second choice for a machine whose graphics driver ships
-/// its own Vulkan loader but no matching runtime. On Unix the renderer has
-/// only ever asked for Vulkan.
+/// its own Vulkan loader but no matching runtime. Linux and the BSDs ask for
+/// Vulkan only: enabling GL makes Mesa initialise EGL and print driver noise
+/// on every start. macOS has no Vulkan runtime, so it asks for Metal, which
+/// wgpu ships through its Metal backend on Apple Silicon and Intel Macs.
 #[must_use]
 pub fn backends() -> wgpu::Backends {
     #[cfg(windows)]
     {
         wgpu::Backends::VULKAN | wgpu::Backends::DX12
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "macos")]
+    {
+        wgpu::Backends::METAL
+    }
+    #[cfg(all(not(windows), not(target_os = "macos")))]
     {
         wgpu::Backends::VULKAN
     }
+}
+
+/// The sentence the window shows when no adapter of the platform backend exists.
+#[must_use]
+pub fn no_adapter_message(preference: GpuPreference) -> String {
+    let backend_note = if cfg!(target_os = "macos") {
+        "wgpu asked for Metal and found no adapter. This Mac needs a \
+         Metal-capable GPU; a virtual machine without Metal passthrough \
+         cannot open the window, while the headless commands still work."
+    } else if cfg!(windows) {
+        "wgpu asked for Vulkan first and DX12 second, and found none. \
+         Install the graphics driver from the GPU vendor (NVIDIA, AMD or \
+         Intel); that driver supplies the Vulkan runtime. A Microsoft \
+         Basic Display Adapter or a remote desktop session supplies neither."
+    } else {
+        "wgpu asked for Vulkan and found no adapter. Install the graphics \
+         driver from the GPU vendor (Intel, AMD or NVIDIA); that driver \
+         supplies the Vulkan runtime. A remote desktop or software-only \
+         display may not supply one."
+    };
+    format!("no usable GPU adapter: {backend_note} Preference: {preference}.")
 }
 
 /// Lower is better when two adapters otherwise rank alike.
@@ -137,7 +164,7 @@ pub fn backends() -> wgpu::Backends {
 pub fn backend_rank(backend: wgpu::Backend) -> u8 {
     match backend {
         wgpu::Backend::Vulkan => 0,
-        wgpu::Backend::Dx12 => 1,
+        wgpu::Backend::Dx12 | wgpu::Backend::Metal => 1,
         _ => 2,
     }
 }
@@ -281,5 +308,25 @@ mod tests {
     fn device_types_are_labelled() {
         assert_eq!(device_type_label(DeviceType::DiscreteGpu), "discrete");
         assert_eq!(device_type_label(DeviceType::Cpu), "software");
+    }
+
+    #[test]
+    fn each_platform_asks_for_its_supported_backends() {
+        let expected = if cfg!(windows) {
+            wgpu::Backends::VULKAN | wgpu::Backends::DX12
+        } else if cfg!(target_os = "macos") {
+            wgpu::Backends::METAL
+        } else {
+            wgpu::Backends::VULKAN
+        };
+        assert_eq!(backends(), expected);
+        assert!(backends().contains(wgpu::Backends::METAL) || !cfg!(target_os = "macos"));
+    }
+
+    #[test]
+    fn the_no_adapter_message_names_the_preference_and_backend() {
+        let message = no_adapter_message(GpuPreference::Discrete);
+        assert!(message.contains("Preference: discrete"), "{message}");
+        assert!(message.contains("GPU adapter"), "{message}");
     }
 }

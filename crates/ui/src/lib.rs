@@ -596,18 +596,7 @@ pub fn run(
                         )
                     })
                     .map(|(_, adapter)| adapter.clone())
-                    .ok_or_else(|| {
-                        // A clean Windows machine has neither a Vulkan runtime
-                        // nor the DX12 shader compiler; saying "no adapter"
-                        // sends the reader looking in the wrong place.
-                        format!(
-                            "no usable GPU adapter: wgpu asked for Vulkan first and DX12 second, \
-                             and found none. Install the graphics driver from the GPU vendor \
-                             (NVIDIA, AMD or Intel); that driver supplies the Vulkan runtime. \
-                             A Microsoft Basic Display Adapter or a remote desktop session \
-                             supplies neither. Preference: {preference}."
-                        )
-                    })
+                    .ok_or_else(|| etcharion_render::no_adapter_message(preference))
             }));
         gpu_watch::enable_adapter_formats(setup);
     }

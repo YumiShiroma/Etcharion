@@ -56,12 +56,13 @@ The development machine exposes both devices to one Vulkan loader:
 #1 NVIDIA GeForce 940M                  [Vulkan, discrete, driver 580.178.04]
 ```
 
-`--gpu index:N` refers to this enumeration order. On Unix the backends are pinned
-to Vulkan: enabling the GL backend makes Mesa initialise EGL and print driver
-noise on every start. On Windows the loader asks for Vulkan first and DX12
-second, and an adapter's backend ranks before its device type; see
-[windows.md](windows.md#gpu-backends). A GL fallback would be a separate
-decision, not an accident of enumeration.
+`--gpu index:N` refers to this enumeration order. On Linux and the BSDs the
+backends are pinned to Vulkan: enabling the GL backend makes Mesa initialise EGL
+and print driver noise on every start. On Windows the loader asks for Vulkan
+first and DX12 second, and an adapter's backend ranks before its device type;
+see [windows.md](windows.md#gpu-backends). On macOS the requested backend is
+Metal, because there is no Vulkan runtime there; see [macos.md](macos.md). A GL
+fallback would be a separate decision, not an accident of enumeration.
 
 ## Failure ladder
 
