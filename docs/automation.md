@@ -45,6 +45,7 @@ sorted directory order after the run, so output stays deterministic. Failures
 print the failing step and its detail; the exit code is non-zero when any board
 fails.
 
-## Not built yet
+## Rust API
 
-- A documented Rust API surface beyond the CLI; today the crates are the API.
+The same steps and the rest of the pipeline are available as a Rust API; see
+[api.md](api.md) for the crate surface, conventions and examples.

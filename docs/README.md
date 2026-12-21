@@ -19,6 +19,7 @@
 | [libraries.md](libraries.md) | Reusable apertures, footprints, stencils and symbols |
 | [stencil.md](stencil.md) | The stencil document, frames, fiducials, openings and export |
 | [automation.md](automation.md) | JSON recipes that run the pipeline headlessly |
+| [api.md](api.md) | The public Rust crate surface, conventions and examples |
 | [shell.md](shell.md) | Modes, overlay panels, layout persistence and keys |
 | [windows.md](windows.md) | The Windows x64 build: cross-compilation, GPU backend, settings, installer |
 | [icons.md](icons.md) | The `.zip` icon pack: manifest, keys, refusal rules and where it lives |

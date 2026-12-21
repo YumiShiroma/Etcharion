@@ -344,6 +344,8 @@ impl Shell {
         self.ui.connect.open = false;
         self.editors.aperture_state.editor_open = false;
         self.editors.show_footprint_editor = false;
+        self.editors.show_symbol_editor = false;
+        self.editors.show_recipe_editor = false;
         self.refresh_overlay();
     }
 

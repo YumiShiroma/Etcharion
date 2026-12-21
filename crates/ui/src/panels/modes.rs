@@ -374,6 +374,9 @@ impl Shell {
             let write = self.recipes.remove(&name);
             self.report_write(write);
         }
+        if ui.button(self.localizer.tr("action-recipes")).clicked() {
+            self.editors.show_recipe_editor = true;
+        }
 
         if let Some(summary) = &self.editors.stencil {
             ui.separator();

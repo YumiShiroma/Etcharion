@@ -126,6 +126,7 @@ If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.lo
 
 - [Documentation index](docs/README.md)
 - [Architecture and crate boundaries](docs/architecture.md)
+- [Rust API and crate surface](docs/api.md)
 - [Geometry, units and determinism](docs/geometry.md)
 - [Format notes and declared limits](docs/formats/limits.md)
 - [DFM guide](docs/dfm-guide.md) ([по-русски](docs/dfm-guide.ru.md))

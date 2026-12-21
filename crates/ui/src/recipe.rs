@@ -46,7 +46,7 @@ pub(crate) struct RecipeBook {
 impl StencilRecipe {
     /// Checks the millimetre values a constructor cannot: each must fit the
     /// nanometre range, though a negative expansion is legal and shrinks.
-    fn validate(&self) -> Result<(), String> {
+    pub(crate) fn validate(&self) -> Result<(), String> {
         for (key, value) in [
             ("expansion_mm", self.expansion_mm),
             ("thickness_mm", self.thickness_mm),
@@ -108,6 +108,45 @@ impl RecipeBook {
     pub(crate) fn put(&mut self, recipe: StencilRecipe) -> Result<(), String> {
         self.record(recipe);
         self.save()
+    }
+
+    /// Saves a recipe under its name, replacing a renamed predecessor.
+    pub(crate) fn store(
+        &mut self,
+        previous: Option<&str>,
+        recipe: StencilRecipe,
+    ) -> Result<(), String> {
+        self.store_checked(previous, recipe)?;
+        self.save()
+    }
+
+    fn store_checked(
+        &mut self,
+        previous: Option<&str>,
+        recipe: StencilRecipe,
+    ) -> Result<(), String> {
+        if recipe.name.trim().is_empty() {
+            return Err("recipe needs a name".to_owned());
+        }
+        recipe.validate()?;
+        if let Some(previous) = previous
+            && previous != recipe.name
+        {
+            self.recipes.retain(|entry| entry.name != previous);
+        }
+        self.record(recipe);
+        Ok(())
+    }
+
+    #[cfg(test)]
+    fn store_at(
+        &mut self,
+        previous: Option<&str>,
+        recipe: StencilRecipe,
+        path: &std::path::Path,
+    ) -> Result<(), String> {
+        self.store_checked(previous, recipe)?;
+        self.save_to(path)
     }
 
     /// Removes a recipe by name.
@@ -238,6 +277,73 @@ mod tests {
                 .unwrap()
                 .contains("fine")
         );
+    }
+
+    #[test]
+    fn storing_a_renamed_recipe_replaces_the_previous_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stencil-recipes.json");
+        let mut book = RecipeBook::default();
+        book.store_at(
+            None,
+            StencilRecipe {
+                name: "old".to_owned(),
+                expansion_mm: 0.0,
+                thickness_mm: 0.12,
+                overrides: Vec::new(),
+            },
+            &path,
+        )
+        .unwrap();
+        book.store_at(
+            Some("old"),
+            StencilRecipe {
+                name: "new".to_owned(),
+                expansion_mm: -0.02,
+                thickness_mm: 0.1,
+                overrides: Vec::new(),
+            },
+            &path,
+        )
+        .unwrap();
+        let back = RecipeBook::load_from(Some(&path));
+        assert_eq!(back.recipes.len(), 1);
+        assert_eq!(back.recipes[0].name, "new");
+        assert_eq!(back.recipes[0].expansion_mm, -0.02);
+    }
+
+    #[test]
+    fn storing_a_blank_or_invalid_recipe_is_refused_without_writing() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("stencil-recipes.json");
+        let mut book = RecipeBook::default();
+        assert!(
+            book.store_at(
+                None,
+                StencilRecipe {
+                    name: " ".to_owned(),
+                    expansion_mm: 0.0,
+                    thickness_mm: 0.12,
+                    overrides: Vec::new(),
+                },
+                &path,
+            )
+            .is_err()
+        );
+        assert!(
+            book.store_at(
+                None,
+                StencilRecipe {
+                    name: "bad".to_owned(),
+                    expansion_mm: f32::INFINITY,
+                    thickness_mm: 0.12,
+                    overrides: Vec::new(),
+                },
+                &path,
+            )
+            .is_err()
+        );
+        assert!(!path.exists());
     }
 
     #[test]

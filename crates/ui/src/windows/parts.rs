@@ -157,6 +157,9 @@ impl Shell {
                 {
                     self.editors.show_footprint_editor = true;
                 }
+                if ui.button(self.localizer.tr("action-symbols")).clicked() {
+                    self.editors.show_symbol_editor = true;
+                }
             });
         });
     }

@@ -313,10 +313,24 @@ pub(crate) struct EditorState {
     pub(crate) aperture_width_mm: f32,
     pub(crate) aperture_height_mm: f32,
     pub(crate) aperture_radius_mm: f32,
-    /// The footprint editor and the pads it is building.
+    /// The footprint editor, its pads, pins and symbol reference.
     pub(crate) show_footprint_editor: bool,
     pub(crate) footprint_name: String,
     pub(crate) footprint_pads: Vec<[f32; 3]>,
+    pub(crate) footprint_pins: Vec<[String; 2]>,
+    pub(crate) footprint_symbol: String,
+    /// The standalone symbol editor and its draft.
+    pub(crate) show_symbol_editor: bool,
+    pub(crate) symbol_editor_id: Option<String>,
+    pub(crate) symbol_name: String,
+    pub(crate) symbol_pins: Vec<[String; 2]>,
+    /// The standalone stencil recipe editor and its draft.
+    pub(crate) show_recipe_editor: bool,
+    pub(crate) recipe_editor_original: Option<String>,
+    pub(crate) recipe_editor_name: String,
+    pub(crate) recipe_editor_expansion_mm: f32,
+    pub(crate) recipe_editor_thickness_mm: f32,
+    pub(crate) recipe_editor_overrides: Vec<crate::recipe::StencilOverride>,
     /// Stencil expansion and thickness live in [`Layout`](crate::layout::Layout);
     /// the last paste summary is session-only, because it describes a build.
     pub(crate) stencil: Option<etcharion_ops::StencilSummary>,
@@ -351,6 +365,21 @@ impl Default for EditorState {
             show_footprint_editor: false,
             footprint_name: "0603".to_owned(),
             footprint_pads: vec![[-0.5, 0.0, 0.6], [0.5, 0.0, 0.6]],
+            footprint_pins: vec![
+                ["1".to_owned(), String::new()],
+                ["2".to_owned(), String::new()],
+            ],
+            footprint_symbol: String::new(),
+            show_symbol_editor: false,
+            symbol_editor_id: None,
+            symbol_name: "Symbol".to_owned(),
+            symbol_pins: vec![["1".to_owned(), String::new()]],
+            show_recipe_editor: false,
+            recipe_editor_original: None,
+            recipe_editor_name: "Recipe".to_owned(),
+            recipe_editor_expansion_mm: 0.0,
+            recipe_editor_thickness_mm: 0.12,
+            recipe_editor_overrides: Vec::new(),
             stencil: None,
             film_spec: etcharion_ops::FilmSpec::default(),
             film: None,

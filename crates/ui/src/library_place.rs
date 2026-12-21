@@ -76,7 +76,15 @@ fn place_summary(localizer: &Localizer, item: &LibraryItem) -> String {
                 .get("pads")
                 .and_then(serde_json::Value::as_array)
                 .map_or(0, Vec::len);
-            localizer.tr_args("library-place-pads", &[("count", pads.to_string())])
+            let pins = etcharion_ops::footprint_pins_of(item).map_or(0, |pins| pins.len());
+            if pins == 0 {
+                localizer.tr_args("library-place-pads", &[("count", pads.to_string())])
+            } else {
+                localizer.tr_args(
+                    "library-place-pins",
+                    &[("pads", pads.to_string()), ("pins", pins.to_string())],
+                )
+            }
         }
         _ => String::new(),
     }
@@ -104,6 +112,8 @@ pub(crate) fn place_armed(
     if before.is_none() {
         return Err("flash-needs-layer");
     }
+    let component_index = board.components.len();
+    let mut component_added = false;
     match item.kind {
         LibraryKind::Aperture => {
             let shape =
@@ -111,20 +121,35 @@ pub(crate) fn place_armed(
             place_aperture(&mut board.layers[index], shape, at);
         }
         LibraryKind::Part => {
-            etcharion_ops::place_footprint(board, index, id, at)
+            let has_pins =
+                etcharion_ops::footprint_pins_of(&item).is_some_and(|pins| !pins.is_empty());
+            let reference = if has_pins {
+                crate::windows::next_free_reference("U", &board.components)
+            } else {
+                String::new()
+            };
+            let placement = etcharion_ops::place_footprint_part(board, index, id, at, &reference)
                 .map_err(|_| "library-place-unreadable")?;
+            component_added = placement.component.is_some();
         }
         _ => return Err("library-place-kind"),
     }
     let after = board.layers.get(index).cloned();
-    history.push(Commit::layers(
+    let mut commit = Commit::layers(
         "place library item",
         vec![LayerEdit {
             index,
             before,
             after,
         }],
-    ));
+    );
+    if component_added {
+        commit.components.push(etcharion_ops::ComponentEdit::Added {
+            index: component_index,
+            component: board.components[component_index].clone(),
+        });
+    }
+    history.push(commit);
     Ok(Some(id.to_owned()))
 }
 
@@ -366,6 +391,38 @@ mod tests {
         assert_eq!(object.kind, ObjectKind::Flash);
         assert!(board.layers[0].apertures.contains_key(&object.aperture));
         assert_eq!(history.depth(), 1);
+    }
+
+    #[test]
+    fn a_pinned_footprint_places_its_component_and_undoes_both() {
+        let mut board = board_with_library();
+        let pads = [etcharion_ops::FootprintPad {
+            x_nm: 0,
+            y_nm: 0,
+            diameter_nm: 600_000,
+        }];
+        let pins = [etcharion_ops::FootprintPin {
+            number: "1".to_owned(),
+            name: "A".to_owned(),
+            pad: 0,
+        }];
+        let id =
+            etcharion_ops::add_footprint_with(&mut board.library, "Test part", &pads, &pins, None);
+        let mut history = History::new(8);
+        let armed = LibraryPlace::new(Some(&id), Some(0), "parts-place-needs-item").expect("armed");
+        assert_eq!(
+            place_armed(&mut board, &mut history, &armed, Point::ORIGIN),
+            Ok(Some(id))
+        );
+        assert_eq!(board.components.len(), 1);
+        assert_eq!(board.components[0].reference, "U1");
+        assert_eq!(board.components[0].pins.len(), 1);
+        history.undo(&mut board);
+        assert!(board.layers[0].objects.is_empty());
+        assert!(board.components.is_empty());
+        history.redo(&mut board);
+        assert_eq!(board.layers[0].objects.len(), 1);
+        assert_eq!(board.components.len(), 1);
     }
 
     #[test]

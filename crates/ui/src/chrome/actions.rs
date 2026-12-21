@@ -148,9 +148,12 @@ impl Shell {
         &mut self,
         name: &str,
         pads: &[etcharion_ops::FootprintPad],
+        pins: &[etcharion_ops::FootprintPin],
+        symbol: Option<&str>,
     ) -> String {
         let before = self.board.library.clone();
-        let id = etcharion_ops::add_footprint(&mut self.board.library, name, pads);
+        let id =
+            etcharion_ops::add_footprint_with(&mut self.board.library, name, pads, pins, symbol);
         self.record_library("new footprint", before);
         id
     }

@@ -22,6 +22,14 @@ flat list lost the corner style, the rotation of a rectangle, the points of an
 outline and every macro — and the first two stay so a payload written by either
 build can be read by the other.
 
+A part payload carries `pads`, an array of `{x, y, d}` offsets and diameters in
+nanometres. A full footprint adds `pins`, an array of `{number, name, pad}`
+whose `pad` is an index into `pads`, and `symbol`, the item id of a symbol in
+the same library. Both keys are omitted when empty or unset, and a payload with
+only `pads` still reads as a footprint with no pins. A symbol payload carries
+`pins`, an array of `{number, name}`; a stencil payload carries `expansion_nm`
+and `thickness_nm` in nanometres.
+
 ## Operations
 
 | Function | What it does |
@@ -29,7 +37,12 @@ build can be read by the other.
 | `collect_apertures` | stores every aperture a board uses as library items |
 | `apply_aperture` | adds a stored aperture to a layer and returns its D-code |
 | `add_footprint` | stores a footprint made of circular pads |
+| `add_footprint_with` | stores pads with optional pins and a symbol reference |
 | `place_footprint` | puts a footprint's pads on a layer as flashes |
+| `place_footprint_part` | places the pads and creates the component and pins |
+| `footprint_pins_of` | reads a footprint's pins; an older payload has none |
+| `footprint_symbol_of` | reads a footprint's optional symbol item id |
+| `symbol_pins_of` | reads a symbol's numbered pins and names |
 | `add_stencil` | stores a stencil recipe: thickness and expansion |
 | `add_symbol` | stores a documentation symbol with numbered pins |
 | `import_library` | merges a package into the board library as one undo step |
@@ -85,13 +98,39 @@ outlines and can copy one two ways:
 Reading happens on the interface thread. A Gerber is small enough in practice,
 but this is the same debt the first board load carries and it is recorded with it.
 
-## What is not built yet
+## Editors
 
-Stencil recipes and symbols can be authored through the operations, but there is
-no standalone editor dialog for a recipe or a symbol yet, and a part is still a
-list of pads rather than a full footprint with pins, pads and a symbol
-reference. The library window lists and edits apertures with previews; other
-item kinds are shown by kind without a preview.
+The **Parts** window has a `Symbols…` button that opens the standalone symbol
+editor. Its left column lists the project symbols; the right column edits the
+name and the `Pin` and `Pin name` rows, with `New symbol`, `Add pin`, a minus per
+row, `Save symbol` and `Delete`. Saving replaces the selected symbol item in
+place as one library undo step and selects the new item; deleting is one undo
+step.
+
+`New footprint` opens the footprint editor with a name, a `Symbol` picker of
+the project symbols, and one row per pad: `X`, `Y`, `Diameter`, `Pin` and
+`Pin name` in millimetres. `Add pad` appends a pad and its pin row, a minus
+removes both, and `Add to library` stores pads, pins and the chosen symbol id,
+selects the new footprint and closes the window. A blank pin row adds no pin;
+a pin number without a name still links its pad.
+
+Placing a footprint without pins writes only its pad flashes. Placing one with
+pins also creates a component whose reference is the next free `U` number and
+whose `ComponentPin` entries sit at the placed pad positions; layer and
+component changes are one undo step. The parts window summary names both counts
+(`2 pads · 2 pins`).
+
+The Stencil panel has a `Recipes…` button that opens the standalone stencil
+recipe editor: the saved recipes on the left and the selected recipe's name,
+expansion, thickness and per-aperture override rows (`Layer`, `Code`,
+expansion and a minus) on the right. `New recipe`, `Add override`, `Save recipe`
+and `Delete` edit the global book; a rename replaces the previous name, and a
+blank name or non-finite value is refused without writing `stencil-recipes.json`.
+The inline `Save recipe` and clickable recipe rows on the Stencil panel remain.
+
+The **Aperture library** window lists and edits apertures with previews; other
+library item kinds are shown by kind without a preview. `cargo doc` documents
+the Rust operations in [api.md](api.md).
 
 ## Testing
 
@@ -99,4 +138,8 @@ Round trip through JSON, id replacement, search, aperture apply, missing item,
 and footprint placement are covered by unit tests. So are the shape payload
 (every family restores itself), the first payload format, the added/replaced
 report, delete with undo, the ZIP round trip, and the refusals: a foreign marker,
-an unknown version, a repeated id.
+an unknown version, a repeated id. Footprint tests cover the pads-only payload,
+pins and symbol reference round trip, component and pin creation on placement,
+and refusal of a pin naming a missing pad before any board write. Recipe tests
+cover storing, renaming, blank or invalid refusal and a refused write keeping the
+old book.

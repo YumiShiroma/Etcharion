@@ -21,6 +21,7 @@ mod net;
 mod print;
 mod profile;
 mod quick;
+mod recipe_editor;
 mod recognition;
 mod report;
 mod reports;
@@ -33,6 +34,7 @@ mod stencil_pads;
 mod stencil_paste;
 mod stencil_shape;
 mod stencil_widgets;
+mod symbol_editor;
 mod text;
 mod via;
 pub(crate) use about::AboutUi;
@@ -50,7 +52,7 @@ pub(crate) use print::PrintUi;
 pub(crate) use profile::{
     LimitCounts, LimitRow, LimitSource, ProfileUi, level_label, limit_counts, limit_rows,
 };
-pub(crate) use quick::{QuickUi, reference_available};
+pub(crate) use quick::{QuickUi, next_free_reference, reference_available};
 pub(crate) use recognition::RecognitionUi;
 pub(crate) use report::ReportUi;
 pub(crate) use reports::ReportsUi;

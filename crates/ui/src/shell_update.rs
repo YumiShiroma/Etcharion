@@ -575,6 +575,14 @@ impl Shell {
             self.footprint_editor(ctx);
         }
 
+        if self.editors.show_symbol_editor {
+            self.symbol_editor(ctx);
+        }
+
+        if self.editors.show_recipe_editor {
+            self.recipe_editor(ctx);
+        }
+
         if self.ui.parts_open {
             self.parts_window(ctx);
         }

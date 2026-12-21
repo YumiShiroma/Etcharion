@@ -491,6 +491,8 @@ impl Shell {
             || self.ui.frames.import_open
             || self.ui.print.open
             || self.editors.show_footprint_editor
+            || self.editors.show_symbol_editor
+            || self.editors.show_recipe_editor
             || self.menus.show_about
             || self.ui.report.open
             || self.preferences.open
@@ -532,6 +534,8 @@ impl Shell {
         self.ui.frames.import_open = false;
         self.ui.print.open = false;
         self.editors.show_footprint_editor = false;
+        self.editors.show_symbol_editor = false;
+        self.editors.show_recipe_editor = false;
         self.menus.show_about = false;
         self.ui.report.open = false;
         self.preferences.open = false;

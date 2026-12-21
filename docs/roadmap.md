@@ -26,7 +26,7 @@ or dropped, not missing work. 0.0.806, 0.0.811, 0.0.827–0.0.829 and
 | 0.0.9 | **done** — stackup rows, auto-build, validation and an isometric preview; artwork arrived in 0.0.82 |
 | 0.0.10 | **done** — connectivity extraction, IPC-D-356 comparison, test points and net-aware DFM |
 | 0.0.11 | **done for the model** — library model, package, import/export, search and authoring operations; dialogs and a Manager window remain (#12) |
-| 0.0.12 | **done for the CLI** — recipes, batch mode, JSON schemas for every report; a documented Rust API surface is still open |
+| 0.0.12 | **done for the CLI** — recipes, batch mode, JSON schemas for every report; the documented Rust API surface followed in 0.0.1360 |
 | 0.0.13 | **done** — shell, six modes, overlay panels and a layout that survives a restart |
 | 0.0.14 | **done for the CAM surface** — grouped layers, tabbed table, edit verbs; property editing remains |
 | 0.0.15 | **done** — Analysis mode with profile selection, findings card and one-click netlist; IPC-D-356 stays on the CLI |
@@ -1418,3 +1418,4 @@ they map onto; the stages themselves are in Status above.
 | 8H editors | 0.0.11 |
 | 8I automation | 0.0.12 |
 | 8U interface | 0.0.13 |
+| 0.0.1360 | **done** — library editor tails and Rust API docs: `add_footprint_with` stores pads, `FootprintPin` rows and an optional symbol item id while pads-only payloads still read; `place_footprint_part` writes pads and creates the component and positioned pins as one undo step, and the footprint editor adds `Pin`, `Pin name` and a `Symbol` picker; standalone `Symbols…` and `Recipes…` windows list, create, edit and delete symbols and stencil recipes, with recipe rename and validation in `RecipeBook::store`; added `docs/api.md` (crate map, conventions, examples, compatibility) linked from the README and documentation index, and updated `libraries.md`, `automation.md` and both help locales. Tests: new ops footprint pin/symbol tests, UI footprint placement undo test, recipe store tests, `RUSTDOCFLAGS='-D warnings' cargo doc --workspace --no-deps`, `cargo xtask check`. Command: `cargo xtask check`, debug test profile; no board; no timing |

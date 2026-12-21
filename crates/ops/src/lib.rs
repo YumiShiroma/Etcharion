@@ -23,15 +23,15 @@ pub mod stencil;
 
 pub use datum::read_from;
 pub use edit::{
-    Added, AlignShift, Change, Commit, EditError, History, LayerColourEdit, LayerEdit, LayerMeta,
-    LayerMetaState, NetVoltagesEdit, Snapshot, TrimReport, add_aperture_definition, add_arc,
-    add_circle, add_ellipse, add_layer, add_polygon, add_regions, add_trace, align_layer,
-    copy_many_to, cut_region, cut_trace, delete, delete_component, delete_components, delete_layer,
-    delete_many, draw_to_flash, duplicate, duplicate_many, mirror, mirror_many, move_layer,
-    oversize, oversize_to_new_layer, place_flash, place_via, quick_part, rotate, rotate_many,
-    set_aperture_shape, set_layer_colors, set_layer_properties, set_layer_type, set_net,
-    set_net_voltage, set_object_aperture, set_object_polarity, set_width, translate,
-    translate_many, trim_line, trim_line_on, trim_span_on, widen_many,
+    Added, AlignShift, Change, Commit, ComponentEdit, EditError, History, LayerColourEdit,
+    LayerEdit, LayerMeta, LayerMetaState, NetVoltagesEdit, Snapshot, TrimReport,
+    add_aperture_definition, add_arc, add_circle, add_ellipse, add_layer, add_polygon, add_regions,
+    add_trace, align_layer, copy_many_to, cut_region, cut_trace, delete, delete_component,
+    delete_components, delete_layer, delete_many, draw_to_flash, duplicate, duplicate_many, mirror,
+    mirror_many, move_layer, oversize, oversize_to_new_layer, place_flash, place_via, quick_part,
+    rotate, rotate_many, set_aperture_shape, set_layer_colors, set_layer_properties,
+    set_layer_type, set_net, set_net_voltage, set_object_aperture, set_object_polarity, set_width,
+    translate, translate_many, trim_line, trim_line_on, trim_span_on, widen_many,
 };
 pub use fiducial::{
     FIDUCIAL_LAYER_NAME, FiducialReport, collect_fiducials, collect_fiducials_from_panel,
@@ -39,11 +39,12 @@ pub use fiducial::{
 };
 pub use film::{Datum, FilmError, FilmNote, FilmSpec, FilmSummary, compensate, film_growth};
 pub use library::{
-    ApertureFileError, FootprintPad, ImportReport, LibraryError, add_aperture, add_footprint,
-    add_stencil, add_symbol, aperture_shape_of, apply_aperture, collect_apertures,
-    delete_library_item, export_apertures_file, export_apertures_to, export_apertures_zip,
+    ApertureFileError, FootprintPad, FootprintPin, FootprintPlacement, ImportReport, LibraryError,
+    add_aperture, add_footprint, add_footprint_with, add_stencil, add_symbol, aperture_shape_of,
+    apply_aperture, collect_apertures, delete_library_item, export_apertures_file,
+    export_apertures_to, export_apertures_zip, footprint_pins_of, footprint_symbol_of,
     import_apertures_file, import_apertures_from, import_apertures_zip, import_library,
-    import_library_report, is_archive, place_footprint,
+    import_library_report, is_archive, place_footprint, place_footprint_part, symbol_pins_of,
 };
 pub use panel::{
     BridgeLayout, CHANNEL_SNAP_MM, Cell, CellTab, CellTabCopy, Channel, ChannelAxis, CutLine,
