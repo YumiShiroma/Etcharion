@@ -29,5 +29,22 @@ cp -a %{_builddir}/etcharion-%{version}/usr %{buildroot}/
 /usr/bin/etcharion
 /usr/share/applications/io.github.yumi_shiroma.Etcharion.desktop
 /usr/share/metainfo/io.github.yumi_shiroma.Etcharion.metainfo.xml
+/usr/share/mime/packages/io.github.yumi_shiroma.Etcharion.xml
 /usr/share/icons/hicolor/*/apps/io.github.yumi_shiroma.Etcharion.png
 /usr/share/doc/etcharion
+
+%post
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database %{_datadir}/applications &>/dev/null || :
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database %{_datadir}/mime &>/dev/null || :
+fi
+
+%postun
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database %{_datadir}/applications &>/dev/null || :
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database %{_datadir}/mime &>/dev/null || :
+fi

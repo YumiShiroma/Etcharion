@@ -1,6 +1,6 @@
 # Maintainer: Etcharion
 pkgname=etcharion-bin
-pkgver=0.0.1364
+pkgver=0.0.1365
 pkgrel=1
 pkgdesc="PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF"
 arch=('x86_64')

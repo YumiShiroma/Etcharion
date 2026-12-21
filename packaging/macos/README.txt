@@ -1,6 +1,7 @@
 Etcharion @VERSION@ for macOS (Apple Silicon)
 
-Double-click Etcharion.app to launch the interface. The headless commands are
+Double-click Etcharion.app to launch the interface; double-clicking an
+`.etchio` project opens Etcharion on that project. The headless commands are
 available from Terminal:
 
   /Applications/Etcharion.app/Contents/MacOS/Etcharion version

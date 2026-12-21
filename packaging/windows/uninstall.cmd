@@ -11,6 +11,8 @@ set "KEY=HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Etcharion"
 
 del /q "%LINK%" >nul 2>&1
 del /q "%DESKTOP%" >nul 2>&1
+reg delete "HKCU\Software\Classes\.etchio" /f >nul 2>&1
+reg delete "HKCU\Software\Classes\Etcharion.Project" /f >nul 2>&1
 reg delete "%KEY%" /f >nul 2>&1
 reg delete "HKCU\Software\Etcharion" /f >nul 2>&1
 

@@ -57,6 +57,13 @@ reg add "%KEY%" /v UninstallString /t REG_SZ /d "\"%DEST%\uninstall.cmd\"" /f >n
 reg add "%KEY%" /v NoModify /t REG_DWORD /d 1 /f >nul
 reg add "%KEY%" /v NoRepair /t REG_DWORD /d 1 /f >nul
 
+rem Per-user .etchio association so double-clicking a project opens it.
+reg add "HKCU\Software\Classes\.etchio" /ve /t REG_SZ /d "Etcharion.Project" /f >nul
+reg add "HKCU\Software\Classes\.etchio" /v "Content Type" /t REG_SZ /d "application/x-etcharion-project" /f >nul
+reg add "HKCU\Software\Classes\Etcharion.Project" /ve /t REG_SZ /d "Etcharion project" /f >nul
+reg add "HKCU\Software\Classes\Etcharion.Project\DefaultIcon" /ve /t REG_SZ /d "%DEST%\Etcharion.exe,0" /f >nul
+reg add "HKCU\Software\Classes\Etcharion.Project\shell\open\command" /ve /t REG_SZ /d "\"%DEST%\Etcharion.exe\" \"%%1\"" /f >nul
+
 start "" "%DEST%\Etcharion.exe"
 exit /b 0
 

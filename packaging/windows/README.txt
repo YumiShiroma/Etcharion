@@ -14,6 +14,7 @@ Settings:  %APPDATA%\etcharion\
 Projects:  wherever you save an .etchio file; the first save defaults to
            %USERPROFILE%\Documents\Etcharion\Projects\
 Shortcuts: Start Menu and Desktop, created by the installer
+File association: .etchio opens Etcharion with the clicked project
 Uninstall: Settings > Apps > Installed apps > Etcharion, or
            %LOCALAPPDATA%\Programs\Etcharion\uninstall.exe
 
@@ -24,6 +25,10 @@ layout.json is kept as it is, while an incompatible or damaged one is
 overwritten with the new defaults. The other settings files keep their readable
 entries. Settings are kept when the program is uninstalled. Delete the
 %APPDATA%\etcharion folder by hand if you want a clean slate.
+
+The installer registers `.etchio` for the current user, so double-clicking a
+project archive starts Etcharion and opens that project. The uninstaller removes
+that association too.
 
 Licence and source
 ------------------

@@ -115,9 +115,14 @@ remote desktop session do not. The headless commands (`info`, `export`, `diff`,
 | New project default | `%USERPROFILE%\Documents\Etcharion\Projects\<name>\<name>.etchio` |
 | Program (installed) | `%LOCALAPPDATA%\Programs\Etcharion\` |
 
-Settings and projects are per-user files, not registry state. The uninstaller
-removes the program, the Start Menu and desktop shortcuts and the uninstall
-entry, and deliberately leaves `%APPDATA%\etcharion\` in place.
+Settings and projects are per-user files, not registry state. The installer
+registers the `.etchio` association for the current user under
+`HKCU\Software\Classes` (ProgID `Etcharion.Project`, open command
+`"$INSTDIR\Etcharion.exe" "%1"`), so double-clicking a project starts the
+program and opens the archive; the executable treats a bare path argument like
+`view <path>`. The uninstaller removes the association together with the
+program, the Start Menu and desktop shortcuts and the uninstall entry, and
+deliberately leaves `%APPDATA%\etcharion\` in place.
 
 `--no-recent` on a bare launch or on `view` records no opened or saved path in
 the recent lists for that session; the entries already in `layout.json` stay.

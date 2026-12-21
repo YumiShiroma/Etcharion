@@ -16,9 +16,11 @@ All of it is free to build and runs on the public GitHub `ubuntu-24.04` runner i
 | AppImage | `packaging/linux/build.sh` | `Etcharion-<version>-x86_64.AppImage` |
 | Flatpak | `packaging/flatpak/` | `Etcharion-<version>-x86_64.flatpak` |
 
-The shared desktop metadata is `packaging/linux/io.github.yumi_shiroma.Etcharion.desktop`
-and `io.github.yumi_shiroma.Etcharion.metainfo.xml`; icons come from
-`design/logo/icons/mark-*.png`.
+The shared desktop metadata is `packaging/linux/io.github.yumi_shiroma.Etcharion.desktop`,
+`io.github.yumi_shiroma.Etcharion.metainfo.xml` and the MIME definition
+`io.github.yumi_shiroma.Etcharion.xml` (`application/x-etcharion-project` for
+`*.etchio`); icons come from `design/logo/icons/mark-*.png`. Installed desktop
+entries register `.etchio` so a double-click launches `etcharion <project>`.
 
 ## Local build
 
@@ -63,3 +65,9 @@ packages recommend a Vulkan driver (`mesa-vulkan-drivers` on Debian/Ubuntu;
 not bundle drivers; a machine without a Vulkan driver can still run the
 headless CLI commands but cannot open the GPU window. Printing to a system
 printer uses CUPS `lp`, as on macOS.
+
+The desktop entry registers `application/x-etcharion-project` for `*.etchio`
+(`MimeType=…`, `Exec=etcharion %f`), and the package installs the shared MIME
+definition plus updates the desktop and MIME databases in its post-install
+step. Double-clicking a project starts `etcharion <project>`, which opens the
+interface on that archive.

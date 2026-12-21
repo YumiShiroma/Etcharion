@@ -49,8 +49,26 @@ fn command_of(args: &[String]) -> Command<'_> {
         Some("view") => Command::Ui(Some(&args[1..])),
         Some("version" | "--version" | "-V") => Command::Version,
         Some("--help" | "-h") => Command::Help,
+        Some(name) if looks_like_path(name) => Command::Ui(Some(args)),
         Some(name) => Command::Run(name),
     }
+}
+
+/// Whether the first word names a path the desktop file association passed.
+///
+/// File managers and installers call `Etcharion <path>` (Windows `"%1"`), not
+/// `Etcharion view <path>`. An existing file or folder, anything with a path
+/// separator or a leading dot, and a project name with the `.etchio` extension
+/// open the interface; a plain unknown word stays an unknown command.
+fn looks_like_path(argument: &str) -> bool {
+    let path = std::path::Path::new(argument);
+    path.exists()
+        || argument.contains(['/', '\\'])
+        || argument.starts_with('.')
+        || path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("etchio"))
 }
 
 fn main() {
@@ -278,4 +296,33 @@ fn usage() {
     println!("pick options:");
     println!("  --x <mm> --y <mm>     point to hit (default: board centre)");
     println!("  --tolerance <mm>      search radius (default 0.05)");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Command, command_of};
+
+    #[test]
+    fn a_file_association_path_opens_the_interface_with_that_path() {
+        // The desktop association passes the clicked path directly, as `view <path>`.
+        let absolute = vec!["/tmp/sample/board.etchio".to_owned()];
+        assert_eq!(
+            command_of(&absolute),
+            Command::Ui(Some(absolute.as_slice()))
+        );
+        let relative = vec!["board.etchio".to_owned()];
+        assert_eq!(
+            command_of(&relative),
+            Command::Ui(Some(relative.as_slice()))
+        );
+        let folder = vec!["/tmp/sample-job".to_owned()];
+        assert_eq!(command_of(&folder), Command::Ui(Some(folder.as_slice())));
+        let options = vec!["board.etchio".to_owned(), "--no-recent".to_owned()];
+        assert_eq!(command_of(&options), Command::Ui(Some(options.as_slice())));
+        // A plain unknown word is still an unknown command.
+        assert_eq!(
+            command_of(&["frobnicate".to_owned()]),
+            Command::Run("frobnicate")
+        );
+    }
 }

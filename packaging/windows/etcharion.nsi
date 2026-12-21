@@ -103,6 +103,8 @@ Section "-Previous version"
 
   Delete "$SMPROGRAMS\Etcharion.lnk"
   Delete "$DESKTOP\Etcharion.lnk"
+  DeleteRegKey HKCU "Software\Classes\.etchio"
+  DeleteRegKey HKCU "Software\Classes\Etcharion.Project"
   DeleteRegKey HKCU "${REGKEY}"
   DeleteRegKey HKCU "${REGAPP}"
 SectionEnd
@@ -135,6 +137,15 @@ Section "Etcharion" SecMain
   WriteRegStr HKCU "${REGKEY}" "UninstallString" '"$INSTDIR\uninstall.exe"'
   WriteRegDWORD HKCU "${REGKEY}" "NoModify" 1
   WriteRegDWORD HKCU "${REGKEY}" "NoRepair" 1
+
+  ; Per-user .etchio association: double-clicking a project starts Etcharion
+  ; with the archive path, which the executable opens like `view <path>`.
+  WriteRegStr HKCU "Software\Classes\.etchio" "" "Etcharion.Project"
+  WriteRegStr HKCU "Software\Classes\.etchio" "Content Type" "application/x-etcharion-project"
+  WriteRegStr HKCU "Software\Classes\Etcharion.Project" "" "Etcharion project"
+  WriteRegStr HKCU "Software\Classes\Etcharion.Project\DefaultIcon" "" "$INSTDIR\Etcharion.exe,0"
+  WriteRegStr HKCU "Software\Classes\Etcharion.Project\shell\open\command" "" '"$INSTDIR\Etcharion.exe" "%1"'
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
 SectionEnd
 
 Section "Uninstall"
@@ -147,6 +158,9 @@ Section "Uninstall"
   Delete "$INSTDIR\uninstall.exe"
   RMDir /r "$INSTDIR"
 
+  DeleteRegKey HKCU "Software\Classes\.etchio"
+  DeleteRegKey HKCU "Software\Classes\Etcharion.Project"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, i 0, i 0)'
   DeleteRegKey HKCU "${REGKEY}"
   DeleteRegKey HKCU "${REGAPP}"
   ; Settings in %APPDATA%\etcharion are left alone on purpose; the installer of

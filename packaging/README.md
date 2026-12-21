@@ -8,7 +8,7 @@ executables, archives and installers live in `dist/`, which is ignored by git.
 | `linux/build.sh` | stages the Linux `/usr` tree and builds tar.gz, deb, AppImage, and local Arch/RPM packages when the tools exist |
 | `linux/make_deb.py` | dependency-free Debian package builder used when `dpkg-deb` is absent |
 | `linux/etcharion.spec.in` | RPM spec template for Fedora/RHEL/openSUSE |
-| `linux/io.github.yumi_shiroma.Etcharion.desktop`, `*.metainfo.xml` | shared desktop entry and AppStream metadata |
+| `linux/io.github.yumi_shiroma.Etcharion.desktop`, `*.metainfo.xml`, `*.xml` | shared desktop entry, AppStream metadata and `.etchio` MIME definition |
 | `aur/etcharion-bin/PKGBUILD` | AUR binary-package recipe; steps in `aur/README.md` |
 | `flatpak/` | Flatpak manifest and bundle script for `io.github.yumi_shiroma.Etcharion` |
 | `macos/build.sh` | builds the arm64 `.app`, zip and dmg on macOS; `Info.plist` and `README.txt` are its templates |

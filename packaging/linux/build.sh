@@ -48,6 +48,8 @@ install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.desktop \
     "$STAGE/usr/share/applications/io.github.yumi_shiroma.Etcharion.desktop"
 install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.metainfo.xml \
     "$STAGE/usr/share/metainfo/io.github.yumi_shiroma.Etcharion.metainfo.xml"
+install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.xml \
+    "$STAGE/usr/share/mime/packages/io.github.yumi_shiroma.Etcharion.xml"
 for size in 16 24 32 48 64 128 256 512; do
     install -Dm644 "design/logo/icons/mark-${size}.png" \
         "$STAGE/usr/share/icons/hicolor/${size}x${size}/apps/io.github.yumi_shiroma.Etcharion.png"
@@ -80,6 +82,9 @@ POSTINST=$(cat <<'EOF'
 set -e
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database -q /usr/share/applications || true
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime || true
 fi
 if command -v gtk-update-icon-cache >/dev/null 2>&1; then
   gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || true

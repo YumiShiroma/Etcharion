@@ -37,6 +37,11 @@ Finder with **Open**, or clears the attribute:
 xattr -dr com.apple.quarantine /Applications/Etcharion.app
 ```
 
+`Info.plist` exports the `io.github.yumi_shiroma.Etcharion.etchio` document type
+(`*.etchio`, conforming to `public.zip-archive` and `public.data`), so Finder
+opens a double-clicked project with Etcharion; the path arrives as the
+executable's first argument and the interface opens it like `view <path>`.
+
 ## Where state lives
 
 The shared Unix layout code uses the user's home directory when no XDG variable
