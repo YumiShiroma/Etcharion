@@ -1,0 +1,269 @@
+//! The `project` command: write, read and share `.etchio` files.
+
+use super::*;
+use std::path::{Path, PathBuf};
+
+pub(crate) fn project(args: &[String]) -> i32 {
+    match args.first().map(String::as_str) {
+        Some("write") => project_write(&args[1..]),
+        Some("read") => project_read(&args[1..]),
+        Some("share") => project_share(&args[1..]),
+        _ => {
+            eprintln!(
+                "project needs `write <path> -o <file>`, `read <file>` or `share <file> -o <file> --password-file <file>`"
+            );
+            2
+        }
+    }
+}
+
+/// Builds the source records a fresh board needs before it is archived.
+fn sources_for(loaded: &Loaded) -> Vec<etcharion_project::SourceFile> {
+    let mut sources = loaded.sources.clone();
+    if sources.is_empty() {
+        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
+        for (index, layer) in loaded.board.layers.iter().enumerate() {
+            let (extension, bytes) = if layer.kind() == etcharion_model::LayerKind::Drill {
+                ("drl", etcharion_excellon::excellon_text(layer).into_bytes())
+            } else {
+                (
+                    layer_extension(layer.kind(), layer.side),
+                    etcharion_gerber::writer::gerber_text(layer, &software).into_bytes(),
+                )
+            };
+            sources.push(etcharion_project::SourceFile {
+                member: format!("sources/{index}.{extension}"),
+                name: layer.name.clone(),
+                kind: layer.kind(),
+                side: layer.side,
+                bytes,
+            });
+        }
+    }
+    sources
+}
+
+/// Writes a loaded board, optionally with an extra password slot for sharing.
+fn write_loaded(output: &Path, loaded: &Loaded, password: Option<&str>) -> Result<usize, String> {
+    let sources = sources_for(loaded);
+    let extras = etcharion_project::Extras {
+        panel: loaded.panel_spec.as_ref(),
+        film: loaded.film.as_ref(),
+    };
+    let panel = loaded
+        .panel
+        .as_ref()
+        .map(|panel| etcharion_project::PanelWrite {
+            board: &panel.board,
+            summary: panel.summary,
+            metrics: panel.metrics,
+        });
+    let documents = etcharion_project::WriteDocuments {
+        extras,
+        panel,
+        stencil: loaded.stencil.as_ref(),
+    };
+    let result = match password {
+        Some(password) => etcharion_project::write_board_with_documents_shared(
+            output,
+            &loaded.board_name,
+            &sources,
+            &loaded.board,
+            documents,
+            password,
+        ),
+        None => etcharion_project::write_board_with_documents(
+            output,
+            &loaded.board_name,
+            &sources,
+            &loaded.board,
+            extras,
+            panel,
+            loaded.stencil.as_ref(),
+        ),
+    };
+    result.map_err(|error| error.to_string())?;
+    Ok(sources.len())
+}
+
+pub(crate) fn project_write(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut index = 0;
+
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+
+    let (Some(path), Some(output)) = (path, output) else {
+        eprintln!("project write needs a source path and -o <file>");
+        return 2;
+    };
+
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    match write_loaded(&output, &loaded, None) {
+        Ok(sources) => {
+            println!(
+                "wrote {} ({sources} sources, {} objects)",
+                output.display(),
+                loaded.board.object_count()
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!("project write: {error}");
+            1
+        }
+    }
+}
+
+pub(crate) fn project_share(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut output: Option<PathBuf> = None;
+    let mut password_file: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "-o" | "--output" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("-o needs a value");
+                    return 2;
+                };
+                output = Some(PathBuf::from(value));
+                index += 2;
+            }
+            "--password-file" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--password-file needs a value");
+                    return 2;
+                };
+                password_file = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+    let (Some(path), Some(output), Some(password_file)) = (path, output, password_file) else {
+        eprintln!("project share needs <source> -o <file> --password-file <file>");
+        return 2;
+    };
+    let password = match read_password_file(&password_file) {
+        Ok(password) => password,
+        Err(error) => {
+            eprintln!("project share: {error}");
+            return 1;
+        }
+    };
+    let loaded = match load(&path) {
+        Ok(loaded) => loaded,
+        Err(message) => {
+            eprintln!("{message}");
+            return 1;
+        }
+    };
+    match write_loaded(&output, &loaded, Some(&password)) {
+        Ok(sources) => {
+            println!(
+                "wrote shared copy {} ({sources} sources, {} objects)",
+                output.display(),
+                loaded.board.object_count()
+            );
+            0
+        }
+        Err(error) => {
+            eprintln!("project share: {error}");
+            1
+        }
+    }
+}
+
+pub(crate) fn project_read(args: &[String]) -> i32 {
+    let mut path: Option<PathBuf> = None;
+    let mut password_file: Option<PathBuf> = None;
+    let mut index = 0;
+    while index < args.len() {
+        match args[index].as_str() {
+            "--password-file" => {
+                let Some(value) = args.get(index + 1) else {
+                    eprintln!("--password-file needs a value");
+                    return 2;
+                };
+                password_file = Some(PathBuf::from(value));
+                index += 2;
+            }
+            other if other.starts_with("--") => {
+                eprintln!("unknown option `{other}`");
+                return 2;
+            }
+            other => {
+                path = Some(PathBuf::from(other));
+                index += 1;
+            }
+        }
+    }
+    let Some(path) = path else {
+        eprintln!("project read needs a file");
+        return 2;
+    };
+    let password = match password_file {
+        Some(file) => match read_password_file(&file) {
+            Ok(password) => Some(password),
+            Err(error) => {
+                eprintln!("project read: {error}");
+                return 1;
+            }
+        },
+        None => None,
+    };
+    let result = match password.as_deref() {
+        Some(password) => etcharion_project::read_with_password(&path, password),
+        None => etcharion_project::read(&path),
+    };
+    match result {
+        Ok(project) => {
+            println!("title: {}", project.title);
+            println!("sources: {}", project.sources.len());
+            println!(
+                "layers: {}  objects: {}",
+                project.board.layers.len(),
+                project.board.object_count()
+            );
+            for layer in &project.board.layers {
+                eprintln!(
+                    "  {:<48} {:>9} objects  {:?} {:?}",
+                    layer.name,
+                    layer.len(),
+                    layer.kind(),
+                    layer.side
+                );
+            }
+            0
+        }
+        Err(error) => {
+            eprintln!("project read: {error}");
+            1
+        }
+    }
+}

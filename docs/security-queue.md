@@ -21,8 +21,10 @@ never a hang, never a write outside the destination the user chose.
 - [x] **Encrypted project container.** New `.etchio` files are a v7
       XChaCha20-Poly1305 container around the v6 payload, not a readable ZIP;
       the 256-bit file key is wrapped by a per-installation key outside project
-      folders, and changed headers, ciphertext, truncation or wrong keys are
-      refused (0.0.1366, ADR 0018). Plain v6 files remain readable.
+      folders or, for a shared copy, by an Argon2id password slot (64 MiB,
+      3 passes, bounded on read), and changed headers, ciphertext, truncation,
+      wrong keys or wrong passwords are refused (0.0.1366–0.0.1367, ADR 0018).
+      Plain v6 files remain readable.
 
 ## JSON and text
 

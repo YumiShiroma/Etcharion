@@ -270,7 +270,25 @@ pub struct PrintOptions {
 }
 
 /// A board read and its GPU buffers built, ready to install.
-pub type LoadResult = Result<(OpenedBoard, Scene, BoardGpu), String>;
+pub type LoadResult = Result<(OpenedBoard, Scene, BoardGpu), OpenError>;
+
+/// Why a load from the interface stopped.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OpenError {
+    /// An ordinary failure; the text is shown as the status line.
+    Message(String),
+    /// The project has a password slot and needs the password to open.
+    PasswordRequired,
+    /// The supplied password did not unlock the project.
+    WrongPassword,
+}
+
+/// Marker the application loader returns for a protected project.
+pub const PASSWORD_REQUIRED_MESSAGE: &str =
+    "this project is password-protected (use --password-file or ETCHARION_PROJECT_PASSWORD_FILE)";
+/// Marker the application loader returns for a wrong password.
+pub const WRONG_PASSWORD_MESSAGE: &str =
+    "wrong password (check --password-file or ETCHARION_PROJECT_PASSWORD_FILE)";
 
 /// Writes the selected layers as a PDF.
 pub type PrintHook = Arc<dyn Fn(&Board, &PrintOptions) -> Result<usize, String> + Send + Sync>;
@@ -315,5 +333,7 @@ pub struct OpenBase {
 /// The parsers live in `etcharion-app`; the interface must not know Gerber from
 /// ODB++, so the loader arrives as a function.
 pub type OpenHook = Arc<
-    dyn Fn(&[std::path::PathBuf], Option<OpenBase>) -> Result<OpenedBoard, String> + Send + Sync,
+    dyn Fn(&[std::path::PathBuf], Option<OpenBase>, Option<&str>) -> Result<OpenedBoard, OpenError>
+        + Send
+        + Sync,
 >;

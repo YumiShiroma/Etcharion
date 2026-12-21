@@ -198,8 +198,12 @@ Implemented in `crates/project`.
 | Manifest size | 1 MiB | `ProjectError::Manifest` |
 | Manifest nesting | 64 | `ProjectError::Manifest` |
 | Format version other than 6 (inner manifest) | — | `ProjectError::Version`, names the version |
-| Container version other than 1 or wrap method other than 1 | — | `ProjectError::Archive` |
+| Container version other than 1 or 2, or unknown key slot kind | — | `ProjectError::Archive` |
+| Key slots in a v2 header | 4 | `ProjectError::Archive` |
+| Password KDF memory | 8–256 MiB | `ProjectError::Archive` |
+| Password KDF passes / lanes | 1–10 passes; 1–4 lanes | `ProjectError::Archive` |
 | Changed header, ciphertext byte, truncation, trailing bytes or wrong key | — | `ProjectError::Archive` |
+| Missing password or wrong password on a shared copy | — | `ProjectError::PasswordRequired` / `WrongPassword` |
 | A manifest member that is absent | — | `ProjectError::MissingMember`, names it |
 | Layer name used as an output file name | one component: letters, digits, `.`, `-`, `_`; no leading dot | never refused: the name is sanitised, and two names that sanitise alike gain `-2`, `-3`… |
 | Panel grid (`panel_spec` columns × rows) | 100 000 cells | `PanelError::TooManyCells`, names the count and the cap |

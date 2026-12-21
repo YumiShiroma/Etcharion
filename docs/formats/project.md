@@ -30,21 +30,50 @@ Declared limits and what happens above them: [limits.md](limits.md).
   reads the sources, and an archive without them is read exactly as before.
 - Details and threat model: [ADR 0018](../adr/0018-encrypted-project-container.md).
 
-## Encryption and the installation key
+## Encryption and keys
 
-The random 256-bit file key of each save is wrapped with a per-installation
-device key kept outside the project folder:
+The random 256-bit file key of each save is wrapped by one or both key slots of
+container version 2 (version 1, a single device-key slot, is still read):
 
-- Windows: `%APPDATA%\etcharion\project.key`
-- Unix: `$XDG_CONFIG_HOME/etcharion/project.key`, or
-  `~/.config/etcharion/project.key` when `XDG_CONFIG_HOME` is unset
+- **Device-key slot** wraps the file key with the per-installation key kept
+  outside the project folder:
+  - Windows: `%APPDATA%\etcharion\project.key`
+  - Unix: `$XDG_CONFIG_HOME/etcharion/project.key`, or
+    `~/.config/etcharion/project.key` when `XDG_CONFIG_HOME` is unset
+  The key file is 32 random bytes and is created with owner-only permissions
+  (`0600` on Unix) on the first save. A `.etchio` file copied without that key
+  cannot be decrypted; copying `project.key` to another installation lets it
+  open the same projects, and losing it makes existing device-key projects
+  unreadable. Normal saves use only this slot.
+- **Password slot** wraps the same file key with an Argon2id-derived key: a
+  random 16-byte salt, 64 MiB of memory, three passes and one lane. The
+  parameters are stored with the slot and bounded on read (8–256 MiB, 1–10
+  passes, 1–4 lanes). A shared copy has only this slot, opens on any Etcharion
+  installation with the password, and does not contain the password or the
+  installation key. A forgotten password cannot be recovered.
 
-The key file is 32 random bytes and is created with owner-only permissions
-(`0600` on Unix) on the first save. A `.etchio` file copied without that key
-cannot be decrypted; copying `project.key` to another installation lets it open
-the same projects, and losing it makes existing v7 projects unreadable. The
-file is authenticated end to end: a changed header, ciphertext byte, wrong key,
-truncation or trailing data is reported as a damaged or foreign project.
+The file is authenticated end to end: a changed header, ciphertext byte, wrong
+key or password, truncation or trailing data is reported as a damaged or
+foreign project.
+
+## Sharing a copy
+
+`File → Save a copy for sharing…` opens the save card with password and
+confirmation fields (at least 8 characters); the current project keeps its path
+and edits, and the copy is written with the password slot only. The recipient
+double-clicks the `.etchio` file, enters the password in the prompt and gets
+the board, with every source, edit, panel and stencil document intact.
+
+The same copy is available from the CLI without putting the password in argv:
+
+```bash
+etcharion project share board.etchio -o shared.etchio --password-file pw.txt
+etcharion project read shared.etchio --password-file pw.txt
+```
+
+Headless readers accept `ETCHARION_PROJECT_PASSWORD_FILE` for a shared copy.
+A wrong password, a missing password or a damaged file never opens a partial
+project.
 
 ## What this build writes
 

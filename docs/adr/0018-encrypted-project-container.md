@@ -38,33 +38,42 @@ ZIP payload:
   file. The reader decrypts on demand through a seekable `Read + Seek` adapter,
   so the existing entry-name, symlink, size, ratio and manifest limits apply to
   the decrypted stream unchanged. Plain v6 ZIP files remain readable.
-- The 256-bit file key is wrapped by a per-installation 256-bit device key kept
-  outside project folders: `%APPDATA%\etcharion\project.key` on Windows and
-  `$XDG_CONFIG_HOME/etcharion/project.key` (or `~/.config/etcharion/project.key`)
-  elsewhere, created with owner-only permissions (`0600` on Unix). A copied
-  `.etchio` file alone cannot be decrypted without that key. Copying the key
-  file to another installation lets that installation open the same projects;
-  losing it makes existing v7 projects unreadable.
+- The 256-bit file key is wrapped by one or more key slots (container version 2;
+  version 1 with a single device slot is still read):
+  - a per-installation device key kept outside project folders:
+    `%APPDATA%\etcharion\project.key` on Windows and
+    `$XDG_CONFIG_HOME/etcharion/project.key` (or
+    `~/.config/etcharion/project.key`) elsewhere, created with owner-only
+    permissions (`0600` on Unix);
+  - a password slot deriving a 256-bit key with Argon2id (16-byte random salt,
+    64 MiB, three passes, one lane), used by a shared copy so another
+    installation can open it with only the password. The parameters are stored
+    in the slot and bounded on read.
+- Normal saves use the device slot. `File → Save a copy for sharing…` and
+  `etcharion project share … --password-file` write a password-only copy; the
+  recipient enters the password in the open prompt (or headless commands read
+  `ETCHARION_PROJECT_PASSWORD_FILE`). A wrong or missing password is reported
+  as `PasswordRequired` / `WrongPassword`; forgotten passwords are
+  unrecoverable.
 - New saves use v7. No automatic migration rewrites a v6 file; opening and
   saving it writes v7, while read-only commands leave it unchanged.
 
-The cryptography uses the audited RustCrypto crates (`chacha20poly1305` and
-`getrandom`), with fresh random file keys, wrap nonces and chunk prefixes on
-every save. There is no home-grown cipher, password hash or key derivation in
-this version.
+The cryptography uses the audited RustCrypto crates (`chacha20poly1305`,
+`argon2` and `getrandom`), with fresh random file keys, wrap nonces and chunk
+prefixes on every save. There is no home-grown cipher, password hash or key
+derivation in this version.
 
 ## Consequences
 
 Casual ZIP extraction, text search and Notepad inspection no longer reveal
 anything about the board, its layer names or its sources. Tampering and
-truncation are detected. The file is portable between Etcharion installations
-only together with `project.key`; copying a project to another machine needs
-that file (or a future password slot). If an attacker has the user's whole
-account or machine, they can read the installation key file as well; true
-protection against that threat needs a user-entered passphrase and is left for
-a later container version, which the header's wrap-kind field can add without
-changing the frame layout. Python-oracle interop remains for reading v6; new
-v7 files are not interchangeable with the Python build.
+truncation are detected. A normal project is portable between Etcharion
+installations together with `project.key`; a shared copy is portable with its
+password and does not expose the installation key. If an attacker has the
+user's whole account or machine, they can read an installation key file as
+well and open normal saves without a password; shared copies still require the
+password. Python-oracle interop remains for reading v6; new v7 files are not
+interchangeable with the Python build.
 
 ## Files
 
@@ -73,4 +82,6 @@ v7 files are not interchangeable with the Python build.
 - `crates/project/src/key_store.rs` — installation key location, creation,
   permissions and corruption checks.
 - `crates/project/src/archive.rs` — streaming encrypted ZIP writer.
+- `crates/app/src/cli/project.rs` — `project share` and `--password-file`.
+- `crates/ui/src/windows/save.rs`, `windows/unlock.rs` — share card and password prompt.
 - `docs/formats/project.md`, `docs/formats/limits.md`, `docs/security-queue.md`.

@@ -234,8 +234,8 @@ fn usage() {
     println!("  subtract <subject> <cutter> [--json]   boolean subtract between boards");
     println!("  intersect <subject> <cutter> [--json]  boolean intersect between boards");
     println!("  version, --version, -V           print the build version");
-    println!("  project write <path> -o <file>   save an .etchio archive");
-    println!("  project read <file>              open an .etchio archive");
+    println!("  project write <path> -o <file>   save an encrypted .etchio project");
+    println!("  project read|share <file> ...    read an .etchio project or save a password copy");
     println!();
     println!("gpu-probe options:");
     println!("  --gpu <preference>    discrete | integrated | software | index:N");

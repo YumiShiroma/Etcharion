@@ -2,10 +2,13 @@
 
 use std::io::Write;
 
-use crate::container::EncryptedWriter;
+use crate::container::{EncryptedWriter, Protection};
+use std::io::{Read, Seek};
+use std::path::Path;
+
 use crate::{
-    Documents, LAYER_TYPES, MANIFEST, PANEL_LAYER_TYPES, ProjectError, STENCIL_LAYER_TYPES,
-    SourceFile,
+    Documents, LAYER_TYPES, MANIFEST, PANEL_LAYER_TYPES, Project, ProjectError,
+    STENCIL_LAYER_TYPES, SourceFile, container, key_store, read_from,
 };
 
 /// The file a project is written to before it is renamed into place.
@@ -21,12 +24,24 @@ pub(crate) fn write_archive(
     documents: Documents<'_>,
     sources: &[SourceFile],
     device_key: &[u8; 32],
+    password: Option<&str>,
 ) -> Result<(), ProjectError> {
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
         source,
     })?;
-    let encrypted = EncryptedWriter::new(file, device_key).map_err(ProjectError::Archive)?;
+    let encrypted = EncryptedWriter::new(
+        file,
+        Protection {
+            device_key: if password.is_some() {
+                None
+            } else {
+                Some(device_key)
+            },
+            password,
+        },
+    )
+    .map_err(ProjectError::Archive)?;
     // The encrypted stream is forward-only: the ZIP writer emits streaming
     // entries and the central directory without seeking back into the file.
     let mut zip = zip::ZipWriter::new_stream(encrypted);
@@ -101,4 +116,73 @@ pub(crate) fn write_archive(
         source,
     })?;
     Ok(())
+}
+
+/// Reads a v6 archive or a v7 encrypted container into a project.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for an unreadable archive, a foreign or unsupported
+/// manifest, or a missing member. A password-protected shared copy that has no
+/// device-key slot returns [`ProjectError::PasswordRequired`].
+pub fn read(path: &Path) -> Result<Project, ProjectError> {
+    read_path(path, None)
+}
+
+/// Reads a shared copy with its password.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for the same reasons as [`read`], with
+/// [`ProjectError::WrongPassword`] when the password does not unlock the key.
+pub fn read_with_password(path: &Path, password: &str) -> Result<Project, ProjectError> {
+    read_path(path, Some(password))
+}
+
+fn read_path(path: &Path, password: Option<&str>) -> Result<Project, ProjectError> {
+    let mut file = std::fs::File::open(path).map_err(|source| ProjectError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    let mut prefix = [0u8; 8];
+    let read = file.read(&mut prefix).map_err(|source| ProjectError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    file.seek(std::io::SeekFrom::Start(0))
+        .map_err(|source| ProjectError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+    if container::is_container(&prefix[..read]) {
+        let device_key = if password.is_some() {
+            None
+        } else {
+            match key_store::load() {
+                Ok(key) => Some(key),
+                Err(error) => {
+                    // A shared copy with a password slot asks for its password
+                    // before the missing device key is reported as an error.
+                    return match container::EncryptedReader::new(file, None, None) {
+                        Err(container::UnlockError::PasswordRequired) => {
+                            Err(ProjectError::PasswordRequired)
+                        }
+                        _ => Err(ProjectError::Archive(error)),
+                    };
+                }
+            }
+        };
+        let reader = match container::EncryptedReader::new(file, device_key.as_ref(), password) {
+            Ok(reader) => reader,
+            Err(container::UnlockError::PasswordRequired) => {
+                return Err(ProjectError::PasswordRequired);
+            }
+            Err(container::UnlockError::WrongPassword) => return Err(ProjectError::WrongPassword),
+            Err(container::UnlockError::Damaged(message)) => {
+                return Err(ProjectError::Archive(message));
+            }
+        };
+        return read_from(reader);
+    }
+    read_from(file)
 }

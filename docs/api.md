@@ -56,7 +56,7 @@ dependency ceiling are enforced by `cargo xtask check-arch` and listed in
 | `etcharion-dfm` | Rule profiles, templates, findings, waivers and reports | `Profile`, `Template`, `run`, `run_with_nets`, `run_with_netlist`, `Report`, `Severity` |
 | `etcharion-diff` | Board revision comparison | `compare`, `compare_with`, `BoardDiff`, `debris` |
 | `etcharion-ops` | Board editing, undo history, library, panelization, stencil, film, pours, fiducials and reports | `History`, `Commit`, edit commands, `panelize`, `generate_paste`, `compensate`, `pour_layer`, `add_footprint_with`, `place_footprint_part` |
-| `etcharion-project` | `.etchio` v7 encrypted containers, v6 reading and automation recipes | `read`, `write_board`, `write_board_with_documents`, `read_recipe`, `run_recipe`, `Archive` |
+| `etcharion-project` | `.etchio` v7 encrypted containers (device key and password slots), v6 reading and automation recipes | `read`, `read_with_password`, `write_board`, `write_board_with_documents`, `write_board_with_documents_shared`, `read_recipe`, `run_recipe`, `Archive` |
 | `etcharion-render` | Headless wgpu scene, picking, probing and snapshots | `Scene`, `BoardGpu`, `PickIndex`, `run_snapshot`, `run_probe`, `run_bench`, `select_index` |
 | `etcharion-ui` | Native eframe shell and its widgets | `run`, `ViewOptions`, `Theme`; the remaining UI modules are crate-internal |
 | `etcharion-i18n` | Fluent localisation for interface strings | `Localizer`, `Localizer::new`, `tr`, `tr_args`, `AVAILABLE` |

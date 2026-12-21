@@ -670,6 +670,8 @@ pub(crate) enum FileDialog {
     Import,
     /// Choose where to write the project.
     Save,
+    /// Choose where to write a password-protected copy for sharing.
+    Share,
     /// Choose where to write a report.
     SaveReport,
     /// Choose where to write a problem report as plain text.

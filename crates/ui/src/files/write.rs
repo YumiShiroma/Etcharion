@@ -64,15 +64,29 @@ impl Shell {
         path: std::path::PathBuf,
         then: Option<crate::unsaved::AfterWrite>,
     ) -> bool {
+        self.save_with(path, then, None)
+    }
+
+    /// Writes a shareable copy protected by `password`; the open project keeps
+    /// its own path and unsaved state.
+    pub(crate) fn save_share_to(&mut self, path: std::path::PathBuf, password: String) {
+        let _ = self.save_with(path, None, Some(password));
+    }
+
+    fn save_with(
+        &mut self,
+        path: std::path::PathBuf,
+        then: Option<crate::unsaved::AfterWrite>,
+        share: Option<String>,
+    ) -> bool {
+        let sharing = share.is_some();
         let path = project_path(&path);
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
         }
         // The archive on a large board is hundreds of megabytes of geometry; a
-        // window that freezes while it is written reads as a crash.
-        // The archive is the source document; the panel is derived and travels
-        // as its specification, so saving while the panel is in front must not
-        // store the array as the board.
+        // window that freezes while it is written reads as a crash. Save the
+        // source board even when the derived panel is in front.
         let source = if crate::documents::derived_in_front(self.ui.documents.active) {
             self.ui
                 .documents
@@ -101,8 +115,16 @@ impl Shell {
         let stencil = self
             .board_of(crate::documents::DocumentId::Stencil)
             .map(shared::SharedBoard::snapshot);
-        let note = self.localizer.tr("status-saved");
-        let failed = self.localizer.tr("status-save-failed");
+        let note = self.localizer.tr(if sharing {
+            "share-saved"
+        } else {
+            "status-saved"
+        });
+        let failed = self.localizer.tr(if sharing {
+            "share-save-failed"
+        } else {
+            "status-save-failed"
+        });
         let shown = self.status_path(&path);
         // The board snapshot and the undo depth travel together: an edit made
         // while the worker runs is deeper than this number and must stay dirty.
@@ -122,15 +144,38 @@ impl Shell {
                     summary: panel_summary,
                     metrics: panel_metrics,
                 });
+            let extras = etcharion_project::Extras {
+                panel: panel.as_ref(),
+                film: film.as_ref(),
+            };
+            if let Some(password) = share.as_deref() {
+                etcharion_project::write_board_with_documents_shared(
+                    &path,
+                    &title,
+                    &sources,
+                    &board,
+                    etcharion_project::WriteDocuments {
+                        extras,
+                        panel: panel_write,
+                        stencil: stencil.as_deref(),
+                    },
+                    password,
+                )
+                .map_err(|error| format!("{failed} ({error})"))?;
+                return Ok(WriteDone {
+                    note: format!("{note}: {shown}"),
+                    recent: None,
+                    save_path: None,
+                    then: None,
+                    saved_history: None,
+                });
+            }
             etcharion_project::write_board_with_documents(
                 &path,
                 &title,
                 &sources,
                 &board,
-                etcharion_project::Extras {
-                    panel: panel.as_ref(),
-                    film: film.as_ref(),
-                },
+                extras,
                 panel_write,
                 stencil.as_deref(),
             )

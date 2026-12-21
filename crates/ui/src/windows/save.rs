@@ -12,6 +12,7 @@ impl Shell {
     pub(crate) fn save_window(&mut self, ctx: &egui::Context) {
         let report = self.files.dialog == FileDialog::SaveReport;
         let problem = self.files.dialog == FileDialog::SaveProblem;
+        let share = self.files.dialog == FileDialog::Share;
         let extension = if report {
             "csv"
         } else if problem {
@@ -19,10 +20,8 @@ impl Shell {
         } else {
             crate::files::PROJECT_EXTENSION
         };
-        let mut open = true;
-        let mut close = false;
-        let mut save = false;
-        let (title_key, subtitle_key) = save_heading(report, problem);
+        let (mut open, mut close, mut save) = (true, false, false);
+        let (title_key, subtitle_key) = save_heading(report, problem, share);
         let title = self.localizer.tr(title_key);
         let subtitle = self.localizer.tr(subtitle_key);
         let quiet = self.theme.text_tertiary();
@@ -71,6 +70,9 @@ impl Shell {
                 if self.save_name_row(ui, extension) {
                     save = true;
                 }
+                if share {
+                    self.save_share_rows(ui);
+                }
                 self.save_recent_row(ui);
                 self.save_summary_row(ui, extension);
                 ui.add_space(6.0);
@@ -78,7 +80,11 @@ impl Shell {
                 let hint = self.localizer.tr("save-hint");
                 let cancel = self.localizer.tr("cancel");
                 let action = self.localizer.tr("reports-save");
-                let can_save = !self.files.save_name.trim().is_empty();
+                let can_save = !self.files.save_name.trim().is_empty()
+                    && share_ready(&self.files.share_password, &self.files.share_confirm, share);
+                if !can_save {
+                    save = false;
+                }
                 let theme = self.theme;
                 ui.horizontal(|ui| {
                     ui.label(egui::RichText::new(hint).size(10.5).color(quiet));
@@ -111,6 +117,10 @@ impl Shell {
                 self.save_report_to(path);
             } else if problem {
                 self.save_problem_report(path);
+            } else if share {
+                let password = std::mem::take(&mut self.files.share_password);
+                self.files.share_confirm.clear();
+                self.save_share_to(path, password);
             } else {
                 self.save_to(path);
             }
@@ -228,6 +238,46 @@ impl Shell {
         save
     }
 
+    /// Password and confirmation for a shared copy.
+    fn save_share_rows(&mut self, ui: &mut egui::Ui) {
+        let quiet = self.theme.text_tertiary();
+        let danger = self.theme.danger();
+        let label = self.localizer.tr("share-password");
+        let confirm = self.localizer.tr("share-confirm");
+        let hint = self.localizer.tr("share-password-hint");
+        let short = self.localizer.tr("share-too-short");
+        let mismatch = self.localizer.tr("share-mismatch");
+        let mut focus_password = std::mem::take(&mut self.files.share_focus);
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(&label).size(10.5).color(quiet));
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut self.files.share_password)
+                    .password(true)
+                    .desired_width(330.0)
+                    .hint_text(&hint),
+            );
+            if std::mem::take(&mut focus_password) {
+                response.request_focus();
+            }
+        });
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(&confirm).size(10.5).color(quiet));
+            ui.add(
+                egui::TextEdit::singleline(&mut self.files.share_confirm)
+                    .password(true)
+                    .desired_width(330.0),
+            );
+        });
+        if !self.files.share_password.is_empty() && self.files.share_password.chars().count() < 8 {
+            ui.label(egui::RichText::new(short).size(10.5).color(danger));
+        } else if !self.files.share_confirm.is_empty()
+            && self.files.share_password != self.files.share_confirm
+        {
+            ui.label(egui::RichText::new(mismatch).size(10.5).color(danger));
+        }
+    }
+
     /// Recent projects, one click away; a click fills the name and folder.
     fn save_recent_row(&mut self, ui: &mut egui::Ui) {
         let recent = self
@@ -302,12 +352,19 @@ impl Shell {
     }
 }
 
+/// Whether the share-card password fields are filled and agree.
+fn share_ready(password: &str, confirm: &str, share: bool) -> bool {
+    !share || (password.chars().count() >= 8 && password == confirm)
+}
+
 /// The save card's title and subtitle keys for the file it writes.
-fn save_heading(report: bool, problem: bool) -> (&'static str, &'static str) {
+fn save_heading(report: bool, problem: bool, share: bool) -> (&'static str, &'static str) {
     if report {
         ("save-report-title", "save-report-subtitle")
     } else if problem {
         ("report-save-title", "report-save-subtitle")
+    } else if share {
+        ("share-title", "share-subtitle")
     } else {
         ("save-title", "save-subtitle")
     }

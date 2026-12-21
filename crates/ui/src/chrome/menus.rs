@@ -535,6 +535,18 @@ impl Shell {
                 self.start_dialog(FileDialog::Save);
                 ui.close();
             }
+            if self
+                .menu_item(
+                    ui,
+                    Some(Icon::Export),
+                    self.localizer.tr("action-share"),
+                    None,
+                )
+                .clicked()
+            {
+                self.start_dialog(FileDialog::Share);
+                ui.close();
+            }
             ui.separator();
             if self
                 .menu_item(

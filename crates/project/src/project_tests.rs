@@ -130,6 +130,36 @@ fn a_written_project_is_an_encrypted_container_not_a_zip() {
 }
 
 #[test]
+fn a_shared_copy_opens_with_its_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("shared.etchio");
+    let sources = sample();
+    let password = "correct horse battery staple";
+    write_board_with_documents_shared(
+        &path,
+        "shared",
+        &sources,
+        &parse_sources(&sources),
+        WriteDocuments::default(),
+        password,
+    )
+    .unwrap();
+    assert!(matches!(read(&path), Err(ProjectError::PasswordRequired)));
+    assert!(matches!(
+        read_with_password(&path, "wrong password"),
+        Err(ProjectError::WrongPassword)
+    ));
+    let opened = read_with_password(&path, password).unwrap();
+    assert_eq!(opened.title, "shared");
+    let bytes = std::fs::read(&path).unwrap();
+    assert!(
+        !bytes
+            .windows(password.len())
+            .any(|window| window == password.as_bytes())
+    );
+}
+
+#[test]
 fn a_tampered_encrypted_project_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tampered.etchio");

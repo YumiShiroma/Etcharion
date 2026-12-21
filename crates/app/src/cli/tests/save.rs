@@ -38,7 +38,7 @@ fn a_cli_save_keeps_the_panel_and_the_film() {
     .unwrap();
 
     let saved = dir.path().join("saved.etchio");
-    let code = crate::cli::convert::project_write(&[
+    let code = crate::cli::project_write(&[
         source.display().to_string(),
         "-o".to_owned(),
         saved.display().to_string(),
@@ -48,4 +48,45 @@ fn a_cli_save_keeps_the_panel_and_the_film() {
     let read = etcharion_project::read(&saved).unwrap();
     assert_eq!(read.panel_spec, Some(spec));
     assert_eq!(read.film, Some(film));
+}
+
+#[test]
+fn a_cli_share_copy_needs_its_password() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.etchio");
+    let sources = vec![etcharion_project::SourceFile {
+        member: "gerbers/F.Cu.gbr".to_owned(),
+        name: "F.Cu.gbr".to_owned(),
+        kind: LayerKind::Copper,
+        side: LayerSide::Top,
+        bytes: b"G04*".to_vec(),
+    }];
+    etcharion_project::write_board(&source, "shared", &sources, &super::pad_with_hole()).unwrap();
+    let output = dir.path().join("shared.etchio");
+    let password_file = dir.path().join("password.txt");
+    std::fs::write(&password_file, "correct horse\n").unwrap();
+    let code = crate::cli::project_share(&[
+        source.display().to_string(),
+        "-o".to_owned(),
+        output.display().to_string(),
+        "--password-file".to_owned(),
+        password_file.display().to_string(),
+    ]);
+    assert_eq!(code, 0);
+    assert!(matches!(
+        etcharion_project::read(&output),
+        Err(etcharion_project::ProjectError::PasswordRequired)
+    ));
+    assert_eq!(
+        etcharion_project::read_with_password(&output, "correct horse")
+            .unwrap()
+            .title,
+        "shared"
+    );
+    let code = crate::cli::project_read(&[
+        output.display().to_string(),
+        "--password-file".to_owned(),
+        password_file.display().to_string(),
+    ]);
+    assert_eq!(code, 0);
 }

@@ -118,9 +118,22 @@ pub(crate) fn view(args: &[String]) -> i32 {
         }
     };
     let open: etcharion_ui::OpenHook = std::sync::Arc::new(
-        |paths: &[std::path::PathBuf], open: Option<etcharion_ui::OpenBase>| {
-            let mut loaded = crate::cli::load_many(paths)
-                .inspect_err(|error| etcharion_ui::startup::message("view: load", error))?;
+        |paths: &[std::path::PathBuf],
+         open: Option<etcharion_ui::OpenBase>,
+         password: Option<&str>| {
+            let mut loaded = match crate::cli::load_many_with_password(paths, password) {
+                Ok(loaded) => loaded,
+                Err(error) if error == etcharion_ui::PASSWORD_REQUIRED_MESSAGE => {
+                    return Err(etcharion_ui::OpenError::PasswordRequired);
+                }
+                Err(error) if error == etcharion_ui::WRONG_PASSWORD_MESSAGE => {
+                    return Err(etcharion_ui::OpenError::WrongPassword);
+                }
+                Err(error) => {
+                    etcharion_ui::startup::message("view: load", &error);
+                    return Err(etcharion_ui::OpenError::Message(error));
+                }
+            };
             if let Some(base) = open {
                 loaded = crate::cli::merge_into((*base.board).clone(), base.name, loaded);
                 // The derived documents are not part of the source the import

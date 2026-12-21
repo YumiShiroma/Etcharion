@@ -36,6 +36,7 @@ mod stencil_shape;
 mod stencil_widgets;
 mod symbol_editor;
 mod text;
+mod unlock;
 mod via;
 pub(crate) use about::AboutUi;
 pub(crate) use align::AlignUi;
@@ -85,6 +86,7 @@ pub(crate) mod stable_window;
 mod stackup;
 mod stackup_preview;
 pub(crate) use stackup::StackupView;
+pub(crate) use unlock::UnlockPrompt;
 pub(crate) mod topic_window;
 mod workspaces;
 

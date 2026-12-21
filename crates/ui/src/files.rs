@@ -171,6 +171,13 @@ pub(crate) struct Files {
     pub(crate) io: crate::jobs::Io,
     /// The automatic recovery copies and their timer.
     pub(crate) autosave: autosave::Autosave,
+    /// A password-protected load waiting for its password.
+    pub(crate) unlock: Option<windows::UnlockPrompt>,
+    /// Password and confirmation typed into the share-card.
+    pub(crate) share_password: String,
+    pub(crate) share_confirm: String,
+    /// Whether the share-card should focus its password field.
+    pub(crate) share_focus: bool,
 }
 
 impl Files {
@@ -266,6 +273,8 @@ pub(crate) struct Loader {
     pub(crate) label: Option<String>,
     /// When the load started, for the elapsed line.
     pub(crate) started: Option<std::time::Instant>,
+    /// Whether the load merges into the open board.
+    pub(crate) merge: bool,
 }
 
 impl Shell {
@@ -301,6 +310,7 @@ impl Shell {
             FileDialog::Save
             | FileDialog::SaveReport
             | FileDialog::SaveProblem
+            | FileDialog::Share
             | FileDialog::None => String::new(),
             FileDialog::Import => String::new(),
             FileDialog::Netlist => String::new(),
@@ -308,9 +318,14 @@ impl Shell {
             FileDialog::Open => self.layout.recent.first().cloned().unwrap_or_default(),
         };
         match dialog {
-            FileDialog::Save => {
+            FileDialog::Save | FileDialog::Share => {
                 let path = self.current_save_path();
                 self.files.set_save_origin(&path);
+                if dialog == FileDialog::Share {
+                    self.files.share_password.clear();
+                    self.files.share_confirm.clear();
+                    self.files.share_focus = true;
+                }
             }
             FileDialog::SaveReport => {
                 let path = self.report_save_path();
@@ -687,6 +702,16 @@ impl Shell {
 
     /// Starts the loader, merging the result into the open board when `merge`.
     pub(crate) fn spawn_load_with(&mut self, paths: Vec<std::path::PathBuf>, merge: bool) {
+        self.spawn_load_with_password(paths, merge, None);
+    }
+
+    /// Starts the loader with a password for a shared project.
+    pub(crate) fn spawn_load_with_password(
+        &mut self,
+        paths: Vec<std::path::PathBuf>,
+        merge: bool,
+        password: Option<String>,
+    ) {
         let Some(first) = paths.first().cloned() else {
             return;
         };
@@ -719,11 +744,12 @@ impl Shell {
         let device = self.render_state.device.clone();
         let queue = self.render_state.queue.clone();
         let format = self.render_state.target_format;
+        let requested = paths.clone();
         let spawned = std::thread::Builder::new()
             .name("open".to_owned())
             .spawn(move || {
                 let result = crate::panic_guard::guard("open", move || {
-                    (open)(&paths, base).map(|opened| {
+                    (open)(&paths, base, password.as_deref()).map(|opened| {
                         let scene = Scene::build(&opened.board);
                         let gpu = BoardGpu::new(&device, &queue, format, &scene);
                         (opened, scene, gpu)
@@ -731,17 +757,19 @@ impl Shell {
                 });
                 let _ = tx.send(match result {
                     Ok(answer) => answer,
-                    Err(error) => Err(error),
+                    Err(error) => Err(crate::OpenError::Message(error)),
                 });
             });
         if let Err(error) = spawned {
             self.saved = Some(self.privacy.redact(&format!("open: {error}")));
             return;
         }
-        self.files.loader.paths = vec![first.clone()];
+        self.files.loader.paths = requested;
+        self.files.loader.merge = merge;
         self.files.loader.label = Some(self.status_path(&first));
         self.files.loader.rx = Some(rx);
         self.files.loader.started = Some(std::time::Instant::now());
+        self.files.unlock = None;
         self.saved = Some(self.localizer.tr("status-loading"));
     }
 
@@ -777,12 +805,23 @@ impl Shell {
                 self.files.loader.started = None;
                 self.files.loader.paths.clear();
             }
-            Ok(Err(message)) => {
-                self.saved = Some(self.privacy.redact(&message));
+            Ok(Err(error)) => {
+                let paths = std::mem::take(&mut self.files.loader.paths);
+                let merge = self.files.loader.merge;
                 self.files.loader.label = None;
                 self.files.loader.started = None;
-                self.files.loader.paths.clear();
                 self.files.dialog = FileDialog::None;
+                match error {
+                    crate::OpenError::PasswordRequired => {
+                        self.files.unlock = Some(windows::UnlockPrompt::new(paths, merge, false));
+                    }
+                    crate::OpenError::WrongPassword => {
+                        self.files.unlock = Some(windows::UnlockPrompt::new(paths, merge, true));
+                    }
+                    crate::OpenError::Message(message) => {
+                        self.saved = Some(self.privacy.redact(&message));
+                    }
+                }
             }
             Err(crossbeam_channel::TryRecvError::Empty) => {
                 self.files.loader.rx = Some(receiver);
@@ -830,13 +869,17 @@ impl Shell {
     /// the folder, a filter and an overwrite warning, which this dialog has no
     /// room for.
     pub(crate) fn file_window(&mut self, ctx: &egui::Context) {
+        self.unlock_window(ctx);
         match self.files.dialog {
             FileDialog::None => return,
             FileDialog::Import => {
                 self.import_window(ctx);
                 return;
             }
-            FileDialog::Save | FileDialog::SaveReport | FileDialog::SaveProblem => {
+            FileDialog::Save
+            | FileDialog::SaveReport
+            | FileDialog::SaveProblem
+            | FileDialog::Share => {
                 self.save_window(ctx);
                 return;
             }

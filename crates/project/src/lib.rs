@@ -18,6 +18,7 @@ pub mod job;
 pub mod naming;
 
 pub use apertures::{FileAperture, read_gerber_apertures};
+pub use archive::{read, read_with_password};
 pub use frame::{FrameArtwork, read_frame};
 pub use guard::Archive;
 pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};
@@ -154,19 +155,20 @@ pub enum ProjectError {
     /// A member listed in the manifest is absent.
     #[error("the archive is missing `{0}`")]
     MissingMember(String),
+    /// The project has a password slot and no password was supplied.
+    #[error("this project is password-protected")]
+    PasswordRequired,
+    /// The supplied password did not unlock the project.
+    #[error("wrong password")]
+    WrongPassword,
 }
 
-/// Writes a version 6 archive.
+/// Writes an encrypted v7 project with a device-key slot.
 ///
 /// # Errors
 ///
 /// Returns [`ProjectError`] when the file cannot be created, the archive cannot
 /// be written, or a member name repeats.
-/// Writes an archive including placed components and their pins.
-///
-/// # Errors
-///
-/// Returns [`ProjectError`] for the same reasons as [`write`].
 pub fn write_board(
     path: &Path,
     title: &str,
@@ -178,8 +180,7 @@ pub fn write_board(
         title,
         sources,
         Some(board),
-        Extras::default(),
-        None,
+        WriteDocuments::default(),
         None,
     )
 }
@@ -197,7 +198,18 @@ pub fn write_board_with_stencil(
     extras: Extras<'_>,
     stencil: Option<&Board>,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), extras, None, stencil)
+    write_project(
+        path,
+        title,
+        sources,
+        Some(board),
+        WriteDocuments {
+            extras,
+            panel: None,
+            stencil,
+        },
+        None,
+    )
 }
 
 /// Writes a board with its derived documents: the built panel and the stencil
@@ -215,7 +227,38 @@ pub fn write_board_with_documents(
     panel: Option<PanelWrite<'_>>,
     stencil: Option<&Board>,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), extras, panel, stencil)
+    write_project(
+        path,
+        title,
+        sources,
+        Some(board),
+        WriteDocuments {
+            extras,
+            panel,
+            stencil,
+        },
+        None,
+    )
+}
+
+/// Writes a shared copy that opens with `password` on another installation.
+///
+/// The copy has only the password slot, so it does not depend on this
+/// installation's device key and opens with the password everywhere.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for the same reasons as [`write_board`], and when
+/// the password exceeds the Argon2 input limit.
+pub fn write_board_with_documents_shared(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: &Board,
+    documents: WriteDocuments<'_>,
+    password: &str,
+) -> Result<(), ProjectError> {
+    write_project(path, title, sources, Some(board), documents, Some(password))
 }
 
 /// What an archive carries beyond the board itself.
@@ -225,6 +268,17 @@ pub struct Extras<'a> {
     pub panel: Option<&'a etcharion_ops::PanelSpec>,
     /// Film compensation the geometry was written with.
     pub film: Option<&'a etcharion_ops::FilmNote>,
+}
+
+/// The derived documents and notes one project write carries.
+#[derive(Clone, Copy, Default)]
+pub struct WriteDocuments<'a> {
+    /// Panel specification and film note.
+    pub extras: Extras<'a>,
+    /// Built panel document, when present.
+    pub panel: Option<PanelWrite<'a>>,
+    /// Stencil document, when present.
+    pub stencil: Option<&'a Board>,
 }
 
 /// Writes a board with everything an archive can carry beside it.
@@ -239,7 +293,17 @@ pub fn write_board_with(
     board: &Board,
     extras: Extras<'_>,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), extras, None, None)
+    write_project(
+        path,
+        title,
+        sources,
+        Some(board),
+        WriteDocuments {
+            extras,
+            ..WriteDocuments::default()
+        },
+        None,
+    )
 }
 
 /// Writes a board together with the panel specification that describes it.
@@ -262,8 +326,10 @@ pub fn write_board_with_panel(
         title,
         sources,
         Some(board),
-        Extras { panel, film: None },
-        None,
+        WriteDocuments {
+            extras: Extras { panel, film: None },
+            ..WriteDocuments::default()
+        },
         None,
     )
 }
@@ -273,10 +339,12 @@ fn write_project(
     title: &str,
     sources: &[SourceFile],
     board: Option<&Board>,
-    extras: Extras<'_>,
-    panel: Option<PanelWrite<'_>>,
-    stencil: Option<&Board>,
+    documents: WriteDocuments<'_>,
+    password: Option<&str>,
 ) -> Result<(), ProjectError> {
+    let extras = documents.extras;
+    let panel = documents.panel;
+    let stencil = documents.stencil;
     let mut manifest = manifest_value(title, sources);
     let mut board_members = Vec::new();
     let panel_members = panel
@@ -358,7 +426,14 @@ fn write_project(
         stencil_members: &stencil_members,
     };
     let device_key = key_store::load_or_create().map_err(ProjectError::Archive)?;
-    if let Err(error) = write_archive(&temporary, &manifest, documents, sources, &device_key) {
+    if let Err(error) = write_archive(
+        &temporary,
+        &manifest,
+        documents,
+        sources,
+        &device_key,
+        password,
+    ) {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
@@ -383,36 +458,6 @@ pub(crate) struct Documents<'a> {
     /// The stored stencil copy, when there is one.
     pub(crate) stencil: Option<&'a Board>,
     pub(crate) stencil_members: &'a [String],
-}
-
-/// Reads a v6 archive or a v7 encrypted container into a project.
-///
-/// # Errors
-///
-/// Returns [`ProjectError`] for an unreadable archive, a foreign or unsupported
-/// manifest, or a missing member.
-pub fn read(path: &Path) -> Result<Project, ProjectError> {
-    let mut file = std::fs::File::open(path).map_err(|source| ProjectError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    let mut prefix = [0u8; 8];
-    let read = file.read(&mut prefix).map_err(|source| ProjectError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    file.seek(std::io::SeekFrom::Start(0))
-        .map_err(|source| ProjectError::Io {
-            path: path.display().to_string(),
-            source,
-        })?;
-    if container::is_container(&prefix[..read]) {
-        let device_key = key_store::load().map_err(ProjectError::Archive)?;
-        let reader =
-            container::EncryptedReader::new(file, &device_key).map_err(ProjectError::Archive)?;
-        return read_from(reader);
-    }
-    read_from(file)
 }
 
 /// Reads the panel and stencil blocks of an archive.
@@ -470,7 +515,7 @@ fn read_documents<R: Read + Seek>(
     Ok((panel, stencil))
 }
 
-fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
+pub(crate) fn read_from<R: Read + Seek>(reader: R) -> Result<Project, ProjectError> {
     let mut archive =
         zip::ZipArchive::new(reader).map_err(|error| ProjectError::Archive(error.to_string()))?;
     let mut guard = guard::Guard::new(&mut archive)?;

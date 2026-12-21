@@ -281,9 +281,45 @@ fn adopt_mechanical_border(board: &mut Board) {
     layer.side = LayerSide::None;
 }
 
+/// Reads a password from a file for the CLI; the trailing newline is removed.
+pub(crate) fn read_password_file(path: &Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(path)
+        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let password = text.trim_end_matches(['\r', '\n']).to_owned();
+    if password.chars().count() < 8 {
+        return Err("the password must be at least 8 characters".to_owned());
+    }
+    Ok(password)
+}
+
+/// Reads a password from `ETCHARION_PROJECT_PASSWORD_FILE`, when it is set.
+fn env_password() -> Result<Option<String>, String> {
+    match std::env::var_os("ETCHARION_PROJECT_PASSWORD_FILE") {
+        Some(path) => read_password_file(Path::new(&path)).map(Some),
+        None => Ok(None),
+    }
+}
+
 /// Reads an `.etchio` archive through the project loader.
-fn load_project(path: &Path) -> Result<Loaded, String> {
-    let project = etcharion_project::read(path).map_err(|error| format!("project: {error}"))?;
+fn load_project(path: &Path, password: Option<&str>) -> Result<Loaded, String> {
+    let password = match password {
+        Some(password) => Some(password.to_owned()),
+        None => env_password()?,
+    };
+    let result = match password.as_deref() {
+        Some(password) => etcharion_project::read_with_password(path, password),
+        None => etcharion_project::read(path),
+    };
+    let project = match result {
+        Ok(project) => project,
+        Err(etcharion_project::ProjectError::PasswordRequired) => {
+            return Err(etcharion_ui::PASSWORD_REQUIRED_MESSAGE.to_owned());
+        }
+        Err(etcharion_project::ProjectError::WrongPassword) => {
+            return Err(etcharion_ui::WRONG_PASSWORD_MESSAGE.to_owned());
+        }
+        Err(error) => return Err(format!("project: {error}")),
+    };
 
     let summary = format!(
         "\n{} layers, {} objects, {} components",
@@ -533,8 +569,15 @@ fn parse_one(file: &std::path::Path, as_file: bool) -> Result<ParsedFile, String
 /// get a numeric suffix, components and library items are concatenated, and the
 /// first non-empty stackup wins.
 pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
+    load_many_with_password(paths, None)
+}
+
+pub(crate) fn load_many_with_password(
+    paths: &[PathBuf],
+    password: Option<&str>,
+) -> Result<Loaded, String> {
     if paths.len() == 1 {
-        return load(&paths[0]);
+        return load_with_password(&paths[0], password);
     }
     let mut board = Board::new();
     let mut sources = Vec::new();
@@ -544,7 +587,7 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
     let mut stackup = None;
     // The files are independent, so they parse side by side and merge in path
     // order: the layer order must not depend on which one finished first.
-    for loaded in side_by_side(paths, load) {
+    for loaded in side_by_side(paths, |path| load_with_password(path, password)) {
         let loaded = loaded?;
         if name.is_empty() {
             name = loaded.board_name;
@@ -603,7 +646,11 @@ pub(crate) fn load_many(paths: &[PathBuf]) -> Result<Loaded, String> {
 }
 
 pub(crate) fn load(path: &Path) -> Result<Loaded, String> {
-    if let Some(loaded) = load_special(path) {
+    load_with_password(path, None)
+}
+
+fn load_with_password(path: &Path, password: Option<&str>) -> Result<Loaded, String> {
+    if let Some(loaded) = load_special(path, password) {
         return loaded;
     }
 
@@ -684,13 +731,13 @@ fn no_layers_message(path: &std::path::Path) -> String {
 }
 
 /// The non-Gerber board formats, when the path is one of them.
-fn load_special(path: &Path) -> Option<Result<Loaded, String>> {
+fn load_special(path: &Path, password: Option<&str>) -> Option<Result<Loaded, String>> {
     let extension = path
         .extension()
         .and_then(|extension| extension.to_str())
         .map(str::to_ascii_lowercase);
     if extension.as_deref() == Some("etchio") {
-        return Some(load_project(path));
+        return Some(load_project(path, password));
     }
     if etcharion_odbpp::is_job(path) {
         return Some(load_odb(path));

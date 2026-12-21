@@ -1,31 +1,44 @@
-//! The version 7 encrypted project container.
+//! The encrypted project container (v7 file, container versions 1 and 2).
 //!
 //! The v6 ZIP archive is still the payload, but it is never written in the
-//! clear. The outer file is a small authenticated header followed by
+//! clear. The outer file is an authenticated header followed by
 //! XChaCha20-Poly1305 frames of at most 64 KiB of compressed archive bytes and
-//! a terminal frame that carries the plaintext length. The header holds a
-//! random 256-bit file key wrapped by the installation's device key, a random
-//! wrap nonce and the 16-byte prefix of the chunk nonces; it carries no project
-//! name, member name or any other content. Every chunk nonce is the prefix plus
-//! the chunk index, the terminal frame uses the reserved index `u64::MAX`, and
-//! the whole header is authenticated as associated data, so a changed header,
-//! a reordered or truncated chunk, or a missing terminal frame is refused.
+//! a terminal frame that carries the plaintext length. The header carries no
+//! project name, member name or payload byte.
 //!
-//! [`EncryptedReader`] implements `Read + Seek` over the decrypted stream, so
-//! the existing ZIP guard and every archive limit keep applying to the
-//! plaintext exactly as they did for a v6 file.
+//! Container version 2 has one or more key slots:
+//!
+//! - a device-key slot wraps the random 256-bit file key with the installation
+//!   key, so the owner's normal save opens without asking for a password;
+//! - a password slot derives a 256-bit wrapping key with Argon2id (a random
+//!   16-byte salt, 64 MiB of memory, three passes, one lane) and wraps the same
+//!   file key, so a shared copy opens on another installation with the
+//!   passphrase alone.
+//!
+//! Version 1 (a single device-key slot) is still read. Every slot nonce is
+//! random; every data-frame nonce is the random 16-byte prefix plus the frame
+//! index (the terminal frame uses the reserved index `u64::MAX`); the whole
+//! header is authenticated as associated data. A changed header, a wrong key or
+//! password, a reordered or truncated frame, or trailing bytes are refused.
 
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
+use argon2::{Algorithm, Argon2, Params, Version};
 use chacha20poly1305::aead::{Aead, Key, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 
 /// The first eight bytes of every encrypted project file.
 pub(crate) const MAGIC: [u8; 8] = *b"ETCHIO7\0";
 /// Container version written by this build.
-const CONTAINER_VERSION: u16 = 1;
-/// Wrap method: the random file key is encrypted with the installation key.
+const CONTAINER_VERSION: u16 = 2;
+/// The original single-device-slot container, still readable.
+const CONTAINER_VERSION_V1: u16 = 1;
+/// Slot kind: the random file key encrypted with the installation key.
 const WRAP_DEVICE_KEY: u16 = 1;
+/// Slot kind: the random file key encrypted with an Argon2id-derived key.
+const WRAP_PASSWORD: u16 = 2;
+/// Largest number of key slots a header may carry.
+const MAX_SLOTS: usize = 4;
 /// Plaintext bytes in one encrypted data frame.
 const CHUNK: usize = 64 * 1024;
 /// Poly1305 authentication tag length.
@@ -36,30 +49,64 @@ const CHUNK_FRAME: u64 = 4 + CHUNK as u64 + TAG as u64;
 const TERMINAL_FRAME: u64 = 4 + 8 + TAG as u64;
 /// Nonce index reserved for the terminal frame; data frames start at zero.
 const TERMINAL_INDEX: u64 = u64::MAX;
+/// Fixed part before the v2 key slots: magic, version, flags, count, reserved.
+const V2_PREFIX_LEN: usize = 16;
+/// A device-key slot: kind, 24-byte nonce and 48-byte wrapped key.
+const DEVICE_SLOT_LEN: usize = 2 + 24 + 48;
+/// Extra bytes a password slot carries: salt, memory, passes and lanes.
+const PASSWORD_KDF_LEN: usize = 16 + 4 + 4 + 4;
+/// Password KDF defaults written for new shared copies.
+const KDF_MEMORY_KIB: u32 = 64 * 1024;
+const KDF_PASSES: u32 = 3;
+const KDF_LANES: u32 = 1;
+/// Bounds accepted from a file, so a hostile header cannot ask for gigabytes.
+const KDF_MEMORY_MIN_KIB: u32 = 8 * 1024;
+const KDF_MEMORY_MAX_KIB: u32 = 256 * 1024;
+const KDF_PASSES_MAX: u32 = 10;
+const KDF_LANES_MAX: u32 = 4;
 
-const OFF_VERSION: usize = 8;
-const OFF_FLAGS: usize = 10;
-const OFF_WRAP_KIND: usize = 12;
-const OFF_RESERVED: usize = 14;
-const OFF_WRAP_NONCE: usize = 16;
-const OFF_WRAPPED_KEY: usize = 40;
-const OFF_PREFIX: usize = 88;
-const HEADER_LEN: usize = 104;
-const WRAP_AAD_LEN: usize = 56;
+/// The installation's 256-bit key.
+pub(crate) type DeviceKey = [u8; 32];
 
-type Header = [u8; HEADER_LEN];
-type DeviceKey = [u8; 32];
+/// Which key wraps the file key of a newly written container.
+pub(crate) struct Protection<'a> {
+    /// Installation key slot, when the owner's own installation may open it.
+    pub(crate) device_key: Option<&'a DeviceKey>,
+    /// Password slot, when a shared copy may be opened elsewhere by password.
+    pub(crate) password: Option<&'a str>,
+}
+
+/// Why an encrypted container could not be unlocked.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum UnlockError {
+    /// A password slot is present and the caller supplied no password.
+    PasswordRequired,
+    /// The supplied password did not unwrap the file key.
+    WrongPassword,
+    /// The header or the slot material is damaged or from an unknown format.
+    Damaged(String),
+}
+
+impl std::fmt::Display for UnlockError {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::PasswordRequired => formatter.write_str("this project is password-protected"),
+            Self::WrongPassword => formatter.write_str("wrong password"),
+            Self::Damaged(message) => formatter.write_str(message),
+        }
+    }
+}
 
 /// Whether these bytes begin with the encrypted container magic.
 pub(crate) fn is_container(prefix: &[u8]) -> bool {
     prefix.len() >= MAGIC.len() && prefix[..MAGIC.len()] == MAGIC
 }
 
-/// A writer that encrypts every byte written to it into a v7 container.
+/// A writer that encrypts every byte written to it into a container.
 pub(crate) struct EncryptedWriter<W: Write> {
     inner: W,
     cipher: XChaCha20Poly1305,
-    header: Header,
+    header: Vec<u8>,
     prefix: [u8; 16],
     buffer: Vec<u8>,
     chunks: u64,
@@ -67,34 +114,78 @@ pub(crate) struct EncryptedWriter<W: Write> {
 }
 
 impl<W: Write> EncryptedWriter<W> {
-    /// Writes the header and prepares the frame key from `device_key`.
-    pub(crate) fn new(mut inner: W, device_key: &DeviceKey) -> Result<Self, String> {
+    /// Writes the header and prepares the frame key from the chosen slots.
+    pub(crate) fn new(mut inner: W, protection: Protection<'_>) -> Result<Self, String> {
+        if protection.device_key.is_none() && protection.password.is_none() {
+            return Err("a project needs a device key or a password".to_owned());
+        }
         let file_key = random_key()?;
-        let wrap_nonce = random_array::<24>()?;
         let prefix = random_array::<16>()?;
-
-        let cipher = cipher_for(device_key)?;
-        let wrap_aad = wrap_aad_parts(CONTAINER_VERSION, WRAP_DEVICE_KEY, &wrap_nonce, &prefix);
-        let wrapped = cipher
-            .encrypt(
-                &xnonce(&wrap_nonce)?,
-                Payload {
-                    msg: &file_key,
-                    aad: &wrap_aad,
-                },
-            )
-            .map_err(|_| "cannot encrypt the project key".to_owned())?;
-        if wrapped.len() != 32 + TAG {
-            return Err("the wrapped project key has an unexpected length".to_owned());
+        let mut slots = Vec::new();
+        if let Some(device_key) = protection.device_key {
+            let nonce = random_array::<24>()?;
+            let wrapped = wrap_file_key(
+                device_key,
+                CONTAINER_VERSION,
+                WRAP_DEVICE_KEY,
+                &nonce,
+                None,
+                &prefix,
+                &file_key,
+            )?;
+            slots.push(Slot {
+                kind: WRAP_DEVICE_KEY,
+                nonce,
+                wrapped,
+                kdf: None,
+            });
+        }
+        if let Some(password) = protection.password {
+            let kdf = KdfParams {
+                salt: random_array::<16>()?,
+                m_cost: KDF_MEMORY_KIB,
+                t_cost: KDF_PASSES,
+                p_cost: KDF_LANES,
+            };
+            let wrapping_key = derive_password_key(password, &kdf)?;
+            let nonce = random_array::<24>()?;
+            let wrapped = wrap_file_key(
+                &wrapping_key,
+                CONTAINER_VERSION,
+                WRAP_PASSWORD,
+                &nonce,
+                Some(&kdf),
+                &prefix,
+                &file_key,
+            )?;
+            slots.push(Slot {
+                kind: WRAP_PASSWORD,
+                nonce,
+                wrapped,
+                kdf: Some(kdf),
+            });
         }
 
-        let mut header = [0u8; HEADER_LEN];
-        header[..MAGIC.len()].copy_from_slice(&MAGIC);
-        header[OFF_VERSION..OFF_VERSION + 2].copy_from_slice(&CONTAINER_VERSION.to_le_bytes());
-        header[OFF_WRAP_KIND..OFF_WRAP_KIND + 2].copy_from_slice(&WRAP_DEVICE_KEY.to_le_bytes());
-        header[OFF_WRAP_NONCE..OFF_WRAP_NONCE + 24].copy_from_slice(&wrap_nonce);
-        header[OFF_WRAPPED_KEY..OFF_WRAPPED_KEY + 32 + TAG].copy_from_slice(&wrapped);
-        header[OFF_PREFIX..OFF_PREFIX + 16].copy_from_slice(&prefix);
+        let mut header = Vec::with_capacity(
+            V2_PREFIX_LEN + slots.len() * (DEVICE_SLOT_LEN + PASSWORD_KDF_LEN) + 16,
+        );
+        header.extend_from_slice(&MAGIC);
+        header.extend_from_slice(&CONTAINER_VERSION.to_le_bytes());
+        header.extend_from_slice(&0u16.to_le_bytes());
+        header.extend_from_slice(&(slots.len() as u16).to_le_bytes());
+        header.extend_from_slice(&0u16.to_le_bytes());
+        for slot in &slots {
+            header.extend_from_slice(&slot.kind.to_le_bytes());
+            header.extend_from_slice(&slot.nonce);
+            header.extend_from_slice(&slot.wrapped);
+            if let Some(kdf) = &slot.kdf {
+                header.extend_from_slice(&kdf.salt);
+                header.extend_from_slice(&kdf.m_cost.to_le_bytes());
+                header.extend_from_slice(&kdf.t_cost.to_le_bytes());
+                header.extend_from_slice(&kdf.p_cost.to_le_bytes());
+            }
+        }
+        header.extend_from_slice(&prefix);
 
         inner
             .write_all(&header)
@@ -123,10 +214,8 @@ impl<W: Write> EncryptedWriter<W> {
             TERMINAL_INDEX,
             &total,
         )?;
-        let mut length = [0u8; 4];
-        length.copy_from_slice(&8u32.to_le_bytes());
         self.inner
-            .write_all(&length)
+            .write_all(&8u32.to_le_bytes())
             .and_then(|()| self.inner.write_all(&frame))
             .and_then(|()| self.inner.flush())
             .map_err(|error| format!("cannot write the project trailer: {error}"))?;
@@ -176,11 +265,11 @@ impl<W: Write> Write for EncryptedWriter<W> {
     }
 }
 
-/// A seekable reader over the decrypted payload of a v7 container.
+/// A seekable reader over the decrypted payload of a container.
 pub(crate) struct EncryptedReader<R: Read + Seek> {
     inner: R,
     cipher: XChaCha20Poly1305,
-    header: Header,
+    header: Vec<u8>,
     prefix: [u8; 16],
     total_len: u64,
     pos: u64,
@@ -189,86 +278,57 @@ pub(crate) struct EncryptedReader<R: Read + Seek> {
 }
 
 impl<R: Read + Seek> EncryptedReader<R> {
-    /// Reads and authenticates the header and terminal frame of `inner`.
-    pub(crate) fn new(mut inner: R, device_key: &DeviceKey) -> Result<Self, String> {
-        let mut header = [0u8; HEADER_LEN];
-        inner
-            .read_exact(&mut header)
-            .map_err(|_| "the project file is too short to be an encrypted project".to_owned())?;
-        if header[..MAGIC.len()] != MAGIC {
-            return Err("the project container magic is wrong".to_owned());
-        }
-        let version = read_u16(&header, OFF_VERSION);
-        if version != CONTAINER_VERSION {
-            return Err(format!(
-                "unsupported encrypted project version {version}; this build reads {CONTAINER_VERSION}"
-            ));
-        }
-        if read_u16(&header, OFF_FLAGS) != 0
-            || read_u16(&header, OFF_WRAP_KIND) != WRAP_DEVICE_KEY
-            || read_u16(&header, OFF_RESERVED) != 0
-        {
-            return Err("the project header uses an unsupported option".to_owned());
-        }
-        let wrap_nonce: [u8; 24] = header[OFF_WRAP_NONCE..OFF_WRAP_NONCE + 24]
-            .try_into()
-            .map_err(|_| "the project header is malformed".to_owned())?;
-        let prefix: [u8; 16] = header[OFF_PREFIX..OFF_PREFIX + 16]
-            .try_into()
-            .map_err(|_| "the project header is malformed".to_owned())?;
-        let wrap_aad = wrap_aad_parts(version, WRAP_DEVICE_KEY, &wrap_nonce, &prefix);
-        let matrix_key = cipher_for(device_key)?;
-        let wrapped = &header[OFF_WRAPPED_KEY..OFF_WRAPPED_KEY + 32 + TAG];
-        let file_key = matrix_key
-            .decrypt(
-                &xnonce(&wrap_nonce)?,
-                Payload {
-                    msg: wrapped,
-                    aad: &wrap_aad,
-                },
-            )
-            .map_err(|_| {
-                "cannot unlock the project: the file is damaged or belongs to another Etcharion installation"
-                    .to_owned()
-            })?;
-        let file_key: [u8; 32] = file_key
-            .try_into()
-            .map_err(|_| "the project key has an unexpected length".to_owned())?;
-
+    /// Reads and authenticates the header, unlocks the file key and checks the
+    /// terminal frame.
+    pub(crate) fn new(
+        mut inner: R,
+        device_key: Option<&DeviceKey>,
+        password: Option<&str>,
+    ) -> Result<Self, UnlockError> {
+        let header = parse_header(&mut inner)?;
+        let cipher = unlock(&header, device_key, password)?;
         let file_len = inner
             .seek(SeekFrom::End(0))
-            .map_err(|error| format!("cannot read the project size: {error}"))?;
-        if file_len < HEADER_LEN as u64 + TERMINAL_FRAME {
-            return Err("the project file is truncated".to_owned());
+            .map_err(|error| damaged(format!("cannot read the project size: {error}")))?;
+        let header_len = header.raw.len() as u64;
+        if file_len < header_len + TERMINAL_FRAME {
+            return Err(damaged("the project file is truncated"));
         }
         inner
             .seek(SeekFrom::Start(file_len - TERMINAL_FRAME))
-            .map_err(|error| format!("cannot seek in the project file: {error}"))?;
+            .map_err(|error| damaged(format!("cannot seek in the project file: {error}")))?;
         let mut terminal = [0u8; TERMINAL_FRAME as usize];
         inner
             .read_exact(&mut terminal)
-            .map_err(|_| "the project trailer is missing".to_owned())?;
+            .map_err(|_| damaged("the project trailer is missing"))?;
         if u32::from_le_bytes([terminal[0], terminal[1], terminal[2], terminal[3]]) != 8 {
-            return Err("the project trailer is malformed".to_owned());
+            return Err(damaged("the project trailer is malformed"));
         }
-        let cipher = cipher_for(&file_key)?;
-        let total = decrypt_frame(&cipher, &header, &prefix, TERMINAL_INDEX, &terminal[4..])
-            .map_err(|_| "the project file is damaged or truncated".to_owned())?;
+        let total = decrypt_frame(
+            &cipher,
+            &header.raw,
+            &header.prefix,
+            TERMINAL_INDEX,
+            &terminal[4..],
+        )
+        .map_err(|_| damaged("the project file is damaged or truncated"))?;
         let total_len = u64::from_le_bytes(
             total
                 .as_slice()
                 .try_into()
-                .map_err(|_| "the project trailer is malformed".to_owned())?,
+                .map_err(|_| damaged("the project trailer is malformed"))?,
         );
-        let expected = expected_file_len(total_len)?;
+        let expected = expected_file_len(total_len, header_len).map_err(UnlockError::Damaged)?;
         if expected != file_len {
-            return Err("the project file is truncated or has trailing bytes".to_owned());
+            return Err(damaged(
+                "the project file is truncated or has trailing bytes",
+            ));
         }
         Ok(Self {
             inner,
             cipher,
-            header,
-            prefix,
+            header: header.raw,
+            prefix: header.prefix,
             total_len,
             pos: 0,
             cache_index: None,
@@ -284,7 +344,7 @@ impl<R: Read + Seek> EncryptedReader<R> {
             return Err(invalid("project chunk is past the end"));
         }
         let expected = (self.total_len - start).min(CHUNK as u64) as usize;
-        let offset = (HEADER_LEN as u64)
+        let offset = (self.header.len() as u64)
             .checked_add(
                 index
                     .checked_mul(CHUNK_FRAME)
@@ -344,6 +404,299 @@ impl<R: Read + Seek> Seek for EncryptedReader<R> {
     }
 }
 
+struct ParsedHeader {
+    raw: Vec<u8>,
+    version: u16,
+    prefix: [u8; 16],
+    slots: Vec<Slot>,
+}
+
+struct Slot {
+    kind: u16,
+    nonce: [u8; 24],
+    wrapped: [u8; 48],
+    kdf: Option<KdfParams>,
+}
+
+#[derive(Clone, Copy)]
+struct KdfParams {
+    salt: [u8; 16],
+    m_cost: u32,
+    t_cost: u32,
+    p_cost: u32,
+}
+
+impl KdfParams {
+    fn validate(&self) -> Result<(), String> {
+        if !(KDF_MEMORY_MIN_KIB..=KDF_MEMORY_MAX_KIB).contains(&self.m_cost)
+            || self.t_cost == 0
+            || self.t_cost > KDF_PASSES_MAX
+            || self.p_cost == 0
+            || self.p_cost > KDF_LANES_MAX
+        {
+            return Err("the project uses unsupported password KDF parameters".to_owned());
+        }
+        Ok(())
+    }
+}
+
+fn parse_header<R: Read>(reader: &mut R) -> Result<ParsedHeader, UnlockError> {
+    let mut fixed = [0u8; V2_PREFIX_LEN];
+    reader
+        .read_exact(&mut fixed)
+        .map_err(|_| damaged("the project file is too short to be an encrypted project"))?;
+    if fixed[..MAGIC.len()] != MAGIC {
+        return Err(damaged("the project container magic is wrong"));
+    }
+    let version = u16::from_le_bytes([fixed[8], fixed[9]]);
+    if u16::from_le_bytes([fixed[10], fixed[11]]) != 0 {
+        return Err(damaged("the project header uses an unsupported option"));
+    }
+    match version {
+        CONTAINER_VERSION_V1 => parse_v1_header(reader, fixed),
+        CONTAINER_VERSION => parse_v2_header(reader, fixed),
+        other => Err(damaged(format!(
+            "unsupported encrypted project version {other}; this build reads {CONTAINER_VERSION}"
+        ))),
+    }
+}
+
+fn parse_v1_header<R: Read>(
+    reader: &mut R,
+    fixed: [u8; V2_PREFIX_LEN],
+) -> Result<ParsedHeader, UnlockError> {
+    if u16::from_le_bytes([fixed[12], fixed[13]]) != WRAP_DEVICE_KEY
+        || u16::from_le_bytes([fixed[14], fixed[15]]) != 0
+    {
+        return Err(damaged("the project header uses an unsupported option"));
+    }
+    let mut rest = [0u8; 24 + 48 + 16];
+    reader
+        .read_exact(&mut rest)
+        .map_err(|_| damaged("the project header is truncated"))?;
+    let mut raw = Vec::with_capacity(V2_PREFIX_LEN + rest.len());
+    raw.extend_from_slice(&fixed);
+    raw.extend_from_slice(&rest);
+    let nonce = rest[..24]
+        .try_into()
+        .map_err(|_| damaged("the project header is malformed"))?;
+    let wrapped = rest[24..72]
+        .try_into()
+        .map_err(|_| damaged("the project header is malformed"))?;
+    let prefix = rest[72..88]
+        .try_into()
+        .map_err(|_| damaged("the project header is malformed"))?;
+    Ok(ParsedHeader {
+        raw,
+        version: CONTAINER_VERSION_V1,
+        prefix,
+        slots: vec![Slot {
+            kind: WRAP_DEVICE_KEY,
+            nonce,
+            wrapped,
+            kdf: None,
+        }],
+    })
+}
+
+fn parse_v2_header<R: Read>(
+    reader: &mut R,
+    fixed: [u8; V2_PREFIX_LEN],
+) -> Result<ParsedHeader, UnlockError> {
+    if u16::from_le_bytes([fixed[14], fixed[15]]) != 0 {
+        return Err(damaged("the project header uses an unsupported option"));
+    }
+    let count = usize::from(u16::from_le_bytes([fixed[12], fixed[13]]));
+    if count == 0 || count > MAX_SLOTS {
+        return Err(damaged(
+            "the project header has an unsupported key slot count",
+        ));
+    }
+    let mut raw = fixed.to_vec();
+    let mut slots = Vec::with_capacity(count);
+    for _ in 0..count {
+        let mut head = [0u8; DEVICE_SLOT_LEN];
+        reader
+            .read_exact(&mut head)
+            .map_err(|_| damaged("the project key slot is truncated"))?;
+        raw.extend_from_slice(&head);
+        let kind = u16::from_le_bytes([head[0], head[1]]);
+        let nonce = head[2..26]
+            .try_into()
+            .map_err(|_| damaged("the project key slot is malformed"))?;
+        let wrapped = head[26..74]
+            .try_into()
+            .map_err(|_| damaged("the project key slot is malformed"))?;
+        let kdf = match kind {
+            WRAP_DEVICE_KEY => None,
+            WRAP_PASSWORD => {
+                let mut params = [0u8; PASSWORD_KDF_LEN];
+                reader
+                    .read_exact(&mut params)
+                    .map_err(|_| damaged("the project password slot is truncated"))?;
+                raw.extend_from_slice(&params);
+                let kdf = KdfParams {
+                    salt: params[..16]
+                        .try_into()
+                        .map_err(|_| damaged("the project password slot is malformed"))?,
+                    m_cost: u32::from_le_bytes([params[16], params[17], params[18], params[19]]),
+                    t_cost: u32::from_le_bytes([params[20], params[21], params[22], params[23]]),
+                    p_cost: u32::from_le_bytes([params[24], params[25], params[26], params[27]]),
+                };
+                kdf.validate().map_err(UnlockError::Damaged)?;
+                Some(kdf)
+            }
+            _ => return Err(damaged("the project header has an unknown key slot")),
+        };
+        slots.push(Slot {
+            kind,
+            nonce,
+            wrapped,
+            kdf,
+        });
+    }
+    let mut prefix = [0u8; 16];
+    reader
+        .read_exact(&mut prefix)
+        .map_err(|_| damaged("the project header is truncated"))?;
+    raw.extend_from_slice(&prefix);
+    Ok(ParsedHeader {
+        raw,
+        version: CONTAINER_VERSION,
+        prefix,
+        slots,
+    })
+}
+
+fn unlock(
+    header: &ParsedHeader,
+    device_key: Option<&DeviceKey>,
+    password: Option<&str>,
+) -> Result<XChaCha20Poly1305, UnlockError> {
+    let has_password = header.slots.iter().any(|slot| slot.kind == WRAP_PASSWORD);
+    if let Some(password) = password {
+        let mut saw_password = false;
+        for slot in header
+            .slots
+            .iter()
+            .filter(|slot| slot.kind == WRAP_PASSWORD)
+        {
+            saw_password = true;
+            let Some(kdf) = slot.kdf.as_ref() else {
+                continue;
+            };
+            let key = derive_password_key(password, kdf).map_err(UnlockError::Damaged)?;
+            if let Some(file_key) = unwrap_slot(header, slot, &key) {
+                return cipher_for(&file_key).map_err(UnlockError::Damaged);
+            }
+        }
+        if saw_password {
+            return Err(UnlockError::WrongPassword);
+        }
+    }
+    if let Some(device_key) = device_key {
+        for slot in header
+            .slots
+            .iter()
+            .filter(|slot| slot.kind == WRAP_DEVICE_KEY)
+        {
+            if let Some(file_key) = unwrap_slot(header, slot, device_key) {
+                return cipher_for(&file_key).map_err(UnlockError::Damaged);
+            }
+        }
+    }
+    if has_password {
+        if password.is_some() {
+            return Err(UnlockError::WrongPassword);
+        }
+        return Err(UnlockError::PasswordRequired);
+    }
+    Err(damaged(
+        "cannot unlock the project: the file is damaged or belongs to another Etcharion installation",
+    ))
+}
+
+fn wrap_file_key(
+    wrapping_key: &[u8; 32],
+    version: u16,
+    kind: u16,
+    nonce: &[u8; 24],
+    kdf: Option<&KdfParams>,
+    prefix: &[u8; 16],
+    file_key: &[u8; 32],
+) -> Result<[u8; 48], String> {
+    let aad = slot_wrap_aad(version, kind, nonce, kdf, prefix);
+    let wrapped = cipher_for(wrapping_key)?
+        .encrypt(
+            &xnonce(nonce)?,
+            Payload {
+                msg: file_key,
+                aad: &aad,
+            },
+        )
+        .map_err(|_| "cannot encrypt the project key".to_owned())?;
+    wrapped
+        .try_into()
+        .map_err(|_| "the wrapped project key has an unexpected length".to_owned())
+}
+
+fn unwrap_slot(header: &ParsedHeader, slot: &Slot, wrapping_key: &[u8; 32]) -> Option<[u8; 32]> {
+    let cipher = cipher_for(wrapping_key).ok()?;
+    let aad = slot_wrap_aad(
+        header.version,
+        slot.kind,
+        &slot.nonce,
+        slot.kdf.as_ref(),
+        &header.prefix,
+    );
+    let plain = cipher
+        .decrypt(
+            &xnonce(&slot.nonce).ok()?,
+            Payload {
+                msg: &slot.wrapped,
+                aad: &aad,
+            },
+        )
+        .ok()?;
+    plain.try_into().ok()
+}
+
+fn slot_wrap_aad(
+    version: u16,
+    kind: u16,
+    nonce: &[u8; 24],
+    kdf: Option<&KdfParams>,
+    prefix: &[u8; 16],
+) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(72 + PASSWORD_KDF_LEN);
+    aad.extend_from_slice(&MAGIC);
+    aad.extend_from_slice(&version.to_le_bytes());
+    aad.extend_from_slice(&0u16.to_le_bytes());
+    aad.extend_from_slice(&kind.to_le_bytes());
+    aad.extend_from_slice(&0u16.to_le_bytes());
+    aad.extend_from_slice(nonce);
+    if let Some(kdf) = kdf {
+        aad.extend_from_slice(&kdf.salt);
+        aad.extend_from_slice(&kdf.m_cost.to_le_bytes());
+        aad.extend_from_slice(&kdf.t_cost.to_le_bytes());
+        aad.extend_from_slice(&kdf.p_cost.to_le_bytes());
+    }
+    aad.extend_from_slice(prefix);
+    aad
+}
+
+fn derive_password_key(password: &str, kdf: &KdfParams) -> Result<[u8; 32], String> {
+    kdf.validate()?;
+    let params = Params::new(kdf.m_cost, kdf.t_cost, kdf.p_cost, Some(32))
+        .map_err(|error| format!("invalid password KDF parameters: {error}"))?;
+    let argon = Argon2::new(Algorithm::Argon2id, Version::V0x13, params);
+    let mut key = [0u8; 32];
+    argon
+        .hash_password_into(password.as_bytes(), &kdf.salt, &mut key)
+        .map_err(|error| format!("cannot derive the project key: {error}"))?;
+    Ok(key)
+}
+
 fn random_array<const N: usize>() -> Result<[u8; N], String> {
     let mut bytes = [0u8; N];
     getrandom::fill(&mut bytes).map_err(|error| format!("cannot get random bytes: {error}"))?;
@@ -369,23 +722,6 @@ fn cipher_for(key: &[u8; 32]) -> Result<XChaCha20Poly1305, String> {
     Ok(XChaCha20Poly1305::new(&key))
 }
 
-fn wrap_aad_parts(
-    version: u16,
-    wrap_kind: u16,
-    wrap_nonce: &[u8; 24],
-    prefix: &[u8; 16],
-) -> [u8; WRAP_AAD_LEN] {
-    let mut aad = [0u8; WRAP_AAD_LEN];
-    aad[..MAGIC.len()].copy_from_slice(&MAGIC);
-    aad[OFF_VERSION..OFF_VERSION + 2].copy_from_slice(&version.to_le_bytes());
-    aad[OFF_FLAGS..OFF_FLAGS + 2].copy_from_slice(&0u16.to_le_bytes());
-    aad[OFF_WRAP_KIND..OFF_WRAP_KIND + 2].copy_from_slice(&wrap_kind.to_le_bytes());
-    aad[OFF_RESERVED..OFF_RESERVED + 2].copy_from_slice(&0u16.to_le_bytes());
-    aad[OFF_WRAP_NONCE..OFF_WRAP_NONCE + 24].copy_from_slice(wrap_nonce);
-    aad[40..56].copy_from_slice(prefix);
-    aad
-}
-
 fn frame_nonce(prefix: &[u8; 16], index: u64) -> [u8; 24] {
     let mut nonce = [0u8; 24];
     nonce[..16].copy_from_slice(prefix);
@@ -393,8 +729,8 @@ fn frame_nonce(prefix: &[u8; 16], index: u64) -> [u8; 24] {
     nonce
 }
 
-fn frame_aad(header: &Header, index: u64, len: usize) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(HEADER_LEN + 12);
+fn frame_aad(header: &[u8], index: u64, len: usize) -> Vec<u8> {
+    let mut aad = Vec::with_capacity(header.len() + 12);
     aad.extend_from_slice(header);
     aad.extend_from_slice(&index.to_be_bytes());
     aad.extend_from_slice(&(len as u32).to_be_bytes());
@@ -403,7 +739,7 @@ fn frame_aad(header: &Header, index: u64, len: usize) -> Vec<u8> {
 
 fn encrypt_frame(
     cipher: &XChaCha20Poly1305,
-    header: &Header,
+    header: &[u8],
     prefix: &[u8; 16],
     index: u64,
     plaintext: &[u8],
@@ -423,7 +759,7 @@ fn encrypt_frame(
 
 fn decrypt_frame(
     cipher: &XChaCha20Poly1305,
-    header: &Header,
+    header: &[u8],
     prefix: &[u8; 16],
     index: u64,
     ciphertext: &[u8],
@@ -445,10 +781,10 @@ fn decrypt_frame(
         .map_err(|_| "the encrypted frame failed authentication".to_owned())
 }
 
-fn expected_file_len(total_len: u64) -> Result<u64, String> {
+fn expected_file_len(total_len: u64, header_len: u64) -> Result<u64, String> {
     let full = total_len / CHUNK as u64;
     let rest = total_len % CHUNK as u64;
-    let mut expected = HEADER_LEN as u64;
+    let mut expected = header_len;
     expected = expected
         .checked_add(
             full.checked_mul(CHUNK_FRAME)
@@ -465,8 +801,8 @@ fn expected_file_len(total_len: u64) -> Result<u64, String> {
         .ok_or_else(|| "the project size is too large".to_owned())
 }
 
-fn read_u16(bytes: &[u8], offset: usize) -> u16 {
-    u16::from_le_bytes([bytes[offset], bytes[offset + 1]])
+fn damaged(message: impl Into<String>) -> UnlockError {
+    UnlockError::Damaged(message.into())
 }
 
 fn invalid(message: &'static str) -> io::Error {
@@ -474,103 +810,5 @@ fn invalid(message: &'static str) -> io::Error {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::io::Cursor;
-
-    const KEY_A: DeviceKey = [0x11; 32];
-    const KEY_B: DeviceKey = [0x22; 32];
-
-    fn encrypted(payload: &[u8], key: &DeviceKey) -> Vec<u8> {
-        let mut out = Vec::new();
-        let mut writer = EncryptedWriter::new(&mut out, key).expect("header");
-        writer.write_all(payload).expect("payload");
-        writer.finish().expect("finish");
-        out
-    }
-
-    fn decrypted(bytes: &[u8], key: &DeviceKey) -> Result<Vec<u8>, String> {
-        let mut reader = EncryptedReader::new(Cursor::new(bytes), key)?;
-        let mut out = Vec::new();
-        reader
-            .read_to_end(&mut out)
-            .map_err(|error| error.to_string())?;
-        Ok(out)
-    }
-
-    #[test]
-    fn payloads_around_the_chunk_bounds_round_trip() {
-        for len in [0, 1, CHUNK - 1, CHUNK, CHUNK + 1, 3 * CHUNK + 17] {
-            let payload = (0..len)
-                .map(|index| (index % 251) as u8)
-                .collect::<Vec<_>>();
-            let bytes = encrypted(&payload, &KEY_A);
-            assert_eq!(decrypted(&bytes, &KEY_A).unwrap(), payload, "len {len}");
-        }
-    }
-
-    #[test]
-    fn seeking_reads_the_same_bytes_as_a_linear_pass() {
-        let payload = (0..(2 * CHUNK + 333))
-            .map(|index| (index % 251) as u8)
-            .collect::<Vec<_>>();
-        let bytes = encrypted(&payload, &KEY_A);
-        let mut reader = EncryptedReader::new(Cursor::new(bytes), &KEY_A).unwrap();
-        assert_eq!(reader.seek(SeekFrom::End(0)).unwrap(), payload.len() as u64);
-        assert_eq!(
-            reader.seek(SeekFrom::Start(CHUNK as u64 + 100)).unwrap(),
-            CHUNK as u64 + 100
-        );
-        let mut slice = [0u8; 50];
-        reader.read_exact(&mut slice).unwrap();
-        assert_eq!(&slice[..], &payload[CHUNK + 100..CHUNK + 150]);
-        assert_eq!(
-            reader.seek(SeekFrom::Current(-10)).unwrap(),
-            CHUNK as u64 + 140
-        );
-        let mut byte = [0u8; 1];
-        reader.read_exact(&mut byte).unwrap();
-        assert_eq!(byte[0], payload[CHUNK + 140]);
-        assert!(
-            reader
-                .seek(SeekFrom::Start(payload.len() as u64 + 1))
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn a_wrong_key_is_refused() {
-        let bytes = encrypted(b"secret board", &KEY_A);
-        assert!(decrypted(&bytes, &KEY_B).is_err());
-    }
-
-    #[test]
-    fn tampered_header_body_and_truncation_are_refused() {
-        let payload = vec![7u8; CHUNK + 40];
-        let bytes = encrypted(&payload, &KEY_A);
-        let mut bad = bytes.clone();
-        bad[OFF_PREFIX] ^= 1;
-        assert!(decrypted(&bad, &KEY_A).is_err(), "prefix tamper");
-        let mut bad = bytes.clone();
-        bad[OFF_WRAPPED_KEY] ^= 1;
-        assert!(decrypted(&bad, &KEY_A).is_err(), "wrapped key tamper");
-        let mut bad = bytes.clone();
-        bad[HEADER_LEN + 10] ^= 1;
-        assert!(decrypted(&bad, &KEY_A).is_err(), "body tamper");
-        assert!(
-            decrypted(&bytes[..bytes.len() - 1], &KEY_A).is_err(),
-            "truncated"
-        );
-        let mut extra = bytes.clone();
-        extra.push(0);
-        assert!(decrypted(&extra, &KEY_A).is_err(), "trailing byte");
-    }
-
-    #[test]
-    fn no_plaintext_survives_in_the_container() {
-        let marker = b"SECRET-BOARD-NAME";
-        let bytes = encrypted(marker, &KEY_A);
-        assert!(!bytes.windows(marker.len()).any(|window| window == marker));
-        assert!(is_container(&bytes));
-    }
-}
+#[path = "container_tests.rs"]
+mod tests;
