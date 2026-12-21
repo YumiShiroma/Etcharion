@@ -68,7 +68,7 @@ CONTROL=$(printf '%s\n' \
     "Priority: optional" \
     "Architecture: amd64" \
     "Installed-Size: $(du -sk "$STAGE" | cut -f1)" \
-    "Maintainer: Etcharion contributors <yumi_shiroma@users.noreply.github.com>" \
+    "Maintainer: Etcharion <yumi_shiroma@users.noreply.github.com>" \
     "Depends: libc6 (>= 2.35), libgcc-s1, libxkbcommon0, libwayland-client0, libx11-6, libvulkan1" \
     "Recommends: mesa-vulkan-drivers | vulkan-icd" \
     "Description: PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF" \
