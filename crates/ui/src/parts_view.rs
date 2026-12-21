@@ -15,13 +15,6 @@ use crate::*;
 /// Half the crosshair, millimetres.
 const CROSS: f64 = 0.6;
 
-/// How many part frames one overlay may draw.
-///
-/// This is the ceiling `view_labels.rs` puts on its labels: a dense board still
-/// answers in bounded time, and the cap only bites where frames would overlap
-/// into a wall anyway.
-const MAX_FRAMES: usize = 400;
-
 /// Whether part frames belong in `mode`'s canvas.
 ///
 /// Stencil is about the paste: a part frame is a view of a component, not board
@@ -91,9 +84,10 @@ impl PartFrames {
     /// The frames whose centroid and radius reach a world box, in board order.
     ///
     /// A part whose centroid is farther than its own radius from the box is one
-    /// comparison and no frame work; the limit stops a dense cluster from
-    /// drawing more than [`MAX_FRAMES`] rectangles. Each frame carries its side
-    /// so the overlay can paint it in that side's own colours.
+    /// comparison and no frame work. There is no fixed cap: a cap of 400 dropped
+    /// every later component on a dense board at fit zoom and let it reappear
+    /// only after zooming in, which reads as missing parts. Each frame carries
+    /// its side so the overlay can paint it in that side's own colours.
     pub(crate) fn visible(
         &self,
         board: &Board,
@@ -101,13 +95,9 @@ impl PartFrames {
         max: [f32; 2],
         top: bool,
         bottom: bool,
-        limit: usize,
     ) -> Vec<(PartFrame, bool)> {
         let mut frames = Vec::new();
         for (component, cached) in board.components.iter().zip(&self.parts) {
-            if frames.len() >= limit {
-                break;
-            }
             let top_side = component.side != LayerSide::Bottom;
             let side_visible = if top_side { top } else { bottom };
             if !side_visible {
@@ -279,7 +269,6 @@ impl Shell {
             [centre[0] + half[0], centre[1] + half[1]],
             self.layout.show_top_parts,
             self.layout.show_bottom_parts,
-            MAX_FRAMES,
         );
         for (frame, top) in &frames {
             push_part(lines, frame, self.part_colours(*top));
@@ -355,7 +344,7 @@ mod tests {
         let mut frames = PartFrames::default();
 
         frames.refresh(&shared, None);
-        let visible = frames.visible(&shared, [-5.0, -5.0], [5.0, 5.0], true, true, MAX_FRAMES);
+        let visible = frames.visible(&shared, [-5.0, -5.0], [5.0, 5.0], true, true);
 
         assert_eq!(visible.len(), 1, "the far part is one comparison away");
         assert_eq!(visible[0].0.centroid[0], 0.0);
@@ -363,9 +352,9 @@ mod tests {
     }
 
     #[test]
-    fn the_frame_cap_holds() {
+    fn every_part_in_view_is_drawn_beyond_the_old_four_hundred_cap() {
         let mut board = Board::new();
-        for index in 0..3 {
+        for index in 0..450 {
             board
                 .components
                 .push(part(&format!("R{index}"), index as f64));
@@ -374,9 +363,9 @@ mod tests {
         let mut frames = PartFrames::default();
 
         frames.refresh(&shared, None);
-        let visible = frames.visible(&shared, [-50.0, -50.0], [50.0, 50.0], true, true, 2);
+        let visible = frames.visible(&shared, [-50.0, -50.0], [500.0, 50.0], true, true);
 
-        assert_eq!(visible.len(), 2, "the cap, not the viewport, answers");
+        assert_eq!(visible.len(), 450, "fit zoom must draw every visible part");
     }
 
     #[test]
