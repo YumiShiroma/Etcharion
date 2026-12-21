@@ -18,6 +18,11 @@ never a hang, never a write outside the destination the user chose.
 - [x] **Symlinks and duplicates.** A symlink entry is refused; a duplicated name
       is a defined outcome (first or last wins, said in the docs), not a race.
       The last entry of a name wins.
+- [x] **Encrypted project container.** New `.etchio` files are a v7
+      XChaCha20-Poly1305 container around the v6 payload, not a readable ZIP;
+      the 256-bit file key is wrapped by a per-installation key outside project
+      folders, and changed headers, ciphertext, truncation or wrong keys are
+      refused (0.0.1366, ADR 0018). Plain v6 files remain readable.
 
 ## JSON and text
 

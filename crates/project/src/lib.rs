@@ -1,13 +1,11 @@
-//! `.etchio` project archives.
+//! `.etchio` project files.
 //!
-//! Format version 6 is the Python implementation's format. The archive is a ZIP
-//! containing `project.json` plus the fabrication sources. The manifest lists
-//! every member; the geometry itself is re-read from those members, exactly as
-//! the reference loader does.
-//!
-//! Rust writes version 6 and reads version 6. That is the whole point: an
-//! archive written here opens in the Python build, and the reverse, without a
-//! translation layer.
+//! Format version 6 is the Python implementation's format: a ZIP containing
+//! `project.json` plus the fabrication sources. This build reads version 6 and
+//! writes version 7, which wraps the same ZIP payload in an authenticated
+//! encrypted container (see [`container`]). The manifest lists every member;
+//! the geometry itself is re-read from those members, exactly as the reference
+//! loader does.
 
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
@@ -24,8 +22,10 @@ pub use frame::{FrameArtwork, read_frame};
 pub use guard::Archive;
 pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};
 
-use std::io::{Read, Seek, Write};
+use std::io::{Read, Seek};
 use std::path::Path;
+
+use archive::{temporary_path, write_archive};
 
 use etcharion_model::LayerType;
 use etcharion_model::{Board, LayerKind, LayerSide};
@@ -46,12 +46,15 @@ pub const MANIFEST: &str = "project.json";
 /// never opens it, while this build restores the user's choice.
 pub const LAYER_TYPES: &str = "etcharion/layer_types.json";
 /// The same side-car for the stencil document.
-const STENCIL_LAYER_TYPES: &str = "stencil/layer_types.json";
+pub(crate) const STENCIL_LAYER_TYPES: &str = "stencil/layer_types.json";
 /// The same side-car for the stored panel.
-const PANEL_LAYER_TYPES: &str = "panel/layer_types.json";
+pub(crate) const PANEL_LAYER_TYPES: &str = "panel/layer_types.json";
 
+mod archive;
+mod container;
 mod document;
 mod guard;
+mod key_store;
 mod layers;
 
 /// One archived fabrication source.
@@ -354,7 +357,8 @@ fn write_project(
         stencil,
         stencil_members: &stencil_members,
     };
-    if let Err(error) = write_archive(&temporary, &manifest, documents, sources) {
+    let device_key = key_store::load_or_create().map_err(ProjectError::Archive)?;
+    if let Err(error) = write_archive(&temporary, &manifest, documents, sources, &device_key) {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);
     }
@@ -368,117 +372,46 @@ fn write_project(
     Ok(())
 }
 
-/// The file a project is written to before it is renamed into place.
-fn temporary_path(path: &Path) -> std::path::PathBuf {
-    path.with_extension("etchio.tmp")
-}
-
 /// The board and the derived documents one archive write carries.
-struct Documents<'a> {
+pub(crate) struct Documents<'a> {
     /// The source board, when the archive has one.
-    board: Option<&'a Board>,
-    board_members: &'a [String],
+    pub(crate) board: Option<&'a Board>,
+    pub(crate) board_members: &'a [String],
     /// The stored panel, when there is one.
-    panel: Option<&'a Board>,
-    panel_members: &'a [String],
+    pub(crate) panel: Option<&'a Board>,
+    pub(crate) panel_members: &'a [String],
     /// The stored stencil copy, when there is one.
-    stencil: Option<&'a Board>,
-    stencil_members: &'a [String],
+    pub(crate) stencil: Option<&'a Board>,
+    pub(crate) stencil_members: &'a [String],
 }
 
-/// Writes the whole archive to `path`, leaving it to the caller to rename it.
-fn write_archive(
-    path: &Path,
-    manifest: &Value,
-    documents: Documents<'_>,
-    sources: &[SourceFile],
-) -> Result<(), ProjectError> {
-    let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
-
-    zip.start_file(MANIFEST, options)
-        .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    let text = serde_json::to_vec_pretty(manifest)
-        .map_err(|error| ProjectError::Manifest(error.to_string()))?;
-    zip.write_all(&text)
-        .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    zip.write_all(b"\n")
-        .map_err(|error| ProjectError::Archive(error.to_string()))?;
-
-    // Each layer is rendered when its member is written, so the archive never
-    // holds more than one layer's file text at a time.
-    if let Some(board) = documents.board {
-        let software = format!("Etcharion,{}", env!("CARGO_PKG_VERSION"));
-        for (layer, member) in board.layers.iter().zip(documents.board_members) {
-            let text = if layer.kind() == LayerKind::Drill {
-                etcharion_excellon::excellon_text(layer)
-            } else {
-                etcharion_gerber::gerber_text(layer, &software)
-            };
-            zip.start_file(member.as_str(), options)
-                .map_err(|error| ProjectError::Archive(error.to_string()))?;
-            zip.write_all(text.as_bytes())
-                .map_err(|error| ProjectError::Archive(error.to_string()))?;
-        }
-        zip.start_file(LAYER_TYPES, options)
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
-        zip.write_all(layers::meta_value(board).to_string().as_bytes())
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    }
-
-    if let Some(panel) = documents.panel {
-        document::write_members(
-            &mut zip,
-            options,
-            panel,
-            documents.panel_members,
-            PANEL_LAYER_TYPES,
-        )?;
-    }
-
-    if let Some(stencil) = documents.stencil {
-        document::write_members(
-            &mut zip,
-            options,
-            stencil,
-            documents.stencil_members,
-            STENCIL_LAYER_TYPES,
-        )?;
-    }
-
-    for source in sources {
-        zip.start_file(source.member.as_str(), options)
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
-        zip.write_all(&source.bytes)
-            .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    }
-
-    let file = zip
-        .finish()
-        .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    file.sync_all().map_err(|source| ProjectError::Io {
-        path: path.display().to_string(),
-        source,
-    })?;
-    Ok(())
-}
-
-/// Reads a version 6 archive and parses every member into a board.
+/// Reads a v6 archive or a v7 encrypted container into a project.
 ///
 /// # Errors
 ///
 /// Returns [`ProjectError`] for an unreadable archive, a foreign or unsupported
 /// manifest, or a missing member.
 pub fn read(path: &Path) -> Result<Project, ProjectError> {
-    let file = std::fs::File::open(path).map_err(|source| ProjectError::Io {
+    let mut file = std::fs::File::open(path).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
         source,
     })?;
+    let mut prefix = [0u8; 8];
+    let read = file.read(&mut prefix).map_err(|source| ProjectError::Io {
+        path: path.display().to_string(),
+        source,
+    })?;
+    file.seek(std::io::SeekFrom::Start(0))
+        .map_err(|source| ProjectError::Io {
+            path: path.display().to_string(),
+            source,
+        })?;
+    if container::is_container(&prefix[..read]) {
+        let device_key = key_store::load().map_err(ProjectError::Archive)?;
+        let reader =
+            container::EncryptedReader::new(file, &device_key).map_err(ProjectError::Archive)?;
+        return read_from(reader);
+    }
     read_from(file)
 }
 

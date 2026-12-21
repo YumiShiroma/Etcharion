@@ -1,25 +1,60 @@
 # Project format (`.etchio`)
 
-A project archive is a ZIP containing `project.json` plus the fabrication
-sources and the current board geometry. The manifest names the source and board
-members; the board is re-read from the stored members, with the sources kept
-verbatim beside it.
+A project file is an encrypted container. Version 7 wraps a v6 ZIP payload —
+`project.json`, the fabrication sources and the current board geometry — in
+XChaCha20-Poly1305 frames, so the file does not have a ZIP signature and no
+title, member name, path or source byte is readable in a text editor or
+archive tool. The payload's manifest names the source and board members; the
+board is re-read from the stored members, with the sources kept verbatim
+beside it. Plain v6 ZIP archives are still read for older projects.
 
 Declared limits and what happens above them: [limits.md](limits.md).
 
 ## Version
 
-**Read v6, write v6, with an optional geometry copy (ADR 0006).**
+**Read v6 and v7, write v7.**
 
-- v6 is the version this project writes and reads.
+- v7 is the outer encrypted container: a 104-byte header, 64 KiB AEAD frames
+  and an authenticated terminal frame with the plaintext length. The header
+  carries a random file key wrapped by the installation key, a random wrap
+  nonce and the chunk-nonce prefix; it carries no project content.
+- The payload inside a v7 container is the same v6 ZIP stream the previous
+  writer produced, so the manifest layout, side-cars and stored documents below
+  describe both formats. A plain v6 ZIP is read directly; there is no
+  migration pass that edits a v6 file on disk.
 - Compatibility is proven by a round trip — write, read back, compare the model —
-  not by our own tests agreeing with themselves.
+  not by our own tests agreeing with themselves. The v6 payload is checked
+  against the Python interop contract when read.
 - Edited layers are stored under `board/` and listed in `board.layers`. This is
   additive: a reader that predates the extra members ignores them and still
   reads the sources, and an archive without them is read exactly as before.
-Changing the format requires an ADR.
+- Details and threat model: [ADR 0018](../adr/0018-encrypted-project-container.md).
+
+## Encryption and the installation key
+
+The random 256-bit file key of each save is wrapped with a per-installation
+device key kept outside the project folder:
+
+- Windows: `%APPDATA%\etcharion\project.key`
+- Unix: `$XDG_CONFIG_HOME/etcharion/project.key`, or
+  `~/.config/etcharion/project.key` when `XDG_CONFIG_HOME` is unset
+
+The key file is 32 random bytes and is created with owner-only permissions
+(`0600` on Unix) on the first save. A `.etchio` file copied without that key
+cannot be decrypted; copying `project.key` to another installation lets it open
+the same projects, and losing it makes existing v7 projects unreadable. The
+file is authenticated end to end: a changed header, ciphertext byte, wrong key,
+truncation or trailing data is reported as a damaged or foreign project.
 
 ## What this build writes
+
+```text
+v7 header (magic, version, wrap nonce, wrapped file key, chunk prefix)
+XChaCha20-Poly1305 frames of the v6 ZIP payload (64 KiB each)
+terminal frame (plaintext length)
+```
+
+Inside that payload:
 
 ```text
 project.json
@@ -89,6 +124,16 @@ size: 958,957 objects written and read back.
 
 ## Contents
 
+Outer v7 container:
+
+| Part | Contents |
+| --- | --- |
+| Header | format magic/version, wrap method, random wrap nonce, wrapped 256-bit file key, random chunk-nonce prefix; no project names or paths |
+| Data frames | authenticated ciphertext of 64 KiB plaintext chunks |
+| Terminal frame | authenticated plaintext length; a missing or changed trailer is refused |
+
+Decrypted payload:
+
 | Member | Contents |
 | --- | --- |
 | `project.json` | format version, title, view, source and board layer entries, board semantics |
@@ -99,14 +144,20 @@ size: 958,957 objects written and read back.
 
 ## Versioning
 
-Only version 6 is read and written. A foreign manifest or any other version is
-rejected with a specific error; there are no in-place migrations in this build.
-A broken archive is an error with a member name and a reason, never a
-best-effort parse.
+The manifest of the inner payload is version 6; version 7 is the encrypted
+container around it. This build writes container version 1 with wrap method 1
+(installation key), reads plain v6 ZIP files and container v7 files, and rejects
+a foreign manifest, another container version or unknown wrap method with a
+specific error. There are no in-place migrations in this build. A broken archive
+is an error with a member name and a reason, never a best-effort parse.
 
 ## Testing
 
 - Round trip inside Rust: write, read, compare counts and geometry.
+- The written file starts with the v7 container magic and contains none of the
+  plaintext markers (`project.json`, the title, layer or source names, `PK`).
+- Wrong device key, changed header fields, changed ciphertext, truncation and a
+  trailing byte are refused by the container tests.
 - A foreign manifest and a future version are rejected with a specific error.
 - Drill members become drill layers.
 - Stored panel, stencil copy and side-cars survive a round trip.

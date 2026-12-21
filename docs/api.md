@@ -7,7 +7,7 @@ without going through `etcharion`.
 
 The API is pre-1.0: the workspace version is `0.0.1`, every crate has
 `publish = false`, and breaking changes are allowed until `0.1.0` is declared.
-The command-line syntax, JSON reports and the `.etchio` v6 archive are the
+The command-line syntax, JSON reports and the `.etchio` project container are the
 supported interchange; the Rust surface follows the same release cadence and
 keeps its public items documented.
 
@@ -56,7 +56,7 @@ dependency ceiling are enforced by `cargo xtask check-arch` and listed in
 | `etcharion-dfm` | Rule profiles, templates, findings, waivers and reports | `Profile`, `Template`, `run`, `run_with_nets`, `run_with_netlist`, `Report`, `Severity` |
 | `etcharion-diff` | Board revision comparison | `compare`, `compare_with`, `BoardDiff`, `debris` |
 | `etcharion-ops` | Board editing, undo history, library, panelization, stencil, film, pours, fiducials and reports | `History`, `Commit`, edit commands, `panelize`, `generate_paste`, `compensate`, `pour_layer`, `add_footprint_with`, `place_footprint_part` |
-| `etcharion-project` | `.etchio` v6 archives and automation recipes | `read`, `write_board`, `write_board_with_documents`, `read_recipe`, `run_recipe`, `Archive` |
+| `etcharion-project` | `.etchio` v7 encrypted containers, v6 reading and automation recipes | `read`, `write_board`, `write_board_with_documents`, `read_recipe`, `run_recipe`, `Archive` |
 | `etcharion-render` | Headless wgpu scene, picking, probing and snapshots | `Scene`, `BoardGpu`, `PickIndex`, `run_snapshot`, `run_probe`, `run_bench`, `select_index` |
 | `etcharion-ui` | Native eframe shell and its widgets | `run`, `ViewOptions`, `Theme`; the remaining UI modules are crate-internal |
 | `etcharion-i18n` | Fluent localisation for interface strings | `Localizer`, `Localizer::new`, `tr`, `tr_args`, `AVAILABLE` |
@@ -162,6 +162,7 @@ so one malformed board cannot end a batch.
 The public items documented under `cargo doc` are the surface tracked with the
 source. Before `0.1.0` names and signatures may change with the implementation;
 after `0.1.0` semantic-versioning rules apply to those public items. The `.etchio`
-v6 archive, the CLI commands and the JSON report schemas are the interchange
+project format (v7 encrypted container, v6 reading), the CLI commands and the JSON
+report schemas are the interchange
 contracts and have their own format and compatibility notes in
 [formats/](formats/) and [automation.md](automation.md).

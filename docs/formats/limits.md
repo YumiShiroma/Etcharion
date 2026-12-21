@@ -197,7 +197,9 @@ Implemented in `crates/project`.
 | Symlink entry | — | `ProjectError::Archive`, names the entry |
 | Manifest size | 1 MiB | `ProjectError::Manifest` |
 | Manifest nesting | 64 | `ProjectError::Manifest` |
-| Format version other than 6 | — | `ProjectError::Version`, names the version |
+| Format version other than 6 (inner manifest) | — | `ProjectError::Version`, names the version |
+| Container version other than 1 or wrap method other than 1 | — | `ProjectError::Archive` |
+| Changed header, ciphertext byte, truncation, trailing bytes or wrong key | — | `ProjectError::Archive` |
 | A manifest member that is absent | — | `ProjectError::MissingMember`, names it |
 | Layer name used as an output file name | one component: letters, digits, `.`, `-`, `_`; no leading dot | never refused: the name is sanitised, and two names that sanitise alike gain `-2`, `-3`… |
 | Panel grid (`panel_spec` columns × rows) | 100 000 cells | `PanelError::TooManyCells`, names the count and the cap |

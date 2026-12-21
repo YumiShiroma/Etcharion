@@ -1,5 +1,6 @@
 use super::*;
 use etcharion_model::{Layer, NM_PER_MM, Nm, ObjectKind, Point};
+use std::io::Write;
 
 const GERBER: &str = "%FSLAX46Y46*%
 %MOMM*%
@@ -97,6 +98,49 @@ fn a_written_archive_reads_back() {
     assert_eq!(project.board.layers.len(), 1);
     assert_eq!(project.board.object_count(), 1);
     assert_eq!(project.sources.len(), 1);
+}
+
+#[test]
+fn a_written_project_is_an_encrypted_container_not_a_zip() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("secret.etchio");
+    let sources = vec![SourceFile {
+        member: "gerbers/SECRET-BOARD.gbr".to_owned(),
+        name: "SECRET-BOARD.gbr".to_owned(),
+        kind: LayerKind::Copper,
+        side: LayerSide::Top,
+        bytes: GERBER.as_bytes().to_vec(),
+    }];
+    write_board(&path, "SECRET-PROJECT", &sources, &parse_sources(&sources)).unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(&bytes[..8], b"ETCHIO7\0");
+    for marker in [
+        b"SECRET-PROJECT".as_slice(),
+        b"SECRET-BOARD",
+        b"project.json",
+        b"gerbers/",
+        b"PK\x03\x04",
+    ] {
+        assert!(
+            !bytes.windows(marker.len()).any(|window| window == marker),
+            "the plaintext marker {marker:?} survived"
+        );
+    }
+    assert_eq!(read(&path).unwrap().title, "SECRET-PROJECT");
+}
+
+#[test]
+fn a_tampered_encrypted_project_is_refused() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tampered.etchio");
+    let sources = sample();
+    write_board(&path, "tampered", &sources, &parse_sources(&sources)).unwrap();
+    let mut bytes = std::fs::read(&path).unwrap();
+    let middle = bytes.len() / 2;
+    bytes[middle] ^= 0x80;
+    std::fs::write(&path, bytes).unwrap();
+    let error = read(&path).unwrap_err();
+    assert!(matches!(error, ProjectError::Archive(_)), "{error}");
 }
 
 #[test]

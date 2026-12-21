@@ -28,7 +28,7 @@ network access: the program only opens the files you point it at. The model uses
 integer nanometres, and every edit and geometry operation is deterministic.
 
 - One project, many formats. Bring in Gerber, Excellon, ODB++, IPC-2581 and DXF sources,
-  work on them together, and save the result as an .etchio project archive.
+  work on them together, and save the result as an encrypted `.etchio` project file.
 - A native desktop view. The board is drawn by a wgpu renderer on Vulkan (DX12 on
   Windows when Vulkan is absent, Metal on macOS), with layers, drills, overlays, picking and hit-testing
   on the same scene.
@@ -93,7 +93,7 @@ The interface is available in English and Russian.
 | ODB++ | Job directory, ZIP and .tgz, including nets, components and pins | ODB++ job directory |
 | IPC-2581 | Layers, pads, user primitives, inline features, nets, components and pins | IPC-2581 XML with round-trip shapes |
 | DXF | Lines, arcs, circles, polylines, solids and units | R12 DXF in millimetres or mils |
-| .etchio project | v6 archives with edits and optional board sources | v6 archives with source members and edits |
+| .etchio project | v6 ZIP archives and v7 encrypted containers | v7 encrypted containers with source members and edits |
 
 Limits and refusal rules for every reader are listed in
 [docs/formats/limits.md](docs/formats/limits.md).
