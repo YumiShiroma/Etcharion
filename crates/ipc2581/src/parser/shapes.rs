@@ -160,6 +160,10 @@ impl State {
             self.contour.push((points, Vec::new()));
             return;
         }
+        if self.in_profile {
+            self.profile_regions.push(points);
+            return;
+        }
         self.emit_region(&points, &[]);
     }
 

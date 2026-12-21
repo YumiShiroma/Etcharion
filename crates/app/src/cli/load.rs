@@ -165,8 +165,10 @@ fn load_dxf(path: &Path) -> Result<Loaded, String> {
     let meta = std::fs::metadata(path)
         .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
     etcharion_dxf::check_size(meta.len()).map_err(|error| format!("DXF: {error}"))?;
-    let text = std::fs::read_to_string(path)
-        .map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let bytes =
+        std::fs::read(path).map_err(|error| format!("cannot read {}: {error}", path.display()))?;
+    let text = String::from_utf8(bytes)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned());
     let (board, stats) =
         etcharion_dxf::read_dxf_with_stats(&text).map_err(|error| format!("DXF: {error}"))?;
     let summary = format!(
@@ -699,7 +701,41 @@ fn load_special(path: &Path) -> Option<Result<Loaded, String>> {
     if extension.as_deref() == Some("dxf") {
         return Some(load_dxf(path));
     }
+    if path.is_dir()
+        && let Some(file) = single_dxf(path)
+    {
+        return Some(load_dxf(&file));
+    }
     None
+}
+
+/// The one DXF in a directory that holds no Gerber or Excellon source.
+///
+/// A DXF export folder usually keeps its settings images beside the drawing;
+/// opening the folder should read the drawing, not complain that it is not a
+/// Gerber set.
+fn single_dxf(path: &Path) -> Option<std::path::PathBuf> {
+    let mut dxf = None;
+    for entry in std::fs::read_dir(path).ok()?.flatten() {
+        let file = entry.path();
+        if !file.is_file() {
+            continue;
+        }
+        if source::is_source(&file) {
+            return None;
+        }
+        let is_dxf = file
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("dxf"));
+        if is_dxf {
+            if dxf.is_some() {
+                return None;
+            }
+            dxf = Some(file);
+        }
+    }
+    dxf
 }
 
 pub(crate) fn source_files(path: &std::path::Path) -> Result<Vec<PathBuf>, String> {

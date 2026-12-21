@@ -832,4 +832,16 @@ fn any_common_encoding_decodes_to_the_same_text() {
         0xFF, 0xFE, 0x00, 0x00, 0x4F, 0x00, 0x00, 0x00, 0x16, 0x04, 0x00, 0x00,
     ];
     assert_eq!(decode_text(&utf32), "OЖ");
+
+    // A single Cyrillic letter is too little for per-file detection; the job
+    // hint decides between the CP1251 and CP1252 readings of `0xD1`.
+    let net = b"NET SO\xd1H1\n";
+    assert_eq!(
+        decode_with_hint(net, Some(encoding_rs::WINDOWS_1251)),
+        "NET SOСH1\n"
+    );
+    assert_eq!(
+        decode_with_hint(net, Some(encoding_rs::WINDOWS_1252)),
+        "NET SOÑH1\n"
+    );
 }

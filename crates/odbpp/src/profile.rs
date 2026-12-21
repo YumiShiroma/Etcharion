@@ -17,7 +17,7 @@ use etcharion_model::{Board, Layer, LayerKind, LayerSide};
 
 use crate::features;
 use crate::paths::under_root;
-use crate::{OdbError, OdbStats, Text, decode_text};
+use crate::{OdbError, OdbStats, Text, decode_with_hint};
 
 /// Name of the outline layer read from the step profile.
 const PROFILE_LAYER: &str = "Profile";
@@ -49,7 +49,7 @@ pub(crate) fn read_profile(
             });
         }
     };
-    let text = decode_text(&bytes);
+    let text = decode_with_hint(&bytes, layer_text.encoding);
     let mut layer = Layer::new(PROFILE_LAYER, LayerKind::Outline, LayerSide::None);
     let read = features::read_features(&text, &mut layer, layer_text.font, layer_text.user);
     stats.pads += read.stats.pads;

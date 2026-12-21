@@ -870,3 +870,93 @@ mod component_tests {
         assert!(!key_is("unitsx", "units"));
     }
 }
+
+#[test]
+fn a_self_closing_cad_header_sets_the_document_units() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+<CadHeader units="INCH"/>
+<CadData>
+  <Layer name="top" layerFunction="CONDUCTOR" side="TOP"/>
+  <Step name="board">
+    <LayerFeature layerRef="top">
+      <Line startX="0" startY="0" endX="1" endY="0"></Line>
+    </LayerFeature>
+  </Step>
+</CadData>
+  </Content>
+</IPC-2581>"#;
+    let parsed = parse(text).unwrap();
+    let end = parsed.board.layers[0].object_points(&parsed.board.layers[0].objects[0])[1];
+    assert_eq!(end, Point::new(Nm::new(25_400_000), Nm::ZERO));
+}
+
+#[test]
+fn a_step_profile_becomes_the_board_outline() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+<CadHeader units="MILLIMETER"/>
+<CadData>
+  <Step name="board">
+    <Profile>
+      <Polygon>
+        <PolyBegin x="0" y="0"/>
+        <PolyStepSegment x="0" y="10"/>
+        <PolyStepSegment x="20" y="10"/>
+        <PolyStepSegment x="20" y="0"/>
+      </Polygon>
+    </Profile>
+  </Step>
+</CadData>
+  </Content>
+</IPC-2581>"#;
+    let parsed = parse(text).unwrap();
+    let outline = parsed
+        .board
+        .layers
+        .iter()
+        .find(|layer| layer.kind() == LayerKind::Outline)
+        .expect("the step profile is an outline layer");
+    assert_eq!(outline.name, "Profile");
+    assert_eq!(outline.objects.len(), 1);
+    assert_eq!(outline.objects[0].kind, ObjectKind::Region);
+    let border = parsed.board.outline_bounds().expect("a border");
+    assert_eq!(border.width().get(), 20_000_000);
+    assert_eq!(border.height().get(), 10_000_000);
+}
+
+#[test]
+fn a_full_mode_dielectric_is_not_copper() {
+    let text = r#"<?xml version="1.0" encoding="UTF-8"?>
+<IPC-2581 revision="C" xmlns="http://webstds.ipc.org/2581">
+  <Content>
+<CadHeader units="MILLIMETER"/>
+<CadData>
+  <Layer name="Dielectric 1" layerFunction="CONDUCTOR" side="NONE"/>
+  <Layer name="Dielectric 2" layerFunction="DIELCORE" side="NONE"/>
+  <Step name="board">
+    <LayerFeature layerRef="Dielectric 1">
+      <Polygon>
+        <PolyBegin x="0" y="0"/>
+        <PolyStepSegment x="1" y="0"/>
+        <PolyStepSegment x="1" y="1"/>
+      </Polygon>
+    </LayerFeature>
+    <LayerFeature layerRef="Dielectric 2">
+      <Polygon>
+        <PolyBegin x="0" y="0"/>
+        <PolyStepSegment x="1" y="0"/>
+        <PolyStepSegment x="1" y="1"/>
+      </Polygon>
+    </LayerFeature>
+  </Step>
+</CadData>
+  </Content>
+</IPC-2581>"#;
+    let parsed = parse(text).unwrap();
+    for layer in &parsed.board.layers {
+        assert_eq!(layer.kind(), LayerKind::Other, "{}", layer.name);
+    }
+}

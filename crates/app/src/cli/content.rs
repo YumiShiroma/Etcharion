@@ -73,13 +73,6 @@ fn assign_inferred(layer: &mut Layer, ty: LayerType, side: LayerSide, notes: &mu
 /// flash layer that repeats copper pad centres with slightly larger apertures
 /// is a solder mask while the draw-only layers are silkscreen.
 fn infer_untyped_layers(board: &mut Board, notes: &mut Vec<String>) {
-    if !board
-        .layers
-        .iter()
-        .any(|layer| layer.kind() == LayerKind::Other)
-    {
-        return;
-    }
     let largest = board
         .layers
         .iter()
@@ -130,7 +123,11 @@ fn infer_copper_stack(board: &mut Board, notes: &mut Vec<String>) -> bool {
         .max()
         .unwrap_or(lowest);
     for (index, order) in orders {
-        if board.layers[index].kind() != LayerKind::Other {
+        let layer = &board.layers[index];
+        let untyped = layer.kind() == LayerKind::Other;
+        let named_copper_without_side =
+            layer.kind() == LayerKind::Copper && layer.side == LayerSide::None;
+        if !untyped && !named_copper_without_side {
             continue;
         }
         let (ty, side) = if order == lowest {

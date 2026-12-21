@@ -22,14 +22,19 @@ Implemented in `crates/odbpp`.
   UTF-16 or UTF-32 (BOM or alternating zero bytes), otherwise `chardetng`
   chooses a code page decoded by `encoding_rs` (Windows, DOS, ISO-8859, KOI8,
   GBK/GB18030, Shift_JIS, EUC, Big5), so component names, nets and `eda/data`
-  never depend on a CP1251 guess.
+  never depend on a CP1251 guess. A job file with too few non-ASCII bytes for
+  per-file detection (one Cyrillic net name in an otherwise ASCII `eda/data`)
+  uses the code page detected from the job's component text.
 - `steps/<step>/layers/<name>/features`: `P` pads, `L` lines, `A` arcs, `T`
   text and `S` surfaces (`OB`/`OS`/`OE` outer islands and `IB`/`IS`/`IE` holes);
   `F`, `@` and `&` lines are metadata. Every feature carries its clear polarity.
 - `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:
   `CMP` placement, `PRP` properties and `TOP` pins. Pin net indices resolve
-  through `steps/<step>/netlists/cadnet/netlist`; `$NONE$` and
-  `unconnected-…` become `None` rather than fake net names.
+  through the `#NET <index>` / `NET <name>` table in `steps/<step>/eda/data`
+  when it is present, because the component records index that table; a job
+  without `eda/data` falls back to `$<index>` lines in
+  `steps/<step>/netlists/cadnet/netlist`. `$NONE$` and `unconnected-…` become
+  `None` rather than fake net names.
 - Symbols: `r`/`c` (round), `s` (square), `rect` with optional `xr` corner
   radius, `oval`, `e`/`el`, `h`, `donut_r`, `oct`, `th`, `tri`, `p`, and
   job-defined `uds_<name>` symbols read from `symbols/<name>/features`.
@@ -60,9 +65,12 @@ the pad record's trailing numbers are orientation and rotation rather than a
 net. A job with no `eda/data` has no imported names, so DFM falls back to the
 geometric extractor.
 
-Component pins keep their own path through
-`steps/<step>/netlists/cadnet/netlist`; the two files agree on the names and
-each is read where it is authoritative.
+Component pins use the `#NET` index table of `eda/data` when the job has one
+and fall back to the `$` table of `steps/<step>/netlists/cadnet/netlist` when
+it does not. Some Altium exports renumber the two tables differently, so the
+indices in `comp_+_top`/`comp_+_bot` are only meaningful in the `eda/data`
+table; the old reader followed the `$` table and reported wrong nets for every
+pin on such a job.
 
 ### Units and symbols
 

@@ -579,6 +579,14 @@ mod tests {
             LayerType::from_file_function("Assembly,Bot"),
             Some((LayerType::AssemblyBottom, LayerSide::Bottom))
         );
+        assert_eq!(
+            LayerType::from_file_function("Plated,1,10,PTH,Drill"),
+            Some((LayerType::NcPrimary, LayerSide::None))
+        );
+        assert_eq!(
+            LayerType::from_file_function("NonPlated,1,10,NPTH,Drill"),
+            Some((LayerType::NcSecondary, LayerSide::None))
+        );
         assert_eq!(LayerType::from_file_function(""), None);
         assert_eq!(LayerType::from_file_function("Other,Comment"), None);
         assert_eq!(LayerType::from_file_function("Mechanical,Top"), None);

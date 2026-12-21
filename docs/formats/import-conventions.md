@@ -141,6 +141,6 @@ unordered by a stable key. A picture of the same board must not depend on hash o
 | Excellon | `METRIC`/`INCH` | one drill layer | — | tools | — | native | — | — | `DrillStats` |
 | ODB++ | `UNITS=` (absent = inch) | matrix | components | symbols + `uds_` | `T` + `fonts/` | native | native | surfaces + arcs | `FeatureStats` |
 | IPC-2581 | `units` | `<Layer>` | components | `<LayerPad>` | — (strokes) | `<Hole>` | `<LayerPad>` | `<Contour>` + cutouts | `IpcStats` |
-| DXF | `$INSUNITS` | `8` | — | `CIRCLE`, `SOLID` | — | — | — | — | `DxfStats` |
+| DXF | `$MEASUREMENT`, `$INSUNITS`, `$LIMMAX` | `8` | — | `CIRCLE`, `SOLID`, `HATCH`, blocks | — | — | — | `LINE` loops | `DxfStats` |
 
 A dash is a gap worth naming in the format's own page.

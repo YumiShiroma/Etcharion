@@ -87,9 +87,10 @@ and `xtask` in the same commit.
 Each adapter converts into the canonical model and never leaks source-library
 types upward. For a path the application loader recognises a `.etchio` project
 by extension, an ODB++ job from its `matrix/matrix` or archive, an IPC-2581
-root element and a DXF file by extension before falling back to Gerber/Excellon
-content and suffix rules. The Import type card only narrows what the dialog
-offers; the loader still detects the actual format from the file bytes.
+root element and a DXF file by extension, or a folder containing one DXF,
+before falling back to Gerber/Excellon content and suffix rules. The Import
+type card only narrows what the dialog offers; the loader still detects the
+actual format from the file bytes.
 
 ## Standards and conformance
 

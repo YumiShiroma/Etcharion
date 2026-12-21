@@ -60,6 +60,10 @@ struct State {
     feature_location: Option<Point>,
     /// Whether an `<EntryUser>` definition is open.
     in_user: bool,
+    /// Whether the legacy step-level `<Profile>` is open.
+    in_profile: bool,
+    /// Polygons collected from `<Step><Profile>`.
+    profile_regions: Vec<Vec<Point>>,
     /// Identifier of the `<EntryUser>` being read.
     user_id: Option<String>,
     /// Shape under construction inside `<EntryUser>`.
@@ -125,6 +129,8 @@ impl State {
             entry_rings: Vec::new(),
             feature_location: None,
             in_user: false,
+            in_profile: false,
+            profile_regions: Vec::new(),
             user_id: None,
             user_shape: None,
             user_hollow: false,
@@ -152,6 +158,11 @@ impl State {
     )]
     fn start(&mut self, start: &BytesStart<'_>) {
         let name = local(start);
+        if name == "Profile" {
+            self.in_profile = true;
+            self.profile_regions.clear();
+            return;
+        }
         if self.start_net_scope(name, start)
             || self.start_shape(name, start)
             || self.start_standard(name, start)
@@ -206,7 +217,10 @@ impl State {
             }
             "Layer" => {
                 let layer_name = attr(start, "name").unwrap_or_default();
-                let kind = layer_kind(&attr(start, "layerFunction").unwrap_or_default());
+                let kind = layer_kind(
+                    &layer_name,
+                    &attr(start, "layerFunction").unwrap_or_default(),
+                );
                 let side = layer_side(&attr(start, "side").unwrap_or_default());
                 layers.insert(layer_name, (kind, side));
             }
@@ -344,6 +358,7 @@ impl State {
     fn empty(&mut self, empty: &BytesStart<'_>) {
         let name = local(empty);
         match name {
+            "CadHeader" => self.scale = units_scale(empty, self.scale),
             "Layer" => self.empty_layer(empty),
             "Circle" | "RectCenter" | "RectRound" | "Oval" => {
                 self.shape_element(name, empty);
@@ -411,7 +426,7 @@ impl State {
                 crate::LayerKind::Other
             }
         } else {
-            layer_kind(&function)
+            layer_kind(&layer_name, &function)
         };
         let side = layer_side(&attr(empty, "side").unwrap_or_default());
         self.layers.insert(layer_name, (kind, side));
@@ -509,6 +524,7 @@ impl State {
     fn end(&mut self, end: &BytesEnd<'_>) {
         match local_bytes(end.name().into_inner()) {
             "EntryLineDesc" => self.end_line_desc(),
+            "Profile" => self.in_profile = false,
             "Pad" | "LayerPad" => {
                 self.in_pad = false;
                 self.end_pad();
@@ -672,6 +688,7 @@ impl State {
             pending_pins,
             mut named_nets,
             net_conflicts,
+            profile_regions,
             mut stats,
             ..
         } = self;
@@ -706,6 +723,33 @@ impl State {
                 .map(|component| component.pins.len())
                 .sum(),
         );
+        // An older export carries the board outline as a step `<Profile>`
+        // rather than as a `BOARD_OUTLINE` layer feature. Prefer the layer
+        // when both are present, and synthesize one otherwise.
+        if !profile_regions.is_empty()
+            && !board
+                .layers
+                .iter()
+                .any(|layer| layer.kind() == LayerKind::Outline)
+        {
+            let mut outline = Layer::new("Profile", LayerKind::Outline, LayerSide::None);
+            for points in profile_regions {
+                if points.len() >= 3 {
+                    outline.add_object_with_polarity(
+                        ObjectKind::Region,
+                        0,
+                        Nm::ZERO,
+                        &points,
+                        &[],
+                        false,
+                    );
+                }
+            }
+            if !outline.is_empty() {
+                stats.layers += 1;
+                board.push(outline);
+            }
+        }
         board
             .components
             .sort_by(|left, right| left.reference.cmp(&right.reference));

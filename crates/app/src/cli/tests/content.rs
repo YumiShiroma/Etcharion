@@ -460,3 +460,28 @@ fn an_untyped_drawing_without_a_stack_hint_is_not_guessed() {
     assert_eq!(board.layers[0].kind(), LayerKind::Other, "{notes:?}");
     assert_eq!(board.layers[0].ty, LayerType::Graphic);
 }
+
+#[test]
+fn named_copper_layers_take_a_missing_side_from_the_stack_order() {
+    let mut board = Board::new();
+    let mut top = Layer::new("Copper_Signal_Top", LayerKind::Copper, LayerSide::Top);
+    top.physical_order = Some(1);
+    let mut inner = Layer::new("Copper_Signal_1", LayerKind::Copper, LayerSide::None);
+    inner.physical_order = Some(2);
+    let mut bottom = Layer::new("Copper_Signal_Bot", LayerKind::Copper, LayerSide::Bottom);
+    bottom.physical_order = Some(3);
+    board.push(top);
+    board.push(inner);
+    board.push(bottom);
+    let notes = content::apply(&mut board);
+    assert_eq!(board.layers[0].ty, LayerType::Top);
+    assert_eq!(board.layers[1].ty, LayerType::Internal);
+    assert_eq!(board.layers[1].side, LayerSide::Inner);
+    assert_eq!(board.layers[2].ty, LayerType::Bottom);
+    assert!(
+        notes
+            .iter()
+            .any(|note| note.contains("Copper_Signal_1") && note.contains("Internal")),
+        "{notes:?}"
+    );
+}

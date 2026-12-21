@@ -26,7 +26,12 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
     let extension = lower.rsplit_once('.').map(|(_, extension)| extension);
     let named_side = if lower.contains("-f_") || lower.contains("_f_") || lower.contains("top") {
         LayerSide::Top
-    } else if lower.contains("-b_") || lower.contains("_b_") || lower.contains("bottom") {
+    } else if lower.contains("-b_")
+        || lower.contains("_b_")
+        || lower.contains("-bot")
+        || lower.contains("_bot")
+        || lower.contains("bottom")
+    {
         LayerSide::Bottom
     } else if lower.contains("in1_") || lower.contains("inner") {
         LayerSide::Inner
@@ -42,7 +47,7 @@ pub fn classify(name: &str) -> (LayerKind, LayerSide) {
         LayerKind::Outline
     } else if lower.contains("mask") {
         LayerKind::SolderMask
-    } else if lower.contains("silk") {
+    } else if lower.contains("silk") || lower.contains("legend") || lower.contains("overlay") {
         LayerKind::Silkscreen
     } else if lower.contains("paste") {
         LayerKind::Paste

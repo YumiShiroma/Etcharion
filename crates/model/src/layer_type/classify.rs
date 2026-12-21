@@ -76,6 +76,10 @@ impl LayerType {
             }
             "glue" => Self::Adhesive,
             "drill" => Self::NcPrimary,
+            "plated" if tokens.iter().any(|token| token == "drill") => Self::NcPrimary,
+            "nonplated" | "non-plated" if tokens.iter().any(|token| token == "drill") => {
+                Self::NcSecondary
+            }
             "rout" | "depthrout" => Self::NcPunchRout,
             "other" if tokens.iter().any(|token| token.contains("refdes")) => {
                 if bottom {

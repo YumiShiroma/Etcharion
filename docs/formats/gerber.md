@@ -15,7 +15,9 @@ pours and the report — are on [import-conventions.md](import-conventions.md). 
   `%TD*%` clears the set or `%TD.<name>*%` deletes one entry.
 - `TF.FileFunction` decides the layer kind and side when it is present; the file
   name is only the fallback, so a sender that names a file `.gbr` still lands on
-  the right layer.
+  the right layer. A named copper layer whose file name leaves the side open
+  takes it from `G04 Layer_Physical_Order=`: lowest is top, highest bottom,
+  the rest inner. The same marker types serial-named copper layers.
 - Regions with holes, draws, arcs (single-quadrant and multi-quadrant), flashes.
 - Zero suppression, units, absolute and incremental coordinates.
 

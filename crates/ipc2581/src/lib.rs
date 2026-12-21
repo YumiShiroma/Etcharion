@@ -170,7 +170,13 @@ fn length_attr(event: &BytesStart<'_>, name: &str, scale: i64) -> Nm {
     Nm::new((value * scale as f64).round() as i64)
 }
 
-fn layer_kind(function: &str) -> LayerKind {
+fn layer_kind(name: &str, function: &str) -> LayerKind {
+    // Some full-mode Altium exports mark dielectric stack layers as
+    // `CONDUCTOR`; the layer is still an insulator and its slots are not
+    // copper. Keep the bucket consistent with the `DIELCORE` spelling.
+    if name.to_ascii_lowercase().contains("dielectric") {
+        return LayerKind::Other;
+    }
     match function {
         "CONDUCTOR" | "SIGNAL" => LayerKind::Copper,
         "SILKSCREEN" | "LEGEND" => LayerKind::Silkscreen,

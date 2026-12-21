@@ -138,6 +138,18 @@ mod tests {
             (LayerKind::Silkscreen, LayerSide::Top)
         );
         assert_eq!(
+            classify("board_Legend_Top.gbr"),
+            (LayerKind::Silkscreen, LayerSide::Top)
+        );
+        assert_eq!(
+            classify("board_Legend_Bot.gbr"),
+            (LayerKind::Silkscreen, LayerSide::Bottom)
+        );
+        assert_eq!(
+            classify("board_Soldermask_Bot.gbr"),
+            (LayerKind::SolderMask, LayerSide::Bottom)
+        );
+        assert_eq!(
             classify("project-F_Mask.gbr"),
             (LayerKind::SolderMask, LayerSide::Top)
         );

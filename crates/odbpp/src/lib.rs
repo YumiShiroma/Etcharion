@@ -17,12 +17,15 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 mod archive;
+mod encoding;
 mod font;
 mod paths;
 mod symbols;
 
 use archive::find_matrix;
 pub use archive::{is_job, read};
+pub(crate) use encoding::{decode_text, decode_with_hint};
+use encoding::{job_encoding, read_text, read_text_with};
 use paths::{matrix_component, under_root};
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -159,8 +162,9 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         &step,
     )?;
 
+    let encoding = job_encoding(&step_root);
     let stroke_font = read_font(&job_root);
-    let eda = parse_eda_nets(&step_root.join("eda/data"));
+    let eda = parse_eda_nets(&step_root.join("eda/data"), encoding);
     let mut board = etcharion_model::Board::new();
     let mut stats = OdbStats::default();
     let user_symbols = read_user_symbols(&job_root);
@@ -171,13 +175,16 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
         Text {
             font: stroke_font.as_ref(),
             user: &user_symbols,
+            encoding,
         },
         &eda,
         &mut board,
         &mut stats,
     )?;
     stats.net_conflicts = eda.conflicts.len();
-    read_components(&job_root, &step_root, &mut board, &mut stats)?;
+    read_components(
+        &job_root, &step_root, &eda, encoding, &mut board, &mut stats,
+    )?;
 
     // The matrix says `SIGNAL` for a plane layer and the name says nothing, so
     // a copper layer with no side that follows a top is a mid-stack layer, not
@@ -194,6 +201,8 @@ struct Text<'a> {
     font: Option<&'a font::Font>,
     /// Symbols the job defines in `symbols/`, by the name the records use.
     user: &'a std::collections::BTreeMap<String, etcharion_model::ApertureShape>,
+    /// Legacy code page detected from the job's own text, when it has one.
+    encoding: Option<&'static encoding_rs::Encoding>,
 }
 
 /// The symbols the job defines itself, by the folder name the records use.
@@ -260,7 +269,7 @@ fn read_layers(
         )?;
         let text = std::fs::read(&features)
             .ok()
-            .map(|bytes| decode_text(&bytes));
+            .map(|bytes| decode_with_hint(&bytes, layer_text.encoding));
         // A missing file is an empty layer, not a hole in the stack: dropping
         // it would silently renumber every layer after it. A file that exists
         // but cannot be read is still an error.
@@ -318,6 +327,8 @@ struct EdaNets {
     layers: Vec<String>,
     /// Feature ordinal to net name, keyed by layer index and ordinal.
     names: BTreeMap<(usize, usize), String>,
+    /// `#NET <index>` to name, for component pin records.
+    index_names: BTreeMap<usize, String>,
     /// Features named by two different nets; neither name can be trusted.
     conflicts: BTreeSet<(usize, usize)>,
 }
@@ -338,22 +349,32 @@ impl EdaNets {
 /// layer's features file, counted from zero, which is why the feature reader
 /// keeps the mapping. A feature that appears under two nets is a conflict: it
 /// is left unattributed and counted once rather than guessed.
-fn parse_eda_nets(path: &Path) -> EdaNets {
+fn parse_eda_nets(path: &Path, encoding: Option<&'static encoding_rs::Encoding>) -> EdaNets {
     let mut result = EdaNets {
         layers: Vec::new(),
         names: BTreeMap::new(),
+        index_names: BTreeMap::new(),
         conflicts: BTreeSet::new(),
     };
-    let Some(text) = read_text(path) else {
+    let Some(text) = read_text_with(path, encoding) else {
         return result;
     };
     let mut current: Option<String> = None;
+    let mut pending_index: Option<usize> = None;
     for line in text.lines() {
         let line = line.trim();
         if let Some(rest) = line.strip_prefix("LYR ") {
             result.layers = rest.split_whitespace().map(str::to_owned).collect();
+        } else if let Some(rest) = line.strip_prefix("#NET ") {
+            pending_index = rest.trim().parse::<usize>().ok();
         } else if let Some(rest) = line.strip_prefix("NET ") {
-            current = net_name(rest);
+            let parsed = net_name(rest);
+            if let Some(index) = pending_index.take()
+                && let Some(name) = &parsed
+            {
+                result.index_names.insert(index, name.clone());
+            }
+            current = parsed;
         } else if let Some(rest) = line.strip_prefix("FID ") {
             let mut fields = rest.split_whitespace();
             let (Some("C"), Some(layer), Some(ordinal)) = (
@@ -394,6 +415,8 @@ fn net_name(text: &str) -> Option<String> {
 fn read_components(
     job_root: &Path,
     step_root: &Path,
+    eda: &EdaNets,
+    encoding: Option<&'static encoding_rs::Encoding>,
     board: &mut etcharion_model::Board,
     stats: &mut OdbStats,
 ) -> Result<(), OdbError> {
@@ -402,7 +425,15 @@ fn read_components(
         step_root.join("netlists/cadnet/netlist"),
         "netlists/cadnet/netlist",
     )?;
-    let netlist = parse_netlist(&netlist_path);
+    let fallback = parse_netlist(&netlist_path, encoding);
+    // The EDA net table is the one the component records index into; the
+    // `netlists/cadnet/netlist` names are a separate table in jobs that carry
+    // both. Prefer the EDA table and keep the legacy file as the fallback.
+    let netlist = if eda.index_names.is_empty() {
+        &fallback
+    } else {
+        &eda.index_names
+    };
     for (directory, fallback) in [
         ("comp_+_top", LayerSide::Top),
         ("comp_+_bot", LayerSide::Bottom),
@@ -412,8 +443,8 @@ fn read_components(
             step_root.join("layers").join(directory).join("components"),
             directory,
         )?;
-        if let Some(text) = read_text(&path) {
-            let mut components = parse_components(&text, fallback, &netlist);
+        if let Some(text) = read_text_with(&path, encoding) {
+            let mut components = parse_components(&text, fallback, netlist);
             stats.components += components.len();
             stats.component_pins += components
                 .iter()
@@ -447,8 +478,11 @@ fn classify_mid_stack(board: &mut etcharion_model::Board) {
 }
 
 /// Reads `$<id> <name>` net definitions.
-fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
-    let Some(text) = read_text(path) else {
+fn parse_netlist(
+    path: &Path,
+    encoding: Option<&'static encoding_rs::Encoding>,
+) -> BTreeMap<usize, String> {
+    let Some(text) = read_text_with(path, encoding) else {
         return BTreeMap::new();
     };
     let mut nets = BTreeMap::new();
@@ -463,88 +497,6 @@ fn parse_netlist(path: &Path) -> BTreeMap<usize, String> {
         }
     }
     nets
-}
-
-/// Reads a job text file in whatever encoding the exporter wrote.
-fn read_text(path: &Path) -> Option<String> {
-    std::fs::read(path).ok().map(|bytes| decode_text(&bytes))
-}
-
-/// Decodes file bytes using BOM, valid UTF-8, UTF-16 or encoding detection.
-///
-/// ODB++ is nominally UTF-8, but exporters write the local Windows, DOS,
-/// ISO-8859, Macintosh or Asian code page. Invalid UTF-8 used to fail the whole
-/// read silently and drop every component or net in the file. `chardetng` plus
-/// `encoding_rs` cover the legacy encodings (Windows-1251/1252/1253 and the
-/// rest, KOI8, IBM866, GBK/GB18030, Big5, EUC-JP, Shift_JIS, EUC-KR and
-/// ISO-8859-*), and explicit BOM/heuristic paths cover UTF-8, UTF-16 and
-/// UTF-32.
-fn decode_text(bytes: &[u8]) -> String {
-    if let Some(text) = decode_utf32(bytes) {
-        return text;
-    }
-    if let Some((encoding, bom_len)) = encoding_rs::Encoding::for_bom(bytes) {
-        let (text, _, _) = encoding.decode(&bytes[bom_len..]);
-        return text.into_owned();
-    }
-    if let Some(encoding) = utf16_guess(bytes) {
-        let (text, _, _) = encoding.decode(bytes);
-        return text.into_owned();
-    }
-    if let Ok(text) = std::str::from_utf8(bytes) {
-        return text.to_owned();
-    }
-    let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Allow);
-    detector.feed(bytes, true);
-    let encoding = detector.guess(None, chardetng::Utf8Detection::Deny);
-    let (text, _, _) = encoding.decode(bytes);
-    text.into_owned()
-}
-
-/// Decodes UTF-32 with a byte-order mark, a code page the WHATWG set omits.
-fn decode_utf32(bytes: &[u8]) -> Option<String> {
-    let (little, body) = if let Some(rest) = bytes.strip_prefix(&[0xFF, 0xFE, 0x00, 0x00]) {
-        (true, rest)
-    } else {
-        let rest = bytes.strip_prefix(&[0x00, 0x00, 0xFE, 0xFF])?;
-        (false, rest)
-    };
-    let text = body
-        .as_chunks::<4>()
-        .0
-        .iter()
-        .map(|chunk| {
-            let code = if little {
-                u32::from_le_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
-            } else {
-                u32::from_be_bytes([chunk[0], chunk[1], chunk[2], chunk[3]])
-            };
-            char::from_u32(code).unwrap_or('\u{FFFD}')
-        })
-        .collect();
-    Some(text)
-}
-
-/// Recognises BOM-less UTF-16 from the alternating zero bytes of its ASCII.
-fn utf16_guess(bytes: &[u8]) -> Option<&'static encoding_rs::Encoding> {
-    if bytes.len() < 4 || !bytes.len().is_multiple_of(2) {
-        return None;
-    }
-    let pairs = bytes.len() / 2;
-    let even_zero = bytes.iter().step_by(2).filter(|&&byte| byte == 0).count();
-    let odd_zero = bytes
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .filter(|&&byte| byte == 0)
-        .count();
-    if odd_zero * 4 >= pairs * 3 && even_zero * 8 <= pairs {
-        Some(encoding_rs::UTF_16LE)
-    } else if even_zero * 4 >= pairs * 3 && odd_zero * 8 <= pairs {
-        Some(encoding_rs::UTF_16BE)
-    } else {
-        None
-    }
 }
 
 /// One `components`/`TOP` point in the units the file declared.
@@ -950,6 +902,21 @@ TOP 1 11.0 -20.0 90.0 N 2 0 2\n";
         assert_eq!(component.pins.len(), 2);
         assert_eq!(component.pins[0].net.as_deref(), Some("GND"));
         assert_eq!(component.pins[1].net, None);
+    }
+
+    #[test]
+    fn an_eda_net_table_names_component_pins() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("data");
+        std::fs::write(
+            &path,
+            "UNITS=MM\n#NET 0\nNET $NONE$\n#NET 1\nNET GND\n#NET 2\nNET VCC\n",
+        )
+        .unwrap();
+        let eda = parse_eda_nets(&path, None);
+        assert_eq!(eda.index_names.get(&1).map(String::as_str), Some("GND"));
+        assert_eq!(eda.index_names.get(&2).map(String::as_str), Some("VCC"));
+        assert!(!eda.index_names.contains_key(&0));
     }
 
     #[test]
