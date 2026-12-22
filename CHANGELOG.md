@@ -196,6 +196,11 @@ are in `docs/metrics-log.md`.
 - regenerate CHANGELOG
 - regenerate CHANGELOG
 - clean up project readme and rustdoc links
+- regenerate CHANGELOG
+- **readme:** adopt product-first readme with board capture
+- correct stale claims across linked documentation
+- make Markdown lint clean across the repository
+- refresh stale pages, counts and source dates
 
 ### Features
 
@@ -733,6 +738,13 @@ are in `docs/metrics-log.md`.
 - **help:** play recorded interface clips in Help
 - **help:** play real interface recordings for all 26 clips
 - **help:** cover every walkthrough topic with a clip
+- **cli:** run batch boards in parallel and fuzz dxf in campaigns
+- **library:** complete footprint, symbol and recipe editors and document the Rust API
+- **packaging:** add macOS Metal build and Linux distribution packages
+- **packaging:** open .etchio projects from the file manager
+- **project:** encrypt .etchio v7 containers
+- **project:** share password-protected copies
+- **ui:** select layer colour themes in preferences
 
 ### Fixes
 
@@ -1363,6 +1375,14 @@ are in `docs/metrics-log.md`.
 - **cli:** classify routed Excellon before loose Gerber commands
 - **json:** bound book reads and name mistyped keys
 - **ipc2581:** read user primitives, inline features and pin refs
+- **logo:** remove stray cutout from the wordmark E corner
+- **help:** drop inline label marker background and cover ODB++ archives
+- **odbpp:** default missing UNITS to imperial and scale inch symbols
+- **ui:** keep one focus border while editing a field
+- **import:** align Gerber, ODB++, IPC-2581 and DXF readers
+- **model:** keep layer-name scan on UTF-8 boundaries
+- **ui:** draw every part frame at fit zoom
+- **ui:** hide lower-layer D-codes under higher copper
 
 ### Maintenance
 
@@ -1393,6 +1413,7 @@ are in `docs/metrics-log.md`.
 - **build:** cap compile and test jobs at three threads
 - **windows:** stop packaging the portable zip
 - **deps:** deny yanked lock entries and refresh them
+- use Etcharion in the Linux package metadata
 
 ### Performance
 
