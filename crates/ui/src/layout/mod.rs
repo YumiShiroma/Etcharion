@@ -318,7 +318,11 @@ pub struct Layout {
     /// Per-shortcut key overrides, keyed by the binding's stable name.
     #[serde(default)]
     pub shortcut_overrides: std::collections::BTreeMap<String, String>,
-    /// Layer colours that replace the built-in set, keyed by `ColourSlot::name`.
+    /// The selected layer colour theme, by [`etcharion_model::LayerTheme::id`].
+    #[serde(default = "default_layer_theme")]
+    pub layer_theme: String,
+    /// Layer colours that replace the selected theme's set, keyed by
+    /// `ColourSlot::name`.
     #[serde(default)]
     pub layer_defaults: std::collections::BTreeMap<String, etcharion_model::LayerColors>,
     /// Whether Stencil prefers the panel; honoured once a panel exists.
@@ -412,6 +416,23 @@ pub(crate) fn remember(recent: &mut Vec<String>, path: &str, limit: usize) {
 }
 
 impl Layout {
+    /// The selected layer colour theme; an unknown stored id falls back to the
+    /// original built-in set.
+    pub(crate) fn layer_theme(&self) -> etcharion_model::LayerTheme {
+        etcharion_model::LayerTheme::from_id(&self.layer_theme).unwrap_or_default()
+    }
+
+    /// The effective colours of a slot: a custom override or the selected theme.
+    pub(crate) fn slot_colours(
+        &self,
+        slot: etcharion_model::ColourSlot,
+    ) -> etcharion_model::LayerColors {
+        self.layer_defaults
+            .get(slot.name())
+            .copied()
+            .unwrap_or_else(|| self.layer_theme().colours(slot))
+    }
+
     /// Reads the layout at `path`, or the defaults when it is absent or
     /// refused.
     pub(crate) fn load_from(path: Option<&std::path::Path>, privacy: &Privacy) -> Self {
@@ -816,6 +837,11 @@ fn default_render_scale() -> f32 {
 /// Serde default for canvas multisampling: four samples where the GPU allows.
 fn default_msaa_samples() -> u32 {
     4
+}
+
+/// Serde default for the layer colour theme: the original built-in set.
+fn default_layer_theme() -> String {
+    etcharion_model::LayerTheme::Default.id().to_owned()
 }
 
 /// The colours a part overlay starts with: the neutral mechanical set.

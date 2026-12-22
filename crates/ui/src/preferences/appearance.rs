@@ -10,6 +10,26 @@ use super::{row, subheading};
 use crate::panels::layers::{colour32, rgba};
 use crate::*;
 
+/// The locale key naming a layer colour theme.
+fn layer_theme_key(theme: etcharion_model::LayerTheme) -> &'static str {
+    match theme {
+        etcharion_model::LayerTheme::Default => "layer-theme-default",
+        etcharion_model::LayerTheme::Nord => "layer-theme-nord",
+        etcharion_model::LayerTheme::Solarized => "layer-theme-solarized",
+        etcharion_model::LayerTheme::Gruvbox => "layer-theme-gruvbox",
+        etcharion_model::LayerTheme::Catppuccin => "layer-theme-catppuccin",
+        etcharion_model::LayerTheme::OneDark => "layer-theme-onedark",
+        etcharion_model::LayerTheme::Dracula => "layer-theme-dracula",
+        etcharion_model::LayerTheme::Classic => "layer-theme-classic",
+        etcharion_model::LayerTheme::Terracotta => "layer-theme-terracotta",
+        etcharion_model::LayerTheme::Forest => "layer-theme-forest",
+        etcharion_model::LayerTheme::Neon => "layer-theme-neon",
+        etcharion_model::LayerTheme::KanagawaWave => "layer-theme-kanagawa-wave",
+        etcharion_model::LayerTheme::KanagawaDragon => "layer-theme-kanagawa-dragon",
+        etcharion_model::LayerTheme::KanagawaLotus => "layer-theme-kanagawa-lotus",
+    }
+}
+
 /// The locale key naming a colour set.
 fn colour_slot_key(slot: etcharion_model::ColourSlot) -> &'static str {
     match slot {
@@ -104,6 +124,30 @@ impl Shell {
     fn appearance_layer_colours(&mut self, ui: &mut egui::Ui) {
         let (title, _) = self.pref_label("prefs-layer-colours");
         subheading(ui, &title, self.theme.text_tertiary());
+        let current = self.layout.layer_theme();
+        let mut chosen = current;
+        let (theme_label, marker) = self.pref_label("prefs-layer-theme");
+        row(ui, &theme_label, marker, |ui| {
+            egui::ComboBox::from_id_salt("prefs-layer-theme")
+                .selected_text(self.localizer.tr(layer_theme_key(current)))
+                .show_ui(ui, |ui| {
+                    for theme in etcharion_model::LayerTheme::ALL {
+                        if ui
+                            .selectable_label(
+                                theme == current,
+                                self.localizer.tr(layer_theme_key(theme)),
+                            )
+                            .clicked()
+                        {
+                            chosen = theme;
+                        }
+                    }
+                });
+        });
+        if chosen != current {
+            self.set_layer_theme(chosen);
+        }
+        self.prefs_hint(ui, "prefs-layer-theme-hint");
         row(ui, "", None, |ui| {
             if ui
                 .button(self.localizer.tr("prefs-layer-colours-reset"))
@@ -136,14 +180,13 @@ impl Shell {
     fn layer_colour_rows(&mut self, ui: &mut egui::Ui) {
         let localizer = &self.localizer;
         let theme = self.theme;
+        let layer_theme = self.layout.layer_theme();
         let query = self.preferences.query.trim().to_lowercase();
         let stored_map = &mut self.layout.layer_defaults;
         let mut edited = None;
         for slot in etcharion_model::ColourSlot::ALL {
-            let before = stored_map
-                .get(slot.name())
-                .copied()
-                .unwrap_or_else(|| slot.colours());
+            let base = layer_theme.colours(slot);
+            let before = stored_map.get(slot.name()).copied().unwrap_or(base);
             let mut flash = colour32(before.flash);
             let mut draw = colour32(before.draw);
             let mut reset = false;
@@ -171,7 +214,7 @@ impl Shell {
             });
             if reset {
                 stored_map.remove(slot.name());
-                edited = Some((slot, before, slot.colours()));
+                edited = Some((slot, before, base));
             } else if touched {
                 let after = etcharion_model::LayerColors {
                     flash: rgba(flash),
@@ -212,11 +255,39 @@ impl Shell {
         self.apply_layer_colours(&edits, coalesce);
     }
 
-    /// Forgets every stored set and paints the board back with the built-ins.
-    ///
-    /// As with a single row, a layer coloured by hand keeps its colour: only
-    /// the layers still showing the abandoned set follow it back.
+    /// Switches the layer colour theme and recolours layers that still use
+    /// the previous default or override; hand-coloured layers are kept.
+    fn set_layer_theme(&mut self, theme: etcharion_model::LayerTheme) {
+        let previous = self.layout.layer_theme();
+        if previous == theme {
+            return;
+        }
+        let old_overrides = std::mem::take(&mut self.layout.layer_defaults);
+        self.layout.layer_theme = theme.id().to_owned();
+        let mut edits = Vec::new();
+        for (index, layer) in self.board.layers.iter().enumerate() {
+            let slot = etcharion_model::ColourSlot::of(layer.ty);
+            let old_default = slot.colours();
+            let old = old_overrides
+                .get(slot.name())
+                .copied()
+                .unwrap_or_else(|| previous.colours(slot));
+            let still_default =
+                previous != etcharion_model::LayerTheme::Default && layer.colors == old_default;
+            if layer.colors == old || still_default {
+                let colours = theme.colours(slot);
+                if layer.colors != colours {
+                    edits.push((index, colours));
+                }
+            }
+        }
+        self.apply_layer_colours(&edits, false);
+    }
+
+    /// Forgets every stored override and paints those layers back with the
+    /// selected theme's colours.
     fn reset_layer_defaults(&mut self) {
+        let theme = self.layout.layer_theme();
         let stored = std::mem::take(&mut self.layout.layer_defaults);
         let mut edits = Vec::new();
         for (index, layer) in self.board.layers.iter().enumerate() {
@@ -225,20 +296,19 @@ impl Shell {
                 continue;
             };
             if layer.colors == *custom {
-                edits.push((index, slot.colours()));
+                edits.push((index, theme.colours(slot)));
             }
         }
         self.apply_layer_colours(&edits, false);
     }
 
-    /// Forces every stored set onto the layers of that set.
+    /// Forces the selected theme and its overrides onto every layer of a set.
     fn apply_layer_defaults(&mut self) {
         let mut edits = Vec::new();
         for (index, layer) in self.board.layers.iter().enumerate() {
             let slot = etcharion_model::ColourSlot::of(layer.ty);
-            if let Some(colours) = self.layout.layer_defaults.get(slot.name()).copied()
-                && layer.colors != colours
-            {
+            let colours = self.layout.slot_colours(slot);
+            if layer.colors != colours {
                 edits.push((index, colours));
             }
         }

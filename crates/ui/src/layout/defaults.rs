@@ -81,6 +81,7 @@ impl Default for Layout {
             render_scale: default_render_scale(),
             msaa_samples: default_msaa_samples(),
             shortcut_overrides: std::collections::BTreeMap::new(),
+            layer_theme: etcharion_model::LayerTheme::Default.id().to_owned(),
             layer_defaults: std::collections::BTreeMap::new(),
             stencil_target: crate::documents::StencilTarget::default(),
             stencil_expansion_mm: 0.0,

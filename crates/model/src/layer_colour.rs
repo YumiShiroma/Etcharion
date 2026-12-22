@@ -90,6 +90,22 @@ impl ColourSlot {
         }
     }
 
+    /// The slot's position in [`Self::ALL`], used by the theme tables.
+    pub(crate) const fn index(self) -> usize {
+        match self {
+            Self::TopCopper => 0,
+            Self::BottomCopper => 1,
+            Self::InnerCopper => 2,
+            Self::SolderMask => 3,
+            Self::Silkscreen => 4,
+            Self::Paste => 5,
+            Self::Drill => 6,
+            Self::Outline => 7,
+            Self::Mechanical => 8,
+            Self::Other => 9,
+        }
+    }
+
     /// The stable name used as a key in a stored preference.
     #[must_use]
     pub const fn name(self) -> &'static str {

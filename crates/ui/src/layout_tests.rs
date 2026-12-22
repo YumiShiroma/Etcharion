@@ -381,8 +381,7 @@ fn the_snap_mode_survives_a_restart() {
         assert!((back.snap_step_mm - 0.25).abs() < f32::EPSILON);
     }
 
-    // A layout written before snapping was stored keeps both switches on
-    // and the one-millimetre step.
+    // A layout before snapping keeps both switches on and the 1 mm step.
     let mut json = serde_json::to_value(Layout::default()).unwrap();
     let object = json.as_object_mut().unwrap();
     for key in ["snap_grid", "snap_object", "snap_step_mm"] {
@@ -465,14 +464,16 @@ fn layer_defaults_survive_a_round_trip() {
     layout
         .layer_defaults
         .insert("top_copper".to_owned(), colours);
+    layout.layer_theme = "nord".to_owned();
     let json = serde_json::to_string(&layout).unwrap();
     let back: Layout = serde_json::from_str(&json).unwrap();
     assert_eq!(
         back.layer_defaults.get("top_copper").copied(),
         Some(colours)
     );
+    assert_eq!(back.layer_theme, "nord");
+    assert_eq!(back.layer_theme(), etcharion_model::LayerTheme::Nord);
 }
-
 #[test]
 fn a_layout_without_a_ui_scale_uses_the_native_size() {
     let layout = Layout::default();
@@ -608,6 +609,7 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "render_scale",
     "msaa_samples",
     "shortcut_overrides",
+    "layer_theme",
     "layer_defaults",
     "stencil_target",
     "stencil_expansion_mm",
@@ -662,8 +664,7 @@ fn a_trimmed_layout_file_still_opens() {
         trimmed.remove(*key);
         let back = serde_json::from_value::<Layout>(serde_json::Value::Object(trimmed))
             .unwrap_or_else(|error| panic!("removing `{key}` broke the read: {error}"));
-        // Chrome a trimmed file does not name keeps the designed dimensions
-        // and the HUD stays off, not the zero and `true` a bare default gave.
+        // Missing chrome keeps the designed dimensions; the HUD stays off.
         match *key {
             "topbar_h" => assert_eq!(back.topbar_h, 44.0, "the top bar lost its height"),
             "toolbar_h" => assert_eq!(back.toolbar_h, 50.0, "the toolbar lost its height"),
@@ -869,8 +870,7 @@ fn near(actual: f32, expected: f32) {
 fn a_strip_starts_at_its_floor_and_grows_to_the_measurement() {
     use crate::tool_strip::StripTool;
     let tool = StripTool::Trace;
-    // The first frame of a tool has no measurement: the estimate floor wins
-    // even when a stale measurement is passed alongside it.
+    // The first frame has no measurement: the estimate floor wins.
     near(
         next_strip_width(None, tool, 900.0, 613.0, 1600.0, 12.0),
         613.0,
