@@ -20,7 +20,7 @@ only the device-key slot.
 
 Add an optional installation-wide recovery password:
 
-- The user sets it from `File → Recovery password…` or
+- The user sets it from `Preferences → Files → Recovery password` or
   `etcharion project recovery set --password-file <file>`.
 - The password itself is not stored. On set, the installation derives a
   256-bit Argon2id key with a random 16-byte salt and the default parameters
@@ -63,6 +63,6 @@ Existing files remain readable and the v6 legacy format is unchanged.
 - `crates/project/src/archive.rs`, `lib.rs` — automatic slot on ordinary saves,
   public recovery-password functions.
 - `crates/app/src/cli/project.rs` — `project recovery status|set|clear`.
-- `crates/ui/src/windows/recovery.rs`, `chrome/menus.rs` — the recovery-password
-  card and File menu action.
+- `crates/ui/src/preferences/files.rs` — the Recovery password card in
+  `Preferences → Files` with aligned fields and Set/Change/Remove actions.
 - `docs/formats/project.md`, `docs/help-guide.md` — behaviour and instructions.

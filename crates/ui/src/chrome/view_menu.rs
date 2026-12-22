@@ -538,7 +538,7 @@ impl Shell {
                 Command::ResetLayout => {
                     // The menu opens the same guarded question the Preferences
                     // footer draws; a single click never discards a setting.
-                    self.preferences.open = true;
+                    self.open_preferences();
                     self.preferences.query.clear();
                     self.preferences.cards_closed = false;
                     self.preferences.reset_all.ask();

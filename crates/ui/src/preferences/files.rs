@@ -46,6 +46,8 @@ impl Shell {
             self.files_folders_card(ui, 300.0);
             ui.add_space(gap);
             self.files_export_card(ui, 210.0);
+            ui.add_space(gap);
+            self.files_recovery_card(ui, 230.0);
             return;
         }
         ui.columns(2, |columns| {
@@ -56,6 +58,8 @@ impl Shell {
             columns[1].add_space(gap);
             self.files_export_card(&mut columns[1], 210.0);
         });
+        ui.add_space(gap);
+        self.files_recovery_card(ui, 230.0);
     }
 
     fn files_recent_card(&mut self, ui: &mut egui::Ui, height: f32) {
@@ -284,5 +288,131 @@ impl Shell {
             );
         });
         self.layout.export_options = options;
+    }
+
+    fn files_recovery_card(&mut self, ui: &mut egui::Ui, height: f32) {
+        let title = self.localizer.tr("recovery-title");
+        let subtitle = self.localizer.tr("recovery-subtitle");
+        let status = self.localizer.tr(if self.files.recovery_set {
+            "recovery-status-set"
+        } else {
+            "recovery-status-unset"
+        });
+        let label = self.localizer.tr("share-password");
+        let confirm = self.localizer.tr("share-confirm");
+        let hint = self.localizer.tr("share-password-hint");
+        let action = self.localizer.tr(if self.files.recovery_set {
+            "recovery-change"
+        } else {
+            "recovery-set"
+        });
+        let remove_text = self.localizer.tr("recovery-remove");
+        let quiet = self.theme.text_tertiary();
+        let mut apply = false;
+        let mut remove = false;
+        files_card(ui, &title, self.theme, height, |ui| {
+            ui.label(egui::RichText::new(&subtitle).size(10.5).color(quiet));
+            ui.label(egui::RichText::new(status).size(10.5).color(quiet));
+            ui.add_space(6.0);
+            let field_width = (ui.available_width() - 110.0).clamp(180.0, 420.0);
+            egui::Grid::new("prefs-recovery-fields")
+                .num_columns(2)
+                .spacing([10.0, 6.0])
+                .show(ui, |ui| {
+                    ui.label(egui::RichText::new(&label).size(10.5).color(quiet));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.files.recovery_password)
+                            .password(true)
+                            .desired_width(field_width)
+                            .hint_text(&hint),
+                    );
+                    ui.end_row();
+                    ui.label(egui::RichText::new(&confirm).size(10.5).color(quiet));
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.files.recovery_confirm)
+                            .password(true)
+                            .desired_width(field_width),
+                    );
+                    ui.end_row();
+                });
+            let danger = self.theme.danger();
+            if !self.files.recovery_password.is_empty()
+                && self.files.recovery_password.chars().count() < 8
+            {
+                let short = self.localizer.tr("share-too-short");
+                ui.label(egui::RichText::new(short).size(10.5).color(danger));
+            } else if !self.files.recovery_confirm.is_empty()
+                && self.files.recovery_password != self.files.recovery_confirm
+            {
+                let mismatch = self.localizer.tr("share-mismatch");
+                ui.label(egui::RichText::new(mismatch).size(10.5).color(danger));
+            }
+            ui.add_space(6.0);
+            let can_apply = self.files.recovery_password.chars().count() >= 8
+                && self.files.recovery_password == self.files.recovery_confirm;
+            ui.horizontal(|ui| {
+                if crate::widgets::bordered_enabled(
+                    ui,
+                    can_apply,
+                    egui::Button::new(
+                        egui::RichText::new(action)
+                            .strong()
+                            .color(self.theme.accent_strong()),
+                    )
+                    .fill(self.theme.accent_soft()),
+                    egui::Stroke::new(1.0, self.theme.accent_line()),
+                    4,
+                )
+                .clicked()
+                {
+                    apply = true;
+                }
+                if self.files.recovery_set && ui.button(remove_text).clicked() {
+                    remove = true;
+                }
+            });
+        });
+        if apply {
+            self.finish_recovery_set();
+        } else if remove {
+            self.finish_recovery_clear();
+        }
+    }
+
+    /// Stores a newly typed recovery password and re-saves the open project.
+    fn finish_recovery_set(&mut self) {
+        let password = std::mem::take(&mut self.files.recovery_password);
+        self.files.recovery_confirm.clear();
+        match etcharion_project::set_recovery_password(&password) {
+            Ok(()) => {
+                self.files.recovery_set = true;
+                self.saved = Some(self.localizer.tr("recovery-saved"));
+                if let Some(path) = self.project_path().map(std::path::Path::to_path_buf) {
+                    self.save_to(path);
+                }
+            }
+            Err(error) => {
+                self.saved = Some(format!("{}: {error}", self.localizer.tr("recovery-failed")));
+                self.files.recovery_password = password;
+            }
+        }
+    }
+
+    /// Removes the recovery password and re-saves the open project.
+    fn finish_recovery_clear(&mut self) {
+        match etcharion_project::clear_recovery_password() {
+            Ok(()) => {
+                self.files.recovery_set = false;
+                self.files.recovery_password.clear();
+                self.files.recovery_confirm.clear();
+                self.saved = Some(self.localizer.tr("recovery-removed"));
+                if let Some(path) = self.project_path().map(std::path::Path::to_path_buf) {
+                    self.save_to(path);
+                }
+            }
+            Err(error) => {
+                self.saved = Some(format!("{}: {error}", self.localizer.tr("recovery-failed")));
+            }
+        }
     }
 }

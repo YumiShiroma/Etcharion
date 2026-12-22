@@ -23,7 +23,6 @@ mod profile;
 mod quick;
 mod recipe_editor;
 mod recognition;
-mod recovery;
 mod report;
 mod reports;
 mod reports_sort;

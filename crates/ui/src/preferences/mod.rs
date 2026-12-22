@@ -210,6 +210,21 @@ impl PrefTopic {
         "prefs-autosave-latest",
         "prefs-autosave-none",
         "prefs-autosave-restore",
+        "recovery-title",
+        "recovery-subtitle",
+        "recovery-status-set",
+        "recovery-status-unset",
+        "recovery-set",
+        "recovery-change",
+        "recovery-remove",
+        "recovery-saved",
+        "recovery-removed",
+        "recovery-failed",
+        "share-password",
+        "share-confirm",
+        "share-password-hint",
+        "share-too-short",
+        "share-mismatch",
     ];
 
     const PERFORMANCE_KEYS: &'static [&'static str] = &[
@@ -577,6 +592,14 @@ fn preferences_frame(
 }
 
 impl Shell {
+    /// Opens Preferences and refreshes the recovery-password state it shows.
+    pub(crate) fn open_preferences(&mut self) {
+        self.preferences.open = true;
+        self.files.recovery_password.clear();
+        self.files.recovery_confirm.clear();
+        self.files.recovery_set = etcharion_project::recovery_password_is_set();
+    }
+
     /// Draws the window while `show_preferences` is set.
     pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
         let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());

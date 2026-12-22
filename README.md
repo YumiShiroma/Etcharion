@@ -7,11 +7,14 @@ Open-source CAM/DFM workstation for PCB fabrication
 
 Turn Gerber, drill and CAD files into checked, editable, production-ready boards — locally, in one native Rust application.
 
+[![English](https://img.shields.io/badge/English-selected-2ea043?style=flat-square&labelColor=1f2328)](README.md)
+[![Русский](https://img.shields.io/badge/%D0%A0%D1%83%D1%81%D1%81%D0%BA%D0%B8%D0%B9-switch-2f81f7?style=flat-square&labelColor=1f2328)](README.ru.md)
+
 ![License: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2ea043?style=flat-square&labelColor=1f2328)
 ![Rust](https://img.shields.io/badge/Rust-1.95%2B-dea584?style=flat-square&labelColor=1f2328)
 ![Renderer](https://img.shields.io/badge/renderer-wgpu%20%2F%20Vulkan-2ea043?style=flat-square&labelColor=1f2328)
 
-<a href="#what-it-is">What it is</a> · <a href="#status">Status</a> · <a href="#features">Features</a> · <a href="#formats">Formats</a> · <a href="#build-and-run">Build and run</a> · <a href="#documentation">Documentation</a>
+<a href="#what-it-is">What it is</a> · <a href="#projects-keys-and-recovery">Projects & encryption</a> · <a href="#status">Status</a> · <a href="#features">Features</a> · <a href="#formats">Formats</a> · <a href="#build-and-run">Build and run</a> · <a href="#documentation">Documentation</a>
 
 <p><img src="design/readme/board-cam.png" width="100%" alt="Etcharion CAM workspace: layer stack, board canvas, inspector and status line"></p>
 
@@ -38,6 +41,57 @@ integer nanometres, and every edit and geometry operation is deterministic.
 - Fabrication checks with editable rules. DFM profiles are user data built from a
   template or an empty form, with waivers and reports; each requirement in standards/
   cites its source.
+
+## Projects, keys and recovery
+
+`.etchio` is an encrypted project container. Version 7 wraps the v6 ZIP payload
+(manifest, sources, current board, panel, stencil, origins and layer types) in
+XChaCha20-Poly1305 frames, so the file is not a readable ZIP and contains no
+plaintext title, member name or source byte. Version 6 ZIP projects from older
+builds are still read; a save writes the current version through a temporary
+file and renames it into place, so a refused write leaves the previous project
+intact.
+
+- **Installation key.** Every save generates a fresh random project key and
+  wraps it with a per-installation key stored outside the project folder:
+  `%APPDATA%\etcharion\project.key` on Windows, or
+  `$XDG_CONFIG_HOME/etcharion/project.key` (`~/.config/etcharion/project.key`)
+  on Linux and macOS. The file is 32 random bytes with owner-only permissions
+  (`0600` on Unix) and is created on the first save. A copied `.etchio` without
+  that key cannot be decrypted; copying `project.key` to another installation
+  opens the same projects there.
+- **Program updates keep the key.** `project.key` lives in the user
+  configuration folder, not in the program files, and the application never
+  replaces an existing key. Installing a newer Etcharion version therefore
+  keeps opening existing projects; container versions and key slots are read
+  independently of the application version. Deleting the configuration folder,
+  resetting the profile or moving the project to another PC without the key
+  makes device-key projects unreadable.
+- **Shared copy.** `File → Save a copy for sharing…` writes a password-only
+  copy (password at least 8 characters, confirmed twice): the recipient opens
+  it on any installation with `Password required`, and a wrong password can be
+  retried. The copy contains no installation key. A forgotten password cannot
+  be recovered.
+- **Recovery password.** `Preferences → Files → Recovery password` sets an
+  optional password for ordinary saves on this installation. Only its
+  Argon2id-derived wrapping key, salt and parameters are stored in
+  `recovery.key` beside `project.key` (owner-only, `0600` on Unix); the
+  password itself is never stored. While `recovery.key` exists, every ordinary
+  save carries a second key slot, so the file opens on another PC or after
+  losing `project.key` with the recovery password. Setting, changing or
+  removing the password rewrites the open project; other existing projects
+  keep their old slot until saved again. The recovery password is independent
+  of the installation key: a forgotten recovery password cannot be recovered,
+  and `recovery.key` together with the `.etchio` file is as sensitive as
+  `project.key`.
+- **Headless commands.** `etcharion project recovery status`,
+  `project recovery set --password-file <file>`, `project recovery clear`,
+  `project read <file> --password-file <file>` and `ETCHARION_PROJECT_PASSWORD_FILE`
+  cover checking, setting and opening protected projects from scripts.
+
+The full format, key-slot rules and limits are in
+[docs/formats/project.md](docs/formats/project.md) and
+[ADR 0019](docs/adr/0019-recovery-password-slot.md).
 
 ## Status
 
@@ -132,6 +186,7 @@ If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.lo
 
 - [Documentation index](docs/README.md)
 - [Architecture and crate boundaries](docs/architecture.md)
+- [Project format, encryption, keys and recovery password](docs/formats/project.md)
 - [Rust API and crate surface](docs/api.md)
 - [Geometry, units and determinism](docs/geometry.md)
 - [Format notes and declared limits](docs/formats/limits.md)

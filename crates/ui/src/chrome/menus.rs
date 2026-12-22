@@ -597,18 +597,6 @@ impl Shell {
             self.start_dialog(FileDialog::Share);
             ui.close();
         }
-        if self
-            .menu_item(
-                ui,
-                Some(Icon::Save),
-                self.localizer.tr("action-recovery"),
-                None,
-            )
-            .clicked()
-        {
-            self.start_dialog(FileDialog::Recovery);
-            ui.close();
-        }
     }
 
     /// The File menu's Recent submenu: the projects this build saved or opened.

@@ -27,10 +27,11 @@
 | [icons.md](icons.md) | The `.zip` icon pack: manifest, keys, refusal rules and where it lives |
 | [panelization.md](panelization.md) | Panel specification and fabrication features |
 | [security-queue.md](security-queue.md) | Untrusted input, archives and the robustness checklist |
+| [formats/project.md](formats/project.md) | The encrypted `.etchio` project container, keys, sharing and recovery password |
 | [formats/](formats/) | What must round-trip for each input format |
 | [adr/](adr/) | Irreversible decisions and their consequences |
 
 Rules for writing here: a page describes the current design, not a plan; a plan
 belongs to the roadmap. When behaviour and a page disagree, the page is wrong.
 
-Last complete review against the tree: 2026-12-21.
+Last complete review against the tree: 2026-12-22.

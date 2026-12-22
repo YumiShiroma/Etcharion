@@ -181,8 +181,6 @@ pub(crate) struct Files {
     /// Password and confirmation typed into the recovery-password card.
     pub(crate) recovery_password: String,
     pub(crate) recovery_confirm: String,
-    /// Whether the recovery-password card should focus its password field.
-    pub(crate) recovery_focus: bool,
     /// Whether this installation currently has a recovery password set.
     pub(crate) recovery_set: bool,
 }
@@ -318,7 +316,6 @@ impl Shell {
             | FileDialog::SaveReport
             | FileDialog::SaveProblem
             | FileDialog::Share
-            | FileDialog::Recovery
             | FileDialog::None => String::new(),
             FileDialog::Import => String::new(),
             FileDialog::Netlist => String::new(),
@@ -334,12 +331,6 @@ impl Shell {
                     self.files.share_confirm.clear();
                     self.files.share_focus = true;
                 }
-            }
-            FileDialog::Recovery => {
-                self.files.recovery_password.clear();
-                self.files.recovery_confirm.clear();
-                self.files.recovery_focus = true;
-                self.files.recovery_set = etcharion_project::recovery_password_is_set();
             }
             FileDialog::SaveReport => {
                 let path = self.report_save_path();
@@ -895,10 +886,6 @@ impl Shell {
             | FileDialog::SaveProblem
             | FileDialog::Share => {
                 self.save_window(ctx);
-                return;
-            }
-            FileDialog::Recovery => {
-                self.recovery_window(ctx);
                 return;
             }
             FileDialog::Netlist => {

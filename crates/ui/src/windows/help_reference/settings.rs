@@ -99,6 +99,8 @@ pub(crate) const REF_SETTINGS_FILES: Page = p(
             &[
                 "help-ref-settings-files-folders-step-1",
                 "help-ref-settings-files-folders-step-2",
+                "help-ref-settings-files-folders-step-3",
+                "help-ref-settings-files-folders-step-4",
             ],
             &[],
         ),

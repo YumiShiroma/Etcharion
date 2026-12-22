@@ -635,7 +635,7 @@ impl Shell {
             self.menus.show_shortcuts = true;
         }
         if keys.has(Shortcut::Preferences) {
-            self.preferences.open = true;
+            self.open_preferences();
         }
         self.apply_file_shortcuts(keys);
         if keys.has(Shortcut::CloseWindows) {

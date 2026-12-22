@@ -56,8 +56,9 @@ container version 2 (version 1, a single device-key slot, is still read):
   ordinary saves when this installation has a recovery password set. The
   password is never stored: the installation keeps the Argon2id-derived
   wrapping key and its salt in `recovery.key` beside `project.key` (owner-only,
-  `0600` on Unix). Setting the recovery password rewrites the open project;
-  every later save keeps both slots. If this installation's `project.key` is
+  `0600` on Unix). The password is set in `Preferences → Files → Recovery password`
+  (or by `etcharion project recovery set`); setting it rewrites the open project
+  and every later save keeps both slots. If this installation's `project.key` is
   lost or the file is moved to another PC, opening it with the recovery
   password works and saving re-creates a device-key slot on that PC. A
   forgotten recovery password is unrecoverable; removing it stops adding the
