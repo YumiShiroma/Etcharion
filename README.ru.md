@@ -17,7 +17,7 @@
 [![Boosty](https://img.shields.io/badge/Boosty-%D0%BF%D0%BE%D0%B4%D0%BF%D0%B8%D1%81%D0%BA%D0%B0-f15f2c?style=flat-square&labelColor=1f2328)](https://boosty.to/etcharion)
 [![DaLink](https://img.shields.io/badge/DaLink-%D0%B4%D0%BE%D0%BD%D0%B0%D1%82-6f42c1?style=flat-square&labelColor=1f2328)](https://dalink.to/etcharion)
 
-<a href="#что-это">Что это</a> · <a href="#проекты-ключи-и-восстановление">Проекты и шифрование</a> · <a href="#поддержка">Поддержка</a> · <a href="#статус">Статус</a> · <a href="#возможности">Возможности</a> · <a href="#форматы">Форматы</a> · <a href="#сборка-и-запуск">Сборка и запуск</a> · <a href="#документация">Документация</a>
+<a href="#что-это">Что это</a> · <a href="#установка">Установка</a> · <a href="#проекты-ключи-и-восстановление">Проекты и шифрование</a> · <a href="#поддержка">Поддержка</a> · <a href="#статус">Статус</a> · <a href="#возможности">Возможности</a> · <a href="#форматы">Форматы</a> · <a href="#документация">Документация</a>
 
 <p><img src="design/readme/board-cam.png" width="100%" alt="Рабочее место Etcharion CAM: стек слоёв, холст платы, инспектор и строка состояния"></p>
 
@@ -44,6 +44,66 @@ Etcharion — настольная программа для подготовк�
 - Производственные проверки с редактируемыми правилами. Профили DFM — пользовательские
   данные, создаваемые из шаблона или с чистого листа, с исключениями и отчётами; каждое
   требование в standards/ ссылается на источник.
+
+## Установка
+
+Готовые пакеты `0.1.0-2312` приложены к
+[GitHub-релизу](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.0-2312);
+`SHA256SUMS.txt` в том же релизе содержит контрольные суммы всех файлов.
+
+### Linux
+
+- **Arch Linux:** скачайте `etcharion-bin-0.1.0-2312-x86_64.pkg.tar.zst` и выполните
+  `sudo pacman -U etcharion-bin-0.1.0-2312-x86_64.pkg.tar.zst`. Рецепт `etcharion-bin`
+  для AUR подготовлен; после публикации пакет можно будет ставить и через AUR-хелпер.
+- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.0-2312_amd64.deb`
+- **Fedora / RHEL-семейство:** `sudo dnf install ./etcharion-0.1.0-2312.x86_64.rpm`
+- **AppImage:** `chmod +x Etcharion-0.1.0-2312-x86_64.AppImage && ./Etcharion-0.1.0-2312-x86_64.AppImage`
+- **Flatpak:** `flatpak install --user ./Etcharion-0.1.0-2312-x86_64.flatpak`
+- **tar.gz:** `etcharion-0.1.0-2312-linux-x86_64.tar.gz` — подготовленное дерево `usr`
+  для установки в свой префикс.
+
+Для Linux-сборок нужен драйвер Vulkan 1.2 (Intel, AMD, NVIDIA или lavapipe).
+
+### Windows
+
+Скачайте `Etcharion-0.1.0-2312-x64-setup.exe` и запустите установщик. Пакет пока не
+подписан кодом, поэтому SmartScreen может предупредить при первом запуске.
+
+### macOS
+
+Скачайте `Etcharion-0.1.0-2312-macos-arm64.dmg` или `.zip` для Apple Silicon (M1+).
+Приложение подписано ad-hoc и не нотаризовано; при первом запуске разрешите его в
+«Системные настройки → Конфиденциальность и безопасность».
+
+### Сборка из исходников
+
+Требования: Rust 1.100.1 (зафиксирован в `rust-toolchain.toml`; MSRV 1.95) и в Linux
+C-линкер, pkg-config, заголовки X11/Wayland и libxkbcommon, а также загрузчик Vulkan.
+Debian/Ubuntu:
+
+```bash
+sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev libvulkan-dev mesa-vulkan-drivers
+```
+
+```bash
+cargo xtask check                                    # архитектура, стиль, стандарты,
+                                                     # соответствие, ссылки, i18n, fmt,
+                                                     # clippy и тесты
+cargo run --package etcharion-app                    # пустое рабочее место
+cargo run --package etcharion-app -- view <path>     # открыть плату или папку исходников
+cargo build --release -p etcharion-app               # бинарник в target/release/etcharion-app
+```
+
+`cargo xtask conformance --local --allow-missing` запускает случаи соответствия на
+собранном приложении, а `cargo xtask legacy` проверяет замороженный устаревший корпус
+байт в байт. Упаковка описана в [docs/windows.md](docs/windows.md),
+[docs/macos.md](docs/macos.md) и [docs/linux.md](docs/linux.md); скрипты сборки лежат в
+`packaging/`.
+
+Если окно не появилось, прочитайте журнал запуска: `$XDG_STATE_HOME/etcharion/startup.log`
+(обычно `~/.local/state/etcharion/startup.log`) в Linux или
+`%LOCALAPPDATA%\etcharion\startup.log` в Windows.
 
 ## Проекты, ключи и восстановление
 
@@ -160,34 +220,6 @@ DFM прямо на плате. Создайте профиль из шабло�
 
 Ограничения и правила отказа для каждого читателя перечислены в
 [docs/formats/limits.md](docs/formats/limits.md).
-
-## Сборка и запуск
-
-Требования: Rust 1.100.1 (зафиксирован в rust-toolchain.toml; MSRV 1.95) и в Linux
-C-линкер, pkg-config, заголовки X11/Wayland и libxkbcommon, а также загрузчик Vulkan.
-Debian/Ubuntu:
-
-```bash
-sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev libvulkan-dev mesa-vulkan-drivers
-```
-
-```bash
-cargo xtask check                                    # архитектура, стиль, стандарты,
-                                                     # соответствие, ссылки, i18n, fmt,
-                                                     # clippy и тесты
-cargo run --package etcharion-app                    # пустое рабочее место
-cargo run --package etcharion-app -- view <path>     # открыть плату или папку исходников
-```
-
-`cargo xtask conformance --local --allow-missing` запускает случаи соответствия на
-собранном приложении, а `cargo xtask legacy` проверяет замороженный устаревший корпус
-байт в байт. Упаковка описана в [docs/windows.md](docs/windows.md),
-[docs/macos.md](docs/macos.md) и [docs/linux.md](docs/linux.md); скрипты сборки лежат в
-packaging/.
-
-Если окно не появилось, прочитайте журнал запуска: $XDG_STATE_HOME/etcharion/startup.log
-(обычно ~/.local/state/etcharion/startup.log) в Linux или
-%LOCALAPPDATA%\etcharion\startup.log в Windows.
 
 ## Документация
 

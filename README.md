@@ -17,7 +17,7 @@ Turn Gerber, drill and CAD files into checked, editable, production-ready boards
 [![Boosty](https://img.shields.io/badge/Boosty-subscribe-f15f2c?style=flat-square&labelColor=1f2328)](https://boosty.to/etcharion)
 [![DaLink](https://img.shields.io/badge/DaLink-donate-6f42c1?style=flat-square&labelColor=1f2328)](https://dalink.to/etcharion)
 
-<a href="#what-it-is">What it is</a> · <a href="#projects-keys-and-recovery">Projects & encryption</a> · <a href="#support">Support</a> · <a href="#status">Status</a> · <a href="#features">Features</a> · <a href="#formats">Formats</a> · <a href="#build-and-run">Build and run</a> · <a href="#documentation">Documentation</a>
+<a href="#what-it-is">What it is</a> · <a href="#install">Install</a> · <a href="#projects-keys-and-recovery">Projects & encryption</a> · <a href="#support">Support</a> · <a href="#status">Status</a> · <a href="#features">Features</a> · <a href="#formats">Formats</a> · <a href="#documentation">Documentation</a>
 
 <p><img src="design/readme/board-cam.png" width="100%" alt="Etcharion CAM workspace: layer stack, board canvas, inspector and status line"></p>
 
@@ -44,6 +44,66 @@ integer nanometres, and every edit and geometry operation is deterministic.
 - Fabrication checks with editable rules. DFM profiles are user data built from a
   template or an empty form, with waivers and reports; each requirement in standards/
   cites its source.
+
+## Install
+
+Prebuilt packages for `0.1.0-2312` are attached to the
+[GitHub release](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.0-2312);
+`SHA256SUMS.txt` in the same release lists every asset.
+
+### Linux
+
+- **Arch Linux:** download `etcharion-bin-0.1.0-2312-x86_64.pkg.tar.zst` and run
+  `sudo pacman -U etcharion-bin-0.1.0-2312-x86_64.pkg.tar.zst`. The `etcharion-bin`
+  AUR recipe is prepared; once published it will also install through an AUR helper.
+- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.0-2312_amd64.deb`
+- **Fedora / RHEL family:** `sudo dnf install ./etcharion-0.1.0-2312.x86_64.rpm`
+- **AppImage:** `chmod +x Etcharion-0.1.0-2312-x86_64.AppImage && ./Etcharion-0.1.0-2312-x86_64.AppImage`
+- **Flatpak:** `flatpak install --user ./Etcharion-0.1.0-2312-x86_64.flatpak`
+- **tar.gz:** `etcharion-0.1.0-2312-linux-x86_64.tar.gz` is the staged `usr` tree for a
+  custom prefix.
+
+Linux builds need a Vulkan 1.2 driver (Intel, AMD, NVIDIA or lavapipe).
+
+### Windows
+
+Download `Etcharion-0.1.0-2312-x64-setup.exe` and run it. The package is not code-signed
+yet, so SmartScreen may warn on first launch.
+
+### macOS
+
+Download `Etcharion-0.1.0-2312-macos-arm64.dmg` or `.zip` for Apple Silicon (M1+). The app
+is ad-hoc signed and not notarized; allow it under System Settings → Privacy & Security on
+first launch.
+
+### Build from source
+
+Requirements: Rust 1.100.1 (pinned in `rust-toolchain.toml`; MSRV 1.95) and, on Linux, a
+C linker, pkg-config, X11/Wayland and libxkbcommon headers plus a Vulkan loader.
+Debian/Ubuntu:
+
+```bash
+sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev libvulkan-dev mesa-vulkan-drivers
+```
+
+```bash
+cargo xtask check                                    # architecture, style, standards,
+                                                     # conformance, links, i18n, fmt,
+                                                     # clippy and the test suite
+cargo run --package etcharion-app                    # empty workspace
+cargo run --package etcharion-app -- view <path>     # open a board or a source folder
+cargo build --release -p etcharion-app               # binary at target/release/etcharion-app
+```
+
+`cargo xtask conformance --local --allow-missing` runs the conformance cases against the
+built application, and `cargo xtask legacy` checks the frozen legacy corpus byte for byte.
+Packaging is described in [docs/windows.md](docs/windows.md),
+[docs/macos.md](docs/macos.md) and [docs/linux.md](docs/linux.md); the build scripts are
+under `packaging/`.
+
+If no window appears, read the startup log: `$XDG_STATE_HOME/etcharion/startup.log`
+(usually `~/.local/state/etcharion/startup.log`) on Linux or
+`%LOCALAPPDATA%\etcharion\startup.log` on Windows.
 
 ## Projects, keys and recovery
 
@@ -165,33 +225,6 @@ The interface is available in English and Russian.
 
 Limits and refusal rules for every reader are listed in
 [docs/formats/limits.md](docs/formats/limits.md).
-
-## Build and run
-
-Requirements: Rust 1.100.1 (pinned in rust-toolchain.toml; MSRV 1.95) and, on
-Linux, a C linker, pkg-config, X11/Wayland and libxkbcommon headers plus a Vulkan
-loader. Debian/Ubuntu:
-
-```bash
-sudo apt install build-essential pkg-config libxkbcommon-dev libwayland-dev libvulkan-dev mesa-vulkan-drivers
-```
-
-```bash
-cargo xtask check                                    # architecture, style, standards,
-                                                     # conformance, links, i18n, fmt,
-                                                     # clippy and the test suite
-cargo run --package etcharion-app                    # empty workspace
-cargo run --package etcharion-app -- view <path>     # open a board or a source folder
-```
-
-cargo xtask conformance --local --allow-missing runs the conformance cases against the
-built application, and cargo xtask legacy checks the frozen legacy corpus byte for byte.
-Packaging is described in [docs/windows.md](docs/windows.md), [docs/macos.md](docs/macos.md)
-and [docs/linux.md](docs/linux.md); the build scripts are under packaging/.
-
-If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.log
-(usually ~/.local/state/etcharion/startup.log) on Linux or
-%LOCALAPPDATA%\etcharion\startup.log on Windows.
 
 ## Documentation
 
