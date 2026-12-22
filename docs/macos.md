@@ -4,7 +4,7 @@ Etcharion builds as an Apple Silicon (`aarch64-apple-darwin`) application bundle
 for macOS 12 and newer, and the same script builds an Intel bundle by setting
 `TARGET=x86_64-apple-darwin`. The renderer uses wgpu's **Metal** backend on
 macOS; there is no Vulkan runtime to install, and the free `packages` workflow builds
-the arm64 bundle on a free `macos-15` GitHub runner.
+the arm64 bundle on a free `macos-15-intel` GitHub runner by cross-building for `aarch64-apple-darwin`.
 
 ## Build
 
@@ -71,7 +71,7 @@ backend, every adapter and each launch step.
 ## What "tested" means here
 
 The macOS build is compiled and packaged by the `macos` checkout job and the
-manual `packages` workflow on GitHub's free `macos-15` runner. The local Linux
+manual `packages` workflow on GitHub's free `macos-15-intel` runner. The local Linux
 host cannot sign or run Mach-O binaries, so a CPU smoke test on Apple Silicon
 (`Etcharion version`, `Etcharion info <fixture>`, `Etcharion view <fixture>
 --frames 3`) belongs on the owner's Mac before distributing a release.
