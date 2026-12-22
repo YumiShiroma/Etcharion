@@ -90,3 +90,29 @@ fn a_cli_share_copy_needs_its_password() {
     ]);
     assert_eq!(code, 0);
 }
+
+#[test]
+fn a_cli_unprotected_copy_is_a_plain_zip() {
+    let dir = tempfile::tempdir().unwrap();
+    let source = dir.path().join("source.etchio");
+    let sources = vec![etcharion_project::SourceFile {
+        member: "gerbers/F.Cu.gbr".to_owned(),
+        name: "F.Cu.gbr".to_owned(),
+        kind: LayerKind::Copper,
+        side: LayerSide::Top,
+        bytes: b"G04*".to_vec(),
+    }];
+    etcharion_project::write_board(&source, "plain", &sources, &super::pad_with_hole()).unwrap();
+    let output = dir.path().join("plain.etchio");
+    let code = crate::cli::project_share(&[
+        source.display().to_string(),
+        "-o".to_owned(),
+        output.display().to_string(),
+        "--plain".to_owned(),
+    ]);
+    assert_eq!(code, 0);
+    let bytes = std::fs::read(&output).unwrap();
+    assert_eq!(&bytes[..4], b"PK\x03\x04");
+    assert!(bytes.windows(12).any(|window| window == b"project.json"));
+    assert_eq!(etcharion_project::read(&output).unwrap().title, "plain");
+}

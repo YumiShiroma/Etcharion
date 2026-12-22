@@ -27,7 +27,9 @@ never a hang, never a write outside the destination the user chose.
       An optional installation recovery password adds a second password slot to
       normal saves, with only its Argon2id-derived wrapping key kept in
       `recovery.key` (ADR 0019); shared copies still carry only a password
-      slot. Plain v6 files remain readable.
+      slot. An explicit `Save without password` / `--plain` / `--unprotected`
+      writes a plain v6 ZIP copy for projects that need no protection (ADR
+      0020); ordinary saves never do. Plain v6 files remain readable.
 
 ## JSON and text
 

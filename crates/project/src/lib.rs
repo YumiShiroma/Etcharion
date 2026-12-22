@@ -23,11 +23,10 @@ pub use frame::{FrameArtwork, read_frame};
 pub use guard::Archive;
 pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};
 pub use recovery::{clear_recovery_password, recovery_password_is_set, set_recovery_password};
+pub(crate) use write::write_project;
 
 use std::io::{Read, Seek};
 use std::path::Path;
-
-use archive::{temporary_path, write_archive};
 
 use etcharion_model::LayerType;
 use etcharion_model::{Board, LayerKind, LayerSide};
@@ -59,6 +58,7 @@ mod guard;
 mod key_store;
 mod layers;
 mod recovery;
+mod write;
 
 /// One archived fabrication source.
 #[derive(Clone, Debug)]
@@ -184,6 +184,7 @@ pub fn write_board(
         Some(board),
         WriteDocuments::default(),
         None,
+        false,
     )
 }
 
@@ -211,6 +212,7 @@ pub fn write_board_with_stencil(
             stencil,
         },
         None,
+        false,
     )
 }
 
@@ -240,6 +242,7 @@ pub fn write_board_with_documents(
             stencil,
         },
         None,
+        false,
     )
 }
 
@@ -260,7 +263,35 @@ pub fn write_board_with_documents_shared(
     documents: WriteDocuments<'_>,
     password: &str,
 ) -> Result<(), ProjectError> {
-    write_project(path, title, sources, Some(board), documents, Some(password))
+    write_project(
+        path,
+        title,
+        sources,
+        Some(board),
+        documents,
+        Some(password),
+        false,
+    )
+}
+
+/// Writes a plain v6 ZIP project without encryption, for sharing with someone
+/// who does not need a password.
+///
+/// The file carries the same manifest, sources and editable documents as an
+/// encrypted project, but anyone can open or inspect it. Ordinary saves and
+/// the default shared copy remain encrypted.
+///
+/// # Errors
+///
+/// Returns [`ProjectError`] for the same reasons as [`write_board`].
+pub fn write_board_with_documents_unprotected(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: &Board,
+    documents: WriteDocuments<'_>,
+) -> Result<(), ProjectError> {
+    write_project(path, title, sources, Some(board), documents, None, true)
 }
 
 /// The derived documents and notes one project write carries.
@@ -296,6 +327,7 @@ pub fn write_board_with(
             ..WriteDocuments::default()
         },
         None,
+        false,
     )
 }
 
@@ -324,146 +356,8 @@ pub fn write_board_with_panel(
             ..WriteDocuments::default()
         },
         None,
+        false,
     )
-}
-
-fn write_project(
-    path: &Path,
-    title: &str,
-    sources: &[SourceFile],
-    board: Option<&Board>,
-    documents: WriteDocuments<'_>,
-    password: Option<&str>,
-) -> Result<(), ProjectError> {
-    let recovery = if password.is_some() {
-        None
-    } else {
-        key_store::load_recovery().map_err(ProjectError::Archive)?
-    };
-    write_project_protected(
-        path,
-        title,
-        sources,
-        board,
-        documents,
-        password,
-        recovery.as_ref(),
-    )
-}
-
-fn write_project_protected(
-    path: &Path,
-    title: &str,
-    sources: &[SourceFile],
-    board: Option<&Board>,
-    documents: WriteDocuments<'_>,
-    password: Option<&str>,
-    recovery: Option<&container::RecoveryKey>,
-) -> Result<(), ProjectError> {
-    let extras = documents.extras;
-    let panel = documents.panel;
-    let stencil = documents.stencil;
-    let mut manifest = manifest_value(title, sources);
-    let mut board_members = Vec::new();
-    let panel_members = panel
-        .map(|panel| document::members(panel.board, "panel"))
-        .unwrap_or_default();
-    let stencil_members = stencil
-        .map(|stencil| document::members(stencil, "stencil"))
-        .unwrap_or_default();
-    if let Some(board) = board {
-        let stackup = serde_json::to_value(&board.stackup)
-            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
-        manifest["board"] = json!({
-            "components": components_value(board),
-            "layers": [],
-            "stackup": stackup,
-            "origins": origins_value(board),
-            "net_voltages": net_voltages_value(board),
-            "panel_spec": extras.panel.map_or(Value::Null, |spec| {
-                serde_json::to_value(spec).unwrap_or(Value::Null)
-            }),
-            // The pass rewrites the geometry, so the note is the only trace of
-            // what the plot was compensated with.
-            "film": extras.film.map_or(Value::Null, |film| {
-                serde_json::to_value(film).unwrap_or(Value::Null)
-            }),
-        });
-        let mut board_manifest = Vec::new();
-        for (index, layer) in board.layers.iter().enumerate() {
-            let extension = if layer.kind() == LayerKind::Drill {
-                "drl"
-            } else {
-                "gbr"
-            };
-            let member = format!(
-                "board/{index:03}-{}.{}",
-                naming::sanitize(&layer.name),
-                extension
-            );
-            board_manifest.push(json!({
-                "path": member.clone(),
-                "name": layer.name,
-                "kind": kind_name(layer.kind()),
-                "side": side_name(layer.side),
-            }));
-            board_members.push(member);
-        }
-        manifest["board"]["layers"] = Value::Array(board_manifest);
-        manifest["library"] = serde_json::to_value(&board.library.items)
-            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
-    }
-
-    if let Some(panel) = panel {
-        let summary = serde_json::to_value(panel.summary)
-            .map_err(|error| ProjectError::Manifest(error.to_string()))?;
-        let metrics = panel.metrics.map_or(Ok(Value::Null), |metrics| {
-            serde_json::to_value(metrics).map_err(|error| ProjectError::Manifest(error.to_string()))
-        })?;
-        manifest["panel"] = document::manifest_value(
-            panel.board,
-            &panel_members,
-            &json!({ "summary": summary, "metrics": metrics }),
-        )?;
-    }
-
-    if let Some(stencil) = stencil {
-        manifest["stencil"] = document::manifest_value(stencil, &stencil_members, &Value::Null)?;
-    }
-
-    // The archive is written beside the target and renamed over it: a full
-    // disk, a panic or a killed process then leaves the previous project
-    // intact instead of truncating it.
-    let temporary = temporary_path(path);
-    let documents = Documents {
-        board,
-        board_members: &board_members,
-        panel: panel.map(|panel| panel.board),
-        panel_members: &panel_members,
-        stencil,
-        stencil_members: &stencil_members,
-    };
-    let device_key = key_store::load_or_create().map_err(ProjectError::Archive)?;
-    if let Err(error) = write_archive(
-        &temporary,
-        &manifest,
-        documents,
-        sources,
-        &device_key,
-        password,
-        recovery,
-    ) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(error);
-    }
-    if let Err(source) = std::fs::rename(&temporary, path) {
-        let _ = std::fs::remove_file(&temporary);
-        return Err(ProjectError::Io {
-            path: path.display().to_string(),
-            source,
-        });
-    }
-    Ok(())
 }
 
 /// The board and the derived documents one archive write carries.

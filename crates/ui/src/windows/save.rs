@@ -80,8 +80,13 @@ impl Shell {
                 let hint = self.localizer.tr("save-hint");
                 let cancel = self.localizer.tr("cancel");
                 let action = self.localizer.tr("reports-save");
+                let protected_share = share && !self.files.share_unprotected;
                 let can_save = !self.files.save_name.trim().is_empty()
-                    && share_ready(&self.files.share_password, &self.files.share_confirm, share);
+                    && share_ready(
+                        &self.files.share_password,
+                        &self.files.share_confirm,
+                        protected_share,
+                    );
                 if !can_save {
                     save = false;
                 }
@@ -112,21 +117,30 @@ impl Shell {
                 });
             });
         if save {
-            let path = self.files.target_for(extension);
-            if report {
-                self.save_report_to(path);
-            } else if problem {
-                self.save_problem_report(path);
-            } else if share {
-                let password = std::mem::take(&mut self.files.share_password);
-                self.files.share_confirm.clear();
-                self.save_share_to(path, password);
-            } else {
-                self.save_to(path);
-            }
+            self.finish_save_dialog(report, problem, share, extension);
             self.files.dialog = FileDialog::None;
         } else if !open || close {
             self.files.dialog = FileDialog::None;
+        }
+    }
+
+    /// Runs the save action chosen in the save card.
+    fn finish_save_dialog(&mut self, report: bool, problem: bool, share: bool, extension: &str) {
+        let path = self.files.target_for(extension);
+        if report {
+            self.save_report_to(path);
+        } else if problem {
+            self.save_problem_report(path);
+        } else if share && self.files.share_unprotected {
+            self.files.share_password.clear();
+            self.files.share_confirm.clear();
+            self.save_share_unprotected_to(path);
+        } else if share {
+            let password = std::mem::take(&mut self.files.share_password);
+            self.files.share_confirm.clear();
+            self.save_share_to(path, password);
+        } else {
+            self.save_to(path);
         }
     }
 
@@ -248,6 +262,17 @@ impl Shell {
         let short = self.localizer.tr("share-too-short");
         let mismatch = self.localizer.tr("share-mismatch");
         let mut focus_password = std::mem::take(&mut self.files.share_focus);
+        ui.add_space(4.0);
+        let plain = self.localizer.tr("share-unprotected");
+        ui.add(egui::Checkbox::new(
+            &mut self.files.share_unprotected,
+            egui::RichText::new(plain).size(10.5).color(quiet),
+        ));
+        if self.files.share_unprotected {
+            let warning = self.localizer.tr("share-unprotected-hint");
+            ui.label(egui::RichText::new(warning).size(10.5).color(danger));
+            return;
+        }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(&label).size(10.5).color(quiet));
@@ -388,6 +413,15 @@ pub(super) fn folder_name(raw: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plain_share_does_not_need_a_password() {
+        assert!(share_ready("", "", false));
+        assert!(!share_ready("", "", true));
+        assert!(share_ready("correct horse", "correct horse", true));
+        assert!(!share_ready("short", "short", true));
+        assert!(!share_ready("correct horse", "wrong horse", true));
+    }
 
     #[test]
     fn a_folder_name_is_one_component() {

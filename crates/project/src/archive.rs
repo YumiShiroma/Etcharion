@@ -1,10 +1,9 @@
 //! Writing the version 7 encrypted project archive.
 
-use std::io::Write;
+use std::io::{self, Read, Seek, Write};
+use std::path::Path;
 
 use crate::container::{EncryptedWriter, Protection};
-use std::io::{Read, Seek};
-use std::path::Path;
 
 use crate::{
     Documents, LAYER_TYPES, MANIFEST, PANEL_LAYER_TYPES, Project, ProjectError,
@@ -25,37 +24,89 @@ pub(crate) fn temporary_path(path: &std::path::Path) -> std::path::PathBuf {
     path.with_extension("etchio.tmp")
 }
 
-/// Writes the whole encrypted archive to `path`, leaving it to the caller to
-/// rename it.
+/// The destination stream of an archive: encrypted v7 or a plain v6 ZIP.
+enum ArchiveSink {
+    /// Writes the ZIP bytes straight to the file for an unprotected copy.
+    Plain(std::fs::File),
+    /// Encrypts each frame of the ZIP stream.
+    Encrypted(EncryptedWriter<std::fs::File>),
+}
+
+impl Write for ArchiveSink {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self {
+            Self::Plain(file) => file.write(bytes),
+            Self::Encrypted(writer) => writer.write(bytes),
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Self::Plain(file) => file.flush(),
+            Self::Encrypted(writer) => writer.flush(),
+        }
+    }
+}
+
+impl ArchiveSink {
+    /// Finishes the container and returns the underlying file for syncing.
+    fn finish(self) -> Result<std::fs::File, ProjectError> {
+        match self {
+            Self::Plain(file) => Ok(file),
+            Self::Encrypted(writer) => writer.finish().map_err(ProjectError::Archive),
+        }
+    }
+}
+
+/// Key material and protection mode for one archive write.
+pub(crate) struct ArchiveKeys<'a> {
+    /// Installation key, when the container is encrypted.
+    pub(crate) device_key: Option<&'a [u8; 32]>,
+    /// Shared-copy password slot, when this is a password-only copy.
+    pub(crate) password: Option<&'a str>,
+    /// Recovery password slot from the installation sidecar.
+    pub(crate) recovery: Option<&'a container::RecoveryKey>,
+    /// Write a plain v6 ZIP without encryption.
+    pub(crate) unprotected: bool,
+}
+
+/// Writes an archive to `path`, encrypted unless `keys.unprotected`, leaving
+/// it to the caller to rename it.
 pub(crate) fn write_archive(
     path: &std::path::Path,
     manifest: &serde_json::Value,
     documents: Documents<'_>,
     sources: &[SourceFile],
-    device_key: &[u8; 32],
-    password: Option<&str>,
-    recovery: Option<&container::RecoveryKey>,
+    keys: ArchiveKeys<'_>,
 ) -> Result<(), ProjectError> {
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
         source,
     })?;
-    let encrypted = EncryptedWriter::new(
-        file,
-        Protection {
-            device_key: if password.is_some() {
-                None
-            } else {
-                Some(device_key)
+    let sink = if keys.unprotected {
+        ArchiveSink::Plain(file)
+    } else {
+        let device_key = keys.device_key.ok_or_else(|| {
+            ProjectError::Archive("an encrypted project needs an installation key".to_owned())
+        })?;
+        let encrypted = EncryptedWriter::new(
+            file,
+            Protection {
+                device_key: if keys.password.is_some() {
+                    None
+                } else {
+                    Some(device_key)
+                },
+                password: keys.password,
+                recovery: keys.recovery,
             },
-            password,
-            recovery,
-        },
-    )
-    .map_err(ProjectError::Archive)?;
-    // The encrypted stream is forward-only: the ZIP writer emits streaming
-    // entries and the central directory without seeking back into the file.
-    let mut zip = zip::ZipWriter::new_stream(encrypted);
+        )
+        .map_err(ProjectError::Archive)?;
+        ArchiveSink::Encrypted(encrypted)
+    };
+    // The stream is forward-only: the ZIP writer emits streaming entries and
+    // the central directory without seeking back into the file.
+    let mut zip = zip::ZipWriter::new_stream(sink);
     let options = zip::write::SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated);
 
@@ -118,10 +169,7 @@ pub(crate) fn write_archive(
     let stream = zip
         .finish()
         .map_err(|error| ProjectError::Archive(error.to_string()))?;
-    let file = stream
-        .into_inner()
-        .finish()
-        .map_err(ProjectError::Archive)?;
+    let file = stream.into_inner().finish()?;
     file.sync_all().map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
         source,

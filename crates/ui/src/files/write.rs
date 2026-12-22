@@ -50,6 +50,100 @@ pub(crate) struct WriteDone {
     pub(crate) saved_history: Option<usize>,
 }
 
+/// Everything one project write needs besides the board snapshot.
+struct SavePlan {
+    path: std::path::PathBuf,
+    title: String,
+    sources: Vec<etcharion_project::SourceFile>,
+    panel: Option<etcharion_ops::PanelSpec>,
+    film: Option<etcharion_ops::FilmNote>,
+    panel_board: Option<std::sync::Arc<etcharion_model::Board>>,
+    panel_summary: etcharion_ops::PanelSummary,
+    panel_metrics: Option<etcharion_ops::PanelMetrics>,
+    stencil: Option<std::sync::Arc<etcharion_model::Board>>,
+    share: Option<String>,
+    unprotected: bool,
+    note: String,
+    failed: String,
+    shown: String,
+    then: Option<crate::unsaved::AfterWrite>,
+    saved_history: usize,
+}
+
+impl SavePlan {
+    fn write(self, board: std::sync::Arc<etcharion_model::Board>) -> Result<WriteDone, String> {
+        let panel_write = self
+            .panel_board
+            .as_ref()
+            .map(|board| etcharion_project::PanelWrite {
+                board,
+                summary: self.panel_summary,
+                metrics: self.panel_metrics,
+            });
+        let extras = etcharion_project::Extras {
+            panel: self.panel.as_ref(),
+            film: self.film.as_ref(),
+        };
+        let documents = etcharion_project::WriteDocuments {
+            extras,
+            panel: panel_write,
+            stencil: self.stencil.as_deref(),
+        };
+        if self.unprotected {
+            etcharion_project::write_board_with_documents_unprotected(
+                &self.path,
+                &self.title,
+                &self.sources,
+                &board,
+                documents,
+            )
+            .map_err(|error| format!("{} ({error})", self.failed))?;
+            return Ok(WriteDone {
+                note: format!("{}: {}", self.note, self.shown),
+                recent: None,
+                save_path: None,
+                then: None,
+                saved_history: None,
+            });
+        }
+        if let Some(password) = self.share.as_deref() {
+            etcharion_project::write_board_with_documents_shared(
+                &self.path,
+                &self.title,
+                &self.sources,
+                &board,
+                documents,
+                password,
+            )
+            .map_err(|error| format!("{} ({error})", self.failed))?;
+            return Ok(WriteDone {
+                note: format!("{}: {}", self.note, self.shown),
+                recent: None,
+                save_path: None,
+                then: None,
+                saved_history: None,
+            });
+        }
+        etcharion_project::write_board_with_documents(
+            &self.path,
+            &self.title,
+            &self.sources,
+            &board,
+            extras,
+            panel_write,
+            self.stencil.as_deref(),
+        )
+        .map_err(|error| format!("{} ({error})", self.failed))?;
+        Ok(WriteDone {
+            note: format!("{}: {}", self.note, self.shown),
+            recent: Some(self.path.clone()),
+            save_path: Some(self.path),
+            then: self.then,
+            saved_history: Some(self.saved_history),
+        })
+    }
+}
+
 impl Shell {
     pub(crate) fn save_to(&mut self, path: std::path::PathBuf) {
         let _ = self.save_to_with(path, None);
@@ -64,13 +158,19 @@ impl Shell {
         path: std::path::PathBuf,
         then: Option<crate::unsaved::AfterWrite>,
     ) -> bool {
-        self.save_with(path, then, None)
+        self.save_with(path, then, None, false)
     }
 
     /// Writes a shareable copy protected by `password`; the open project keeps
     /// its own path and unsaved state.
     pub(crate) fn save_share_to(&mut self, path: std::path::PathBuf, password: String) {
-        let _ = self.save_with(path, None, Some(password));
+        let _ = self.save_with(path, None, Some(password), false);
+    }
+
+    /// Writes a plain v6 ZIP copy without encryption; the open project keeps
+    /// its own path and unsaved state.
+    pub(crate) fn save_share_unprotected_to(&mut self, path: std::path::PathBuf) {
+        let _ = self.save_with(path, None, None, true);
     }
 
     fn save_with(
@@ -78,8 +178,9 @@ impl Shell {
         path: std::path::PathBuf,
         then: Option<crate::unsaved::AfterWrite>,
         share: Option<String>,
+        unprotected: bool,
     ) -> bool {
-        let sharing = share.is_some();
+        let sharing = share.is_some() || unprotected;
         let path = project_path(&path);
         if let Some(parent) = path.parent() {
             let _ = std::fs::create_dir_all(parent);
@@ -115,12 +216,16 @@ impl Shell {
         let stencil = self
             .board_of(crate::documents::DocumentId::Stencil)
             .map(shared::SharedBoard::snapshot);
-        let note = self.localizer.tr(if sharing {
+        let note = self.localizer.tr(if unprotected {
+            "share-plain-saved"
+        } else if sharing {
             "share-saved"
         } else {
             "status-saved"
         });
-        let failed = self.localizer.tr(if sharing {
+        let failed = self.localizer.tr(if unprotected {
+            "share-plain-failed"
+        } else if sharing {
             "share-save-failed"
         } else {
             "status-save-failed"
@@ -136,58 +241,25 @@ impl Shell {
             self.saved = Some(self.localizer.tr("status-save-refused"));
             return false;
         }
-        let started = self.write_board_in_background(source, move |board| {
-            let panel_write = panel_board
-                .as_ref()
-                .map(|board| etcharion_project::PanelWrite {
-                    board,
-                    summary: panel_summary,
-                    metrics: panel_metrics,
-                });
-            let extras = etcharion_project::Extras {
-                panel: panel.as_ref(),
-                film: film.as_ref(),
-            };
-            if let Some(password) = share.as_deref() {
-                etcharion_project::write_board_with_documents_shared(
-                    &path,
-                    &title,
-                    &sources,
-                    &board,
-                    etcharion_project::WriteDocuments {
-                        extras,
-                        panel: panel_write,
-                        stencil: stencil.as_deref(),
-                    },
-                    password,
-                )
-                .map_err(|error| format!("{failed} ({error})"))?;
-                return Ok(WriteDone {
-                    note: format!("{note}: {shown}"),
-                    recent: None,
-                    save_path: None,
-                    then: None,
-                    saved_history: None,
-                });
-            }
-            etcharion_project::write_board_with_documents(
-                &path,
-                &title,
-                &sources,
-                &board,
-                extras,
-                panel_write,
-                stencil.as_deref(),
-            )
-            .map_err(|error| format!("{failed} ({error})"))?;
-            Ok(WriteDone {
-                note: format!("{note}: {shown}"),
-                recent: Some(path.clone()),
-                save_path: Some(path),
-                then,
-                saved_history: Some(saved_history),
-            })
-        });
+        let plan = SavePlan {
+            path,
+            title,
+            sources,
+            panel,
+            film,
+            panel_board,
+            panel_summary,
+            panel_metrics,
+            stencil,
+            share,
+            unprotected,
+            note,
+            failed,
+            shown,
+            then,
+            saved_history,
+        };
+        let started = self.write_board_in_background(source, move |board| plan.write(board));
         if !started {
             self.saved = Some(self.localizer.tr("status-save-refused"));
         }

@@ -176,6 +176,8 @@ pub(crate) struct Files {
     /// Password and confirmation typed into the share-card.
     pub(crate) share_password: String,
     pub(crate) share_confirm: String,
+    /// Whether the share-card writes a plain v6 ZIP without a password.
+    pub(crate) share_unprotected: bool,
     /// Whether the share-card should focus its password field.
     pub(crate) share_focus: bool,
     /// Password and confirmation typed into the recovery-password card.
@@ -329,6 +331,7 @@ impl Shell {
                 if dialog == FileDialog::Share {
                     self.files.share_password.clear();
                     self.files.share_confirm.clear();
+                    self.files.share_unprotected = false;
                     self.files.share_focus = true;
                 }
             }

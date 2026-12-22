@@ -167,14 +167,16 @@ fn a_recovery_slot_opens_with_its_password_without_the_device_key() {
     let password = "correct horse battery staple";
     let recovery = container::RecoveryKey::from_password(password).unwrap();
     let board = parse_sources(&sources);
-    write_project_protected(
+    crate::write::write_project_protected(
         &path,
         "recovery",
         &sources,
         Some(&board),
         WriteDocuments::default(),
-        None,
-        Some(&recovery),
+        crate::write::ProjectProtection::Encrypted {
+            password: None,
+            recovery: Some(&recovery),
+        },
     )
     .unwrap();
     assert_eq!(read(&path).unwrap().title, "recovery");
@@ -184,6 +186,26 @@ fn a_recovery_slot_opens_with_its_password_without_the_device_key() {
         read_with_password(&path, "wrong password"),
         Err(ProjectError::WrongPassword)
     ));
+}
+#[test]
+fn an_unprotected_copy_is_a_plain_v6_zip() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("plain.etchio");
+    let sources = sample();
+    let board = parse_sources(&sources);
+    write_board_with_documents_unprotected(
+        &path,
+        "unprotected",
+        &sources,
+        &board,
+        WriteDocuments::default(),
+    )
+    .unwrap();
+    let bytes = std::fs::read(&path).unwrap();
+    assert_eq!(&bytes[..4], b"PK\x03\x04");
+    assert!(bytes.windows(12).any(|window| window == b"project.json"));
+    assert_eq!(read(&path).unwrap().title, "unprotected");
+    assert_eq!(read(&path).unwrap().sources.len(), 1);
 }
 
 #[test]
@@ -912,7 +934,7 @@ fn a_refused_temporary_leaves_the_previous_project_intact() {
     let sources = sample();
     write_board(&path, "before", &sources, &parse_sources(&sources)).unwrap();
     // A folder where the temporary belongs refuses the write before it starts.
-    std::fs::create_dir(temporary_path(&path)).unwrap();
+    std::fs::create_dir(crate::archive::temporary_path(&path)).unwrap();
     let error = write_board(&path, "after", &sources, &parse_sources(&sources)).unwrap_err();
     assert!(matches!(error, ProjectError::Io { .. }), "{error}");
     assert_eq!(read(&path).unwrap().title, "before");

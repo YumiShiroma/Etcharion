@@ -11,7 +11,7 @@ pub(crate) fn project(args: &[String]) -> i32 {
         Some("recovery") => project_recovery(&args[1..]),
         _ => {
             eprintln!(
-                "project needs `write <path> -o <file>`, `read <file>`, `share <file> -o <file> --password-file <file>` or `recovery <status|set|clear> [--password-file <file>]`"
+                "project needs `write <path> -o <file> [--unprotected]`, `read <file>`, `share <file> -o <file> (--password-file <file> | --plain)` or `recovery <status|set|clear> [--password-file <file>]`"
             );
             2
         }
@@ -44,8 +44,18 @@ fn sources_for(loaded: &Loaded) -> Vec<etcharion_project::SourceFile> {
     sources
 }
 
-/// Writes a loaded board, optionally with an extra password slot for sharing.
-fn write_loaded(output: &Path, loaded: &Loaded, password: Option<&str>) -> Result<usize, String> {
+/// How a CLI write protects the archive.
+enum WriteMode<'a> {
+    /// Normal encrypted save with the installation key and any recovery slot.
+    Normal,
+    /// Password-only shared copy.
+    Shared(&'a str),
+    /// Plain legacy v6 ZIP without encryption.
+    Unprotected,
+}
+
+/// Writes a loaded board with the chosen protection.
+fn write_loaded(output: &Path, loaded: &Loaded, mode: WriteMode<'_>) -> Result<usize, String> {
     let sources = sources_for(loaded);
     let extras = etcharion_project::Extras {
         panel: loaded.panel_spec.as_ref(),
@@ -64,8 +74,8 @@ fn write_loaded(output: &Path, loaded: &Loaded, password: Option<&str>) -> Resul
         panel,
         stencil: loaded.stencil.as_ref(),
     };
-    let result = match password {
-        Some(password) => etcharion_project::write_board_with_documents_shared(
+    let result = match mode {
+        WriteMode::Shared(password) => etcharion_project::write_board_with_documents_shared(
             output,
             &loaded.board_name,
             &sources,
@@ -73,7 +83,14 @@ fn write_loaded(output: &Path, loaded: &Loaded, password: Option<&str>) -> Resul
             documents,
             password,
         ),
-        None => etcharion_project::write_board_with_documents(
+        WriteMode::Unprotected => etcharion_project::write_board_with_documents_unprotected(
+            output,
+            &loaded.board_name,
+            &sources,
+            &loaded.board,
+            documents,
+        ),
+        WriteMode::Normal => etcharion_project::write_board_with_documents(
             output,
             &loaded.board_name,
             &sources,
@@ -90,6 +107,7 @@ fn write_loaded(output: &Path, loaded: &Loaded, password: Option<&str>) -> Resul
 pub(crate) fn project_write(args: &[String]) -> i32 {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
+    let mut unprotected = false;
     let mut index = 0;
 
     while index < args.len() {
@@ -101,6 +119,10 @@ pub(crate) fn project_write(args: &[String]) -> i32 {
                 };
                 output = Some(PathBuf::from(value));
                 index += 2;
+            }
+            "--unprotected" => {
+                unprotected = true;
+                index += 1;
             }
             other => {
                 path = Some(PathBuf::from(other));
@@ -121,10 +143,16 @@ pub(crate) fn project_write(args: &[String]) -> i32 {
             return 1;
         }
     };
-    match write_loaded(&output, &loaded, None) {
+    let mode = if unprotected {
+        WriteMode::Unprotected
+    } else {
+        WriteMode::Normal
+    };
+    match write_loaded(&output, &loaded, mode) {
         Ok(sources) => {
+            let kind = if unprotected { "unprotected " } else { "" };
             println!(
-                "wrote {} ({sources} sources, {} objects)",
+                "wrote {kind}{} ({sources} sources, {} objects)",
                 output.display(),
                 loaded.board.object_count()
             );
@@ -141,6 +169,7 @@ pub(crate) fn project_share(args: &[String]) -> i32 {
     let mut path: Option<PathBuf> = None;
     let mut output: Option<PathBuf> = None;
     let mut password_file: Option<PathBuf> = None;
+    let mut plain = false;
     let mut index = 0;
     while index < args.len() {
         match args[index].as_str() {
@@ -160,22 +189,37 @@ pub(crate) fn project_share(args: &[String]) -> i32 {
                 password_file = Some(PathBuf::from(value));
                 index += 2;
             }
+            "--plain" => {
+                plain = true;
+                index += 1;
+            }
             other => {
                 path = Some(PathBuf::from(other));
                 index += 1;
             }
         }
     }
-    let (Some(path), Some(output), Some(password_file)) = (path, output, password_file) else {
-        eprintln!("project share needs <source> -o <file> --password-file <file>");
+    let (Some(path), Some(output)) = (path, output) else {
+        eprintln!("project share needs <source> -o <file> (--password-file <file> | --plain)");
         return 2;
     };
-    let password = match read_password_file(&password_file) {
-        Ok(password) => password,
-        Err(error) => {
-            eprintln!("project share: {error}");
-            return 1;
-        }
+    if plain && password_file.is_some() {
+        eprintln!("project share: choose --password-file or --plain, not both");
+        return 2;
+    }
+    if !plain && password_file.is_none() {
+        eprintln!("project share needs --password-file <file> or --plain");
+        return 2;
+    }
+    let password = match password_file.as_deref() {
+        Some(file) => match read_password_file(file) {
+            Ok(password) => Some(password),
+            Err(error) => {
+                eprintln!("project share: {error}");
+                return 1;
+            }
+        },
+        None => None,
     };
     let loaded = match load(&path) {
         Ok(loaded) => loaded,
@@ -184,10 +228,16 @@ pub(crate) fn project_share(args: &[String]) -> i32 {
             return 1;
         }
     };
-    match write_loaded(&output, &loaded, Some(&password)) {
+    let mode = if plain {
+        WriteMode::Unprotected
+    } else {
+        WriteMode::Shared(password.as_deref().unwrap_or_default())
+    };
+    match write_loaded(&output, &loaded, mode) {
         Ok(sources) => {
+            let kind = if plain { "unprotected" } else { "shared" };
             println!(
-                "wrote shared copy {} ({sources} sources, {} objects)",
+                "wrote {kind} copy {} ({sources} sources, {} objects)",
                 output.display(),
                 loaded.board.object_count()
             );

@@ -77,7 +77,16 @@ and edits, and the copy is written with the password slot only. The recipient
 double-clicks the `.etchio` file, enters the password in the prompt and gets
 the board, with every source, edit, panel and stencil document intact.
 
-The same copy is available from the CLI without putting the password in argv:
+The share card also has `Save without password` (off by default): it writes an
+**unprotected copy** as a plain v6 ZIP `.etchio` that anyone can open, inspect
+or edit without a password. The copy keeps the same manifest, sources, board
+edits, panel and stencil documents; only encryption is left out. Ordinary saves
+and the default shared copy remain encrypted. From the CLI the same choices are
+`etcharion project share <file> -o <file> --plain` and
+`etcharion project write <source> -o <file> --unprotected`; `project share`
+still requires `--password-file` unless `--plain` is given.
+
+The password-protected shared copy is available from the CLI without putting the password in argv:
 
 ```bash
 etcharion project share board.etchio -o shared.etchio --password-file pw.txt
@@ -87,6 +96,8 @@ etcharion project read shared.etchio --password-file pw.txt
 The recovery password is managed headlessly with:
 
 ```bash
+etcharion project share board.etchio -o plain.etchio --plain
+etcharion project write board-dir -o plain.etchio --unprotected
 etcharion project recovery status
 etcharion project recovery set --password-file recovery.txt
 etcharion project recovery clear

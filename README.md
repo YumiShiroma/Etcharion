@@ -72,6 +72,13 @@ intact.
   it on any installation with `Password required`, and a wrong password can be
   retried. The copy contains no installation key. A forgotten password cannot
   be recovered.
+- **Unprotected copy.** For a project that does not need protection, tick
+  `Save without password` in the share card (or run
+  `etcharion project share <file> -o <file> --plain` /
+  `etcharion project write <source> -o <file> --unprotected`). The copy is a
+  plain v6 ZIP `.etchio` with the same sources and editable documents, opens
+  without a password or installation key, and can be read or edited by anyone.
+  Ordinary saves and the default shared copy stay encrypted.
 - **Recovery password.** `Preferences → Files → Recovery password` sets an
   optional password for ordinary saves on this installation. Only its
   Argon2id-derived wrapping key, salt and parameters are stored in
