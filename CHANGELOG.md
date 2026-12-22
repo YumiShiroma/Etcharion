@@ -6,11 +6,11 @@ Generated with `git-cliff` from Conventional Commits:
 git cliff -o CHANGELOG.md
 ```
 
-No release tags exist yet, so the entries below are unreleased. The stages, up to
-the current one, are described in `docs/roadmap.md`; the measurements behind them
-are in `docs/metrics-log.md`.
+Released versions are tagged `vX.Y.Z`; the stages, up to the current one, are
+described in `docs/roadmap.md`; the measurements behind them are in
+`docs/metrics-log.md`.
 
-## Unreleased
+## 0.1.0-2312 — 2026-12-22
 
 ### Documentation
 
@@ -201,6 +201,7 @@ are in `docs/metrics-log.md`.
 - correct stale claims across linked documentation
 - make Markdown lint clean across the repository
 - refresh stale pages, counts and source dates
+- **support:** add Boosty and DaLink support links
 
 ### Features
 
@@ -745,6 +746,8 @@ are in `docs/metrics-log.md`.
 - **project:** encrypt .etchio v7 containers
 - **project:** share password-protected copies
 - **ui:** select layer colour themes in preferences
+- **project:** add a recovery password slot to ordinary saves
+- **project:** allow an explicit unprotected project copy
 
 ### Fixes
 
@@ -1383,6 +1386,11 @@ are in `docs/metrics-log.md`.
 - **model:** keep layer-name scan on UTF-8 boundaries
 - **ui:** draw every part frame at fit zoom
 - **ui:** hide lower-layer D-codes under higher copper
+- **ci:** repair the first-publish CI failures
+- **ci:** pin the fuzz target and install Windows cross tools
+- **ui:** move recovery password into Preferences and localise README
+- **ui:** give the About window room for its third support link
+- **ui:** point project links at YumiShiroma/Etcharion
 
 ### Maintenance
 
@@ -1414,6 +1422,7 @@ are in `docs/metrics-log.md`.
 - **windows:** stop packaging the portable zip
 - **deps:** deny yanked lock entries and refresh them
 - use Etcharion in the Linux package metadata
+- **repo:** document the tracked seed and refresh CHANGELOG
 
 ### Performance
 

@@ -31,7 +31,7 @@ pub(super) fn compare_file(
         }
         return Verdict::Differs;
     };
-    if left == right {
+    if left == right || without_generator_version(&left) == without_generator_version(&right) {
         return Verdict::Same;
     }
     if has_arc(&left) || has_arc(&right) {
@@ -64,6 +64,32 @@ pub(super) fn compare_file(
     Verdict::Differs
 }
 
+/// Drops the Etcharion version from the `TF.GenerationSoftware` attribute.
+///
+/// A release moves the version string in every exported Gerber; the frozen
+/// corpus keeps the version of the build that produced it. The attribute names
+/// the generator and draws nothing, so two files that differ only in that token
+/// are the same artwork.
+fn without_generator_version(bytes: &[u8]) -> Vec<u8> {
+    let Ok(text) = std::str::from_utf8(bytes) else {
+        return bytes.to_vec();
+    };
+    let mut out = String::with_capacity(text.len());
+    for line in text.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        let ending = &line[trimmed.len()..];
+        if let Some(rest) = trimmed.strip_prefix("%TF.GenerationSoftware,Etcharion,")
+            && rest.ends_with("*%")
+        {
+            out.push_str("%TF.GenerationSoftware,Etcharion,*%");
+            out.push_str(ending);
+            continue;
+        }
+        out.push_str(line);
+    }
+    out.into_bytes()
+}
+
 /// Whether a Gerber file draws a circular interpolation.
 fn has_arc(bytes: &[u8]) -> bool {
     bytes
@@ -82,4 +108,24 @@ fn same_artwork(app: &Path, left: &Path, right: &Path) -> Result<bool, String> {
     let value: serde_json::Value = serde_json::from_slice(&output.stdout)
         .map_err(|_| "legacy: compare-artwork printed no verdict".to_owned())?;
     Ok(value["equal"].as_bool().unwrap_or(false))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_generator_version_is_not_an_artwork_difference() {
+        let old = b"%TF.GenerationSoftware,Etcharion,0.0.1*%\n%FSLAX46Y46*%\n";
+        let new = b"%TF.GenerationSoftware,Etcharion,0.1.0-2312*%\n%FSLAX46Y46*%\n";
+        assert_eq!(
+            without_generator_version(old),
+            without_generator_version(new)
+        );
+        let moved = b"%TF.GenerationSoftware,Etcharion,0.0.1*%\n%FSLAX46Y46*%\nG01*\n";
+        assert_ne!(
+            without_generator_version(new),
+            without_generator_version(moved)
+        );
+    }
 }

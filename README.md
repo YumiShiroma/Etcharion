@@ -105,10 +105,11 @@ The full format, key-slot rules and limits are in
 
 ## Status
 
-Pre-1.0 development build. The core workflow — import, review, edit, DFM, panel,
+First release [`0.1.0-2312`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.0-2312).
+The core workflow — import, review, edit, DFM, panel,
 stencil and export — works end to end and is covered by the repository gate. Stages and
 measurements are recorded in [docs/roadmap.md](docs/roadmap.md) and
-[docs/metrics-log.md](docs/metrics-log.md). 0.1.0 has not been declared yet.
+[docs/metrics-log.md](docs/metrics-log.md).
 
 Windows packages are cross-built from Linux and are not code-signed yet, so SmartScreen
 may warn on first launch. Linux builds expect a Vulkan 1.2 driver (Intel, AMD,

@@ -1,6 +1,6 @@
 Name:           etcharion
-Version:        @FILE_VERSION@
-Release:        1%{?dist}
+Version:        @PKG_VERSION@
+Release:        @PKG_RELEASE@%{?dist}
 Summary:        PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF
 
 License:        GPL-3.0-or-later

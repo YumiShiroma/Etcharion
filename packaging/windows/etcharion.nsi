@@ -18,10 +18,10 @@ Unicode true
 ${Using:StrFunc} StrStr
 
 !ifndef VERSION
-  !define VERSION "0.0.1"
+  !define VERSION "0.1.0-2312"
 !endif
 !ifndef FILE_VERSION
-  !define FILE_VERSION "0.0.1"
+  !define FILE_VERSION "0.1.0.2312"
 !endif
 
 !define APP "Etcharion"
@@ -40,7 +40,7 @@ BrandingText "${APP} ${VERSION}"
 Icon "..\..\design\logo\icons\etcharion.ico"
 UninstallIcon "..\..\design\logo\icons\etcharion.ico"
 
-VIProductVersion "${FILE_VERSION}.0"
+VIProductVersion "${FILE_VERSION}"
 VIAddVersionKey "ProductName" "${APP}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP} CAM/DFM workstation"

@@ -28,7 +28,16 @@ if [ "$VERSION" = "0.0.1" ]; then
     fi
 fi
 FILE_VERSION=${VERSION%-dev}
-VERSION_COMMA="${FILE_VERSION//./,},0"
+# Windows resource versions are four numeric fields. A semver prerelease such
+# as 0.1.0-2312 maps to 0.1.0.2312; a development stage keeps its patch number
+# and a zero build field.
+BASE_VERSION=${FILE_VERSION%%-*}
+WIN_BUILD=0
+case "$FILE_VERSION" in
+    *-*) WIN_BUILD=${FILE_VERSION#*-}; WIN_BUILD=$(printf '%s' "$WIN_BUILD" | tr -cd '0-9'); [ -n "$WIN_BUILD" ] || WIN_BUILD=0 ;;
+esac
+FILE_VERSION_NUM="${BASE_VERSION}.${WIN_BUILD}"
+VERSION_COMMA="${FILE_VERSION_NUM//./,}"
 # The README points at the source this binary came from: a tag for a release, a
 # commit for a development build, because a tag with the stage number does not
 # exist.
@@ -126,13 +135,13 @@ if [ -n "$NSIS" ]; then
     case "$NSIS" in
         *.exe)
             if ! ( cd packaging/windows \
-                && WINEDEBUG=-all wine "$NSIS" -V2 "-DVERSION=$VERSION" "-DFILE_VERSION=$FILE_VERSION" etcharion.nsi ); then
+                && WINEDEBUG=-all wine "$NSIS" -V2 "-DVERSION=$VERSION" "-DFILE_VERSION=$FILE_VERSION_NUM" etcharion.nsi ); then
                 echo "NSIS under wine failed" >&2
                 rm -f "$SETUP"
             fi
             ;;
         *)
-            if ! ( cd packaging/windows && "$NSIS" -V2 "-DVERSION=$VERSION" "-DFILE_VERSION=$FILE_VERSION" etcharion.nsi ); then
+            if ! ( cd packaging/windows && "$NSIS" -V2 "-DVERSION=$VERSION" "-DFILE_VERSION=$FILE_VERSION_NUM" etcharion.nsi ); then
                 echo "NSIS failed" >&2
                 rm -f "$SETUP"
             fi

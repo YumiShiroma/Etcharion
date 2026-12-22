@@ -1,8 +1,7 @@
 # git-cliff configuration: conventional commits, grouped by type.
 #
-# The project has no release tags yet, so every commit so far lands under
-# "Unreleased". The stage-by-stage narrative is docs/roadmap.md; this file is
-# the mechanical record of every commit subject.
+# The stage-by-stage narrative is docs/roadmap.md; this file is the mechanical
+# record of every commit subject, grouped by the release tags.
 [changelog]
 header = """# Changelog
 
@@ -12,9 +11,9 @@ Generated with `git-cliff` from Conventional Commits:
 git cliff -o CHANGELOG.md
 ```
 
-No release tags exist yet, so the entries below are unreleased. The stages, up to
-the current one, are described in `docs/roadmap.md`; the measurements behind them
-are in `docs/metrics-log.md`.
+Released versions are tagged `vX.Y.Z`; the stages, up to the current one, are
+described in `docs/roadmap.md`; the measurements behind them are in
+`docs/metrics-log.md`.
 
 """
 body = """

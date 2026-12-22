@@ -5,8 +5,9 @@ built from the same public types and operations, so a script or another Rust
 program can load a board, inspect it, run the checks and write the result
 without going through `etcharion`.
 
-The API is pre-1.0: the workspace version is `0.0.1`, every crate has
-`publish = false`, and breaking changes are allowed until `0.1.0` is declared.
+The API is at the `0.1.0-2312` release: the workspace version is `0.1.0-2312`,
+every crate has `publish = false`, and breaking changes need a new release
+decision.
 The command-line syntax, JSON reports and the `.etchio` project container are the
 supported interchange; the Rust surface follows the same release cadence and
 keeps its public items documented.
@@ -160,8 +161,9 @@ so one malformed board cannot end a batch.
 ## Compatibility
 
 The public items documented under `cargo doc` are the surface tracked with the
-source. Before `0.1.0` names and signatures may change with the implementation;
-after `0.1.0` semantic-versioning rules apply to those public items. The `.etchio`
+source. Names and signatures may still change in later releases by the owner's
+decision; from `0.1.0-2312` semantic-versioning rules apply to the public items
+between releases. The `.etchio`
 project format (v7 encrypted container, v6 reading), the CLI commands and the JSON
 report schemas are the interchange
 contracts and have their own format and compatibility notes in

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build a Flatpak bundle from the source checkout.
 # Needs flatpak, flatpak-builder, flathub and the freedesktop runtime/SDK:
-#   flatpak install -y flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08 \
-#       org.freedesktop.Sdk.Extension.rust-stable//24.08
+#   flatpak install -y flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 \
+#       org.freedesktop.Sdk.Extension.rust-stable//25.08
 set -euo pipefail
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 cd "$ROOT"

@@ -1,7 +1,7 @@
 # Flatpak
 
 `io.github.yumi_shiroma.Etcharion.yml` builds the app from the checkout with
-`org.freedesktop.Sdk//24.08` and its `rust-stable` extension. The manifest uses
+`org.freedesktop.Sdk//25.08` and its `rust-stable` extension. The manifest uses
 the checkout tree as a module source and only needs `flatpak` and
 `flatpak-builder`; `.github/workflows/packages.yml` runs the same build on a
 free Ubuntu runner and uploads the `.flatpak` bundle.
@@ -10,8 +10,8 @@ For a local build:
 
 ```bash
 flatpak remote-add --if-not-exists --user flathub https://flathub.org/repo/flathub.flatpakrepo
-flatpak install --user -y flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08 \
-    org.freedesktop.Sdk.Extension.rust-stable//24.08
+flatpak install --user -y flathub org.freedesktop.Platform//25.08 org.freedesktop.Sdk//25.08 \
+    org.freedesktop.Sdk.Extension.rust-stable//25.08
 packaging/flatpak/build.sh
 ```
 

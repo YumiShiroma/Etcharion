@@ -20,6 +20,11 @@ if [ "$VERSION" = "0.0.1" ]; then
     if [ -n "$DEV_STAGE" ]; then VERSION="$DEV_STAGE-dev"; fi
 fi
 FILE_VERSION=${VERSION%-dev}
+# Debian keeps the full version; Arch and RPM split 0.1.0-2312 into version
+# 0.1.0 and release 2312 because their version fields reject a hyphen.
+PKG_VERSION=${FILE_VERSION%%-*}
+PKG_RELEASE=1
+case "$FILE_VERSION" in *-*) PKG_RELEASE=${FILE_VERSION#*-} ;; esac
 ARCH=x86_64
 OUT="$ROOT/dist/linux"
 WORK="$OUT/.work"
@@ -139,6 +144,7 @@ if command -v rpmbuild >/dev/null 2>&1; then
     mkdir -p "$RPMTOP"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
     cp "$TAR" "$RPMTOP/SOURCES/"
     sed -e "s/@VERSION@/$VERSION/g" -e "s/@FILE_VERSION@/$FILE_VERSION/g" \
+        -e "s/@PKG_VERSION@/$PKG_VERSION/g" -e "s/@PKG_RELEASE@/$PKG_RELEASE/g" \
         packaging/linux/etcharion.spec.in > "$RPMTOP/SPECS/etcharion.spec"
     rpmbuild --define "_topdir $RPMTOP" -bb --quiet "$RPMTOP/SPECS/etcharion.spec"
     find "$RPMTOP/RPMS" -name '*.rpm' -exec cp -t "$OUT/" {} +
@@ -156,22 +162,23 @@ if command -v makepkg >/dev/null 2>&1; then
     SUM=$(sha256sum "$TAR" | cut -d' ' -f1)
     cat > "$ARCHDIR/PKGBUILD" <<EOF
 pkgname=etcharion
-pkgver=$FILE_VERSION
-pkgrel=1
+pkgver=$PKG_VERSION
+pkgrel=$PKG_RELEASE
 pkgdesc="PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF"
 arch=('x86_64')
 url="https://github.com/YumiShiroma/Etcharion"
 license=('GPL-3.0-or-later')
 depends=('glibc' 'gcc-libs' 'libxkbcommon' 'libx11' 'wayland' 'vulkan-icd-loader')
-source=("etcharion-\${pkgver}-linux-x86_64.tar.gz")
+source=("etcharion-$FILE_VERSION-linux-x86_64.tar.gz")
 sha256sums=('$SUM')
 package() {
   cp -a "\${srcdir}/usr" "\${pkgdir}/"
 }
 EOF
     (cd "$ARCHDIR" && makepkg --noconfirm --nodeps >/dev/null)
-    cp "$ARCHDIR"/etcharion-"$FILE_VERSION"-1-x86_64.pkg.tar.zst "$OUT/"
-    echo "Arch: $OUT/etcharion-${FILE_VERSION}-1-x86_64.pkg.tar.zst"
+    cp "$ARCHDIR"/etcharion-"$PKG_VERSION"-"$PKG_RELEASE"-x86_64.pkg.tar.zst \
+        "$OUT/etcharion-${FILE_VERSION}-x86_64.pkg.tar.zst"
+    echo "Arch: $OUT/etcharion-${FILE_VERSION}-x86_64.pkg.tar.zst"
 else
     echo "makepkg is unavailable; Arch/AUR recipes stay in packaging/aur" >&2
 fi

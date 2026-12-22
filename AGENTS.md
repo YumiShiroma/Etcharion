@@ -17,9 +17,9 @@ repository. If a rule here conflicts with convenience, the rule wins.
   read `git show --stat`; a foreign file in the commit is a mistake.
 - One logical change per commit: behaviour without refactoring, or refactoring
   without behaviour. A mixed commit is not reviewed.
-- The workspace version stays `0.0.1`, and `publish = false` stays. `0.1.0`,
-  tags and release packages are the owner's explicit decision, not a step the
-  backlog can trigger.
+- The workspace version is `0.1.0-2312` for this release, and `publish = false`
+  stays. Future release versions, tags and release packages are the owner's
+  explicit decision, not a step the backlog can trigger.
 - Never commit real customer board data or `fixtures-private/`. Large fixtures
   come from `ETCHARION_FIXTURES`, not from the repository.
 - Every interface string is a Fluent key in `crates/i18n/locales/en` and
@@ -186,7 +186,7 @@ explaining the invariant.
 ### Public API
 
 `pub(crate)` by default. Everything `pub` is a semver commitment. `publish =
-false` in every crate until 0.1.0.
+false` stays in every crate until the owner decides to publish crates.
 
 ### Size and shape of code
 
@@ -231,23 +231,23 @@ without merge commits. No long-lived `dev`.
   `perf(render):`, `docs(roadmap):`. The body explains why, not what.
 - Stage explicit paths; never `git add -A`. After a commit, `git show --stat`
   must show only the files of that change.
-- Tags: annotated `v0.0.1`. The version in `Cargo.toml` comes through
+- Tags: annotated `v0.1.0-2312`. The version in `Cargo.toml` comes through
   `version.workspace = true`, one for the whole workspace.
 - The version in About comes from the same place: while the workspace version is
   `0.0.1`, the window prints the development stage — the last row of
-  `docs/metrics-log.md`; once the workspace version is above `0.0.1`, it prints
-  that. Raising the version, tagging and building a release package happen only
-  on the owner's command.
+  `docs/metrics-log.md`; once the workspace version is above `0.0.1` (now
+  `0.1.0-2312`), it prints that. Raising the version, tagging and building a
+  release package happen only on the owner's command.
 - `master` is protected from 0.0.1: CI is mandatory, direct pushes are
   forbidden, `Signed-off-by` is required.
 - `release/0.0.5` exists only when a hotfix after a tag is needed.
 
 ### 0.1.0
 
-`0.1.0` is not the next number in the queue; it is the project owner's decision.
-Without an explicit command it is forbidden to: change the workspace version to
-`0.1.0`, remove `publish = false`, tag `v0.1.0` and build a release package
-under that number. Work proceeds in `0.0.x` stages; everything needed for
+`0.1.0-2312` is the first release, declared by the project owner on 2026-12-22.
+Future release numbers, tags and release packages need the owner's explicit
+command; remove `publish = false` only when the owner asks. Work proceeds in
+`0.x` stages; everything needed for
 readiness is done and recorded beforehand, but the version announcement waits
 for the command. A closed backlog is not a command by itself.
 
@@ -388,8 +388,8 @@ and PR; `ui-snapshots` on every push and PR; `cargo xwin check` for
 private paths in the change) on every push and PR; bench weekly (`schedule`) and
 it only uploads the criterion report, the owner puts numbers into
 `docs/benchmarks.md`; fuzz runs 50,000 inputs per target on every push and PR,
-and the long pre-release campaign is started by the owner manually through the
-`fuzz-campaign` workflow.
+and the long release-candidate campaign is started by the owner manually
+through the `fuzz-campaign` workflow.
 
 `conformance` proves that the output satisfies the requirements in `standards/`
 and opens in KiCad; the frozen corpus `tests/legacy/` proves only that the bytes
@@ -399,7 +399,7 @@ requirement.
 
 **Parser fuzzing.** `cargo-fuzz` on five targets: `gerber`, `excellon`, `odbpp`,
 `ipc2581` and the project archive; input is untrusted files, the property is "no
-panic, no hang". CI runs 50,000 inputs per target; the long pre-release campaign
+panic, no hang". CI runs 50,000 inputs per target; the long release-candidate campaign
 is started by the owner through the `fuzz-campaign` workflow, and its result
 (what was found and fixed) goes into `docs/metrics-log.md`. A fuzzer crash is
 closed with a test on the minimised input, not only with a corpus entry.
@@ -576,7 +576,7 @@ byte tests of the writers stay on the defaults.
 - A visual change is shown as a mockup first (private repository, `design/`);
   the owner picks. A mockup is neither overloaded nor empty; the export window
   is a line of segmented controls, 800 × 560.
-- Publication, a tag, `0.1.0` and a release package happen only on an explicit
+- Publication, future tags and release packages happen only on an explicit
   command.
 
 ## What not to do
