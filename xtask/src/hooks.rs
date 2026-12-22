@@ -6,8 +6,6 @@
 //! and are deliberately not committed: hooks are per-clone, and a hook file in
 //! the tree would be silently ignored anyway.
 
-use std::os::unix::fs::PermissionsExt;
-
 /// Writes `.git/hooks/pre-commit` and `.git/hooks/commit-msg`.
 pub(crate) fn install_hooks() -> Result<(), String> {
     let root = super::workspace_root();
@@ -45,10 +43,15 @@ pub(crate) fn install_hooks() -> Result<(), String> {
 fn write_hook(path: &std::path::Path, body: &str) -> Result<(), String> {
     std::fs::write(path, body)
         .map_err(|error| format!("install-hooks: cannot write {}: {error}", path.display()))?;
-    let mut permissions = std::fs::metadata(path)
-        .map_err(|error| format!("install-hooks: cannot stat {}: {error}", path.display()))?
-        .permissions();
-    permissions.set_mode(0o755);
-    std::fs::set_permissions(path, permissions)
-        .map_err(|error| format!("install-hooks: cannot chmod {}: {error}", path.display()))
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mut permissions = std::fs::metadata(path)
+            .map_err(|error| format!("install-hooks: cannot stat {}: {error}", path.display()))?
+            .permissions();
+        permissions.set_mode(0o755);
+        std::fs::set_permissions(path, permissions)
+            .map_err(|error| format!("install-hooks: cannot chmod {}: {error}", path.display()))?;
+    }
+    Ok(())
 }

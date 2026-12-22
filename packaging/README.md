@@ -30,7 +30,7 @@ executables, archives and installers live in `dist/`, which is ignored by git.
   source checkout; see `packaging/flatpak/README.md`.
 - **macOS:** run `packaging/macos/build.sh` on macOS with Xcode command-line
   tools to produce `Etcharion-<version>-macos-arm64.zip` and `.dmg` in
-  `dist/macos/`. The free `macos-14` GitHub runner in
+  `dist/macos/`. The free `macos-15` GitHub runner in
   `.github/workflows/packages.yml` does the same; see [docs/macos.md](../docs/macos.md).
 - **All platforms:** `.github/workflows/packages.yml` is a manual workflow that
   uploads Linux packages, the Flatpak bundle, the macOS arm64 zip/dmg and the
