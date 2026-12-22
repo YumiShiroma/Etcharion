@@ -119,6 +119,10 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-xwin
+      - name: Install Windows cross-build tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends llvm clang lld
       - name: Compile the Windows target
         run: cargo xwin check --workspace --target x86_64-pc-windows-msvc
 
@@ -199,17 +203,17 @@ jobs:
           target/fuzz-corpus/odbpp target/fuzz-corpus/ipc2581 target/fuzz-corpus/project
           target/fuzz-corpus/dxf
       - name: Gerber must not panic
-        run: cargo +nightly fuzz run gerber target/fuzz-corpus/gerber fuzz/seeds/gerber -- -runs=50000
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu gerber target/fuzz-corpus/gerber fuzz/seeds/gerber -- -runs=50000
       - name: Excellon must not panic
-        run: cargo +nightly fuzz run excellon target/fuzz-corpus/excellon fuzz/seeds/excellon -- -runs=50000
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu excellon target/fuzz-corpus/excellon fuzz/seeds/excellon -- -runs=50000
       - name: ODB++ must not panic
-        run: cargo +nightly fuzz run odbpp target/fuzz-corpus/odbpp fuzz/seeds/odbpp -- -runs=50000
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu odbpp target/fuzz-corpus/odbpp fuzz/seeds/odbpp -- -runs=50000
       - name: IPC-2581 must not panic
-        run: cargo +nightly fuzz run ipc2581 target/fuzz-corpus/ipc2581 fuzz/seeds/ipc2581 -- -runs=50000
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu ipc2581 target/fuzz-corpus/ipc2581 fuzz/seeds/ipc2581 -- -runs=50000
       - name: Project archive must not panic
-        run: cargo +nightly fuzz run project target/fuzz-corpus/project fuzz/seeds/project -- -runs=50000
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu project target/fuzz-corpus/project fuzz/seeds/project -- -runs=50000
       - name: DXF must not panic
-        run: cargo +nightly fuzz run dxf target/fuzz-corpus/dxf fuzz/seeds/dxf -- -runs=50000
+        run: cargo +nightly fuzz run --target x86_64-unknown-linux-gnu dxf target/fuzz-corpus/dxf fuzz/seeds/dxf -- -runs=50000
 
   bench:
     runs-on: ubuntu-latest

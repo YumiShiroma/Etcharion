@@ -37,7 +37,7 @@ jobs:
           tool: cargo-fuzz
       - name: ${{ matrix.target }} must not panic or hang
         run: >-
-          cargo +nightly fuzz run ${{ matrix.target }}
+          cargo +nightly fuzz run --target x86_64-unknown-linux-gnu ${{ matrix.target }}
           target/fuzz-campaign/${{ matrix.target }}
           fuzz/seeds/${{ matrix.target }} --
           -runs=${{ inputs.runs }}
