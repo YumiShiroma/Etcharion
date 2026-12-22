@@ -13,8 +13,10 @@
 ![License: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2ea043?style=flat-square&labelColor=1f2328)
 ![Rust](https://img.shields.io/badge/Rust-1.95%2B-dea584?style=flat-square&labelColor=1f2328)
 ![Renderer](https://img.shields.io/badge/renderer-wgpu%20%2F%20Vulkan-2ea043?style=flat-square&labelColor=1f2328)
+[![Boosty](https://img.shields.io/badge/Boosty-%D0%BF%D0%BE%D0%B4%D0%BF%D0%B8%D1%81%D0%BA%D0%B0-f15f2c?style=flat-square&labelColor=1f2328)](https://boosty.to/etcharion)
+[![DaLink](https://img.shields.io/badge/DaLink-%D0%B4%D0%BE%D0%BD%D0%B0%D1%82-6f42c1?style=flat-square&labelColor=1f2328)](https://dalink.to/etcharion)
 
-<a href="#что-это">Что это</a> · <a href="#проекты-ключи-и-восстановление">Проекты и шифрование</a> · <a href="#статус">Статус</a> · <a href="#возможности">Возможности</a> · <a href="#форматы">Форматы</a> · <a href="#сборка-и-запуск">Сборка и запуск</a> · <a href="#документация">Документация</a>
+<a href="#что-это">Что это</a> · <a href="#проекты-ключи-и-восстановление">Проекты и шифрование</a> · <a href="#поддержка">Поддержка</a> · <a href="#статус">Статус</a> · <a href="#возможности">Возможности</a> · <a href="#форматы">Форматы</a> · <a href="#сборка-и-запуск">Сборка и запуск</a> · <a href="#документация">Документация</a>
 
 <p><img src="design/readme/board-cam.png" width="100%" alt="Рабочее место Etcharion CAM: стек слоёв, холст платы, инспектор и строка состояния"></p>
 
@@ -205,6 +207,18 @@ packaging/.
 - [macOS-пакет](docs/macos.md)
 - [Linux-пакеты](docs/linux.md)
 - [Решения (ADR)](docs/adr/)
+
+## Поддержка
+
+Etcharion поддерживает один автор. Есть два официальных способа поддержать проект:
+
+- **Ежемесячная подписка — [Boosty](https://boosty.to/etcharion)** — постоянная
+  поддержка разработки и выпусков.
+- **Разовый донат — [DaLink](https://dalink.to/etcharion)** — единоразовый
+  вклад.
+
+Эти же ссылки есть в окне программы **О программе** — `Поддержать автора` и
+`Разовый донат`.
 
 ## Участие
 

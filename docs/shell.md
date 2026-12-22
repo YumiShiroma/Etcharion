@@ -379,7 +379,7 @@ modal closes without closing Help while stopping playback. A clip outside the
 scroll viewport asks for no repaint.
 
 `Help → About` opens the compact About window: the wordmark, the version and the
-build identity, the author, and the repository and sponsorship links. Each link
+build identity, the author, and the repository, subscription and donation links. Each link
 row has its own copy button, which puts that URL on the clipboard and says so for
 a second. The window is 400 × 340 by default, may be dragged between 360 × 320
 and 480 × 420, and clips the adapter line with an ellipsis rather than growing.

@@ -1,4 +1,4 @@
-//! The About window: the finished brand, the build identity and the two links.
+//! The About window: the finished brand, the build identity and the links.
 //!
 //! The compact v3 mockup (in the private `etcharion-internal` repository): the
 //! wordmark, one version line, the author, two inline link rows and a footer
@@ -21,8 +21,11 @@ pub(crate) const ABOUT_WINDOW: WindowSize =
 /// The project's repository, the one line the owner changes here.
 pub(crate) const GITHUB_URL: &str = "https://github.com/yumi_shiroma/etcharion";
 
-/// Where the author takes support, the one line the owner changes here.
-pub(crate) const SPONSORS_URL: &str = "https://github.com/sponsors/yumi_shiroma";
+/// Monthly support subscription, the one line the owner changes here.
+pub(crate) const BOOSTY_URL: &str = "https://boosty.to/etcharion";
+
+/// One-off donation, the one line the owner changes here.
+pub(crate) const DALINK_URL: &str = "https://dalink.to/etcharion";
 
 /// The author's profile, which the name in [`author_row`] links to.
 const AUTHOR_URL: &str = "https://github.com/YumiShiroma";
@@ -113,6 +116,10 @@ pub(crate) struct AboutModel {
     pub(crate) support: String,
     /// The support link's one-word note.
     pub(crate) support_note: String,
+    /// The donation link's name.
+    pub(crate) donate: String,
+    /// The donation link's note.
+    pub(crate) donate_note: String,
     /// The copy affordance's tooltip.
     pub(crate) copy: String,
     /// The tooltip just after a copy.
@@ -158,6 +165,8 @@ impl AboutModel {
             github_note: localizer.tr("about-github-note"),
             support: localizer.tr("about-support"),
             support_note: localizer.tr("about-support-note"),
+            donate: localizer.tr("about-donate"),
+            donate_note: localizer.tr("about-donate-note"),
             copy: localizer.tr("about-copy"),
             copied: localizer.tr("about-copied"),
             adapter_label: localizer.tr("about-adapter"),
@@ -280,7 +289,19 @@ fn about_body(
             1,
             &model.support,
             &model.support_note,
-            SPONSORS_URL,
+            BOOSTY_URL,
+            false,
+        );
+        ui.add_space(6.0);
+        link_row(
+            ui,
+            model,
+            theme,
+            copy,
+            2,
+            &model.donate,
+            &model.donate_note,
+            DALINK_URL,
             false,
         );
     });
@@ -688,7 +709,7 @@ mod tests {
     }
 
     #[test]
-    fn the_two_link_names_show_their_urls() {
+    fn the_link_names_show_their_urls() {
         let model = model("test adapter");
         let mut harness = Harness::builder().with_size([420.0, 360.0]).build_ui_state(
             move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
@@ -700,7 +721,8 @@ mod tests {
         );
         harness.run();
         harness.get_by_label(GITHUB_URL);
-        harness.get_by_label(SPONSORS_URL);
+        harness.get_by_label(BOOSTY_URL);
+        harness.get_by_label(DALINK_URL);
     }
 
     #[test]
@@ -799,7 +821,7 @@ mod tests {
             axis.author.left() > axis.tile.right(),
             "the author's name is not after the tile"
         );
-        assert_eq!(axis.buttons.len(), 2);
+        assert_eq!(axis.buttons.len(), 3);
         let edge = (axis.body.width() - axis.body.width().min(BLOCK_WIDTH)) * 0.5;
         for button in &axis.buttons {
             let margin = axis.body.right() - button.right();
@@ -847,6 +869,8 @@ mod tests {
             "about-github-note",
             "about-support",
             "about-support-note",
+            "about-donate",
+            "about-donate-note",
             "about-copy",
             "about-copied",
             "about-adapter",
