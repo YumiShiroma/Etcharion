@@ -119,6 +119,19 @@ pub(crate) fn collect_anchors(
         let Some(centre) = layer.object_points(object).first() else {
             continue;
         };
+        // A pad buried under a higher visible copper layer has no label: the
+        // bottom D-code must not float over the top copper that covers it.
+        // Mask, paste and silkscreen openings stay overlays of their copper
+        // pad, and drill discs are holes rather than occluders.
+        if index.covered_above(
+            board,
+            *centre,
+            visible,
+            hit.layer,
+            layer.kind() == LayerKind::Copper,
+        ) {
+            continue;
+        }
         let world = [
             centre.x.get() as f32 / 1_000_000.0,
             centre.y.get() as f32 / 1_000_000.0,
@@ -534,6 +547,7 @@ mod tests {
         let mut board = Board::new();
         board.push(copper);
         board.push(paste);
+        etcharion_model::order_for_render(&mut board);
         let index = etcharion_render::PickIndex::build(&board);
         let visible = [true, true];
         let hidden = std::collections::BTreeMap::new();
@@ -558,8 +572,92 @@ mod tests {
             .collect::<Vec<_>>()
         };
         assert_eq!(labels_at(None), vec![26], "copper wins by default");
-        assert_eq!(labels_at(Some(1)), vec![30], "the active paste layer wins");
-        assert_eq!(labels_at(Some(0)), vec![26], "the active copper layer wins");
+        assert_eq!(labels_at(Some(0)), vec![30], "the active paste layer wins");
+        assert_eq!(labels_at(Some(1)), vec![26], "the active copper layer wins");
+    }
+
+    #[test]
+    fn a_lower_pad_hidden_by_higher_copper_loses_its_label() {
+        use etcharion_model::{Aperture, ApertureShape, ObjectKind};
+        let pad = |name: &str| {
+            let mut layer = Layer::new(name, LayerKind::Copper, LayerSide::Top);
+            layer.apertures.insert(
+                10,
+                Aperture {
+                    code: 10,
+                    shape: ApertureShape::Circle {
+                        diameter: Nm::new(400_000),
+                    },
+                },
+            );
+            layer
+        };
+        let mut top = pad("F.Cu");
+        top.add_object(ObjectKind::Flash, 10, Nm::ZERO, &[Point::ORIGIN], &[]);
+        let mut bottom = pad("B.Cu");
+        bottom.add_object(ObjectKind::Flash, 12, Nm::ZERO, &[Point::ORIGIN], &[]);
+        bottom.add_object(
+            ObjectKind::Flash,
+            12,
+            Nm::ZERO,
+            &[Point::new(Nm::new(5_000_000), Nm::ZERO)],
+            &[],
+        );
+        bottom.apertures.insert(
+            12,
+            Aperture {
+                code: 12,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(400_000),
+                },
+            },
+        );
+        let mut board = Board::new();
+        board.push(top);
+        board.push(bottom);
+        let index = etcharion_render::PickIndex::build(&board);
+        let bounds = (
+            Point::new(Nm::new(-1_000_000), Nm::new(-1_000_000)),
+            Point::new(Nm::new(6_000_000), Nm::new(1_000_000)),
+        );
+        let labels_at = |visible: [bool; 2], active_layer| {
+            collect_anchors(
+                &board,
+                &index,
+                &visible,
+                &std::collections::BTreeMap::new(),
+                active_layer,
+                bounds,
+                LabelSize {
+                    pixels_per_mm: SCALE,
+                    pixels_per_point: 1.0,
+                },
+            )
+            .iter()
+            .map(|anchor| (anchor.code, anchor.position[0]))
+            .collect::<Vec<_>>()
+        };
+        let both = labels_at([true, true], Some(1));
+        assert!(
+            both.iter().any(|(code, x)| *code == 10 && x.abs() < 1e-4),
+            "the top pad keeps its label: {both:?}"
+        );
+        assert!(
+            both.iter()
+                .any(|(code, x)| *code == 12 && (x - 5.0).abs() < 1e-4),
+            "the exposed bottom pad keeps its label: {both:?}"
+        );
+        assert!(
+            !both.iter().any(|(code, x)| *code == 12 && x.abs() < 1e-4),
+            "the bottom pad under the top pad is hidden: {both:?}"
+        );
+        let hidden_top = labels_at([false, true], Some(1));
+        assert!(
+            hidden_top
+                .iter()
+                .any(|(code, x)| *code == 12 && x.abs() < 1e-4),
+            "hiding the top layer reveals the bottom label: {hidden_top:?}"
+        );
     }
 
     #[test]

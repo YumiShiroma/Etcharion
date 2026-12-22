@@ -9,7 +9,7 @@
 //! more than a second, which is why the shell builds it on the same thread that
 //! already parses the files and reports the cost in the status bar.
 
-use etcharion_model::{Board, Nm, ObjectKind, Point};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
 use rstar::{AABB, RTree, RTreeObject};
 
 /// One tagged bounding box.
@@ -289,6 +289,57 @@ impl PickIndex {
                 .unwrap_or(std::cmp::Ordering::Equal)
         });
         hits.into_iter().map(|(_, _, _, hit)| hit).collect()
+    }
+
+    /// Whether a visible layer stacked above `layer` has an object covering
+    /// `point`.
+    ///
+    /// Layers paint in reverse table order, so a smaller layer index sits
+    /// above a larger one. Drill discs are never occluders: they are holes,
+    /// not artwork hiding the pad under them. With `copper_only`, mask, paste,
+    /// silkscreen and other overlay layers are skipped, so a copper pad keeps
+    /// its label on top of its own openings.
+    #[must_use]
+    pub fn covered_above(
+        &self,
+        board: &Board,
+        point: Point,
+        visible: &[bool],
+        layer: usize,
+        copper_only: bool,
+    ) -> bool {
+        let x = point.x.to_mm();
+        let y = point.y.to_mm();
+        let envelope = AABB::from_corners([x, y], [x, y]);
+        for entry in self.tree.locate_in_envelope_intersecting(envelope) {
+            if entry.layer as usize >= layer {
+                continue;
+            }
+            let Some((upper, object)) = self.resolve(board, entry, visible) else {
+                continue;
+            };
+            if upper.kind() == LayerKind::Drill {
+                continue;
+            }
+            if copper_only && upper.kind() != LayerKind::Copper {
+                continue;
+            }
+            if object.clear {
+                continue;
+            }
+            if upper.kind() == LayerKind::Copper
+                && object.kind == ObjectKind::Region
+                && upper
+                    .object_holes(object)
+                    .any(|hole| point_in_polygon(point, hole))
+            {
+                continue;
+            }
+            if hits_object(upper, object, point, 0) {
+                return true;
+            }
+        }
+        false
     }
 
     /// Nearest snap point within `tolerance`, for cursor snapping.
