@@ -511,42 +511,7 @@ impl Shell {
             }
             self.open_recent_menu(ui);
             ui.separator();
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Save),
-                    self.localizer.tr("action-save"),
-                    self.shortcut_hint(Shortcut::Save).as_deref(),
-                )
-                .clicked()
-            {
-                self.save_project();
-                ui.close();
-            }
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Save),
-                    self.localizer.tr("action-save-as"),
-                    self.shortcut_hint(Shortcut::SaveAs).as_deref(),
-                )
-                .clicked()
-            {
-                self.start_dialog(FileDialog::Save);
-                ui.close();
-            }
-            if self
-                .menu_item(
-                    ui,
-                    Some(Icon::Export),
-                    self.localizer.tr("action-share"),
-                    None,
-                )
-                .clicked()
-            {
-                self.start_dialog(FileDialog::Share);
-                ui.close();
-            }
+            self.file_save_items(ui);
             ui.separator();
             if self
                 .menu_item(
@@ -592,6 +557,58 @@ impl Shell {
                 self.request_close(ui.ctx());
             }
         });
+    }
+
+    /// Save, Save As, Share and Recovery entries of the File menu.
+    fn file_save_items(&mut self, ui: &mut egui::Ui) {
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Save),
+                self.localizer.tr("action-save"),
+                self.shortcut_hint(Shortcut::Save).as_deref(),
+            )
+            .clicked()
+        {
+            self.save_project();
+            ui.close();
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Save),
+                self.localizer.tr("action-save-as"),
+                self.shortcut_hint(Shortcut::SaveAs).as_deref(),
+            )
+            .clicked()
+        {
+            self.start_dialog(FileDialog::Save);
+            ui.close();
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Export),
+                self.localizer.tr("action-share"),
+                None,
+            )
+            .clicked()
+        {
+            self.start_dialog(FileDialog::Share);
+            ui.close();
+        }
+        if self
+            .menu_item(
+                ui,
+                Some(Icon::Save),
+                self.localizer.tr("action-recovery"),
+                None,
+            )
+            .clicked()
+        {
+            self.start_dialog(FileDialog::Recovery);
+            ui.close();
+        }
     }
 
     /// The File menu's Recent submenu: the projects this build saved or opened.

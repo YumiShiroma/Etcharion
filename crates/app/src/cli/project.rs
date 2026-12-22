@@ -1,4 +1,4 @@
-//! The `project` command: write, read and share `.etchio` files.
+//! The `project` command: write, read, share and recover `.etchio` files.
 
 use super::*;
 use std::path::{Path, PathBuf};
@@ -8,9 +8,10 @@ pub(crate) fn project(args: &[String]) -> i32 {
         Some("write") => project_write(&args[1..]),
         Some("read") => project_read(&args[1..]),
         Some("share") => project_share(&args[1..]),
+        Some("recovery") => project_recovery(&args[1..]),
         _ => {
             eprintln!(
-                "project needs `write <path> -o <file>`, `read <file>` or `share <file> -o <file> --password-file <file>`"
+                "project needs `write <path> -o <file>`, `read <file>`, `share <file> -o <file> --password-file <file>` or `recovery <status|set|clear> [--password-file <file>]`"
             );
             2
         }
@@ -264,6 +265,65 @@ pub(crate) fn project_read(args: &[String]) -> i32 {
         Err(error) => {
             eprintln!("project read: {error}");
             1
+        }
+    }
+}
+
+/// Manages the installation's recovery password sidecar.
+pub(crate) fn project_recovery(args: &[String]) -> i32 {
+    match args.first().map(String::as_str) {
+        Some("status") => {
+            if etcharion_project::recovery_password_is_set() {
+                println!("recovery password: set");
+            } else {
+                println!("recovery password: not set");
+            }
+            0
+        }
+        Some("set") => {
+            let Some(file) = args.get(1) else {
+                eprintln!("project recovery set needs `--password-file <file>`");
+                return 2;
+            };
+            if file != "--password-file" {
+                eprintln!("project recovery set needs `--password-file <file>`");
+                return 2;
+            }
+            let Some(password_file) = args.get(2) else {
+                eprintln!("--password-file needs a value");
+                return 2;
+            };
+            let password = match read_password_file(Path::new(password_file)) {
+                Ok(password) => password,
+                Err(error) => {
+                    eprintln!("project recovery: {error}");
+                    return 1;
+                }
+            };
+            match etcharion_project::set_recovery_password(&password) {
+                Ok(()) => {
+                    println!("recovery password: set");
+                    0
+                }
+                Err(error) => {
+                    eprintln!("project recovery: {error}");
+                    1
+                }
+            }
+        }
+        Some("clear") => match etcharion_project::clear_recovery_password() {
+            Ok(()) => {
+                println!("recovery password: cleared");
+                0
+            }
+            Err(error) => {
+                eprintln!("project recovery: {error}");
+                1
+            }
+        },
+        _ => {
+            eprintln!("project recovery needs `status`, `set --password-file <file>` or `clear`");
+            2
         }
     }
 }

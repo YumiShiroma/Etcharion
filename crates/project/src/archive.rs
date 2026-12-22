@@ -11,6 +11,15 @@ use crate::{
     STENCIL_LAYER_TYPES, SourceFile, container, key_store, read_from,
 };
 
+/// What an archive carries beyond the board itself.
+#[derive(Clone, Copy, Default)]
+pub struct Extras<'a> {
+    /// Panel specification, when the job is an array.
+    pub panel: Option<&'a etcharion_ops::PanelSpec>,
+    /// Film compensation the geometry was written with.
+    pub film: Option<&'a etcharion_ops::FilmNote>,
+}
+
 /// The file a project is written to before it is renamed into place.
 pub(crate) fn temporary_path(path: &std::path::Path) -> std::path::PathBuf {
     path.with_extension("etchio.tmp")
@@ -25,6 +34,7 @@ pub(crate) fn write_archive(
     sources: &[SourceFile],
     device_key: &[u8; 32],
     password: Option<&str>,
+    recovery: Option<&container::RecoveryKey>,
 ) -> Result<(), ProjectError> {
     let file = std::fs::File::create(path).map_err(|source| ProjectError::Io {
         path: path.display().to_string(),
@@ -39,6 +49,7 @@ pub(crate) fn write_archive(
                 Some(device_key)
             },
             password,
+            recovery,
         },
     )
     .map_err(ProjectError::Archive)?;

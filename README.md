@@ -29,7 +29,9 @@ integer nanometres, and every edit and geometry operation is deterministic.
 
 - One project, many formats. Bring in Gerber, Excellon, ODB++, IPC-2581 and DXF sources,
   work on them together, and save the result as an encrypted `.etchio` project file.
-  A copy for another PC or colleague can be protected with a password.
+  A copy for another PC or colleague can be protected with a password, and an
+  optional recovery password keeps ordinary saves open if the installation key
+  is lost.
 - A native desktop view. The board is drawn by a wgpu renderer on Vulkan (DX12 on
   Windows when Vulkan is absent, Metal on macOS), with layers, drills, overlays, picking and hit-testing
   on the same scene.

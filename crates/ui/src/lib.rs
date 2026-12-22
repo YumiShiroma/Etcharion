@@ -672,6 +672,8 @@ pub(crate) enum FileDialog {
     Save,
     /// Choose where to write a password-protected copy for sharing.
     Share,
+    /// Set or remove the installation's recovery password.
+    Recovery,
     /// Choose where to write a report.
     SaveReport,
     /// Choose where to write a problem report as plain text.

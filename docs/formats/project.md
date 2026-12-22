@@ -41,16 +41,28 @@ container version 2 (version 1, a single device-key slot, is still read):
   - Unix: `$XDG_CONFIG_HOME/etcharion/project.key`, or
     `~/.config/etcharion/project.key` when `XDG_CONFIG_HOME` is unset
   The key file is 32 random bytes and is created with owner-only permissions
-  (`0600` on Unix) on the first save. A `.etchio` file copied without that key
-  cannot be decrypted; copying `project.key` to another installation lets it
-  open the same projects, and losing it makes existing device-key projects
-  unreadable. Normal saves use only this slot.
+  (`0600` on Unix) on the first save. It lives in the user configuration folder,
+  not in the program folder, so installing a newer Etcharion version keeps the
+  same key and opens every existing project. A `.etchio` file copied without
+  that key cannot be decrypted; copying `project.key` to another installation
+  lets it open the same projects.
 - **Password slot** wraps the same file key with an Argon2id-derived key: a
   random 16-byte salt, 64 MiB of memory, three passes and one lane. The
   parameters are stored with the slot and bounded on read (8–256 MiB, 1–10
   passes, 1–4 lanes). A shared copy has only this slot, opens on any Etcharion
   installation with the password, and does not contain the password or the
   installation key. A forgotten password cannot be recovered.
+- **Recovery slot** is a password slot added beside the device-key slot on
+  ordinary saves when this installation has a recovery password set. The
+  password is never stored: the installation keeps the Argon2id-derived
+  wrapping key and its salt in `recovery.key` beside `project.key` (owner-only,
+  `0600` on Unix). Setting the recovery password rewrites the open project;
+  every later save keeps both slots. If this installation's `project.key` is
+  lost or the file is moved to another PC, opening it with the recovery
+  password works and saving re-creates a device-key slot on that PC. A
+  forgotten recovery password is unrecoverable; removing it stops adding the
+  slot to newly saved files, while older files keep their existing slot until
+  they are saved again.
 
 The file is authenticated end to end: a changed header, ciphertext byte, wrong
 key or password, truncation or trailing data is reported as a damaged or
@@ -69,6 +81,14 @@ The same copy is available from the CLI without putting the password in argv:
 ```bash
 etcharion project share board.etchio -o shared.etchio --password-file pw.txt
 etcharion project read shared.etchio --password-file pw.txt
+```
+
+The recovery password is managed headlessly with:
+
+```bash
+etcharion project recovery status
+etcharion project recovery set --password-file recovery.txt
+etcharion project recovery clear
 ```
 
 Headless readers accept `ETCHARION_PROJECT_PASSWORD_FILE` for a shared copy.

@@ -18,10 +18,11 @@ pub mod job;
 pub mod naming;
 
 pub use apertures::{FileAperture, read_gerber_apertures};
-pub use archive::{read, read_with_password};
+pub use archive::{Extras, read, read_with_password};
 pub use frame::{FrameArtwork, read_frame};
 pub use guard::Archive;
 pub use job::{JobError, JobReport, Recipe, Step, StepResult, read_recipe, run as run_recipe};
+pub use recovery::{clear_recovery_password, recovery_password_is_set, set_recovery_password};
 
 use std::io::{Read, Seek};
 use std::path::Path;
@@ -57,6 +58,7 @@ mod document;
 mod guard;
 mod key_store;
 mod layers;
+mod recovery;
 
 /// One archived fabrication source.
 #[derive(Clone, Debug)]
@@ -261,15 +263,6 @@ pub fn write_board_with_documents_shared(
     write_project(path, title, sources, Some(board), documents, Some(password))
 }
 
-/// What an archive carries beyond the board itself.
-#[derive(Clone, Copy, Default)]
-pub struct Extras<'a> {
-    /// Panel specification, when the job is an array.
-    pub panel: Option<&'a etcharion_ops::PanelSpec>,
-    /// Film compensation the geometry was written with.
-    pub film: Option<&'a etcharion_ops::FilmNote>,
-}
-
 /// The derived documents and notes one project write carries.
 #[derive(Clone, Copy, Default)]
 pub struct WriteDocuments<'a> {
@@ -341,6 +334,31 @@ fn write_project(
     board: Option<&Board>,
     documents: WriteDocuments<'_>,
     password: Option<&str>,
+) -> Result<(), ProjectError> {
+    let recovery = if password.is_some() {
+        None
+    } else {
+        key_store::load_recovery().map_err(ProjectError::Archive)?
+    };
+    write_project_protected(
+        path,
+        title,
+        sources,
+        board,
+        documents,
+        password,
+        recovery.as_ref(),
+    )
+}
+
+fn write_project_protected(
+    path: &Path,
+    title: &str,
+    sources: &[SourceFile],
+    board: Option<&Board>,
+    documents: WriteDocuments<'_>,
+    password: Option<&str>,
+    recovery: Option<&container::RecoveryKey>,
 ) -> Result<(), ProjectError> {
     let extras = documents.extras;
     let panel = documents.panel;
@@ -433,6 +451,7 @@ fn write_project(
         sources,
         &device_key,
         password,
+        recovery,
     ) {
         let _ = std::fs::remove_file(&temporary);
         return Err(error);

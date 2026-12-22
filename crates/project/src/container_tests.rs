@@ -12,6 +12,7 @@ fn encrypted(payload: &[u8], key: &DeviceKey) -> Vec<u8> {
         Protection {
             device_key: Some(key),
             password: None,
+            recovery: None,
         },
     )
     .expect("header");
@@ -27,6 +28,23 @@ fn shared(payload: &[u8], key: &DeviceKey, password: &str) -> Vec<u8> {
         Protection {
             device_key: Some(key),
             password: Some(password),
+            recovery: None,
+        },
+    )
+    .expect("header");
+    writer.write_all(payload).expect("payload");
+    writer.finish().expect("finish");
+    out
+}
+
+fn recovery_encrypted(payload: &[u8], key: &DeviceKey, recovery: &RecoveryKey) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut writer = EncryptedWriter::new(
+        &mut out,
+        Protection {
+            device_key: Some(key),
+            password: None,
+            recovery: Some(recovery),
         },
     )
     .expect("header");
@@ -227,4 +245,31 @@ fn hostile_kdf_parameters_are_refused() {
         p_cost: 1,
     };
     assert!(fine.validate().is_ok());
+}
+
+#[test]
+fn a_recovery_slot_opens_with_the_device_key_or_its_password() {
+    let payload = b"recovery board geometry";
+    let recovery = RecoveryKey::from_password(PASSWORD).expect("derive recovery key");
+    let bytes = recovery_encrypted(payload, &KEY_A, &recovery);
+    assert_eq!(decrypted(&bytes, &KEY_A).unwrap(), payload);
+    assert_eq!(decrypted_with_password(&bytes, PASSWORD).unwrap(), payload);
+    assert_eq!(
+        EncryptedReader::new(Cursor::new(&bytes), Some(&KEY_B), None).err(),
+        Some(UnlockError::PasswordRequired)
+    );
+    assert_eq!(
+        EncryptedReader::new(Cursor::new(&bytes), Some(&KEY_B), Some("wrong password")).err(),
+        Some(UnlockError::WrongPassword)
+    );
+    let stored = recovery.to_bytes();
+    assert_eq!(
+        RecoveryKey::from_bytes(&stored).unwrap().to_bytes(),
+        stored,
+        "recovery key sidecar round trip"
+    );
+    let mut bad = stored;
+    bad[0] ^= 0xff;
+    assert!(RecoveryKey::from_bytes(&bad).is_err());
+    assert!(RecoveryKey::from_bytes(&stored[..70 - 1]).is_err());
 }

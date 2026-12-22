@@ -160,6 +160,33 @@ fn a_shared_copy_opens_with_its_password() {
 }
 
 #[test]
+fn a_recovery_slot_opens_with_its_password_without_the_device_key() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("recovery.etchio");
+    let sources = sample();
+    let password = "correct horse battery staple";
+    let recovery = container::RecoveryKey::from_password(password).unwrap();
+    let board = parse_sources(&sources);
+    write_project_protected(
+        &path,
+        "recovery",
+        &sources,
+        Some(&board),
+        WriteDocuments::default(),
+        None,
+        Some(&recovery),
+    )
+    .unwrap();
+    assert_eq!(read(&path).unwrap().title, "recovery");
+    let opened = read_with_password(&path, password).unwrap();
+    assert_eq!(opened.title, "recovery");
+    assert!(matches!(
+        read_with_password(&path, "wrong password"),
+        Err(ProjectError::WrongPassword)
+    ));
+}
+
+#[test]
 fn a_tampered_encrypted_project_is_refused() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("tampered.etchio");

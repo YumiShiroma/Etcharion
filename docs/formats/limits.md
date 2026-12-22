@@ -203,7 +203,9 @@ Implemented in `crates/project`.
 | Password KDF memory | 8–256 MiB | `ProjectError::Archive` |
 | Password KDF passes / lanes | 1–10 passes; 1–4 lanes | `ProjectError::Archive` |
 | Changed header, ciphertext byte, truncation, trailing bytes or wrong key | — | `ProjectError::Archive` |
-| Missing password or wrong password on a shared copy | — | `ProjectError::PasswordRequired` / `WrongPassword` |
+| Missing password or wrong password on a shared or recovery-protected copy | — | `ProjectError::PasswordRequired` / `WrongPassword` |
+| Recovery sidecar (`recovery.key`) shorter, longer or foreign | 70 bytes with magic and version | `ProjectError::Archive` on save; password slot in an old file still opens it |
+| Recovery password shorter than 8 characters | 8 characters | refused by the setter |
 | A manifest member that is absent | — | `ProjectError::MissingMember`, names it |
 | Layer name used as an output file name | one component: letters, digits, `.`, `-`, `_`; no leading dot | never refused: the name is sanitised, and two names that sanitise alike gain `-2`, `-3`… |
 | Panel grid (`panel_spec` columns × rows) | 100 000 cells | `PanelError::TooManyCells`, names the count and the cap |

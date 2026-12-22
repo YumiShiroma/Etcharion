@@ -24,7 +24,10 @@ never a hang, never a write outside the destination the user chose.
       folders or, for a shared copy, by an Argon2id password slot (64 MiB,
       3 passes, bounded on read), and changed headers, ciphertext, truncation,
       wrong keys or wrong passwords are refused (0.0.1366–0.0.1367, ADR 0018).
-      Plain v6 files remain readable.
+      An optional installation recovery password adds a second password slot to
+      normal saves, with only its Argon2id-derived wrapping key kept in
+      `recovery.key` (ADR 0019); shared copies still carry only a password
+      slot. Plain v6 files remain readable.
 
 ## JSON and text
 

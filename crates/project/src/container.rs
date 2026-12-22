@@ -74,6 +74,8 @@ pub(crate) struct Protection<'a> {
     pub(crate) device_key: Option<&'a DeviceKey>,
     /// Password slot, when a shared copy may be opened elsewhere by password.
     pub(crate) password: Option<&'a str>,
+    /// Recovery password slot, using a key already derived on this installation.
+    pub(crate) recovery: Option<&'a RecoveryKey>,
 }
 
 /// Why an encrypted container could not be unlocked.
@@ -116,8 +118,14 @@ pub(crate) struct EncryptedWriter<W: Write> {
 impl<W: Write> EncryptedWriter<W> {
     /// Writes the header and prepares the frame key from the chosen slots.
     pub(crate) fn new(mut inner: W, protection: Protection<'_>) -> Result<Self, String> {
-        if protection.device_key.is_none() && protection.password.is_none() {
+        if protection.device_key.is_none()
+            && protection.password.is_none()
+            && protection.recovery.is_none()
+        {
             return Err("a project needs a device key or a password".to_owned());
+        }
+        if protection.password.is_some() && protection.recovery.is_some() {
+            return Err("a project cannot carry two password slots from one write".to_owned());
         }
         let file_key = random_key()?;
         let prefix = random_array::<16>()?;
@@ -141,29 +149,20 @@ impl<W: Write> EncryptedWriter<W> {
             });
         }
         if let Some(password) = protection.password {
-            let kdf = KdfParams {
-                salt: random_array::<16>()?,
-                m_cost: KDF_MEMORY_KIB,
-                t_cost: KDF_PASSES,
-                p_cost: KDF_LANES,
-            };
+            let kdf = KdfParams::fresh()?;
             let wrapping_key = derive_password_key(password, &kdf)?;
-            let nonce = random_array::<24>()?;
-            let wrapped = wrap_file_key(
-                &wrapping_key,
-                CONTAINER_VERSION,
-                WRAP_PASSWORD,
-                &nonce,
-                Some(&kdf),
+            slots.push(password_slot(&wrapping_key, kdf, &prefix, &file_key)?);
+        }
+        if let Some(recovery) = protection.recovery {
+            slots.push(password_slot(
+                &recovery.wrapping_key,
+                recovery.kdf,
                 &prefix,
                 &file_key,
-            )?;
-            slots.push(Slot {
-                kind: WRAP_PASSWORD,
-                nonce,
-                wrapped,
-                kdf: Some(kdf),
-            });
+            )?);
+        }
+        if slots.len() > MAX_SLOTS {
+            return Err("the project has too many key slots".to_owned());
         }
 
         let mut header = Vec::with_capacity(
@@ -427,6 +426,15 @@ struct KdfParams {
 }
 
 impl KdfParams {
+    fn fresh() -> Result<Self, String> {
+        Ok(Self {
+            salt: random_array::<16>()?,
+            m_cost: KDF_MEMORY_KIB,
+            t_cost: KDF_PASSES,
+            p_cost: KDF_LANES,
+        })
+    }
+
     fn validate(&self) -> Result<(), String> {
         if !(KDF_MEMORY_MIN_KIB..=KDF_MEMORY_MAX_KIB).contains(&self.m_cost)
             || self.t_cost == 0
@@ -437,6 +445,74 @@ impl KdfParams {
             return Err("the project uses unsupported password KDF parameters".to_owned());
         }
         Ok(())
+    }
+}
+
+/// The installation-side material for a recovery password slot.
+///
+/// The password itself is never stored: the key is derived with Argon2id on
+/// the first set, and later saves reuse the same salt, parameters and derived
+/// wrapping key to wrap each new random file key. A file written with it still
+/// opens on another installation by deriving the same key from the password
+/// and the salt stored in the file header. The bytes are stored in the user's
+/// configuration folder beside `project.key` with owner-only permissions.
+#[derive(Clone)]
+pub(crate) struct RecoveryKey {
+    wrapping_key: [u8; 32],
+    kdf: KdfParams,
+}
+
+impl RecoveryKey {
+    const MAGIC: &'static [u8; 8] = b"ETCHRKEY";
+    const FORMAT_VERSION: u16 = 1;
+    const BYTES: usize = 8 + 2 + 16 + 4 + 4 + 4 + 32;
+
+    /// Derives a fresh recovery key and salt from `password`.
+    pub(crate) fn from_password(password: &str) -> Result<Self, String> {
+        let kdf = KdfParams::fresh()?;
+        let wrapping_key = derive_password_key(password, &kdf)?;
+        Ok(Self { wrapping_key, kdf })
+    }
+
+    /// Serialises the key material for the installation sidecar.
+    pub(crate) fn to_bytes(&self) -> [u8; Self::BYTES] {
+        let mut out = [0u8; Self::BYTES];
+        out[..8].copy_from_slice(Self::MAGIC);
+        out[8..10].copy_from_slice(&Self::FORMAT_VERSION.to_le_bytes());
+        out[10..26].copy_from_slice(&self.kdf.salt);
+        out[26..30].copy_from_slice(&self.kdf.m_cost.to_le_bytes());
+        out[30..34].copy_from_slice(&self.kdf.t_cost.to_le_bytes());
+        out[34..38].copy_from_slice(&self.kdf.p_cost.to_le_bytes());
+        out[38..70].copy_from_slice(&self.wrapping_key);
+        out
+    }
+
+    /// Parses and validates the installation sidecar.
+    pub(crate) fn from_bytes(bytes: &[u8]) -> Result<Self, String> {
+        if bytes.len() != Self::BYTES {
+            return Err(format!(
+                "recovery key is {} bytes instead of {}",
+                bytes.len(),
+                Self::BYTES
+            ));
+        }
+        if &bytes[..8] != Self::MAGIC
+            || u16::from_le_bytes([bytes[8], bytes[9]]) != Self::FORMAT_VERSION
+        {
+            return Err("not a supported Etcharion recovery key".to_owned());
+        }
+        let mut salt = [0u8; 16];
+        salt.copy_from_slice(&bytes[10..26]);
+        let kdf = KdfParams {
+            salt,
+            m_cost: u32::from_le_bytes([bytes[26], bytes[27], bytes[28], bytes[29]]),
+            t_cost: u32::from_le_bytes([bytes[30], bytes[31], bytes[32], bytes[33]]),
+            p_cost: u32::from_le_bytes([bytes[34], bytes[35], bytes[36], bytes[37]]),
+        };
+        kdf.validate()?;
+        let mut wrapping_key = [0u8; 32];
+        wrapping_key.copy_from_slice(&bytes[38..70]);
+        Ok(Self { wrapping_key, kdf })
     }
 }
 
@@ -614,6 +690,30 @@ fn unlock(
     Err(damaged(
         "cannot unlock the project: the file is damaged or belongs to another Etcharion installation",
     ))
+}
+
+fn password_slot(
+    wrapping_key: &[u8; 32],
+    kdf: KdfParams,
+    prefix: &[u8; 16],
+    file_key: &[u8; 32],
+) -> Result<Slot, String> {
+    let nonce = random_array::<24>()?;
+    let wrapped = wrap_file_key(
+        wrapping_key,
+        CONTAINER_VERSION,
+        WRAP_PASSWORD,
+        &nonce,
+        Some(&kdf),
+        prefix,
+        file_key,
+    )?;
+    Ok(Slot {
+        kind: WRAP_PASSWORD,
+        nonce,
+        wrapped,
+        kdf: Some(kdf),
+    })
 }
 
 fn wrap_file_key(
