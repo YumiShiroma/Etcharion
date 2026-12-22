@@ -33,7 +33,7 @@ VERSION_COMMA="${FILE_VERSION//./,},0"
 # commit for a development build, because a tag with the stage number does not
 # exist.
 COMMIT=$(git rev-parse --short HEAD 2>/dev/null || echo unknown)
-REPO=https://github.com/yumi_shiroma/etcharion
+REPO=https://github.com/YumiShiroma/Etcharion
 case "$VERSION" in
     *-dev) SOURCE_LINE="commit $COMMIT, $REPO/tree/$COMMIT" ;;
     *) SOURCE_LINE="the annotated tag v$VERSION, $REPO/tree/v$VERSION" ;;

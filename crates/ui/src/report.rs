@@ -23,10 +23,10 @@ const PROBLEM_HEADER: &str = "Problem:\n";
 pub(crate) const LOG_LINES: usize = 200;
 
 /// Where the issue form opens.
-pub(crate) const ISSUES_URL: &str = "https://github.com/yumi_shiroma/etcharion/issues/new";
+pub(crate) const ISSUES_URL: &str = "https://github.com/YumiShiroma/Etcharion/issues/new";
 
 /// The repository URL a log line may legitimately contain.
-const REPOSITORY_URL: &str = "https://github.com/yumi_shiroma/etcharion";
+const REPOSITORY_URL: &str = "https://github.com/YumiShiroma/Etcharion";
 
 /// The longest URL the report asks a browser to open.
 ///

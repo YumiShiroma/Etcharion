@@ -21,7 +21,7 @@ reproduced after the table.
 ## Source offer
 
 The Corresponding Source for a binary built from this tree is the same tag of
-<https://github.com/yumi_shiroma/etcharion>, or the commit recorded in that
+<https://github.com/YumiShiroma/Etcharion>, or the commit recorded in that
 release. The package README names the exact tag URL.
 
 ## Ubuntu Font Licence 1.0 — Ubuntu Light

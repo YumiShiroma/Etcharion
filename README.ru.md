@@ -13,6 +13,7 @@
 ![License: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2ea043?style=flat-square&labelColor=1f2328)
 ![Rust](https://img.shields.io/badge/Rust-1.95%2B-dea584?style=flat-square&labelColor=1f2328)
 ![Renderer](https://img.shields.io/badge/renderer-wgpu%20%2F%20Vulkan-2ea043?style=flat-square&labelColor=1f2328)
+[![GitHub](https://img.shields.io/badge/GitHub-%D0%B8%D1%81%D1%85%D0%BE%D0%B4%D0%BD%D0%B8%D0%BA%D0%B8-181717?style=flat-square&labelColor=1f2328)](https://github.com/YumiShiroma/Etcharion)
 [![Boosty](https://img.shields.io/badge/Boosty-%D0%BF%D0%BE%D0%B4%D0%BF%D0%B8%D1%81%D0%BA%D0%B0-f15f2c?style=flat-square&labelColor=1f2328)](https://boosty.to/etcharion)
 [![DaLink](https://img.shields.io/badge/DaLink-%D0%B4%D0%BE%D0%BD%D0%B0%D1%82-6f42c1?style=flat-square&labelColor=1f2328)](https://dalink.to/etcharion)
 
@@ -210,6 +211,8 @@ packaging/.
 
 ## Поддержка
 
+Исходный код, задачи и релизы находятся на
+[github.com/YumiShiroma/Etcharion](https://github.com/YumiShiroma/Etcharion).
 Etcharion поддерживает один автор. Есть два официальных способа поддержать проект:
 
 - **Ежемесячная подписка — [Boosty](https://boosty.to/etcharion)** — постоянная

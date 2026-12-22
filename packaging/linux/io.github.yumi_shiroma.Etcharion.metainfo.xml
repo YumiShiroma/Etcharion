@@ -14,8 +14,8 @@
     </p>
   </description>
   <launchable type="desktop-id">io.github.yumi_shiroma.Etcharion.desktop</launchable>
-  <url type="homepage">https://github.com/yumi_shiroma/etcharion</url>
-  <url type="bugtracker">https://github.com/yumi_shiroma/etcharion/issues</url>
+  <url type="homepage">https://github.com/YumiShiroma/Etcharion</url>
+  <url type="bugtracker">https://github.com/YumiShiroma/Etcharion/issues</url>
   <developer id="io.github.yumi_shiroma">
     <name>Etcharion</name>
   </developer>

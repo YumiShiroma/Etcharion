@@ -4,7 +4,7 @@ Release:        1%{?dist}
 Summary:        PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF
 
 License:        GPL-3.0-or-later
-URL:            https://github.com/yumi_shiroma/etcharion
+URL:            https://github.com/YumiShiroma/Etcharion
 Source0:        etcharion-@FILE_VERSION@-linux-x86_64.tar.gz
 BuildArch:      x86_64
 

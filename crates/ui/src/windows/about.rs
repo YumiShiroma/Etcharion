@@ -19,7 +19,7 @@ pub(crate) const ABOUT_WINDOW: WindowSize =
     WindowSize::new([400.0, 380.0], [360.0, 380.0], [480.0, 460.0]);
 
 /// The project's repository, the one line the owner changes here.
-pub(crate) const GITHUB_URL: &str = "https://github.com/yumi_shiroma/etcharion";
+pub(crate) const GITHUB_URL: &str = "https://github.com/YumiShiroma/Etcharion";
 
 /// Monthly support subscription, the one line the owner changes here.
 pub(crate) const BOOSTY_URL: &str = "https://boosty.to/etcharion";

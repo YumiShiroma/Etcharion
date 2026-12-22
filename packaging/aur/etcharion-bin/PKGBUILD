@@ -1,10 +1,10 @@
 # Maintainer: Etcharion
 pkgname=etcharion-bin
-pkgver=0.0.1376
+pkgver=0.0.1377
 pkgrel=1
 pkgdesc="PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF"
 arch=('x86_64')
-url="https://github.com/yumi_shiroma/etcharion"
+url="https://github.com/YumiShiroma/Etcharion"
 license=('GPL-3.0-or-later')
 provides=('etcharion')
 conflicts=('etcharion' 'etcharion-git')

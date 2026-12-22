@@ -13,6 +13,7 @@ Turn Gerber, drill and CAD files into checked, editable, production-ready boards
 ![License: GPL-3.0-or-later](https://img.shields.io/badge/licence-GPL--3.0--or--later-2ea043?style=flat-square&labelColor=1f2328)
 ![Rust](https://img.shields.io/badge/Rust-1.95%2B-dea584?style=flat-square&labelColor=1f2328)
 ![Renderer](https://img.shields.io/badge/renderer-wgpu%20%2F%20Vulkan-2ea043?style=flat-square&labelColor=1f2328)
+[![GitHub](https://img.shields.io/badge/GitHub-source-181717?style=flat-square&labelColor=1f2328)](https://github.com/YumiShiroma/Etcharion)
 [![Boosty](https://img.shields.io/badge/Boosty-subscribe-f15f2c?style=flat-square&labelColor=1f2328)](https://boosty.to/etcharion)
 [![DaLink](https://img.shields.io/badge/DaLink-donate-6f42c1?style=flat-square&labelColor=1f2328)](https://dalink.to/etcharion)
 
@@ -214,6 +215,8 @@ If no window appears, read the startup log: $XDG_STATE_HOME/etcharion/startup.lo
 
 ## Support
 
+The source code, issues and releases live at
+[github.com/YumiShiroma/Etcharion](https://github.com/YumiShiroma/Etcharion).
 Etcharion is maintained by one author. Two official ways to support it:
 
 - **Monthly subscription — [Boosty](https://boosty.to/etcharion)** — ongoing

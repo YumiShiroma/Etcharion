@@ -12,5 +12,5 @@ may ask you to confirm; use Finder > Open, or remove the quarantine attribute:
 
   xattr -dr com.apple.quarantine /Applications/Etcharion.app
 
-Source: commit @COMMIT@, https://github.com/yumi_shiroma/etcharion
+Source: commit @COMMIT@, https://github.com/YumiShiroma/Etcharion
 License: GPL-3.0-or-later (see LICENSE in the bundle)
