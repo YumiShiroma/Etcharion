@@ -1,7 +1,7 @@
 //! The About window: the finished brand, the build identity and the links.
 //!
 //! The compact v3 mockup (in the private `etcharion-internal` repository): the
-//! wordmark, one version line, the author, two inline link rows and a footer
+//! wordmark, one version line, the author, three inline link rows and a footer
 //! pinned to the bottom. The window follows the shared size rule, so the adapter
 //! is clipped with an ellipsis at the minimum width instead of asking for a
 //! wider frame.
@@ -13,10 +13,10 @@ use crate::brand;
 use crate::*;
 
 /// The stable size of the About window: the compact corner popup opens at 400 by
-/// 340; a drag may reach 480 by 420 and never below 360 by 320, where the link
+/// 380; a drag may reach 480 by 460 and never below 360 by 380, where the link
 /// notes drop and the adapter still reads as one clipped line.
 pub(crate) const ABOUT_WINDOW: WindowSize =
-    WindowSize::new([400.0, 340.0], [360.0, 320.0], [480.0, 420.0]);
+    WindowSize::new([400.0, 380.0], [360.0, 380.0], [480.0, 460.0]);
 
 /// The project's repository, the one line the owner changes here.
 pub(crate) const GITHUB_URL: &str = "https://github.com/yumi_shiroma/etcharion";
@@ -443,7 +443,7 @@ fn link_row(
 ) {
     let width = ui.available_width();
     let spacing = ui.spacing().item_spacing.x;
-    let height = if width >= NOTE_WIDTH { 34.0 } else { 25.0 };
+    let height = 34.0;
     ui.allocate_ui_with_layout(
         egui::vec2(width, height),
         egui::Layout::left_to_right(egui::Align::Center),
@@ -674,8 +674,8 @@ mod tests {
         }
         let shown = frame(&harness);
         let outer = harness.state().force.outer_rect(shown).size();
-        assert_eq!(outer, egui::vec2(400.0, 340.0));
-        assert_eq!(harness.state().size.default, [400.0, 340.0]);
+        assert_eq!(outer, egui::vec2(400.0, 380.0));
+        assert_eq!(harness.state().size.default, [400.0, 380.0]);
     }
 
     #[test]
@@ -685,7 +685,7 @@ mod tests {
             .with_size([1000.0, 900.0])
             .build_ui_state(
                 probe_window,
-                Probe::new(Some([100.0, 100.0, 360.0, 320.0]), adapter),
+                Probe::new(Some([100.0, 100.0, 360.0, 380.0]), adapter),
             );
         for _ in 0..2 {
             harness.run();
@@ -711,7 +711,7 @@ mod tests {
     #[test]
     fn the_link_names_show_their_urls() {
         let model = model("test adapter");
-        let mut harness = Harness::builder().with_size([420.0, 360.0]).build_ui_state(
+        let mut harness = Harness::builder().with_size([420.0, 400.0]).build_ui_state(
             move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
                 Theme::Dark.apply(ui.ctx());
                 let height = ui.available_height();
@@ -730,7 +730,7 @@ mod tests {
         let about = model("test adapter");
         let name = about.author.clone();
         assert_eq!(name, "Viktor Kunavin");
-        let mut harness = Harness::builder().with_size([420.0, 360.0]).build_ui_state(
+        let mut harness = Harness::builder().with_size([420.0, 400.0]).build_ui_state(
             move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
                 Theme::Dark.apply(ui.ctx());
                 let height = ui.available_height();
@@ -760,6 +760,7 @@ mod tests {
         tile: egui::Rect,
         author: egui::Rect,
         last: egui::Rect,
+        last_link: egui::Rect,
         buttons: Vec<egui::Rect>,
     }
 
@@ -790,6 +791,7 @@ mod tests {
             tile: harness.get_by_label(MONOGRAM).rect(),
             author: harness.get_by_label(&probe.author).rect(),
             last,
+            last_link: harness.get_by_label(DALINK_URL).rect(),
             buttons: harness
                 .get_all_by_label(COPY_GLYPH)
                 .map(|node| node.rect())
@@ -811,7 +813,7 @@ mod tests {
     /// as the tile does from the left, and a copy button mirrors that margin.
     #[test]
     fn the_author_row_and_the_copy_buttons_share_the_window_axis() {
-        let axis = about_axis([400.0, 340.0]);
+        let axis = about_axis([400.0, 380.0]);
         let (left, right) = margins(&axis);
         assert!(
             (left - right).abs() <= 1.0,
@@ -822,6 +824,7 @@ mod tests {
             "the author's name is not after the tile"
         );
         assert_eq!(axis.buttons.len(), 3);
+        assert_links_clear_footer(&axis);
         let edge = (axis.body.width() - axis.body.width().min(BLOCK_WIDTH)) * 0.5;
         for button in &axis.buttons {
             let margin = axis.body.right() - button.right();
@@ -832,10 +835,20 @@ mod tests {
         }
     }
 
+    /// The last link row stays above the painted footer line.
+    fn assert_links_clear_footer(axis: &Axis) {
+        let footer_top = axis.body.bottom() - FOOTER_HEIGHT;
+        assert!(
+            axis.last_link.bottom() <= footer_top + 0.5,
+            "the last link ends at {} but the footer starts at {footer_top}",
+            axis.last_link.bottom()
+        );
+    }
+
     /// The minimum window keeps the same axis and nothing leaves the content.
     #[test]
     fn the_narrow_about_row_keeps_the_axis_and_nothing_overflows() {
-        let axis = about_axis([360.0, 320.0]);
+        let axis = about_axis([360.0, 380.0]);
         let (left, right) = margins(&axis);
         assert!(
             (left - right).abs() <= 1.0,
@@ -855,6 +868,7 @@ mod tests {
                 axis.body
             );
         }
+        assert_links_clear_footer(&axis);
     }
 
     #[test]

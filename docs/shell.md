@@ -381,8 +381,8 @@ scroll viewport asks for no repaint.
 `Help → About` opens the compact About window: the wordmark, the version and the
 build identity, the author, and the repository, subscription and donation links. Each link
 row has its own copy button, which puts that URL on the clipboard and says so for
-a second. The window is 400 × 340 by default, may be dragged between 360 × 320
-and 480 × 420, and clips the adapter line with an ellipsis rather than growing.
+a second. The window is 400 × 380 by default, may be dragged between 360 × 380
+and 480 × 460, and clips the adapter line with an ellipsis rather than growing.
 
 ## Idle means idle
 
