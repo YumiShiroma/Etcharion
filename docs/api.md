@@ -5,7 +5,7 @@ built from the same public types and operations, so a script or another Rust
 program can load a board, inspect it, run the checks and write the result
 without going through `etcharion`.
 
-The API is at the `0.1.0-2312` release: the workspace version is `0.1.0-2312`,
+The API is at the `0.1.1-2312` release: the workspace version is `0.1.1-2312`,
 every crate has `publish = false`, and breaking changes need a new release
 decision.
 The command-line syntax, JSON reports and the `.etchio` project container are the

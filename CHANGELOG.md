@@ -10,6 +10,28 @@ Released versions are tagged `vX.Y.Z`; the stages, up to the current one, are
 described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
+## 0.1.1-2312 — 2026-12-23
+
+### Documentation
+
+- **readme:** add installation and source-build section
+
+### Features
+
+- **ui:** add Check for updates link to About
+
+### Fixes
+
+- **dxf:** read millimetre extents when measurement is zero
+- **dxf:** map layer names to model layer types
+- **ui:** select file or folder on click and open on double click
+- **ui:** apply the saved layer colour theme to new boards
+- **ui:** keep the layer theme menu above Preferences
+
+### Maintenance
+
+- **aur:** pin the 0.1.0-2312 tarball checksum
+
 ## 0.1.0-2312 — 2026-12-22
 
 ### Documentation

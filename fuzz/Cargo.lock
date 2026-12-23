@@ -319,7 +319,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-dfm"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-model",
  "etcharion-netlist",
@@ -331,7 +331,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-dxf"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-model",
  "thiserror",
@@ -339,7 +339,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-excellon"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-model",
  "thiserror",
@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-geom"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-model",
  "i_overlay",
@@ -370,7 +370,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-gerber"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-geom",
  "etcharion-model",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-ipc2581"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-model",
  "quick-xml",
@@ -388,7 +388,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-model"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "serde",
  "serde_json",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-netlist"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-model",
  "rstar",
@@ -406,7 +406,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-odbpp"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "chardetng",
  "encoding_rs",
@@ -419,7 +419,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-ops"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "etcharion-geom",
  "etcharion-model",
@@ -431,7 +431,7 @@ dependencies = [
 
 [[package]]
 name = "etcharion-project"
-version = "0.1.0-2312"
+version = "0.1.1-2312"
 dependencies = [
  "argon2",
  "chacha20poly1305",

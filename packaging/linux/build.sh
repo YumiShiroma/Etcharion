@@ -20,8 +20,8 @@ if [ "$VERSION" = "0.0.1" ]; then
     if [ -n "$DEV_STAGE" ]; then VERSION="$DEV_STAGE-dev"; fi
 fi
 FILE_VERSION=${VERSION%-dev}
-# Debian keeps the full version; Arch and RPM split 0.1.0-2312 into version
-# 0.1.0 and release 2312 because their version fields reject a hyphen.
+# Debian keeps the full version; Arch and RPM split 0.1.1-2312 into version
+# 0.1.1 and release 2312 because their version fields reject a hyphen.
 PKG_VERSION=${FILE_VERSION%%-*}
 PKG_RELEASE=1
 case "$FILE_VERSION" in *-*) PKG_RELEASE=${FILE_VERSION#*-} ;; esac

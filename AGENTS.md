@@ -17,7 +17,7 @@ repository. If a rule here conflicts with convenience, the rule wins.
   read `git show --stat`; a foreign file in the commit is a mistake.
 - One logical change per commit: behaviour without refactoring, or refactoring
   without behaviour. A mixed commit is not reviewed.
-- The workspace version is `0.1.0-2312` for this release, and `publish = false`
+- The workspace version is `0.1.1-2312` for this release, and `publish = false`
   stays. Future release versions, tags and release packages are the owner's
   explicit decision, not a step the backlog can trigger.
 - Never commit real customer board data or `fixtures-private/`. Large fixtures
@@ -231,12 +231,12 @@ without merge commits. No long-lived `dev`.
   `perf(render):`, `docs(roadmap):`. The body explains why, not what.
 - Stage explicit paths; never `git add -A`. After a commit, `git show --stat`
   must show only the files of that change.
-- Tags: annotated `v0.1.0-2312`. The version in `Cargo.toml` comes through
+- Tags: annotated `v0.1.1-2312`. The version in `Cargo.toml` comes through
   `version.workspace = true`, one for the whole workspace.
 - The version in About comes from the same place: while the workspace version is
   `0.0.1`, the window prints the development stage — the last row of
   `docs/metrics-log.md`; once the workspace version is above `0.0.1` (now
-  `0.1.0-2312`), it prints that. Raising the version, tagging and building a
+  `0.1.1-2312`), it prints that. Raising the version, tagging and building a
   release package happen only on the owner's command.
 - `master` is protected from 0.0.1: CI is mandatory, direct pushes are
   forbidden, `Signed-off-by` is required.
@@ -244,12 +244,14 @@ without merge commits. No long-lived `dev`.
 
 ### 0.1.0
 
-`0.1.0-2312` is the first release, declared by the project owner on 2026-12-22.
-Future release numbers, tags and release packages need the owner's explicit
-command; remove `publish = false` only when the owner asks. Work proceeds in
-`0.x` stages; everything needed for
-readiness is done and recorded beforehand, but the version announcement waits
-for the command. A closed backlog is not a command by itself.
+`0.1.0-2312` was the first release, declared by the project owner on 2026-12-22;
+`0.1.1-2312` is the maintenance release on 2026-12-23. Further releases use
+`0.1.2-2312`, `0.1.3-2312` and so on (Cargo semver rejects leading zeros in a
+patch number). Future release numbers, tags and release packages need the
+owner's explicit command; remove `publish = false` only when the owner asks.
+Work proceeds in `0.x` stages; everything needed for readiness is done and
+recorded beforehand, but the version announcement waits for the command. A
+closed backlog is not a command by itself.
 
 ## Data
 
