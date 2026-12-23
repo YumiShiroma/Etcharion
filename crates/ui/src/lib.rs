@@ -989,3 +989,6 @@ pub(crate) use shell_build::{allowed_in_build, dev_build};
 #[cfg(test)]
 #[path = "lib_tests.rs"]
 mod tests;
+#[cfg(test)]
+#[path = "theme_tests.rs"]
+mod theme_tests;

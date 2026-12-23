@@ -40,6 +40,7 @@ pub(crate) fn start(
     privacy: &crate::privacy::Privacy,
 ) -> (Layout, Localizer) {
     let mut layout = Shell::initial_layout(board, options, privacy);
+    let _ = crate::shell::apply_layout_colours(board, &layout);
     if layout.language.is_empty() {
         layout.language.clone_from(&options.language);
         return (layout, localizer);

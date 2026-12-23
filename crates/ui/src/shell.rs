@@ -16,6 +16,31 @@ pub(crate) fn initial_active_layer(layers: usize) -> Option<usize> {
     (layers > 0).then_some(0)
 }
 
+/// Applies the layout's layer theme and slot overrides to layers that still
+/// wear a theme colour, leaving hand-coloured layers alone.
+///
+/// A freshly parsed board carries the model defaults, which are the `Default`
+/// theme; a saved project may carry another theme's colours. Both follow the
+/// layout so a theme chosen before an import or before a restart is kept.
+pub(crate) fn apply_layout_colours(board: &mut Board, layout: &Layout) -> Vec<usize> {
+    let mut changed = Vec::new();
+    for (index, layer) in board.layers.iter_mut().enumerate() {
+        let slot = etcharion_model::ColourSlot::of(layer.ty);
+        let themed = etcharion_model::LayerTheme::ALL
+            .iter()
+            .any(|theme| theme.colours(slot) == layer.colors);
+        if !themed {
+            continue;
+        }
+        let colours = layout.slot_colours(slot);
+        if layer.colors != colours {
+            layer.colors = colours;
+            changed.push(index);
+        }
+    }
+    changed
+}
+
 impl Shell {
     /// Rebuilds the layer rows from the board, keeping visibility by name.
     pub(crate) fn rebuild_layers(&mut self) {
@@ -94,6 +119,13 @@ impl Shell {
         }
         self.ui.colour_step_open = true;
         for &(layer, _) in edits {
+            self.recolour(layer);
+        }
+    }
+
+    /// Patches the scene and buffers of layers that arrived with other colours.
+    pub(crate) fn recolour_loaded(&mut self, layers: &[usize]) {
+        for &layer in layers {
             self.recolour(layer);
         }
     }

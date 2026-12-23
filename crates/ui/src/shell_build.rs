@@ -154,13 +154,13 @@ impl Shell {
             return Err("the wgpu render state is unavailable".to_owned());
         };
         attach_window(cc, &hooks.watch);
+        let privacy = crate::privacy::Privacy::from_env(options.no_recent);
+        let (mut layout, localizer) = language::start(&mut board, options, localizer, &privacy);
         let (gpu, scene, lit_pixels, drawn_instances, adapter) =
             Self::build_gpu(render_state, &board);
         let visible = default_visibility(gpu.layers());
         let (bounds, camera) = (scene.bounds, camera::initial(gpu.bounds(), options.zoom));
         let (mut layers, objects) = (widgets::layer_rows(&board, &visible), board.object_count());
-        let privacy = crate::privacy::Privacy::from_env(options.no_recent);
-        let (mut layout, localizer) = language::start(&mut board, options, localizer, &privacy);
         startup::note_config(&layout, &localizer.language().to_string());
         crate::pointer_trace::announce();
         layout.show_labels |= options.labels;

@@ -532,7 +532,7 @@ impl Shell {
         self.layer_selection.clear();
         self.layer_anchor = None;
         let crate::OpenedBoard {
-            board,
+            mut board,
             name,
             sources,
             panel_spec,
@@ -540,6 +540,7 @@ impl Shell {
             film,
             stencil,
         } = opened;
+        let themed = crate::shell::apply_layout_colours(&mut board, &self.layout);
         // The summary belongs to the board that was open, not the one arriving.
         self.editors.stencil = None;
         self.ui.documents.film = film;
@@ -575,7 +576,6 @@ impl Shell {
         // formats carry no datum, and a CAD export can sit two hundred
         // millimetres from the zero it does carry. A project keeps the origins
         // it saved, so only a zero space origin is replaced.
-        let mut board = board;
         let zero = board.origins.space();
         if zero.x.get() == 0
             && zero.y.get() == 0
@@ -591,6 +591,7 @@ impl Shell {
         self.frame.scene_worker.abandon();
         self.frame.nets_worker.abandon();
         self.board = shared::SharedBoard::new(board);
+        self.recolour_loaded(&themed);
         self.index = PickIndex::build(&self.board);
         self.frame.objects = self.board.object_count();
         self.sources = sources;
