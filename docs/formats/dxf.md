@@ -17,11 +17,13 @@ Implemented in `crates/dxf`.
   to `BLOCK` definitions (including nested blocks, scale, rotation and
   layer-0 inheritance). Bulges are sampled as arcs, and constant or
   per-vertex polyline widths are kept as stroke widths.
-- Layer name from group code `8`. The scale comes from `$MEASUREMENT` when it
-  is present (Altium writes a contradictory `$INSUNITS=1` on metric boards),
-  otherwise `$INSUNITS`; an R12/R13 drawing carrying neither is read as inches
-  when its `$LIMMAX` drawing limit is at most 50 units and millimetres
-  otherwise.
+- Layer name from group code `8`. A metric `$MEASUREMENT=1` takes precedence
+  (Altium writes a contradictory `$INSUNITS=1` on metric boards), otherwise a
+  non-zero `$INSUNITS` decides the scale. Drawings without `$INSUNITS` — as
+  some R12/R13/R14 exports, even when they write `$MEASUREMENT=0` — use their
+  `$LIMMAX` drawing limit, or failing that their `$EXTMIN`/`$EXTMAX` extent:
+  a horizontal or vertical span of at most 50 units is read as inches, a
+  larger one as millimetres.
 - A `CIRCLE` becomes a filled region sampled at 32 points; an `ARC` becomes a
   trace of 33 points including both ends; a closed polyline with at least three
   points becomes a region, otherwise a trace.
@@ -66,7 +68,8 @@ finite-number checks pass.
 ## Testing
 
 - Unit tests cover the sample entities, `$INSUNITS`/`$MEASUREMENT`/`$LIMMAX`
-  units, the R12 `POLYLINE`/`VERTEX`/`SEQEND` sequence, block inserts, bulges
+  units, an R14 `$MEASUREMENT=0` drawing's extents, the R12
+  `POLYLINE`/`VERTEX`/`SEQEND` sequence, block inserts, bulges
   and widths, copper line-cycle regions, solid `HATCH` line/arc/polyline
   boundaries, polyface-mesh skipping, non-finite/overflow coordinates,
   unpaired pairs and the caps; the app writer round-trip test and CLI folder

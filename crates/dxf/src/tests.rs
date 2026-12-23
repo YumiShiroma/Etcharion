@@ -146,6 +146,35 @@ fn measurement_and_missing_units_scale_altium_drawings() {
 }
 
 #[test]
+fn an_r14_metre_drawing_with_measurement_zero_uses_its_extents() {
+    let drawing = "0\nSECTION\n2\nHEADER\n9\n$ACADVER\n1\nAC1014\n\
+9\n$EXTMIN\n10\n-37.85\n20\n-109.22\n9\n$EXTMAX\n10\n166.5\n20\n168.6\n\
+9\n$LIMMAX\n10\n0.0\n20\n0.0\n9\n$MEASUREMENT\n70\n0\n0\nENDSEC\n\
+0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nTop\n10\n0\n20\n0\n11\n204.35\n21\n277.82\n\
+0\nENDSEC\n0\nEOF\n";
+    let (board, _) = read_dxf_with_stats(drawing).unwrap();
+    let end = board.layers[0].object_points(&board.layers[0].objects[0])[1];
+    assert_eq!(
+        end,
+        Point::new(Nm::new(204_350_000), Nm::new(277_820_000)),
+        "a 204 x 278 drawing is millimetres, not inches"
+    );
+
+    let small = drawing
+        .replace("166.5", "10.0")
+        .replace("168.6", "10.0")
+        .replace("-37.85", "0.0")
+        .replace("-109.22", "0.0");
+    let (board, _) = read_dxf_with_stats(&small).unwrap();
+    let end = board.layers[0].object_points(&board.layers[0].objects[0])[1];
+    assert_eq!(
+        end.x.get(),
+        5_190_490_000,
+        "a sub-50 extent switches to inches"
+    );
+}
+
+#[test]
 fn a_bulged_closed_polyline_keeps_its_width() {
     let source = "0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\nTop\n70\n1\n43\n0.5\n\
 10\n0\n20\n0\n42\n1.0\n10\n0.5\n20\n0\n42\n1.0\n0\nENDSEC\n0\nEOF\n";

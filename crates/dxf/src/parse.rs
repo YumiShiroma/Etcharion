@@ -336,6 +336,8 @@ fn units(pairs: &[Pair<'_>]) -> f64 {
     let mut measurement = None;
     let mut insunits = None;
     let mut limmax = None;
+    let mut extmin = None;
+    let mut extmax = None;
     for (index, pair) in pairs.iter().enumerate() {
         if pair.code != 9 {
             continue;
@@ -350,17 +352,19 @@ fn units(pairs: &[Pair<'_>]) -> f64 {
             "$LIMMAX" => {
                 limmax = next_xy(pairs, index);
             }
+            "$EXTMIN" => {
+                extmin = next_xy(pairs, index);
+            }
+            "$EXTMAX" => {
+                extmax = next_xy(pairs, index);
+            }
             _ => {}
         }
     }
-    // Altium writes `$INSUNITS=1` in metric drawings too; `$MEASUREMENT`
-    // states the authored unit correctly and takes precedence.
-    if let Some(value) = measurement {
-        match value {
-            1 => return 1.0,
-            0 => return 25.4,
-            _ => {}
-        }
+    // Altium writes `$INSUNITS=1` in metric drawings too; a metric
+    // `$MEASUREMENT` states the authored unit correctly and takes precedence.
+    if measurement == Some(1) {
+        return 1.0;
     }
     if let Some(value) = insunits
         && value != 0
@@ -385,13 +389,24 @@ fn units(pairs: &[Pair<'_>]) -> f64 {
             _ => 1.0,
         };
     }
-    // R12/R13 Altium exports carry neither key. Their drawing limits are in
-    // the authored unit; a limit under 50 units is an inch drawing.
+    // R12/R13/R14 exports may carry no `$INSUNITS`, and old exporters also
+    // write `$MEASUREMENT=0` on millimetre drawings. Their drawing limits or
+    // extents are in the authored unit; a horizontal or vertical span under
+    // 50 units is an inch drawing, while a larger one stays in millimetres.
     if let Some((x, y)) = limmax {
         let extent = x.abs().max(y.abs());
-        if extent > 0.0 && extent <= 50.0 {
-            return 25.4;
+        if extent > 0.0 {
+            return if extent <= 50.0 { 25.4 } else { 1.0 };
         }
+    }
+    if let (Some(min), Some(max)) = (extmin, extmax) {
+        let extent = (max.0 - min.0).abs().max((max.1 - min.1).abs());
+        if extent > 0.0 {
+            return if extent <= 50.0 { 25.4 } else { 1.0 };
+        }
+    }
+    if measurement == Some(0) {
+        return 25.4;
     }
     1.0
 }
