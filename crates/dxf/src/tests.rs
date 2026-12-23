@@ -293,3 +293,118 @@ fn a_hatch_polyline_boundary_keeps_its_bulges() {
     assert_eq!(layer.objects[0].kind, ObjectKind::Region);
     assert!(layer.object_points(&layer.objects[0]).len() > 20);
 }
+
+#[test]
+fn layer_names_pick_their_type_and_side() {
+    use etcharion_model::LayerType;
+    let cases = [
+        (
+            "ASSEMBLY_OUTLINES_TOP",
+            LayerType::AssemblyTop,
+            LayerSide::Top,
+        ),
+        (
+            "ASSEMBLY_OUTLINES_BTM",
+            LayerType::AssemblyBottom,
+            LayerSide::Bottom,
+        ),
+        (
+            "ASSEMBLY_PART_NUMBERS_BTM",
+            LayerType::AssemblyBottom,
+            LayerSide::Bottom,
+        ),
+        ("ASSEMBLY_REF_DES_TOP", LayerType::RefDesTop, LayerSide::Top),
+        ("BOARD_ORIGIN", LayerType::Graphic, LayerSide::None),
+        ("BOARD_OUTLINE", LayerType::Border, LayerSide::None),
+        ("DRILL_DRAWING", LayerType::Graphic, LayerSide::None),
+        ("NC_DRILL_ORIGIN", LayerType::Graphic, LayerSide::None),
+        ("FIDUCIAL_PADS_TOP", LayerType::Top, LayerSide::Top),
+        ("FIDUCIAL_PADS_BTM", LayerType::Bottom, LayerSide::Bottom),
+        (
+            "GENERATED_SILKSCREEN_TOP",
+            LayerType::SilkscreenTop,
+            LayerSide::Top,
+        ),
+        (
+            "GENERATED_SILKSCREEN_BTM",
+            LayerType::SilkscreenBottom,
+            LayerSide::Bottom,
+        ),
+        (
+            "MOUNTING_HOLES_LAYER_BOT17",
+            LayerType::NcPrimary,
+            LayerSide::None,
+        ),
+        (
+            "MOUNTING_HOLES_LAYER_TOP",
+            LayerType::NcPrimary,
+            LayerSide::None,
+        ),
+        (
+            "PART_HOLES_LAYER_BOTTOM",
+            LayerType::NcPrimary,
+            LayerSide::None,
+        ),
+        (
+            "PART_HOLES_LAYER_TOP",
+            LayerType::NcPrimary,
+            LayerSide::None,
+        ),
+        (
+            "PART_PADS_LAYER_BOTTOM",
+            LayerType::Bottom,
+            LayerSide::Bottom,
+        ),
+        ("PART_PADS_LAYER_TOP", LayerType::Top, LayerSide::Top),
+        ("PART_PADS_SMD_BTM", LayerType::Bottom, LayerSide::Bottom),
+        ("PART_PADS_SMD_TOP", LayerType::Top, LayerSide::Top),
+    ];
+    let mut source = String::from(
+        "0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n0\nSECTION\n2\nENTITIES\n",
+    );
+    for (index, (name, _, _)) in cases.iter().enumerate() {
+        source.push_str(&format!(
+            "0\nLINE\n8\n{name}\n10\n0\n20\n{index}\n11\n1\n21\n{index}\n"
+        ));
+    }
+    source.push_str("0\nENDSEC\n0\nEOF\n");
+    let (board, _) = read_dxf_with_stats(&source).unwrap();
+    for (name, expected_type, expected_side) in cases {
+        let layer = board
+            .layers
+            .iter()
+            .find(|layer| layer.name == name)
+            .unwrap_or_else(|| panic!("missing {name}"));
+        assert_eq!(layer.ty, expected_type, "type of {name}");
+        assert_eq!(layer.side, expected_side, "side of {name}");
+    }
+}
+
+#[test]
+fn a_nameless_copper_side_falls_back_to_the_layer_table_colour() {
+    use etcharion_model::LayerType;
+    let source = "0\nSECTION\n2\nTABLES\n\
+0\nLAYER\n2\nTOP_PADS\n70\n0\n62\n70\n\
+0\nLAYER\n2\nBOTTOM_PADS\n70\n0\n62\n10\n\
+0\nLAYER\n2\nPADS_LAYER14\n70\n0\n62\n70\n\
+0\nLAYER\n2\nPADS_LAYER15\n70\n0\n62\n10\n0\nENDSEC\n\
+0\nSECTION\n2\nHEADER\n9\n$INSUNITS\n70\n4\n0\nENDSEC\n\
+0\nSECTION\n2\nENTITIES\n\
+0\nLINE\n8\nTOP_PADS\n10\n0\n20\n0\n11\n1\n21\n0\n\
+0\nLINE\n8\nBOTTOM_PADS\n10\n0\n20\n1\n11\n1\n21\n1\n\
+0\nLINE\n8\nPADS_LAYER14\n10\n0\n20\n2\n11\n1\n21\n2\n\
+0\nLINE\n8\nPADS_LAYER15\n10\n0\n20\n3\n11\n1\n21\n3\n\
+0\nENDSEC\n0\nEOF\n";
+    let (board, _) = read_dxf_with_stats(source).unwrap();
+    let find = |name: &str| {
+        board
+            .layers
+            .iter()
+            .find(|layer| layer.name == name)
+            .unwrap()
+    };
+    assert_eq!(find("PADS_LAYER14").ty, LayerType::Top);
+    assert_eq!(find("PADS_LAYER14").side, LayerSide::Top);
+    assert_eq!(find("PADS_LAYER15").ty, LayerType::Bottom);
+    assert_eq!(find("PADS_LAYER15").side, LayerSide::Bottom);
+}

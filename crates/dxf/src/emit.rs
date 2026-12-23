@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use etcharion_model::{Board, Layer, LayerKind, LayerSide, Nm, ObjectKind, Point};
 
+use crate::layer;
 use crate::parse::{Block, Drawing, Shape, Xf};
 use crate::{DxfError, DxfStats, ensure_entity_budget, ensure_point_budget};
 
@@ -24,6 +25,7 @@ pub(crate) fn build(drawing: Drawing) -> Result<(Board, DxfStats), DxfError> {
     let Drawing {
         shapes,
         blocks,
+        layer_colours,
         mut stats,
     } = drawing;
     let mut layers: BTreeMap<String, Vec<Resolved>> = BTreeMap::new();
@@ -38,11 +40,13 @@ pub(crate) fn build(drawing: Drawing) -> Result<(Board, DxfStats), DxfError> {
             0,
         )?;
     }
+    let types = layer::resolve_types(layers.keys(), &layer_colours);
     let mut board = Board::new();
     for (name, resolved) in layers {
-        let (kind, side) = classify_layer(&name);
-        let mut layer = Layer::new(&name, kind, side);
-        emit_layer(&mut layer, kind, &resolved, &mut stats)?;
+        let ty = types[&name];
+        let side = ty.side().unwrap_or(LayerSide::None);
+        let mut layer = Layer::with_type(&name, ty, side);
+        emit_layer(&mut layer, ty.kind(), &resolved, &mut stats)?;
         if !layer.is_empty() {
             board.push(layer);
         }
@@ -397,77 +401,4 @@ fn quantize(point: (f64, f64)) -> Key {
         (point.0 * 10_000.0).round() as i64,
         (point.1 * 10_000.0).round() as i64,
     )
-}
-
-/// The coarse bucket and side a DXF layer name stands for.
-fn classify_layer(name: &str) -> (LayerKind, LayerSide) {
-    let lower = name.to_ascii_lowercase();
-    let top = lower.contains("top")
-        || lower.contains("f_cu")
-        || lower.contains("f.cu")
-        || lower.ends_with(".gtl");
-    let bottom = lower.contains("bottom")
-        || lower.contains("bot")
-        || lower.contains("b_cu")
-        || lower.contains("b.cu")
-        || lower.ends_with(".gbl");
-    let side = if bottom {
-        LayerSide::Bottom
-    } else if top {
-        LayerSide::Top
-    } else {
-        LayerSide::None
-    };
-    if lower.contains("keep-out")
-        || lower.contains("keepout")
-        || lower.contains("outline")
-        || lower.contains("profile")
-        || lower.contains("edge_cuts")
-        || lower.contains("edge.cuts")
-    {
-        return (LayerKind::Outline, LayerSide::None);
-    }
-    if lower.contains("overlay")
-        || lower.contains("silkscreen")
-        || lower.contains("silk")
-        || lower.contains("legend")
-        || lower.contains("refdes")
-    {
-        return (LayerKind::Silkscreen, side);
-    }
-    if lower.contains("paste") {
-        return (LayerKind::Paste, side);
-    }
-    if lower.contains("solder") || lower.contains("mask") {
-        return (LayerKind::SolderMask, side);
-    }
-    if lower.contains("hole") {
-        return (LayerKind::Other, LayerSide::None);
-    }
-    if lower.contains("drill") {
-        return (LayerKind::Drill, LayerSide::None);
-    }
-    if lower.contains("mechanical") || lower.contains("dimension") {
-        return (LayerKind::Mechanical, side);
-    }
-    let copper = lower.contains("copper")
-        || lower.contains("layer")
-        || lower.contains("signal")
-        || lower.contains("sig")
-        || lower.contains("gnd")
-        || lower.contains("pwr")
-        || lower.contains("power")
-        || lower.contains("poly")
-        || lower.contains("core")
-        || lower == "top"
-        || lower == "bottom";
-    if copper {
-        let side = if side == LayerSide::None {
-            LayerSide::Inner
-        } else {
-            side
-        };
-        return (LayerKind::Copper, side);
-    }
-    (LayerKind::Other, LayerSide::None)
 }

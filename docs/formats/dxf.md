@@ -17,7 +17,15 @@ Implemented in `crates/dxf`.
   to `BLOCK` definitions (including nested blocks, scale, rotation and
   layer-0 inheritance). Bulges are sampled as arcs, and constant or
   per-vertex polyline widths are kept as stroke widths.
-- Layer name from group code `8`. A metric `$MEASUREMENT=1` takes precedence
+- Layer name from group code `8` is mapped to a model layer type and side:
+  assembly/fab names become Assembly Top/Bottom, board outline names Border,
+  silkscreen/overlay/legend names Silkscreen Top/Bottom, refdes names Ref Des
+  Top/Bottom, mask and paste names their side, pad/copper names copper (Top,
+  Bottom or Inner), and hole/drill names NC Primary (a drill legend or origin
+  marker stays Graphic). `BTM` and `BOT` count as bottom side words. When a
+  copper name has no side word, the `LAYER` table colour breaks the tie against
+  the colours of the drawing's named Top and Bottom copper layers.
+- A metric `$MEASUREMENT=1` takes precedence
   (Altium writes a contradictory `$INSUNITS=1` on metric boards), otherwise a
   non-zero `$INSUNITS` decides the scale. Drawings without `$INSUNITS` — as
   some R12/R13/R14 exports, even when they write `$MEASUREMENT=0` — use their
@@ -68,8 +76,8 @@ finite-number checks pass.
 ## Testing
 
 - Unit tests cover the sample entities, `$INSUNITS`/`$MEASUREMENT`/`$LIMMAX`
-  units, an R14 `$MEASUREMENT=0` drawing's extents, the R12
-  `POLYLINE`/`VERTEX`/`SEQEND` sequence, block inserts, bulges
+  units, layer-name types and sides, the colour tie-breaker for nameless copper
+  sides, the R12 `POLYLINE`/`VERTEX`/`SEQEND` sequence, block inserts, bulges
   and widths, copper line-cycle regions, solid `HATCH` line/arc/polyline
   boundaries, polyface-mesh skipping, non-finite/overflow coordinates,
   unpaired pairs and the caps; the app writer round-trip test and CLI folder

@@ -19,6 +19,7 @@
 use etcharion_model::Board;
 
 mod emit;
+mod layer;
 mod parse;
 
 /// Largest DXF file the reader accepts, in bytes.

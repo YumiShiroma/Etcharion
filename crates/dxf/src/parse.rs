@@ -120,6 +120,7 @@ impl Shape {
 pub(crate) struct Drawing {
     pub(crate) shapes: Vec<Shape>,
     pub(crate) blocks: BTreeMap<String, Block>,
+    pub(crate) layer_colours: BTreeMap<String, i32>,
     pub(crate) stats: DxfStats,
 }
 
@@ -145,6 +146,7 @@ struct Vertex {
 pub(crate) fn parse(text: &str) -> Result<Drawing, DxfError> {
     let pairs = pairs(text)?;
     let unit = units(&pairs);
+    let layer_colours = crate::layer::table_colours(&pairs);
     let mut stats = DxfStats::default();
     let mut blocks = BTreeMap::new();
     let mut shapes = Vec::new();
@@ -252,6 +254,7 @@ pub(crate) fn parse(text: &str) -> Result<Drawing, DxfError> {
     Ok(Drawing {
         shapes,
         blocks,
+        layer_colours,
         stats,
     })
 }
