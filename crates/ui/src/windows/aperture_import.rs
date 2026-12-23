@@ -116,6 +116,7 @@ impl Shell {
     fn import_browse(&mut self, ui: &mut egui::Ui) {
         let mut chosen = None;
         let theme = self.theme;
+        let selected_before = self.editors.aperture_state.import.browser.selection.clone();
         egui::Frame::NONE
             .fill(theme.field())
             .stroke(egui::Stroke::new(1.0, theme.panel_stroke()))
@@ -141,6 +142,17 @@ impl Shell {
             self.editors.aperture_state.import.path = path.to_string_lossy().to_string();
             self.editors.aperture_state.import.browsing = false;
             self.read_gerber_apertures();
+        } else if self.editors.aperture_state.import.browser.selection != selected_before
+            && let Some(path) = self
+                .editors
+                .aperture_state
+                .import
+                .browser
+                .selection
+                .first()
+                .filter(|path| path.is_file())
+        {
+            self.editors.aperture_state.import.path = path.to_string_lossy().to_string();
         }
     }
 

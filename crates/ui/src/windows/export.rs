@@ -683,7 +683,15 @@ impl Shell {
         );
         if let Some(path) = picked.filter(|path| path.is_dir()) {
             *chosen = Some(path);
-        } else if let Some(path) = self.ui.export.browse.selection.first().cloned() {
+        } else if let Some(path) = self
+            .ui
+            .export
+            .browse
+            .selection
+            .first()
+            .filter(|path| path.is_dir())
+            .cloned()
+        {
             *chosen = Some(path);
         }
         ui.separator();

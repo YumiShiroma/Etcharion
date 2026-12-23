@@ -322,6 +322,7 @@ impl Shell {
                     );
                 }
                 if chosen.is_none() {
+                    let selected_before = self.ui.netlist.browser.selection.clone();
                     chosen = self.ui.netlist.browser.show(
                         ui,
                         self.theme,
@@ -334,6 +335,18 @@ impl Shell {
                         &self.layout.recent,
                         false,
                     );
+                    if chosen.is_none()
+                        && self.ui.netlist.browser.selection != selected_before
+                        && let Some(path) = self
+                            .ui
+                            .netlist
+                            .browser
+                            .selection
+                            .first()
+                            .filter(|path| path.is_file())
+                    {
+                        self.ui.netlist.path = path.display().to_string();
+                    }
                 }
             });
         match chosen {

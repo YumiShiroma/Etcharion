@@ -912,6 +912,7 @@ impl Shell {
                 chosen = self.dialog_field(ui);
                 ui.separator();
                 if chosen.is_none() {
+                    let selected_before = self.files.browser.selection.clone();
                     chosen = self.files.browser.show(
                         ui,
                         self.theme,
@@ -924,6 +925,17 @@ impl Shell {
                         &self.layout.recent,
                         false,
                     );
+                    if chosen.is_none()
+                        && self.files.browser.selection != selected_before
+                        && let Some(path) = self
+                            .files
+                            .browser
+                            .selection
+                            .first()
+                            .filter(|path| path.is_file())
+                    {
+                        self.files.path = path.display().to_string();
+                    }
                 }
             });
         match chosen {

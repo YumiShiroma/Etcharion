@@ -55,6 +55,8 @@ pub(crate) struct Browser {
     pub(crate) history: Vec<std::path::PathBuf>,
     /// Files selected in multi-select mode.
     pub(crate) selection: Vec<std::path::PathBuf>,
+    /// Last clicked file, the anchor for Shift-click ranges.
+    anchor: Option<std::path::PathBuf>,
     /// Name filter.
     query: String,
     /// The last folder read, and everything it held.
@@ -174,12 +176,14 @@ impl Browser {
             .or_else(crate::layout::home_folder);
         self.places = None;
         self.selection.clear();
+        self.anchor = None;
     }
 
     /// Shows `dir` and leaves the places list, if it was open.
     fn go_to(&mut self, dir: std::path::PathBuf) {
         self.dir = Some(dir);
         self.places = None;
+        self.anchor = None;
     }
 
     /// Draws the places list and returns the path that was clicked.
@@ -287,7 +291,10 @@ impl Browser {
             .collect()
     }
 
-    /// Shows the browser. A click on a file is returned in single mode.
+    /// Shows the browser. A single click selects a file or folder; a double
+    /// click opens a folder or returns a file in single mode. In multi mode
+    /// Shift-click selects a range and the platform command modifier toggles
+    /// one row.
     pub(crate) fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -328,39 +335,39 @@ impl Browser {
             .size(10.5)
             .color(theme.text_tertiary()),
         );
+        let modifiers = ui.input(|input| {
+            (
+                input.modifiers.command || input.modifiers.ctrl,
+                input.modifiers.shift,
+            )
+        });
         let mut picked = None;
-        let toggle = ui.input(|input| input.modifiers.command);
         egui::ScrollArea::vertical()
             .id_salt("browser-list")
             .max_height((ui.available_height() - 4.0).clamp(80.0, 260.0))
             .auto_shrink([false, false])
             .show(ui, |ui| {
                 self.header(ui, theme, look.localizer);
-                for entry in entries {
-                    let selected = !entry.folder && self.selection.contains(&entry.path);
-                    if self
-                        .row(ui, theme, look.localizer, &entry, selected)
-                        .clicked()
-                    {
-                        if entry.folder {
-                            self.go_to(entry.path.clone());
-                        } else if multi {
-                            if let Some(position) =
-                                self.selection.iter().position(|path| path == &entry.path)
-                            {
-                                if toggle {
-                                    self.selection.remove(position);
-                                } else {
-                                    self.selection = vec![entry.path.clone()];
-                                }
-                            } else if toggle {
-                                self.selection.push(entry.path.clone());
-                            } else {
-                                self.selection = vec![entry.path.clone()];
-                            }
-                        } else {
-                            picked = Some(entry.path.clone());
-                        }
+                for entry in &entries {
+                    let selected = self.selection.contains(&entry.path);
+                    let response = self.row(ui, theme, look.localizer, entry, selected);
+                    let double = response.double_clicked();
+                    let clicked = response.clicked();
+                    if entry.folder && double {
+                        self.go_to(entry.path.clone());
+                    } else if !entry.folder && double && !multi {
+                        self.selection = vec![entry.path.clone()];
+                        self.anchor = Some(entry.path.clone());
+                        picked = Some(entry.path.clone());
+                    } else if clicked {
+                        click_file(
+                            &entries,
+                            &mut self.selection,
+                            &mut self.anchor,
+                            &entry.path,
+                            modifiers.0,
+                            modifiers.1,
+                        );
                     }
                 }
             });
@@ -571,6 +578,7 @@ impl Browser {
                         self.dir = path.parent().map(std::path::Path::to_path_buf);
                         self.places = None;
                         self.selection = vec![path.to_path_buf()];
+                        self.anchor = Some(path.to_path_buf());
                     }
                 }
             }
@@ -838,145 +846,46 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn sizes_read_in_the_familiar_units() {
-        assert_eq!(size_text(512), "512 B");
-        assert_eq!(size_text(184 * 1024), "184 KB");
-        assert_eq!(size_text(3 * 1024 * 1024 / 2), "1.5 MB");
-    }
-
-    #[test]
-    fn the_folder_history_keeps_the_newest_six_without_repeats() {
-        let scratch = tempfile::tempdir().expect("a scratch folder");
-        let root = scratch.path().to_path_buf();
-        let folders = (0..8)
-            .map(|step| {
-                let dir = root.join(step.to_string());
-                std::fs::create_dir_all(&dir).expect("the test owns this folder");
-                dir
-            })
-            .collect::<Vec<_>>();
-        let mut browser = Browser::default();
-        let privacy = crate::privacy::Privacy::default();
-        for dir in &folders {
-            browser.visit(dir, &privacy);
+/// Applies a row click in the list: plain selection, Ctrl/Cmd toggle or a
+/// Shift range from the last clicked row in its displayed order.
+fn click_file(
+    entries: &[Entry],
+    selection: &mut Vec<std::path::PathBuf>,
+    anchor: &mut Option<std::path::PathBuf>,
+    path: &std::path::Path,
+    toggle: bool,
+    shift: bool,
+) {
+    if shift {
+        let from = anchor.as_deref().and_then(|anchor| {
+            entries
+                .iter()
+                .position(|entry| entry.path.as_path() == anchor)
+        });
+        let to = entries.iter().position(|entry| entry.path == path);
+        if let (Some(from), Some(to)) = (from, to) {
+            let (start, end) = if from <= to { (from, to) } else { (to, from) };
+            *selection = entries[start..=end]
+                .iter()
+                .map(|entry| entry.path.clone())
+                .collect();
+            return;
         }
-        assert_eq!(browser.history.len(), HISTORY_LIMIT);
-        assert_eq!(browser.history[0], folders[7]);
-        // Going back to a seen folder moves it up instead of adding a copy.
-        browser.visit(&folders[4], &privacy);
-        assert_eq!(browser.history[0], folders[4]);
-        assert_eq!(browser.history.len(), HISTORY_LIMIT);
-        // The folder on screen is not a jump, a removed one is dropped, and the
-        // list honours its limit.
-        browser.dir = Some(folders[4].clone());
-        std::fs::remove_dir_all(&folders[7]).expect("the test owns this folder");
-        let recent = browser.recent_folders(10, &privacy);
-        assert!(recent.contains(&folders[6]));
-        assert!(!recent.contains(&folders[4]));
-        assert!(!recent.contains(&folders[7]));
-        assert_eq!(browser.recent_folders(2, &privacy).len(), 2);
+        *selection = vec![path.to_path_buf()];
+        *anchor = Some(path.to_path_buf());
+        return;
     }
-
-    #[test]
-    fn folders_come_first_and_the_query_filters() {
-        let entry = |name: &str, folder: bool| Entry {
-            name: name.to_owned(),
-            path: std::path::PathBuf::from(name),
-            folder,
-            size: 0,
-            modified: None,
-        };
-        let entries = vec![
-            entry("b.gbr", false),
-            entry("drafts", true),
-            entry("a.gbr", false),
-            entry("archive", true),
-        ];
-        let all = filter_entries(&entries, "");
-        let names = all
-            .iter()
-            .map(|entry| entry.name.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(names, ["archive", "drafts", "a.gbr", "b.gbr"]);
-
-        let some = filter_entries(&entries, "ar");
-        let names = some
-            .iter()
-            .map(|entry| entry.name.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(names, ["archive"]);
+    if toggle {
+        if let Some(position) = selection.iter().position(|selected| selected == path) {
+            selection.remove(position);
+        } else {
+            selection.push(path.to_path_buf());
+        }
+    } else {
+        *selection = vec![path.to_path_buf()];
     }
-
-    #[test]
-    fn the_suffix_filter_keeps_folders_and_matching_files() {
-        let entry = |name: &str, folder: bool| Entry {
-            name: name.to_owned(),
-            path: std::path::PathBuf::from(name),
-            folder,
-            size: 0,
-            modified: None,
-        };
-        let mut browser = Browser::default();
-        browser.set_suffixes(Some(&["ipc", ".D356", "net", "txt"]));
-        let kept = browser.keep_suffixes(vec![
-            entry("board.ipc", false),
-            entry("board.gbr", false),
-            entry("board.D356", false),
-            entry("drafts", true),
-        ]);
-        let names = kept
-            .iter()
-            .map(|entry| entry.name.as_str())
-            .collect::<Vec<_>>();
-        assert_eq!(names, ["board.ipc", "board.D356", "drafts"]);
-    }
-
-    #[test]
-    fn a_folder_is_read_without_hidden_files() {
-        let scratch = tempfile::tempdir().unwrap();
-        let dir = scratch.path();
-        std::fs::write(dir.join("pad.gbr"), "x").unwrap();
-        std::fs::write(dir.join(".hidden"), "x").unwrap();
-        std::fs::create_dir(dir.join("nested")).unwrap();
-
-        let entries = read_entries(dir);
-        let names = entries
-            .iter()
-            .map(|entry| entry.name.as_str())
-            .collect::<Vec<_>>();
-        assert!(names.contains(&"pad.gbr"));
-        assert!(names.contains(&"nested"));
-        assert!(!names.contains(&".hidden"));
-    }
-
-    #[test]
-    fn the_drive_list_comes_from_the_probed_letters() {
-        let probes = ['A', 'c', 'Z'];
-        assert_eq!(
-            drive_roots(probes),
-            [
-                std::path::PathBuf::from("A:\\"),
-                std::path::PathBuf::from("C:\\"),
-                std::path::PathBuf::from("Z:\\"),
-            ]
-        );
-        assert!(drive_roots(['1', '-']).is_empty());
-        // At a volume root the up button offers places instead of a parent.
-        assert_eq!(up_target(std::path::Path::new("/")), Up::Places);
-        assert_eq!(
-            up_target(std::path::Path::new("/tmp")),
-            Up::Folder(std::path::PathBuf::from("/"))
-        );
-    }
-
-    #[test]
-    fn a_timestamp_is_a_utc_date() {
-        let time = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000);
-        assert_eq!(stamp(time), "2023-11-14 22:13");
-    }
+    *anchor = Some(path.to_path_buf());
 }
+
+#[cfg(test)]
+mod tests;
