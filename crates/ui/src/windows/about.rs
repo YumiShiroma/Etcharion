@@ -13,10 +13,10 @@ use crate::brand;
 use crate::*;
 
 /// The stable size of the About window: the compact corner popup opens at 400 by
-/// 380; a drag may reach 480 by 460 and never below 360 by 380, where the link
+/// 420; a drag may reach 480 by 500 and never below 360 by 420, where the link
 /// notes drop and the adapter still reads as one clipped line.
 pub(crate) const ABOUT_WINDOW: WindowSize =
-    WindowSize::new([400.0, 380.0], [360.0, 380.0], [480.0, 460.0]);
+    WindowSize::new([400.0, 420.0], [360.0, 420.0], [480.0, 500.0]);
 
 /// The project's repository, the one line the owner changes here.
 pub(crate) const GITHUB_URL: &str = "https://github.com/YumiShiroma/Etcharion";
@@ -26,6 +26,9 @@ pub(crate) const BOOSTY_URL: &str = "https://boosty.to/etcharion";
 
 /// One-off donation, the one line the owner changes here.
 pub(crate) const DALINK_URL: &str = "https://dalink.to/etcharion";
+
+/// The public releases page, opened in the system browser for updates.
+pub(crate) const RELEASES_URL: &str = "https://github.com/YumiShiroma/Etcharion/releases/latest";
 
 /// The author's profile, which the name in [`author_row`] links to.
 const AUTHOR_URL: &str = "https://github.com/YumiShiroma";
@@ -112,6 +115,10 @@ pub(crate) struct AboutModel {
     pub(crate) github: String,
     /// The repository link's one-word note.
     pub(crate) github_note: String,
+    /// The updates link's name.
+    pub(crate) update: String,
+    /// The updates link's one-word note.
+    pub(crate) update_note: String,
     /// The support link's name.
     pub(crate) support: String,
     /// The support link's one-word note.
@@ -163,6 +170,8 @@ impl AboutModel {
             role: localizer.tr("about-role"),
             github: localizer.tr("about-github"),
             github_note: localizer.tr("about-github-note"),
+            update: localizer.tr("about-update"),
+            update_note: localizer.tr("about-update-note"),
             support: localizer.tr("about-support"),
             support_note: localizer.tr("about-support-note"),
             donate: localizer.tr("about-donate"),
@@ -278,6 +287,7 @@ fn about_body(
             &model.github,
             &model.github_note,
             GITHUB_URL,
+            crate::fonts::ICON_EXTERNAL,
             true,
         );
         ui.add_space(6.0);
@@ -287,9 +297,10 @@ fn about_body(
             theme,
             copy,
             1,
-            &model.support,
-            &model.support_note,
-            BOOSTY_URL,
+            &model.update,
+            &model.update_note,
+            RELEASES_URL,
+            crate::fonts::ICON_EXTERNAL,
             false,
         );
         ui.add_space(6.0);
@@ -299,9 +310,23 @@ fn about_body(
             theme,
             copy,
             2,
+            &model.support,
+            &model.support_note,
+            BOOSTY_URL,
+            crate::fonts::ICON_HEART,
+            false,
+        );
+        ui.add_space(6.0);
+        link_row(
+            ui,
+            model,
+            theme,
+            copy,
+            3,
             &model.donate,
             &model.donate_note,
             DALINK_URL,
+            crate::fonts::ICON_HEART,
             false,
         );
     });
@@ -439,6 +464,7 @@ fn link_row(
     name: &str,
     note: &str,
     url: &str,
+    glyph: &str,
     primary: bool,
 ) {
     let width = ui.available_width();
@@ -448,11 +474,6 @@ fn link_row(
         egui::vec2(width, height),
         egui::Layout::left_to_right(egui::Align::Center),
         |ui| {
-            let glyph = if primary {
-                crate::fonts::ICON_EXTERNAL
-            } else {
-                crate::fonts::ICON_HEART
-            };
             let ink = if primary {
                 theme.accent()
             } else {
@@ -674,8 +695,8 @@ mod tests {
         }
         let shown = frame(&harness);
         let outer = harness.state().force.outer_rect(shown).size();
-        assert_eq!(outer, egui::vec2(400.0, 380.0));
-        assert_eq!(harness.state().size.default, [400.0, 380.0]);
+        assert_eq!(outer, egui::vec2(400.0, 420.0));
+        assert_eq!(harness.state().size.default, [400.0, 420.0]);
     }
 
     #[test]
@@ -685,7 +706,7 @@ mod tests {
             .with_size([1000.0, 900.0])
             .build_ui_state(
                 probe_window,
-                Probe::new(Some([100.0, 100.0, 360.0, 380.0]), adapter),
+                Probe::new(Some([100.0, 100.0, 360.0, 420.0]), adapter),
             );
         for _ in 0..2 {
             harness.run();
@@ -711,7 +732,7 @@ mod tests {
     #[test]
     fn the_link_names_show_their_urls() {
         let model = model("test adapter");
-        let mut harness = Harness::builder().with_size([420.0, 400.0]).build_ui_state(
+        let mut harness = Harness::builder().with_size([420.0, 440.0]).build_ui_state(
             move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
                 Theme::Dark.apply(ui.ctx());
                 let height = ui.available_height();
@@ -721,8 +742,36 @@ mod tests {
         );
         harness.run();
         harness.get_by_label(GITHUB_URL);
+        harness.get_by_label(RELEASES_URL);
         harness.get_by_label(BOOSTY_URL);
         harness.get_by_label(DALINK_URL);
+    }
+
+    #[test]
+    fn the_update_link_opens_the_latest_release_page() {
+        let about = model("test adapter");
+        let update = about.update.clone();
+        let mut harness = Harness::builder().with_size([420.0, 440.0]).build_ui_state(
+            move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
+                Theme::Dark.apply(ui.ctx());
+                let height = ui.available_height();
+                about_body(ui, &about, Theme::Dark, &mut state.0, &mut state.1, height);
+            },
+            (brand::WordmarkCache::default(), CopyState::default()),
+        );
+        harness.run();
+        harness.get_by_label(&update).click();
+        harness.step();
+        let opened = harness
+            .output()
+            .platform_output
+            .commands
+            .iter()
+            .find_map(|command| match command {
+                egui::OutputCommand::OpenUrl(url) => Some(url.url.clone()),
+                _ => None,
+            });
+        assert_eq!(opened.as_deref(), Some(RELEASES_URL));
     }
 
     #[test]
@@ -730,7 +779,7 @@ mod tests {
         let about = model("test adapter");
         let name = about.author.clone();
         assert_eq!(name, "Viktor Kunavin");
-        let mut harness = Harness::builder().with_size([420.0, 400.0]).build_ui_state(
+        let mut harness = Harness::builder().with_size([420.0, 440.0]).build_ui_state(
             move |ui, state: &mut (brand::WordmarkCache, CopyState)| {
                 Theme::Dark.apply(ui.ctx());
                 let height = ui.available_height();
@@ -813,7 +862,7 @@ mod tests {
     /// as the tile does from the left, and a copy button mirrors that margin.
     #[test]
     fn the_author_row_and_the_copy_buttons_share_the_window_axis() {
-        let axis = about_axis([400.0, 380.0]);
+        let axis = about_axis([400.0, 420.0]);
         let (left, right) = margins(&axis);
         assert!(
             (left - right).abs() <= 1.0,
@@ -823,7 +872,7 @@ mod tests {
             axis.author.left() > axis.tile.right(),
             "the author's name is not after the tile"
         );
-        assert_eq!(axis.buttons.len(), 3);
+        assert_eq!(axis.buttons.len(), 4);
         assert_links_clear_footer(&axis);
         let edge = (axis.body.width() - axis.body.width().min(BLOCK_WIDTH)) * 0.5;
         for button in &axis.buttons {
@@ -848,7 +897,7 @@ mod tests {
     /// The minimum window keeps the same axis and nothing leaves the content.
     #[test]
     fn the_narrow_about_row_keeps_the_axis_and_nothing_overflows() {
-        let axis = about_axis([360.0, 380.0]);
+        let axis = about_axis([360.0, 420.0]);
         let (left, right) = margins(&axis);
         assert!(
             (left - right).abs() <= 1.0,
@@ -881,6 +930,8 @@ mod tests {
             "about-role",
             "about-github",
             "about-github-note",
+            "about-update",
+            "about-update-note",
             "about-support",
             "about-support-note",
             "about-donate",
