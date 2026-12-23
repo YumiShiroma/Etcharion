@@ -19,6 +19,9 @@
 
 mod appearance;
 mod cards;
+
+#[cfg(test)]
+pub(crate) use appearance::theme_menu;
 mod editing;
 mod files;
 mod footer;

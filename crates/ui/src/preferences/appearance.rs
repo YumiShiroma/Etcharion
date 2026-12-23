@@ -46,6 +46,46 @@ fn colour_slot_key(slot: etcharion_model::ColourSlot) -> &'static str {
     }
 }
 
+/// The layer colour theme dropdown.
+///
+/// The Preferences window is on the foreground order, the same order a
+/// `ComboBox` popup uses, so that popup opened under the window and could not
+/// be seen or clicked. A menu in the tooltip order stays above every window.
+pub(crate) fn theme_menu(
+    ui: &mut egui::Ui,
+    theme: Theme,
+    current: etcharion_model::LayerTheme,
+    label: impl Fn(etcharion_model::LayerTheme) -> String,
+) -> Option<etcharion_model::LayerTheme> {
+    let selected = label(current);
+    let button = crate::widgets::bordered_button(
+        ui,
+        egui::Button::new(egui::RichText::new(format!("{selected}  ▾")).size(11.5))
+            .min_size(egui::vec2(170.0, 22.0)),
+        egui::Stroke::new(1.0, theme.panel_stroke()),
+        4,
+    );
+    let mut chosen = None;
+    egui::Popup::menu(&button)
+        .kind(egui::PopupKind::Tooltip)
+        .width(button.rect.width().max(170.0))
+        .show(|ui| {
+            egui::ScrollArea::vertical()
+                .max_height(320.0)
+                .show(ui, |ui| {
+                    for candidate in etcharion_model::LayerTheme::ALL {
+                        if ui
+                            .selectable_label(candidate == current, label(candidate))
+                            .clicked()
+                        {
+                            chosen = Some(candidate);
+                        }
+                    }
+                });
+        });
+    chosen
+}
+
 impl Shell {
     /// Language, theme, interface scale, layer colours and the icon pack.
     pub(super) fn preferences_appearance(&mut self, ui: &mut egui::Ui) {
@@ -125,27 +165,15 @@ impl Shell {
         let (title, _) = self.pref_label("prefs-layer-colours");
         subheading(ui, &title, self.theme.text_tertiary());
         let current = self.layout.layer_theme();
-        let mut chosen = current;
         let (theme_label, marker) = self.pref_label("prefs-layer-theme");
+        let mut chosen = None;
         row(ui, &theme_label, marker, |ui| {
-            egui::ComboBox::from_id_salt("prefs-layer-theme")
-                .selected_text(self.localizer.tr(layer_theme_key(current)))
-                .show_ui(ui, |ui| {
-                    for theme in etcharion_model::LayerTheme::ALL {
-                        if ui
-                            .selectable_label(
-                                theme == current,
-                                self.localizer.tr(layer_theme_key(theme)),
-                            )
-                            .clicked()
-                        {
-                            chosen = theme;
-                        }
-                    }
-                });
+            chosen = theme_menu(ui, self.theme, current, |theme| {
+                self.localizer.tr(layer_theme_key(theme))
+            });
         });
-        if chosen != current {
-            self.set_layer_theme(chosen);
+        if let Some(theme) = chosen {
+            self.set_layer_theme(theme);
         }
         self.prefs_hint(ui, "prefs-layer-theme-hint");
         row(ui, "", None, |ui| {

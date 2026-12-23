@@ -72,3 +72,50 @@ fn a_slot_override_is_applied_to_a_new_board() {
     assert_eq!(apply_layout_colours(&mut board, &layout), vec![0]);
     assert_eq!(board.layers[0].colors, custom);
 }
+
+#[test]
+fn the_theme_menu_opens_above_a_foreground_window_and_selects() {
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable;
+    use etcharion_model::LayerTheme;
+
+    struct Probe {
+        chosen: Option<LayerTheme>,
+    }
+    let mut harness = Harness::builder()
+        .with_size(egui::vec2(700.0, 500.0))
+        .build_ui_state(
+            |ui, state: &mut Probe| {
+                let ctx = ui.ctx().clone();
+                egui::Window::new("Preferences")
+                    .order(egui::Order::Foreground)
+                    .show(&ctx, |ui| {
+                        if let Some(picked) = crate::preferences::theme_menu(
+                            ui,
+                            Theme::Dark,
+                            LayerTheme::Nord,
+                            |theme| theme.id().to_owned(),
+                        ) {
+                            state.chosen = Some(picked);
+                        }
+                    });
+            },
+            Probe { chosen: None },
+        );
+    harness.run();
+    harness.get_by_label("nord  ▾").click();
+    harness.run();
+    let option = harness.get_by_label("solarized");
+    let layer = harness
+        .ctx
+        .layer_id_at(option.rect().center())
+        .expect("an option has a layer");
+    assert_eq!(
+        layer.order,
+        egui::Order::Tooltip,
+        "the menu is above the foreground Preferences window"
+    );
+    option.click();
+    harness.run();
+    assert_eq!(harness.state().chosen, Some(LayerTheme::Solarized));
+}
