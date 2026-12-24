@@ -135,8 +135,10 @@ plain shapes: a positive expansion grows it, zero keeps the pad as drawn, and a
 negative expansion erodes it (an opening that closes leaves no paste pad). The
 release metrics use the opening's smaller side over stencil thickness for the
 aspect ratio and its area over the aperture walls for the area ratio, over every
-shape family the paste builder grows. The Info panel lists only openings below
-one of the two thresholds. Fresh paste layers — generated or created by the
+shape family the paste builder grows. The Info panel counts only openings below
+one of the two thresholds and keeps their clickable coordinate list collapsed
+under an `openings below the release threshold (N)` header; opening it shows up
+to eight points and `...and N more`. Fresh paste layers — generated or created by the
 stencil aperture window — take the layout's Paste slot colours (the selected
 layer theme or its override), not the model's built-in defaults.
 

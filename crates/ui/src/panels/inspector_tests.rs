@@ -370,6 +370,36 @@ fn the_stencil_inspector_body_lays_out_in_one_scroll_with_a_selection() {
     );
 }
 
+#[test]
+fn the_stencil_issue_list_is_collapsed_until_the_header_is_opened() {
+    use egui_kittest::kittest::Queryable;
+    let summary = many_issues(3);
+    let localizer = crate::test_support::english();
+    let mut harness = egui_kittest::Harness::new_ui_state(
+        |ui, (summary, localizer): &mut (etcharion_ops::StencilSummary, Localizer)| {
+            let theme = crate::Theme::Dark;
+            theme.apply(ui.ctx());
+            ui.set_width(360.0);
+            let _ = stencil_summary_body(ui, &theme, localizer, summary);
+        },
+        (summary, localizer),
+    );
+    harness.run();
+    let first = "0.52 area · 1.04 aspect · 10.0, 10.0";
+    assert!(
+        harness.query_by_label(first).is_none(),
+        "the issue coordinates stay hidden while the header is closed"
+    );
+    harness
+        .get_by_label_contains("openings below the release threshold (3)")
+        .click();
+    harness.run();
+    assert!(
+        harness.query_by_label(first).is_some(),
+        "opening the header shows the clickable issue points"
+    );
+}
+
 /// The measurement behind `docs/metrics-log.md` 0.0.711.
 ///
 /// The drawing's box is the whole board, so this is the cost of the empty

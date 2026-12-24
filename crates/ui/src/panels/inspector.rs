@@ -75,39 +75,42 @@ pub(crate) fn stencil_summary_body(
             ui.label(format!("{}", summary.below_aspect));
             ui.end_row();
         });
-    ui.add_space(4.0);
-    ui.separator();
     let mut clicked = None;
     if !summary.issues.is_empty() {
-        ui.label(
-            egui::RichText::new(localizer.tr("stencil-paste-below"))
-                .size(10.5)
-                .color(theme.warn()),
-        );
-        let (visible, more) = visible_stencil_issues(&summary.issues);
-        for issue in visible {
-            let text = format!(
-                "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
-                issue.area_ratio,
-                issue.aspect_ratio,
-                issue.point.x.to_mm(),
-                issue.point.y.to_mm()
-            );
-            if ui.selectable_label(false, text).clicked() {
-                clicked = Some(issue.point);
-            }
-        }
-        if more > 0 {
-            ui.label(
-                egui::RichText::new(
-                    localizer.tr_args("stencil-paste-more", &[("count", more.to_string())]),
-                )
-                .size(10.5)
-                .color(theme.text_tertiary()),
-            );
-        }
         ui.add_space(4.0);
         ui.separator();
+        let title = format!(
+            "{} ({})",
+            localizer.tr("stencil-paste-below"),
+            summary.issues.len()
+        );
+        egui::CollapsingHeader::new(egui::RichText::new(title).size(10.5).color(theme.warn()))
+            .id_salt("stencil-issues")
+            .default_open(false)
+            .show(ui, |ui| {
+                let (visible, more) = visible_stencil_issues(&summary.issues);
+                for issue in visible {
+                    let text = format!(
+                        "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
+                        issue.area_ratio,
+                        issue.aspect_ratio,
+                        issue.point.x.to_mm(),
+                        issue.point.y.to_mm()
+                    );
+                    if ui.selectable_label(false, text).clicked() {
+                        clicked = Some(issue.point);
+                    }
+                }
+                if more > 0 {
+                    ui.label(
+                        egui::RichText::new(
+                            localizer.tr_args("stencil-paste-more", &[("count", more.to_string())]),
+                        )
+                        .size(10.5)
+                        .color(theme.text_tertiary()),
+                    );
+                }
+            });
     }
     clicked
 }
