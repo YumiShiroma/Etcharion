@@ -310,6 +310,14 @@ impl Shell {
         }
     }
 
+    /// Recomputes the Stencil build summary from the paste layers on the
+    /// document in front, so a reopened or refreshed paste still reports its
+    /// pad count, thresholds and warning marks without a fresh generation.
+    pub(crate) fn refresh_stencil_summary(&mut self) {
+        let thickness = (f64::from(self.layout.stencil_thickness_mm) * 1e6) as i64;
+        self.editors.stencil = etcharion_ops::summarize_paste(&self.board, thickness);
+    }
+
     pub(crate) fn build_paste(&mut self) {
         let expansion = (f64::from(self.layout.stencil_expansion_mm) * 1e6) as i64;
         let thickness = (f64::from(self.layout.stencil_thickness_mm) * 1e6) as i64;

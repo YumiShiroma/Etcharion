@@ -200,6 +200,76 @@ pub fn generate_paste_with(
     Ok(summary)
 }
 
+/// Measures the paste layers already on a board against the release thresholds.
+///
+/// The build summary is not stored in the project, so a reopened document
+/// derives the same numbers — pad count, layers, minimum area ratio, below
+/// counts and issue points — from its paste flashes and the stencil thickness
+/// in force. Returns `None` when the board has no paste layer or the thickness
+/// is not positive.
+#[must_use]
+pub fn summarize_paste(board: &Board, thickness_nm: i64) -> Option<StencilSummary> {
+    if thickness_nm <= 0 {
+        return None;
+    }
+    let mut found_layer = false;
+    let mut summary = StencilSummary {
+        pads: 0,
+        layers: 0,
+        min_area_ratio: f64::INFINITY,
+        below_area: 0,
+        below_aspect: 0,
+        issues: Vec::new(),
+    };
+    for layer in board.layers.iter().filter(|layer| {
+        layer.kind() == LayerKind::Paste && matches!(layer.side, LayerSide::Top | LayerSide::Bottom)
+    }) {
+        found_layer = true;
+        let mut pads_on_layer = 0;
+        for object in &layer.objects {
+            if object.kind != ObjectKind::Flash {
+                continue;
+            }
+            let Some(point) = layer.object_points(object).first().copied() else {
+                continue;
+            };
+            let Some(aperture) = layer.apertures.get(&object.aperture) else {
+                continue;
+            };
+            let (width, height) = dimensions(&aperture.shape);
+            let area = area_ratio(width, height, thickness_nm);
+            let aspect = aspect_ratio(width.min(height), thickness_nm);
+            summary.min_area_ratio = summary.min_area_ratio.min(area);
+            if area < MIN_AREA_RATIO {
+                summary.below_area += 1;
+            }
+            if aspect < MIN_ASPECT_RATIO {
+                summary.below_aspect += 1;
+            }
+            if area < MIN_AREA_RATIO || aspect < MIN_ASPECT_RATIO {
+                summary.issues.push(StencilIssue {
+                    side: layer.side,
+                    point,
+                    area_ratio: area,
+                    aspect_ratio: aspect,
+                });
+            }
+            pads_on_layer += 1;
+            summary.pads += 1;
+        }
+        if pads_on_layer > 0 {
+            summary.layers += 1;
+        }
+    }
+    if !found_layer {
+        return None;
+    }
+    if summary.min_area_ratio.is_infinite() {
+        summary.min_area_ratio = 0.0;
+    }
+    Some(summary)
+}
+
 /// Grows a copper pad's shape into a paste opening.
 fn grow(shape: &ApertureShape, expansion: i64) -> Option<ApertureShape> {
     crate::growth::grow(shape, expansion).map(plain_opening)
@@ -628,6 +698,24 @@ mod tests {
             }
             ref other => panic!("expected a polygon, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn a_generated_paste_can_be_measured_again_after_reopening() {
+        let mut board = board();
+        let generated = generate_paste(&mut board, -50_000, 120_000).unwrap();
+        assert_eq!(generated.below_area, 1);
+        let read = summarize_paste(&board, 120_000).expect("paste layers exist");
+        assert_eq!(read, generated);
+    }
+
+    #[test]
+    fn measuring_existing_paste_needs_paste_layers_and_a_thickness() {
+        let copper = board();
+        assert!(summarize_paste(&copper, 120_000).is_none());
+        let mut pasted = board();
+        generate_paste(&mut pasted, 50_000, 120_000).unwrap();
+        assert!(summarize_paste(&pasted, 0).is_none());
     }
 
     #[test]

@@ -549,6 +549,9 @@ impl Shell {
             self.ui.documents.stencil_base = key;
         }
         self.switch_document(DocumentId::Stencil);
+        if self.mode == Mode::Stencil {
+            self.refresh_stencil_summary();
+        }
     }
 
     /// Refreshes the stencil copy from its target while keeping stencil-only
@@ -691,6 +694,7 @@ impl Shell {
             // The target is the board a new stencil document starts from; the
             // operator picked it, so the document starts again from it.
             self.rebuild_stencil();
+            self.refresh_stencil_summary();
         }
     }
 

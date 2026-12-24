@@ -70,5 +70,5 @@ pub use reports::{
 pub use shapes::object_rings;
 pub use stencil::{
     MIN_AREA_RATIO, MIN_ASPECT_RATIO, StencilError, StencilIssue, StencilSummary, area_ratio,
-    aspect_ratio, generate_paste, generate_paste_with,
+    aspect_ratio, generate_paste, generate_paste_with, summarize_paste,
 };
