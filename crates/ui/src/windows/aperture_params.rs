@@ -6,7 +6,7 @@
 
 use super::aperture_state::resolved_corner_radius_mm;
 use crate::*;
-use etcharion_model::{Nm, Point};
+use etcharion_model::Nm;
 
 /// Whether a value moved away from the shape that was loaded.
 fn moved(current: f32, was: Option<f32>) -> bool {
@@ -816,41 +816,23 @@ impl Shell {
     }
 
     /// Fits the outline back onto a standard shape: a circle when it is one, a
-    /// rectangle otherwise, taken from the outline's own bounding box.
+    /// rectangle otherwise, from its own oriented box so a rotated outline
+    /// keeps its sides and angle.
     fn fit_outline(&mut self) {
-        let Some(rings) = etcharion_model::ApertureShape::Outline {
-            points: self
-                .editors
-                .aperture_state
-                .outline
-                .iter()
-                .map(|[x, y]| {
-                    Point::new(
-                        Nm::new((f64::from(*x) * 1e6) as i64),
-                        Nm::new((f64::from(*y) * 1e6) as i64),
-                    )
-                })
-                .collect(),
-        }
-        .outline() else {
+        let Some(frame) =
+            super::aperture_state::outline_frame(&self.editors.aperture_state.outline)
+        else {
             return;
         };
-        let mut extent = (0i64, 0i64);
-        for ring in &rings {
-            for point in ring {
-                extent.0 = extent.0.max(point.x.get().abs());
-                extent.1 = extent.1.max(point.y.get().abs());
-            }
-        }
-        let width = extent.0 as f32 / 1e6 * 2.0;
-        let height = extent.1 as f32 / 1e6 * 2.0;
-        if (width - height).abs() <= width.max(height) * 0.05 {
+        if (frame.width - frame.height).abs() <= frame.width.max(frame.height) * 0.05 {
             self.editors.aperture_shape = ShapeChoice::Circle;
-            self.editors.aperture_width_mm = width;
+            self.editors.aperture_width_mm = frame.width.max(frame.height);
+            self.editors.aperture_state.rotation = 0.0;
         } else {
             self.editors.aperture_shape = ShapeChoice::Rectangle;
-            self.editors.aperture_width_mm = width;
-            self.editors.aperture_height_mm = height;
+            self.editors.aperture_width_mm = frame.width;
+            self.editors.aperture_height_mm = frame.height;
+            self.editors.aperture_state.rotation = frame.rotation;
         }
     }
 }

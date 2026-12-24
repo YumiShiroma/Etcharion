@@ -425,17 +425,42 @@ impl Shell {
                 }
             });
         if let Some(choice) = chosen {
-            let previous = self.editors.aperture_shape;
-            self.editors.aperture_shape = choice;
-            // Switching to a custom outline starts from the shape that was
-            // there: an empty table would give the user nothing to edit.
-            if choice == ShapeChoice::Outline
-                && previous != ShapeChoice::Outline
-                && self.editors.aperture_state.outline.len() < 3
-            {
-                self.outline_from_parameters();
-                self.editors.aperture_state.outline_scale = 100.0;
+            self.switch_aperture_shape(choice);
+        }
+    }
+
+    /// Changes the shape family while carrying its size and angle across.
+    fn switch_aperture_shape(&mut self, choice: ShapeChoice) {
+        let previous = self.editors.aperture_shape;
+        if choice == previous {
+            return;
+        }
+        let frame = super::aperture_state::shape_frame(&self.aperture_shape());
+        self.editors.aperture_shape = choice;
+        if let Some(frame) = frame {
+            let width = frame.width.max(0.01);
+            let height = frame.height.max(0.01);
+            match choice {
+                ShapeChoice::Circle => {
+                    self.editors.aperture_width_mm = width.max(height);
+                    self.editors.aperture_state.rotation = 0.0;
+                }
+                ShapeChoice::Polygon | ShapeChoice::Thermal => {
+                    self.editors.aperture_width_mm = width.max(height);
+                    self.editors.aperture_state.rotation = frame.rotation;
+                }
+                _ => {
+                    self.editors.aperture_width_mm = width;
+                    self.editors.aperture_height_mm = height;
+                    self.editors.aperture_state.rotation = frame.rotation;
+                }
             }
+        }
+        // Switching to a custom outline starts from the shape that was there,
+        // rotated with it, so its table shows real geometry to edit.
+        if choice == ShapeChoice::Outline {
+            self.outline_from_parameters();
+            self.editors.aperture_state.outline_scale = 100.0;
         }
     }
 

@@ -188,6 +188,7 @@ impl Shell {
             ApertureShape::Circle { diameter } => {
                 self.editors.aperture_shape = ShapeChoice::Circle;
                 self.editors.aperture_width_mm = mm(*diameter);
+                self.editors.aperture_state.rotation = 0.0;
             }
             ApertureShape::Rectangle {
                 width,
@@ -332,7 +333,7 @@ impl Shell {
         }
     }
 
-    /// Lays out the custom outline from the current width and height.
+    /// Lays out the custom outline from the current width, height and angle.
     pub(crate) fn outline_from_parameters(&mut self) {
         let half_width = self.editors.aperture_width_mm / 2.0;
         let half_height = if self.editors.aperture_height_mm > 0.0 {
@@ -345,11 +346,14 @@ impl Shell {
         } else {
             half_height
         };
+        let angle = self.editors.aperture_state.rotation.to_radians();
+        let (sin, cos) = angle.sin_cos();
+        let rotate = |x: f32, y: f32| [x * cos - y * sin, x * sin + y * cos];
         self.editors.aperture_state.outline = vec![
-            [-half_width, -half_height],
-            [half_width, -half_height],
-            [half_width, half_height],
-            [-half_width, half_height],
+            rotate(-half_width, -half_height),
+            rotate(half_width, -half_height),
+            rotate(half_width, half_height),
+            rotate(-half_width, half_height),
         ];
     }
 

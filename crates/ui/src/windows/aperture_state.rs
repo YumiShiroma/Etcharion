@@ -193,6 +193,140 @@ impl Loaded {
     }
 }
 
+/// Width, height and angle of a shape once reduced to an oriented box.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(crate) struct ShapeFrame {
+    pub(crate) width: f32,
+    pub(crate) height: f32,
+    pub(crate) rotation: f32,
+}
+
+/// The oriented box of an outline, in millimetres.
+///
+/// The smallest rectangle around the vertices wins, so a rotated rectangular
+/// outline comes out with its real sides and angle instead of its axis-aligned
+/// bounding box. The angle is kept in `[0, 90)`; an odd quarter turn swaps the
+/// sides back with it, matching how a rotated rectangle is stored.
+pub(crate) fn outline_frame(points: &[[f32; 2]]) -> Option<ShapeFrame> {
+    if points.len() < 3 {
+        return None;
+    }
+    let mut boundary = points.to_vec();
+    if boundary.first() == boundary.last() {
+        boundary.pop();
+    }
+    let mut best: Option<(f32, f32, f32)> = None;
+    for index in 0..boundary.len() {
+        let a = boundary[index];
+        let b = boundary[(index + 1) % boundary.len()];
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let length = dx.hypot(dy);
+        if length <= 1e-9 {
+            continue;
+        }
+        let (ux, uy) = (dx / length, dy / length);
+        let (vx, vy) = (-uy, ux);
+        let (mut min_u, mut max_u) = (f32::MAX, f32::MIN);
+        let (mut min_v, mut max_v) = (f32::MAX, f32::MIN);
+        for point in &boundary {
+            let u = point[0] * ux + point[1] * uy;
+            let v = point[0] * vx + point[1] * vy;
+            min_u = min_u.min(u);
+            max_u = max_u.max(u);
+            min_v = min_v.min(v);
+            max_v = max_v.max(v);
+        }
+        let width = (max_u - min_u).max(0.0);
+        let height = (max_v - min_v).max(0.0);
+        if width <= 0.0 || height <= 0.0 {
+            continue;
+        }
+        let area = width * height;
+        if best.is_none_or(|(bw, bh, _)| area < bw * bh) {
+            let raw = uy.atan2(ux).to_degrees();
+            let (width, height) = if (raw / 90.0).floor() as i64 % 2 == 0 {
+                (width, height)
+            } else {
+                (height, width)
+            };
+            best = Some((width, height, raw.rem_euclid(90.0)));
+        }
+    }
+    let (width, height, rotation) = best?;
+    Some(ShapeFrame {
+        width,
+        height,
+        rotation,
+    })
+}
+
+/// The size and angle of any aperture shape, for carrying a parameter set
+/// across a shape-family switch.
+pub(crate) fn shape_frame(shape: &ApertureShape) -> Option<ShapeFrame> {
+    let mm = |value: Nm| value.get() as f32 / 1e6;
+    let frame = |width: Nm, height: Nm, rotation: etcharion_model::Deg| ShapeFrame {
+        width: mm(width),
+        height: mm(height),
+        rotation: rotation.get() as f32,
+    };
+    match shape {
+        ApertureShape::Circle { diameter } => Some(ShapeFrame {
+            width: mm(*diameter),
+            height: mm(*diameter),
+            rotation: 0.0,
+        }),
+        ApertureShape::Rectangle {
+            width,
+            height,
+            rotation,
+            ..
+        }
+        | ApertureShape::RoundedRectangle {
+            width,
+            height,
+            rotation,
+            ..
+        }
+        | ApertureShape::Obround {
+            width,
+            height,
+            rotation,
+        }
+        | ApertureShape::Donut {
+            width,
+            height,
+            rotation,
+            ..
+        }
+        | ApertureShape::DPack {
+            width,
+            height,
+            rotation,
+            ..
+        }
+        | ApertureShape::HomePlate {
+            width,
+            height,
+            rotation,
+            ..
+        } => Some(frame(*width, *height, *rotation)),
+        ApertureShape::Polygon {
+            diameter, rotation, ..
+        } => Some(frame(*diameter, *diameter, *rotation)),
+        ApertureShape::Thermal {
+            outer, rotation, ..
+        } => Some(frame(*outer, *outer, *rotation)),
+        ApertureShape::Outline { points } => {
+            let points = points
+                .iter()
+                .map(|point| [mm(point.x), mm(point.y)])
+                .collect::<Vec<_>>();
+            outline_frame(&points)
+        }
+        ApertureShape::Macro { .. } | ApertureShape::Unsupported => None,
+    }
+}
+
 /// The default corner radius of a styled rectangle, in millimetres.
 ///
 /// The model rounds or chamfers a rectangle with `corner_size == 0` by a third
@@ -288,4 +422,57 @@ pub(crate) struct ApertureState {
     pub(crate) manager: super::aperture_library::ApertureLibraryUi,
     /// State of the Gerber import window.
     pub(crate) import: super::aperture_import::ApertureImportUi,
+}
+
+#[cfg(test)]
+mod shape_frame_tests {
+    use super::*;
+
+    #[test]
+    fn a_rotated_square_outline_keeps_its_side_and_angle() {
+        let points = [[0.0, 0.5], [-0.5, 0.0], [0.0, -0.5], [0.5, 0.0]];
+        let frame = outline_frame(&points).expect("the outline fits a box");
+        let side = std::f32::consts::FRAC_1_SQRT_2;
+        assert!((frame.width - side).abs() < 1e-4, "{frame:?}");
+        assert!((frame.height - side).abs() < 1e-4, "{frame:?}");
+        assert!((frame.rotation - 45.0).abs() < 1e-4, "{frame:?}");
+    }
+
+    #[test]
+    fn a_rotated_rectangle_outline_keeps_both_sides() {
+        let angle = 30.0_f32.to_radians();
+        let (sin, cos) = angle.sin_cos();
+        let corners = [[-0.8_f32, -0.3], [0.8, -0.3], [0.8, 0.3], [-0.8, 0.3]];
+        let points = corners.map(|[x, y]| [x * cos - y * sin, x * sin + y * cos]);
+        let frame = outline_frame(&points).expect("the outline fits a box");
+        let (long, short) = if frame.width >= frame.height {
+            (frame.width, frame.height)
+        } else {
+            (frame.height, frame.width)
+        };
+        assert!((long - 1.6).abs() < 1e-4, "{frame:?}");
+        assert!((short - 0.6).abs() < 1e-4, "{frame:?}");
+        let turned = (frame.rotation % 90.0).min(90.0 - frame.rotation % 90.0);
+        assert!((turned - 30.0).abs() < 1e-4, "{frame:?}");
+    }
+
+    #[test]
+    fn a_rectangle_shape_reports_its_own_frame() {
+        let shape = ApertureShape::Rectangle {
+            width: Nm::new(1_600_000),
+            height: Nm::new(900_000),
+            rotation: etcharion_model::Deg::new(15.0),
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        };
+        assert_eq!(
+            shape_frame(&shape),
+            Some(ShapeFrame {
+                width: 1.6,
+                height: 0.9,
+                rotation: 15.0
+            })
+        );
+    }
 }
