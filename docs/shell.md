@@ -308,7 +308,9 @@ who wants the column maximized says so in the compositor's window rules.
 `Layout::visible_rect` is the rectangle the chrome leaves free. The fit command
 uses it; zooming is free to put geometry under the panels. A window resize
 refits the board, because the first frame may be tiled at a different size than
-the final window.
+the final window. Floating windows open centred in the work area between the
+ribbon and the bottom margin (`window_work_area`), and remembered rectangles are
+pulled back inside it so no dialog overlaps the ribbon.
 
 ## Keys
 

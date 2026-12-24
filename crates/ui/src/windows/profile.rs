@@ -169,32 +169,31 @@ impl Shell {
         let mut noted = self.template_window_note();
         let mut baseline = self.ui.profiles.baseline.clone();
         let remembered = self.layout.windows.get("dfm-profile").copied();
-        let (rect, event) = {
-            let mut form = editor::Form {
-                draft: &mut draft,
-                creating,
-                templates: &templates,
-                entries: &entries,
-                template_id: &mut template_id,
-                level: &mut level,
-                foil_um: &mut foil_um,
-                import_path: &mut import_path,
-                paste: &mut paste,
-                privacy: &self.privacy,
-                note: noted.as_deref(),
-                baseline: baseline.as_deref(),
-                confirm_delete: &mut self.ui.profiles.confirm_delete,
-            };
-            editor::show(
-                ctx,
-                &self.localizer,
-                self.theme,
-                &mut form,
-                editor::PROFILE_WINDOW,
-                &mut self.ui.profiles.rect_force,
-                remembered,
-            )
+        let mut form = editor::Form {
+            draft: &mut draft,
+            creating,
+            templates: &templates,
+            entries: &entries,
+            template_id: &mut template_id,
+            level: &mut level,
+            foil_um: &mut foil_um,
+            import_path: &mut import_path,
+            paste: &mut paste,
+            privacy: &self.privacy,
+            note: noted.as_deref(),
+            baseline: baseline.as_deref(),
+            confirm_delete: &mut self.ui.profiles.confirm_delete,
         };
+        let area = crate::window_area(&self.layout, ctx);
+        let (rect, event) = editor::show(
+            ctx,
+            &self.localizer,
+            self.theme,
+            &mut form,
+            editor::PROFILE_WINDOW,
+            &mut self.ui.profiles.rect_force,
+            (area, remembered),
+        );
         self.remember_template_inputs(&import_path, paste);
         if event.choose {
             self.start_dialog(FileDialog::Template);
@@ -360,7 +359,10 @@ impl Shell {
         let mut chosen = None;
         window_above_chrome(self.localizer.tr("dfm-template-choose"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(520.0)
             .show(ctx, |ui| {
                 ui.label(self.localizer.tr("dfm-template-choose-hint"));

@@ -280,7 +280,10 @@ impl Shell {
         window_above_chrome(self.localizer.tr("unsaved-title"))
             .collapsible(false)
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .show(ctx, |ui| {
                 ui.set_max_width(380.0);
                 ui.label(

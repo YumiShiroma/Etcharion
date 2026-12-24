@@ -199,8 +199,9 @@ impl Shell {
         }
         self.seed_paste();
         let screen = ctx.content_rect();
-        let size = egui::vec2(980.0, 650.0);
-        let min = screen.center() - size * 0.5;
+        let area = crate::window_area(&self.layout, ctx);
+        let size = egui::vec2(980.0_f32.min(area.width()), 650.0_f32.min(area.height()));
+        let min = area.center() - size * 0.5;
         let mut open = self.ui.stencil_paste.open;
         egui::Area::new(egui::Id::new("stencil-paste-scrim"))
             .order(egui::Order::Foreground)

@@ -273,7 +273,7 @@ impl Shell {
     /// What the printer will receive, before it receives it.
     pub(crate) fn report_print_preview_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.reports.print_preview;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target =
             REPORT_PRINT_WINDOW.open_rect(self.layout.windows.get("report-print").copied(), screen);
         let forcing = self.ui.reports.rect_force.step(open, target);
@@ -394,7 +394,7 @@ impl Shell {
     /// The window: tabs, scope, the table and the footer.
     pub(crate) fn reports_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.reports.open;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target = REPORTS_WINDOW.open_rect(self.layout.windows.get("reports").copied(), screen);
         let forcing = self.ui.reports.rect_force.step(open, target);
         let quiet = self.theme.text_tertiary();

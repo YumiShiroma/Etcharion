@@ -20,7 +20,7 @@ pub(crate) const FILM_WINDOW: WindowSize =
 impl Shell {
     pub(crate) fn film_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_film;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target = FILM_WINDOW.open_rect(self.layout.windows.get("film").copied(), screen);
         let forcing = self.menus.film_rect_force.step(open, target);
         let shown = sized_window(

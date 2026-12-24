@@ -114,10 +114,14 @@ impl Shell {
             return;
         }
         let mut open = self.ui.parts_open;
-        let height = (ctx.content_rect().height() - 180.0).clamp(360.0, 620.0);
+        let area = crate::window_area(&self.layout, ctx);
+        let height = crate::window_height(area.height(), 360.0, 620.0);
         window_above_chrome(self.localizer.tr("parts-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .fixed_size(egui::vec2(540.0, height))
             .collapsible(false)
             .resizable(false)

@@ -712,6 +712,8 @@ impl Shell {
             "stackup",
             self.localizer.tr("action-stackup"),
             [1040.0, 640.0],
+            &self.layout,
+            ctx,
         );
         let (board, view, localizer) = (&mut self.board, &mut self.stackup_view, &self.localizer);
         let theme = self.theme;

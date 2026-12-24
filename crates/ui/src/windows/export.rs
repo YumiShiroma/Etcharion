@@ -176,7 +176,7 @@ impl Shell {
         let mut close = false;
         let mut run = false;
         let quiet = self.theme.text_tertiary();
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let remembered = kept_export_size(self.layout.windows.get("export").copied());
         let target = EXPORT_WINDOW.open_rect(remembered, screen);
         let forcing = self.ui.export.rect_force.step(open, target);
@@ -596,7 +596,10 @@ impl Shell {
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(540.0)
             .show(ctx, |ui| {
                 ui.set_width(520.0);

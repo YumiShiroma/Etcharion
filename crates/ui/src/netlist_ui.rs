@@ -305,7 +305,10 @@ impl Shell {
         let title = self.localizer.tr("dfm-netlist-choose");
         window_above_chrome(title)
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(520.0)
             .show(ctx, |ui| {
                 ui.label(self.localizer.tr("dfm-netlist-choose-hint"));

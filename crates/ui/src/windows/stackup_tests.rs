@@ -552,17 +552,24 @@ fn the_title_bar_closes_the_window_on_the_first_frames() {
                 &probe.localizer,
                 "en",
             );
-            floating_window(None, "stackup-probe", "Stackup", [600.0, 640.0])
-                .open(&mut probe.open)
-                .show(ui.ctx(), |ui| {
-                    window_body(
-                        ui,
-                        &mut probe.board,
-                        &mut probe.view,
-                        crate::Theme::Dark,
-                        &probe.localizer,
-                    );
-                });
+            floating_window(
+                None,
+                "stackup-probe",
+                "Stackup",
+                [600.0, 640.0],
+                &crate::Layout::default(),
+                ui.ctx(),
+            )
+            .open(&mut probe.open)
+            .show(ui.ctx(), |ui| {
+                window_body(
+                    ui,
+                    &mut probe.board,
+                    &mut probe.view,
+                    crate::Theme::Dark,
+                    &probe.localizer,
+                );
+            });
         },
         Probe::new(10),
     );
@@ -609,7 +616,15 @@ fn the_stackup_window_measures_its_frames() {
                 &probe.localizer,
                 "en",
             );
-            floating_window(None, "stackup-measure", "Stackup", [600.0, 640.0]).show(ctx, |ui| {
+            floating_window(
+                None,
+                "stackup-measure",
+                "Stackup",
+                [600.0, 640.0],
+                &crate::Layout::default(),
+                ctx,
+            )
+            .show(ctx, |ui| {
                 window_body(
                     ui,
                     &mut probe.board,

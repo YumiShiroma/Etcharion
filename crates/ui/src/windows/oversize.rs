@@ -73,7 +73,10 @@ impl Shell {
         let mut cancel = false;
         window_above_chrome(self.localizer.tr("oversize-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(392.0)
             .resizable(false)
             .show(ctx, |ui| {

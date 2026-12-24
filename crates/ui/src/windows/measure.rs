@@ -135,7 +135,10 @@ impl Shell {
         let mut open = self.ui.measure_ui.popup;
         window_above_chrome(self.localizer.tr("measure-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(300.0)
             .resizable(false)
             .show(ctx, |ui| self.measure_values(ui));

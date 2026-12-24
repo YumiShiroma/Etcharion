@@ -89,7 +89,7 @@ impl Shell {
     /// Copy, Save, Open GitHub issue and Close buttons.
     pub(crate) fn report_window(&mut self, ctx: &egui::Context) {
         let mut open = self.ui.report.open;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target = REPORT_WINDOW.open_rect(self.layout.windows.get("report").copied(), screen);
         let forcing = self.ui.report.rect_force.step(open, target);
         let mut facts = self.report_facts();

@@ -348,6 +348,8 @@ impl Shell {
             "dfm",
             self.localizer.tr("action-dfm"),
             [620.0, 420.0],
+            &self.layout,
+            ctx,
         );
         let shown = window.open(&mut open).show(ctx, |ui| {
             if self.frame.job == Some(JobKind::Dfm) {

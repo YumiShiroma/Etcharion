@@ -47,10 +47,14 @@ impl Shell {
         // off the screen by a shape with many parameters, and the size does not
         // wander between apertures. A short screen makes the body shorter and
         // the rail scroll further.
-        let height = (ctx.content_rect().height() - 120.0).clamp(430.0, 700.0);
+        let area = crate::window_area(&self.layout, ctx);
+        let height = crate::window_height(area.height(), 430.0, 700.0);
         window_above_chrome(self.localizer.tr("aperture-editor"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .fixed_size(egui::vec2(956.0, height))
             .collapsible(false)
             .resizable(false)

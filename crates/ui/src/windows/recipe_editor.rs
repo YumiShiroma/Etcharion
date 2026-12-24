@@ -11,7 +11,10 @@ impl Shell {
         let recipes = self.recipes.recipes.clone();
         window_above_chrome(self.localizer.tr("recipe-editor-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_size([640.0, 460.0])
             .show(ctx, |ui| {
                 if self.recipe_editor_header(ui) {

@@ -464,7 +464,7 @@ impl Shell {
         let mut import = false;
         let mut close = false;
         let mut put_aside = false;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target =
             FRAME_LIBRARY_WINDOW.open_rect(self.layout.windows.get("frames").copied(), screen);
         let forcing = self.ui.frames.rect_force.step(open, target);
@@ -846,7 +846,10 @@ impl Shell {
         let mut chosen = None;
         window_above_chrome(self.localizer.tr("frame-import-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .order(egui::Order::Foreground)
             .default_width(540.0)
             .show(ctx, |ui| {

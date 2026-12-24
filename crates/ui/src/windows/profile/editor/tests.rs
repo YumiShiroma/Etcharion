@@ -104,7 +104,7 @@ fn draw(ui: &mut egui::Ui, state: &mut Probe) {
         &mut form,
         state.size,
         &mut state.force,
-        state.remembered,
+        (ui.ctx().content_rect(), state.remembered),
     );
     state.seen = Some(rect);
     state.event.close |= event.close;

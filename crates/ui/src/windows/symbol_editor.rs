@@ -14,7 +14,10 @@ impl Shell {
         let pin_name_label = self.localizer.tr("footprint-pin-name");
         window_above_chrome(self.localizer.tr("symbol-editor-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_size([560.0, 420.0])
             .show(ctx, |ui| {
                 if self.symbol_editor_header(ui) {

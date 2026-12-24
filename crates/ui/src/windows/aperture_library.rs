@@ -99,10 +99,14 @@ impl Shell {
     /// Draws the manager while it is open.
     pub(crate) fn aperture_library_window(&mut self, ctx: &egui::Context) {
         let mut open = self.editors.aperture_state.manager_open;
-        let height = (ctx.content_rect().height() - 140.0).clamp(380.0, 620.0);
+        let area = crate::window_area(&self.layout, ctx);
+        let height = crate::window_height(area.height(), 380.0, 620.0);
         window_above_chrome(self.localizer.tr("aperture-library"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .order(egui::Order::Foreground)
             .fixed_size(egui::vec2(780.0, height))
             .collapsible(false)

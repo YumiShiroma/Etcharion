@@ -28,7 +28,7 @@ impl Shell {
         // search row.
         let first_frame = !self.menus.shortcuts_shown;
         self.menus.shortcuts_shown = true;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target =
             SHORTCUTS_WINDOW.open_rect(self.layout.windows.get("shortcuts").copied(), screen);
         let forcing = self.menus.shortcuts_rect_force.step(open, target);

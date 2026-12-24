@@ -441,12 +441,12 @@ impl Shell {
             .map_or_else(String::new, |layer| layer.name.clone());
         let connect_label = self.localizer.tr("connect-layer");
         let length = self.ui.trim_object.length_mm;
-        // Placed away from the middle: the gap preview is on the board, and a
-        // centred dialog would sit on top of the point it is asking about.
-        let corner = ctx.content_rect();
         window_above_chrome(title)
             .open(&mut open)
-            .default_pos(egui::pos2(corner.right() - 412.0, corner.top() + 120.0))
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(380.0)
             .resizable(false)
             .collapsible(false)

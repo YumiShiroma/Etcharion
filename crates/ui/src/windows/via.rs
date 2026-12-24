@@ -76,7 +76,10 @@ impl Shell {
         let position = self.ui.via.at;
         window_above_chrome(title)
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(360.0)
             .resizable(false)
             .collapsible(false)

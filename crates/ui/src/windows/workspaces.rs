@@ -13,7 +13,7 @@ impl Shell {
     /// Saves, applies and deletes named workspaces.
     pub(crate) fn workspaces_window(&mut self, ctx: &egui::Context) {
         let mut open = self.menus.show_workspaces;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target =
             WORKSPACES_WINDOW.open_rect(self.layout.windows.get("workspaces").copied(), screen);
         let forcing = self.menus.workspaces_rect_force.step(open, target);

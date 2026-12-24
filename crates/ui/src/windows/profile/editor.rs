@@ -92,9 +92,9 @@ pub(super) fn show(
     form: &mut Form,
     size: WindowSize,
     force: &mut RectForce,
-    remembered: Option<[f32; 4]>,
+    place: (egui::Rect, Option<[f32; 4]>),
 ) -> ([f32; 4], Event) {
-    let screen = ctx.content_rect();
+    let (screen, remembered) = place;
     let typing = ctx.egui_wants_keyboard_input();
     let focused = ctx.memory(|memory| memory.focused());
     if let Some(path) = dropped_template(ctx) {

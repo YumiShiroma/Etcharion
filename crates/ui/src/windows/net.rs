@@ -54,7 +54,10 @@ impl Shell {
         let hint = self.localizer.tr("net-hint");
         window_above_chrome(title)
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(360.0)
             .resizable(false)
             .collapsible(false)

@@ -27,7 +27,10 @@ impl Shell {
         let quiet = self.theme.text_tertiary();
         window_above_chrome(title)
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(
+                egui::Align2::CENTER_CENTER,
+                crate::window_center_offset(&self.layout, ctx),
+            )
             .default_width(660.0)
             .min_width(600.0)
             .resizable(false)

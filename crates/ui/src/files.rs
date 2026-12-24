@@ -905,9 +905,10 @@ impl Shell {
         }
         let mut open = true;
         let mut chosen: Option<std::path::PathBuf> = None;
+        let offset = crate::window_center_offset(&self.layout, ctx);
         window_above_chrome(self.localizer.tr("open-title"))
             .open(&mut open)
-            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .anchor(egui::Align2::CENTER_CENTER, offset)
             .default_width(520.0)
             .show(ctx, |ui| {
                 ui.label(self.localizer.tr("open-path"));

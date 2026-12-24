@@ -112,6 +112,7 @@ mod view_labels;
 mod waiver_book;
 mod warp;
 mod widgets;
+mod window_place;
 mod windows;
 mod workspace;
 use camera::CameraController;
@@ -542,7 +543,8 @@ pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
 pub(crate) use net_cache::{NetCache, NetReportCache};
 pub(crate) use stack_order::StackRow;
-pub(crate) use widgets::{floating_window, window_above_chrome, window_rect};
+pub(crate) use widgets::{window_above_chrome, window_rect};
+pub(crate) use window_place::{floating_window, window_area, window_center_offset, window_height};
 /// Opens the shell on a board and blocks until the window closes.
 ///
 /// # Errors

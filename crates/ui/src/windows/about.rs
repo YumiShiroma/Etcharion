@@ -197,7 +197,7 @@ impl Shell {
             return;
         }
         let mut open = true;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target = ABOUT_WINDOW.open_rect(self.layout.windows.get("about").copied(), screen);
         let forcing = self.ui.about.rect_force.step(open, target);
         let model = AboutModel::new(

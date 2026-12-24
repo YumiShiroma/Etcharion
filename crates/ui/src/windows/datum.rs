@@ -32,7 +32,7 @@ impl Shell {
     pub(crate) fn datum_window(&mut self, ctx: &egui::Context) {
         let mut open = self.origins_ui.show;
         let mut applied = false;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target = DATUM_WINDOW.open_rect(self.layout.windows.get("datum").copied(), screen);
         let forcing = self.origins_ui.rect_force.step(open, target);
         let window = sized_window(

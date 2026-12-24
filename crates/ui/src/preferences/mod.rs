@@ -605,7 +605,8 @@ impl Shell {
 
     /// Draws the window while `show_preferences` is set.
     pub(crate) fn preferences_window(&mut self, ctx: &egui::Context) {
-        let target = preferences_open_rect(size_input(&self.layout), ctx.content_rect());
+        let screen = crate::window_area(&self.layout, ctx);
+        let target = preferences_open_rect(size_input(&self.layout), screen);
         if !self.preferences.open {
             self.preferences.capture = None;
             self.preferences.rect_force.step(false, target);
@@ -629,7 +630,7 @@ impl Shell {
             window_rect(&shown),
             target,
             forcing,
-            ctx.content_rect(),
+            screen,
         );
         if self.layout.windows.get("preferences") != Some(&keep) {
             self.layout.windows.insert("preferences".to_owned(), keep);

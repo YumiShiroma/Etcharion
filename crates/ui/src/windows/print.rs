@@ -96,7 +96,7 @@ impl Shell {
         let mut open = self.ui.print.open;
         let mut run = false;
         let mut printer_wanted = false;
-        let screen = ctx.content_rect();
+        let screen = crate::window_area(&self.layout, ctx);
         let target = PRINT_WINDOW.open_rect(self.layout.windows.get("print").copied(), screen);
         let forcing = self.ui.print.rect_force.step(open, target);
         let shown = sized_window(
