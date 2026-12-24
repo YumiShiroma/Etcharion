@@ -107,9 +107,19 @@ pub(crate) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShap
             rotation: *rotation,
         }),
         // An explicit outline is a ring, and a ring offsets with the kernel.
+        // A zero expansion keeps the pad as drawn; a negative one erodes it.
         ApertureShape::Outline { points } => {
-            let grown = etcharion_geom::grow(points, Nm::new(offset_nm)).ok()?;
-            let mut islands = grown;
+            if offset_nm == 0 {
+                return Some(ApertureShape::Outline {
+                    points: points.clone(),
+                });
+            }
+            let mut islands = if offset_nm > 0 {
+                etcharion_geom::grow(points, Nm::new(offset_nm))
+            } else {
+                etcharion_geom::shrink(points, Nm::new(offset_nm.checked_neg()?))
+            }
+            .ok()?;
             islands.sort_by_key(|island| std::cmp::Reverse(etcharion_geom::area(&island.outer)));
             Some(ApertureShape::Outline {
                 points: islands.into_iter().next()?.outer,

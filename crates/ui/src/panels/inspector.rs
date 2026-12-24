@@ -53,7 +53,7 @@ pub(crate) fn stencil_summary_body(
                 format!(
                     "{}: {}",
                     localizer.tr("panel-below-count"),
-                    summary.below_area + summary.below_aspect
+                    summary.issues.len()
                 )
             } else {
                 "OK".to_owned()

@@ -122,6 +122,17 @@ footer and the progress card count it only when the layer exists, its row is
 visible and it has objects; without it nothing extra is written. A layer that is
 ticked as well is not written twice.
 
+## Paste generation
+
+`Generate paste` grows every outer-copper flash into an opening on the matching
+paste layer. An explicit outline aperture takes the same kernel offset as the
+plain shapes: a positive expansion grows it, zero keeps the pad as drawn, and a
+negative expansion erodes it (an opening that closes leaves no paste pad). The
+release metrics use the opening's smaller side over stencil thickness for the
+aspect ratio and its area over the aperture walls for the area ratio, over every
+shape family the paste builder grows. The Info panel lists only openings below
+one of the two thresholds.
+
 ## Openings
 
 `New stencil aperture` is the Stencil command that builds an opening: it arms

@@ -148,7 +148,7 @@ pub fn generate_paste_with(
 
             let (width, height) = dimensions(&shape);
             let area_ratio = area_ratio(width, height, thickness_nm);
-            let aspect_ratio = aspect_ratio(width, thickness_nm);
+            let aspect_ratio = aspect_ratio(width.min(height), thickness_nm);
             summary.min_area_ratio = summary.min_area_ratio.min(area_ratio);
             if area_ratio < MIN_AREA_RATIO {
                 summary.below_area += 1;
@@ -229,12 +229,36 @@ fn plain_opening(shape: ApertureShape) -> ApertureShape {
 /// Bounding-box dimensions of an aperture, for the release metrics.
 fn dimensions(shape: &ApertureShape) -> (i64, i64) {
     match shape {
-        ApertureShape::Circle { diameter } => (diameter.get(), diameter.get()),
+        ApertureShape::Circle { diameter } | ApertureShape::Polygon { diameter, .. } => {
+            (diameter.get(), diameter.get())
+        }
         ApertureShape::Rectangle { width, height, .. }
         | ApertureShape::Obround { width, height, .. }
-        | ApertureShape::RoundedRectangle { width, height, .. } => (width.get(), height.get()),
+        | ApertureShape::RoundedRectangle { width, height, .. }
+        | ApertureShape::HomePlate { width, height, .. }
+        | ApertureShape::Donut { width, height, .. }
+        | ApertureShape::DPack { width, height, .. } => (width.get(), height.get()),
+        ApertureShape::Outline { points } => outline_dimensions(points),
         _ => (0, 0),
     }
+}
+
+/// Width and height of an outline opening, from its vertices.
+fn outline_dimensions(points: &[Point]) -> (i64, i64) {
+    let Some(first) = points.first() else {
+        return (0, 0);
+    };
+    let mut min_x = first.x.get();
+    let mut max_x = min_x;
+    let mut min_y = first.y.get();
+    let mut max_y = min_y;
+    for point in points.iter().skip(1) {
+        min_x = min_x.min(point.x.get());
+        max_x = max_x.max(point.x.get());
+        min_y = min_y.min(point.y.get());
+        max_y = max_y.max(point.y.get());
+    }
+    (max_x - min_x, max_y - min_y)
 }
 
 /// Area of the opening over the area of the aperture walls.
@@ -249,13 +273,16 @@ pub fn area_ratio(width_nm: i64, height_nm: i64, thickness_nm: i64) -> f64 {
     (width * height) / (2.0 * thickness * (width + height))
 }
 
-/// Opening width over twice the stencil thickness.
+/// Opening width over the stencil thickness.
+///
+/// The caller passes the opening's smaller side, which is the width IPC-7525
+/// measures for the aspect ratio.
 #[must_use]
 pub fn aspect_ratio(width_nm: i64, thickness_nm: i64) -> f64 {
     if width_nm <= 0 || thickness_nm <= 0 {
         return 0.0;
     }
-    (Nm::new(width_nm).to_mm()) / (Nm::new(2 * thickness_nm).to_mm())
+    (Nm::new(width_nm).to_mm()) / (Nm::new(thickness_nm).to_mm())
 }
 
 #[cfg(test)]
@@ -444,9 +471,108 @@ mod tests {
     }
 
     #[test]
+    fn the_smaller_side_sets_the_aspect_ratio() {
+        let mut board = board();
+        board.layers[0].apertures.get_mut(&10).unwrap().shape = ApertureShape::Rectangle {
+            width: Nm::new(300_000),
+            height: Nm::new(500_000),
+            rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        };
+        let summary = generate_paste(&mut board, 0, 120_000).unwrap();
+        assert_eq!(summary.below_aspect, 0);
+        assert_eq!(summary.below_area, 0);
+        assert!(summary.issues.is_empty());
+        assert!((summary.min_area_ratio - 0.78125).abs() < 1e-6);
+        assert!((aspect_ratio(300_000, 120_000) - 2.5).abs() < 1e-9);
+    }
+
+    #[test]
+    fn a_narrow_opening_fails_the_aspect_ratio() {
+        let mut board = board();
+        board.layers[0].apertures.get_mut(&10).unwrap().shape = ApertureShape::Rectangle {
+            width: Nm::new(900_000),
+            height: Nm::new(150_000),
+            rotation: etcharion_model::Deg::ZERO,
+            corner: etcharion_model::CornerStyle::Square,
+            mirror: etcharion_model::Mirror::None,
+            corner_size: Nm::ZERO,
+        };
+        let summary = generate_paste(&mut board, 0, 120_000).unwrap();
+        assert_eq!(summary.below_aspect, 1);
+        assert!((summary.issues[0].aspect_ratio - 1.25).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_outline_pad_keeps_its_opening_at_zero_expansion() {
+        let mut board = board();
+        let square = vec![
+            Point::new(Nm::new(-500_000), Nm::new(-500_000)),
+            Point::new(Nm::new(500_000), Nm::new(-500_000)),
+            Point::new(Nm::new(500_000), Nm::new(500_000)),
+            Point::new(Nm::new(-500_000), Nm::new(500_000)),
+        ];
+        board.layers[0].apertures.get_mut(&10).unwrap().shape = ApertureShape::Outline {
+            points: square.clone(),
+        };
+        let summary = generate_paste(&mut board, 0, 120_000).unwrap();
+        assert_eq!(summary.pads, 1);
+        assert_eq!(summary.below_area, 0);
+        assert_eq!(summary.below_aspect, 0);
+        assert!(summary.issues.is_empty());
+        let paste = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind() == LayerKind::Paste)
+            .unwrap();
+        match &paste.apertures.values().next().unwrap().shape {
+            ApertureShape::Outline { points } => assert_eq!(points, &square),
+            other => panic!("expected an outline, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_outline_pad_shrinks_with_a_negative_expansion() {
+        let mut board = board();
+        let square = vec![
+            Point::new(Nm::new(-500_000), Nm::new(-500_000)),
+            Point::new(Nm::new(500_000), Nm::new(-500_000)),
+            Point::new(Nm::new(500_000), Nm::new(500_000)),
+            Point::new(Nm::new(-500_000), Nm::new(500_000)),
+        ];
+        board.layers[0].apertures.get_mut(&10).unwrap().shape =
+            ApertureShape::Outline { points: square };
+        let summary = generate_paste(&mut board, -50_000, 120_000).unwrap();
+        assert_eq!(summary.pads, 1);
+        assert_eq!(summary.below_area, 0);
+        assert_eq!(summary.below_aspect, 0);
+        let paste = board
+            .layers
+            .iter()
+            .find(|layer| layer.kind() == LayerKind::Paste)
+            .unwrap();
+        let shape = &paste.apertures.values().next().unwrap().shape;
+        let (width, height) = dimensions(shape);
+        assert!(
+            (width - 900_000).abs() <= 1_000 && (height - 900_000).abs() <= 1_000,
+            "the opening should erode to 0.9 mm, got {width} × {height}"
+        );
+    }
+
+    #[test]
     fn an_opening_grows_on_every_shape_the_pads_use() {
         let size = Nm::new(1_000_000);
         let shapes = [
+            ApertureShape::Outline {
+                points: vec![
+                    Point::new(Nm::new(-500_000), Nm::new(-500_000)),
+                    Point::new(Nm::new(500_000), Nm::new(-500_000)),
+                    Point::new(Nm::new(500_000), Nm::new(500_000)),
+                    Point::new(Nm::new(-500_000), Nm::new(500_000)),
+                ],
+            },
             ApertureShape::Polygon {
                 diameter: size,
                 vertices: 6,
@@ -480,6 +606,11 @@ mod tests {
         for shape in shapes {
             let grown = grow(&shape, 50_000).expect("the opening grows");
             assert_ne!(grown, shape, "{shape:?} comes out bigger");
+            let (width, height) = dimensions(&grown);
+            assert!(
+                width > 0 && height > 0,
+                "{grown:?} has a measurable opening"
+            );
         }
         // A regular polygon grows by its edges: the corners move out further.
         let polygon = grow(
