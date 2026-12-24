@@ -209,6 +209,117 @@ fn a_layer_created_by_oversizing_never_shares_a_name() {
 }
 
 #[test]
+fn percent_scales_both_sides_of_a_rectangle_equally() {
+    use etcharion_model::{ApertureShape, CornerStyle, Deg, Mirror};
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: ApertureShape::Rectangle {
+                width: Nm::new(1_650_000),
+                height: Nm::new(250_000),
+                rotation: Deg::ZERO,
+                corner: CornerStyle::Round,
+                mirror: Mirror::None,
+                corner_size: Nm::new(200_000),
+            },
+        },
+    );
+    board.layers[0].add_object(ObjectKind::Flash, 10, Nm::ZERO, &[Point::ORIGIN], &[]);
+    let mut history = History::new(10);
+    oversize(&mut board, &mut history, 0, &[1], Nm::ZERO, 95.0).unwrap();
+    let code = board.layers[0].objects[1].aperture;
+    let ApertureShape::Rectangle {
+        width,
+        height,
+        corner_size,
+        ..
+    } = &board.layers[0].apertures[&code].shape
+    else {
+        panic!("the rectangle changed family");
+    };
+    assert_eq!((*width, *height), (Nm::new(1_567_500), Nm::new(237_500)));
+    assert_eq!(*corner_size, Nm::new(190_000));
+    let before = 1_650_000.0 / 250_000.0;
+    let after = width.get() as f64 / height.get() as f64;
+    assert!(
+        (before - after).abs() < 1e-9,
+        "the rectangle keeps its aspect ratio"
+    );
+}
+
+#[test]
+fn oversizing_an_outline_scales_about_its_centre_and_offsets_its_sides() {
+    use etcharion_model::ApertureShape;
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: ApertureShape::Outline {
+                points: vec![
+                    Point::new(Nm::new(500_000), Nm::new(-500_000)),
+                    Point::new(Nm::new(1_500_000), Nm::new(-500_000)),
+                    Point::new(Nm::new(1_500_000), Nm::new(500_000)),
+                    Point::new(Nm::new(500_000), Nm::new(500_000)),
+                ],
+            },
+        },
+    );
+    board.layers[0].add_object(ObjectKind::Flash, 10, Nm::ZERO, &[Point::ORIGIN], &[]);
+    let mut history = History::new(10);
+    oversize(&mut board, &mut history, 0, &[1], Nm::new(100_000), 50.0).unwrap();
+    let code = board.layers[0].objects[1].aperture;
+    let ApertureShape::Outline { points } = &board.layers[0].apertures[&code].shape else {
+        panic!("the outline changed family");
+    };
+    let min_x = points.iter().map(|p| p.x.get()).min().unwrap();
+    let max_x = points.iter().map(|p| p.x.get()).max().unwrap();
+    let min_y = points.iter().map(|p| p.y.get()).min().unwrap();
+    let max_y = points.iter().map(|p| p.y.get()).max().unwrap();
+    // 1 mm scaled to 50 % is 0.5 mm, then the 0.1 mm change adds 0.05 mm
+    // per side: 0.6 mm across, centred on the original 1 mm × 1 mm square.
+    assert!((max_x - min_x - 600_000).abs() <= 2_000, "{min_x}..{max_x}");
+    assert!((max_y - min_y - 600_000).abs() <= 2_000, "{min_y}..{max_y}");
+    assert!((min_x + max_x - 2_000_000).abs() <= 2_000, "centre x moved");
+    assert!((min_y + max_y).abs() <= 2_000, "centre y moved");
+}
+
+#[test]
+fn shrinking_an_outline_erodes_its_points() {
+    use etcharion_model::ApertureShape;
+    let mut board = board();
+    board.layers[0].apertures.insert(
+        10,
+        etcharion_model::Aperture {
+            code: 10,
+            shape: ApertureShape::Outline {
+                points: vec![
+                    Point::new(Nm::new(-500_000), Nm::new(-500_000)),
+                    Point::new(Nm::new(500_000), Nm::new(-500_000)),
+                    Point::new(Nm::new(500_000), Nm::new(500_000)),
+                    Point::new(Nm::new(-500_000), Nm::new(500_000)),
+                ],
+            },
+        },
+    );
+    board.layers[0].add_object(ObjectKind::Flash, 10, Nm::ZERO, &[Point::ORIGIN], &[]);
+    let mut history = History::new(10);
+    oversize(&mut board, &mut history, 0, &[1], Nm::new(-200_000), 100.0).unwrap();
+    let code = board.layers[0].objects[1].aperture;
+    let ApertureShape::Outline { points } = &board.layers[0].apertures[&code].shape else {
+        panic!("the outline changed family");
+    };
+    let width = points.iter().map(|p| p.x.get()).max().unwrap()
+        - points.iter().map(|p| p.x.get()).min().unwrap();
+    let height = points.iter().map(|p| p.y.get()).max().unwrap()
+        - points.iter().map(|p| p.y.get()).min().unwrap();
+    assert!((width - 800_000).abs() <= 2_000, "{width}");
+    assert!((height - 800_000).abs() <= 2_000, "{height}");
+}
+
+#[test]
 fn a_new_layer_is_not_created_when_nothing_can_be_resized() {
     let mut board = board();
     let mut history = History::new(10);

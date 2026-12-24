@@ -15,20 +15,33 @@ use super::*;
 use etcharion_model::{Aperture, ApertureShape};
 use std::collections::BTreeMap;
 
+/// Scales one dimension by the percentage and adds the millimetre change.
+struct Size {
+    grow: Nm,
+    percent: f64,
+}
+
+impl Size {
+    fn scaled(&self, value: Nm) -> Nm {
+        let scaled = value.get() as f64 * self.percent / 100.0;
+        Nm::new((scaled.round() as i64).max(1))
+    }
+
+    fn of(&self, value: Nm) -> Nm {
+        Nm::new((self.scaled(value).get() + self.grow.get()).max(1_000))
+    }
+}
+
 /// The size a shape takes after the command.
 ///
 /// `grow` is the change of the dimension itself — a pad of 0.8 mm told to grow by
 /// −0.05 mm is 0.75 mm across, not 0.7 — and `percent` scales that original size.
 /// Both are applied, so a dialog that uses one can leave the other neutral.
 pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<ApertureShape> {
-    let scale = |value: Nm| {
-        let scaled = value.get() as f64 * percent / 100.0;
-        Nm::new((scaled.round() as i64).max(1))
-    };
-    let size = |value: Nm| Nm::new((scale(value).get() + grow.get()).max(1_000));
+    let size = Size { grow, percent };
     Some(match shape {
         ApertureShape::Circle { diameter } => ApertureShape::Circle {
-            diameter: size(*diameter),
+            diameter: size.of(*diameter),
         },
         ApertureShape::Rectangle {
             width,
@@ -38,20 +51,24 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             mirror,
             corner_size,
         } => ApertureShape::Rectangle {
-            width: size(*width),
-            height: size(*height),
+            width: size.of(*width),
+            height: size.of(*height),
             rotation: *rotation,
             corner: *corner,
             mirror: *mirror,
-            corner_size: *corner_size,
+            corner_size: if corner_size.get() > 0 {
+                size.of(*corner_size)
+            } else {
+                *corner_size
+            },
         },
         ApertureShape::Obround {
             width,
             height,
             rotation,
         } => ApertureShape::Obround {
-            width: size(*width),
-            height: size(*height),
+            width: size.of(*width),
+            height: size.of(*height),
             rotation: *rotation,
         },
         ApertureShape::RoundedRectangle {
@@ -60,9 +77,9 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             radius,
             rotation,
         } => ApertureShape::RoundedRectangle {
-            width: size(*width),
-            height: size(*height),
-            radius: size(*radius),
+            width: size.of(*width),
+            height: size.of(*height),
+            radius: size.of(*radius),
             rotation: *rotation,
         },
         ApertureShape::Polygon {
@@ -70,7 +87,7 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             vertices,
             rotation,
         } => ApertureShape::Polygon {
-            diameter: size(*diameter),
+            diameter: size.of(*diameter),
             vertices: *vertices,
             rotation: *rotation,
         },
@@ -80,9 +97,9 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             thickness,
             rotation,
         } => ApertureShape::Donut {
-            width: size(*width),
-            height: size(*height),
-            thickness: size(*thickness),
+            width: size.of(*width),
+            height: size.of(*height),
+            thickness: size.of(*thickness),
             rotation: *rotation,
         },
         ApertureShape::Thermal {
@@ -93,11 +110,11 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             gap,
             rotation,
         } => ApertureShape::Thermal {
-            outer: size(*outer),
-            inner: size(*inner),
+            outer: size.of(*outer),
+            inner: size.of(*inner),
             spokes: *spokes,
             spoke_angle: *spoke_angle,
-            gap: size(*gap),
+            gap: size.of(*gap),
             rotation: *rotation,
         },
         ApertureShape::DPack {
@@ -110,13 +127,13 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             corner,
             rotation,
         } => ApertureShape::DPack {
-            width: size(*width),
-            height: size(*height),
-            gap_x: size(*gap_x),
-            gap_y: size(*gap_y),
+            width: size.of(*width),
+            height: size.of(*height),
+            gap_x: size.of(*gap_x),
+            gap_y: size.of(*gap_y),
             columns: *columns,
             rows: *rows,
-            corner: size(*corner),
+            corner: size.of(*corner),
             rotation: *rotation,
         },
         ApertureShape::HomePlate {
@@ -127,15 +144,64 @@ pub(super) fn resized(shape: &ApertureShape, grow: Nm, percent: f64) -> Option<A
             rotation,
             variant,
         } => ApertureShape::HomePlate {
-            width: size(*width),
-            height: size(*height),
-            cut: size(*cut),
-            corner_radius: size(*corner_radius),
+            width: size.of(*width),
+            height: size.of(*height),
+            cut: size.of(*cut),
+            corner_radius: size.of(*corner_radius),
             rotation: *rotation,
             variant: *variant,
         },
+        ApertureShape::Outline { points } => ApertureShape::Outline {
+            points: resized_outline(points, grow, percent)?,
+        },
         _ => return None,
     })
+}
+
+/// Scales an outline about its own bounding-box centre, then applies the
+/// dimensional change as an offset of half that amount on every side.
+///
+/// The other shapes are centred on their flash origin, so scaling them leaves
+/// the pad centre where it was; an outline carries its own vertices and may
+/// sit off-centre, so it scales about its centre too. A negative change erodes
+/// the ring; a shape that closes leaves no opening and returns `None`.
+fn resized_outline(points: &[Point], grow: Nm, percent: f64) -> Option<Vec<Point>> {
+    if points.len() < 3 {
+        return None;
+    }
+    let mut min_x = points[0].x.get();
+    let mut max_x = min_x;
+    let mut min_y = points[0].y.get();
+    let mut max_y = min_y;
+    for point in points.iter().skip(1) {
+        min_x = min_x.min(point.x.get());
+        max_x = max_x.max(point.x.get());
+        min_y = min_y.min(point.y.get());
+        max_y = max_y.max(point.y.get());
+    }
+    let centre_x = (min_x + max_x) as f64 / 2.0;
+    let centre_y = (min_y + max_y) as f64 / 2.0;
+    let scale = percent / 100.0;
+    let mut outline = points
+        .iter()
+        .map(|point| {
+            let x = centre_x + (point.x.get() as f64 - centre_x) * scale;
+            let y = centre_y + (point.y.get() as f64 - centre_y) * scale;
+            Point::new(Nm::new(x.round() as i64), Nm::new(y.round() as i64))
+        })
+        .collect::<Vec<_>>();
+    let offset = (grow.get() as f64 / 2.0).round() as i64;
+    if offset != 0 {
+        let mut islands = if offset > 0 {
+            etcharion_geom::grow(&outline, Nm::new(offset))
+        } else {
+            etcharion_geom::shrink(&outline, Nm::new(offset.checked_neg()?))
+        }
+        .ok()?;
+        islands.sort_by_key(|island| std::cmp::Reverse(etcharion_geom::area(&island.outer)));
+        outline = islands.into_iter().next()?.outer;
+    }
+    Some(outline)
 }
 
 /// The resized copies and the aperture table that defines them.
