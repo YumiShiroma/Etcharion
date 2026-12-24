@@ -1150,8 +1150,6 @@ stencil-paste-shape-mode = Изменить форму
 stencil-paste-offset = Смещение
 stencil-paste-scale = Масштаб / размер
 stencil-paste-heel-toe = Пятка и носок
-stencil-paste-below = отверстия ниже порога переноса
-stencil-paste-more = …и ещё { $count }
 panel-paste-warning = паста на панели пропадёт при пересборке
 stencil-paste-design-title = Окно трафарета
 stencil-paste-design-source = Источник
@@ -1978,7 +1976,6 @@ unit-row = { $count ->
     [many] строк
    *[other] строк
 }
-panel-below-count = ниже порога
 
 about-title = О программе
 about-version = Etcharion { $version }

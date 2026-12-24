@@ -381,13 +381,19 @@ impl Shell {
         if let Some(summary) = &self.editors.stencil {
             ui.separator();
             ui.label(format!(
-                "{} pads · min area {:.2}",
-                summary.pads, summary.min_area_ratio
+                "{} {} · {}: {:.2}",
+                summary.pads,
+                self.localizer.tr_count("unit-pad", summary.pads as i64),
+                self.localizer.tr("panel-min-area"),
+                summary.min_area_ratio
             ));
             if summary.below_area > 0 || summary.below_aspect > 0 {
                 ui.label(format!(
-                    "{} below area · {} below aspect",
-                    summary.below_area, summary.below_aspect
+                    "{}: {} · {}: {}",
+                    self.localizer.tr("panel-below-area"),
+                    summary.below_area,
+                    self.localizer.tr("panel-below-aspect"),
+                    summary.below_aspect
                 ));
             }
         }

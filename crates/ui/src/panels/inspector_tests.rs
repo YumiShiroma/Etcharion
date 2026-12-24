@@ -218,30 +218,7 @@ fn a_component_edit_keeps_the_measured_sizes() {
     assert_eq!(cache.measured, 0, "the outline did not move");
 }
 
-fn many_issues(count: usize) -> etcharion_ops::StencilSummary {
-    let issues = (0..count)
-        .map(|index| etcharion_ops::StencilIssue {
-            side: LayerSide::Top,
-            point: Point::new(
-                Nm::new(10_000_000 + index as i64 * 500_000),
-                Nm::new(10_000_000),
-            ),
-            area_ratio: 0.52,
-            aspect_ratio: 1.04,
-        })
-        .collect();
-    etcharion_ops::StencilSummary {
-        pads: 100,
-        layers: 1,
-        min_area_ratio: 0.52,
-        below_area: 100,
-        below_aspect: 100,
-        issues,
-    }
-}
-
 struct InspectProbe {
-    summary: etcharion_ops::StencilSummary,
     localizer: Localizer,
     span: [f32; 2],
     content: [f32; 2],
@@ -251,20 +228,8 @@ struct InspectProbe {
 }
 
 #[test]
-fn the_stencil_inspector_body_lays_out_in_one_scroll_with_a_selection() {
-    let summary = many_issues(20);
-    let (visible, more) = visible_stencil_issues(&summary.issues);
-    assert_eq!(visible.len(), STENCIL_ISSUE_ROWS);
-    assert_eq!(more, 20 - STENCIL_ISSUE_ROWS);
-    for locale in ["en", "ru"] {
-        let localizer = Localizer::new(locale).expect("the test locale loads");
-        assert!(localizer.has("stencil-paste-more"));
-        let text = localizer.tr_args("stencil-paste-more", &[("count", "12".to_owned())]);
-        assert!(text.contains("12"), "{locale}: {text}");
-    }
-
+fn the_inspector_selection_lays_out_in_one_scroll() {
     let probe = InspectProbe {
-        summary: many_issues(20),
         localizer: crate::test_support::english(),
         span: [0.0; 2],
         content: [0.0; 2],
@@ -273,7 +238,7 @@ fn the_stencil_inspector_body_lays_out_in_one_scroll_with_a_selection() {
         field_rect: None,
     };
     let mut harness = egui_kittest::Harness::builder()
-        .with_size(egui::vec2(360.0, 420.0))
+        .with_size(egui::vec2(360.0, 220.0))
         .build_ui_state(
             |ui, probe: &mut InspectProbe| {
                 let theme = crate::Theme::Dark;
@@ -288,7 +253,6 @@ fn the_stencil_inspector_body_lays_out_in_one_scroll_with_a_selection() {
                     .auto_shrink([false, false])
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());
-                        let _ = stencil_summary_body(ui, &theme, &probe.localizer, &probe.summary);
                         ui.label(
                             egui::RichText::new(format!(
                                 "{}: 50",
@@ -347,16 +311,14 @@ fn the_stencil_inspector_body_lays_out_in_one_scroll_with_a_selection() {
     );
     assert!(
         state.content[1] > state.inner[1],
-        "summary, issues and selection need the outer scroll"
+        "the selection needs the outer scroll"
     );
     assert_eq!(state.offset_y, 0.0, "the list starts at the top");
 
-    // A wheel over the issue rows must scroll the inspector itself, not a
-    // nested scroll area that traps the selected fields below it.
     harness
         .input_mut()
         .events
-        .push(egui::Event::PointerMoved(egui::pos2(160.0, 250.0)));
+        .push(egui::Event::PointerMoved(egui::pos2(160.0, 100.0)));
     harness.input_mut().events.push(egui::Event::MouseWheel {
         unit: egui::MouseWheelUnit::Line,
         delta: egui::vec2(0.0, -6.0),
@@ -366,37 +328,7 @@ fn the_stencil_inspector_body_lays_out_in_one_scroll_with_a_selection() {
     harness.run();
     assert!(
         harness.state().offset_y > 0.0,
-        "the wheel over the issues scrolled the inspector"
-    );
-}
-
-#[test]
-fn the_stencil_issue_list_is_collapsed_until_the_header_is_opened() {
-    use egui_kittest::kittest::Queryable;
-    let summary = many_issues(3);
-    let localizer = crate::test_support::english();
-    let mut harness = egui_kittest::Harness::new_ui_state(
-        |ui, (summary, localizer): &mut (etcharion_ops::StencilSummary, Localizer)| {
-            let theme = crate::Theme::Dark;
-            theme.apply(ui.ctx());
-            ui.set_width(360.0);
-            let _ = stencil_summary_body(ui, &theme, localizer, summary);
-        },
-        (summary, localizer),
-    );
-    harness.run();
-    let first = "0.52 area · 1.04 aspect · 10.0, 10.0";
-    assert!(
-        harness.query_by_label(first).is_none(),
-        "the issue coordinates stay hidden while the header is closed"
-    );
-    harness
-        .get_by_label_contains("openings below the release threshold (3)")
-        .click();
-    harness.run();
-    assert!(
-        harness.query_by_label(first).is_some(),
-        "opening the header shows the clickable issue points"
+        "the wheel scrolled the inspector"
     );
 }
 

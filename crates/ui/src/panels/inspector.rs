@@ -2,119 +2,6 @@
 
 use crate::*;
 
-/// Issues one Stencil Info panel lists before the "+N more" line.
-///
-/// The panel has one scroll surface: a nested scroll list inside the outer
-/// inspector scroll captured the wheel and hid the selected object's fields
-/// below it. A short bounded list keeps the summary, issues and selection in
-/// one vertical flow.
-pub(crate) const STENCIL_ISSUE_ROWS: usize = 8;
-
-/// The issues shown and the count left off the list.
-fn visible_stencil_issues(
-    issues: &[etcharion_ops::StencilIssue],
-) -> (&[etcharion_ops::StencilIssue], usize) {
-    let shown = issues.len().min(STENCIL_ISSUE_ROWS);
-    (&issues[..shown], issues.len() - shown)
-}
-
-/// The Stencil paste summary, its issues and the clicked issue, if any.
-///
-/// Kept free of `Shell` so a Kittest probe can lay the real body out inside
-/// the inspector while no shell or GPU exists.
-pub(crate) fn stencil_summary_body(
-    ui: &mut egui::Ui,
-    theme: &Theme,
-    localizer: &Localizer,
-    summary: &etcharion_ops::StencilSummary,
-) -> Option<Point> {
-    let ratio = summary.min_area_ratio;
-    let colour = if ratio < etcharion_ops::MIN_AREA_RATIO {
-        theme.warn()
-    } else {
-        theme.ok()
-    };
-    inspector_hero_card(
-        ui,
-        theme,
-        &format!(
-            "{} {}",
-            summary.pads,
-            localizer.tr_count("unit-pad", summary.pads as i64)
-        ),
-        &format!(
-            "{} {} · {:.2}",
-            summary.layers,
-            localizer.tr_count("unit-layer", summary.layers as i64),
-            ratio
-        ),
-        &[(
-            if summary.below_area > 0 || summary.below_aspect > 0 {
-                format!(
-                    "{}: {}",
-                    localizer.tr("panel-below-count"),
-                    summary.issues.len()
-                )
-            } else {
-                "OK".to_owned()
-            },
-            colour,
-        )],
-    );
-    egui::Grid::new("stencil-summary")
-        .num_columns(2)
-        .spacing([8.0, 3.0])
-        .show(ui, |ui| {
-            ui.label(localizer.tr("panel-min-area"));
-            ui.label(format!("{:.2}", summary.min_area_ratio));
-            ui.end_row();
-            ui.label(localizer.tr("panel-below-area"));
-            ui.label(format!("{}", summary.below_area));
-            ui.end_row();
-            ui.label(localizer.tr("panel-below-aspect"));
-            ui.label(format!("{}", summary.below_aspect));
-            ui.end_row();
-        });
-    let mut clicked = None;
-    if !summary.issues.is_empty() {
-        ui.add_space(4.0);
-        ui.separator();
-        let title = format!(
-            "{} ({})",
-            localizer.tr("stencil-paste-below"),
-            summary.issues.len()
-        );
-        egui::CollapsingHeader::new(egui::RichText::new(title).size(10.5).color(theme.warn()))
-            .id_salt("stencil-issues")
-            .default_open(false)
-            .show(ui, |ui| {
-                let (visible, more) = visible_stencil_issues(&summary.issues);
-                for issue in visible {
-                    let text = format!(
-                        "{:.2} area · {:.2} aspect · {:.1}, {:.1}",
-                        issue.area_ratio,
-                        issue.aspect_ratio,
-                        issue.point.x.to_mm(),
-                        issue.point.y.to_mm()
-                    );
-                    if ui.selectable_label(false, text).clicked() {
-                        clicked = Some(issue.point);
-                    }
-                }
-                if more > 0 {
-                    ui.label(
-                        egui::RichText::new(
-                            localizer.tr_args("stencil-paste-more", &[("count", more.to_string())]),
-                        )
-                        .size(10.5)
-                        .color(theme.text_tertiary()),
-                    );
-                }
-            });
-    }
-    clicked
-}
-
 /// The top card of the inspector: identity, context and state badges.
 pub(crate) fn inspector_hero_card(
     ui: &mut egui::Ui,
@@ -256,14 +143,8 @@ impl Shell {
             self.dfm_checklist(ui);
             return;
         }
-        // Stencil puts what the paste build produced above the object the
-        // pointer picked: the sheet is what the technician asked about, and
-        // the pad under it is the follow-up question. Panel has no such card:
-        // its build numbers live in the Panelize panel, and Info reads like
-        // CAM and Stencil there.
-        if self.mode == Mode::Stencil {
-            self.stencil_inspector(ui);
-        }
+        // Stencil's build summary lives in its left panel; Info stays about
+        // the object the pointer picked, like CAM and Panel.
         if self.editors.component_selection.is_some() {
             self.component_inspector(ui);
             return;
@@ -412,20 +293,6 @@ impl Shell {
                 let choice = self.editors.library_selection.clone();
                 self.arm_library_place(choice, "library-place-needs-item");
             }
-        }
-    }
-
-    /// Stencil generation summary, above the object the pointer picked.
-    fn stencil_inspector(&mut self, ui: &mut egui::Ui) {
-        if self.mode != Mode::Stencil {
-            return;
-        }
-        let clicked =
-            self.editors.stencil.as_ref().and_then(|summary| {
-                stencil_summary_body(ui, &self.theme, &self.localizer, summary)
-            });
-        if let Some(point) = clicked {
-            self.focus_point(point);
         }
     }
 
