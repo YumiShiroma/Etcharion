@@ -792,6 +792,9 @@ impl Shell {
                     .map_or(LayerSide::Top, |layer| layer.side);
                 self.board
                     .push(Layer::new(name.to_owned(), LayerKind::Paste, side));
+                if let Some(layer) = self.board.layers.get_mut(before_len) {
+                    crate::shell::paint_layer_colours(layer, &self.layout);
+                }
                 (before_len, None)
             }
         };

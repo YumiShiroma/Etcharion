@@ -41,6 +41,20 @@ pub(crate) fn apply_layout_colours(board: &mut Board, layout: &Layout) -> Vec<us
     changed
 }
 
+/// Gives a freshly created layer the layout's colours for its slot.
+///
+/// Unlike [`apply_layout_colours`], this ignores whether the layer still wears
+/// a theme colour: a layer the interface has just made is not a hand-coloured
+/// one, so its default may be replaced by the selected theme or slot override.
+pub(crate) fn paint_layer_colours(layer: &mut etcharion_model::Layer, layout: &Layout) -> bool {
+    let colours = layout.slot_colours(etcharion_model::ColourSlot::of(layer.ty));
+    if layer.colors == colours {
+        return false;
+    }
+    layer.colors = colours;
+    true
+}
+
 impl Shell {
     /// Rebuilds the layer rows from the board, keeping visibility by name.
     pub(crate) fn rebuild_layers(&mut self) {

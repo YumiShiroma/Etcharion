@@ -1,7 +1,7 @@
 //! Tests for the layout layer theme applied to boards.
 
 use super::*;
-use crate::shell::apply_layout_colours;
+use crate::shell::{apply_layout_colours, paint_layer_colours};
 
 #[test]
 fn a_new_board_takes_the_selected_layout_theme() {
@@ -71,6 +71,33 @@ fn a_slot_override_is_applied_to_a_new_board() {
     };
     assert_eq!(apply_layout_colours(&mut board, &layout), vec![0]);
     assert_eq!(board.layers[0].colors, custom);
+}
+
+#[test]
+fn a_new_paste_layer_takes_the_layout_theme_and_slot_override() {
+    let mut layer =
+        etcharion_model::Layer::new("F.Paste", LayerKind::Paste, etcharion_model::LayerSide::Top);
+    let layout = Layout {
+        layer_theme: "terracotta".to_owned(),
+        ..Layout::default()
+    };
+    assert!(paint_layer_colours(&mut layer, &layout));
+    assert_eq!(
+        layer.colors,
+        etcharion_model::LayerTheme::Terracotta.colours(etcharion_model::ColourSlot::Paste)
+    );
+    assert!(!paint_layer_colours(&mut layer, &layout));
+
+    let custom = etcharion_model::LayerColors {
+        flash: [9, 8, 7, 255],
+        draw: [6, 5, 4, 255],
+    };
+    let layout = Layout {
+        layer_defaults: std::collections::BTreeMap::from([("paste".to_owned(), custom)]),
+        ..Layout::default()
+    };
+    assert!(paint_layer_colours(&mut layer, &layout));
+    assert_eq!(layer.colors, custom);
 }
 
 #[test]

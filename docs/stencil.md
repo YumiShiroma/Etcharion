@@ -131,7 +131,9 @@ negative expansion erodes it (an opening that closes leaves no paste pad). The
 release metrics use the opening's smaller side over stencil thickness for the
 aspect ratio and its area over the aperture walls for the area ratio, over every
 shape family the paste builder grows. The Info panel lists only openings below
-one of the two thresholds.
+one of the two thresholds. Fresh paste layers — generated or created by the
+stencil aperture window — take the layout's Paste slot colours (the selected
+layer theme or its override), not the model's built-in defaults.
 
 ## Openings
 
