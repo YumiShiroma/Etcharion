@@ -394,7 +394,22 @@ pub(super) fn triangulate(points: &[egui::Pos2]) -> Vec<[egui::Pos2; 3]> {
     if points.len() < 3 {
         return triangles;
     }
-    let mut ring = points.to_vec();
+    // A rounded ring whose corner centres coincide (every obround, and a
+    // rounded rectangle whose radius is half its short side) repeats the point
+    // where two arcs meet. A repeat is never a corner and, because the
+    // inside test below includes the edges, it blocks every ear around it.
+    let mut ring = Vec::with_capacity(points.len());
+    for &point in points {
+        if ring.last() != Some(&point) {
+            ring.push(point);
+        }
+    }
+    if ring.len() > 1 && ring.first() == ring.last() {
+        ring.pop();
+    }
+    if ring.len() < 3 {
+        return triangles;
+    }
     // Every ear test below assumes the same winding, so a clockwise ring is
     // reversed before the first clip.
     if signed_area(&ring) < 0.0 {
@@ -706,5 +721,52 @@ mod tests {
             }
         }
         assert!(vertices > 0, "the ring filled nothing");
+    }
+
+    #[test]
+    fn an_obround_preview_fills_its_whole_area_at_every_aspect_ratio() {
+        use etcharion_model::{ApertureShape, Deg, Nm};
+        let cases = [
+            (700_000, 300_000),
+            (300_000, 700_000),
+            (500_000, 500_000),
+            (500_000, 450_000),
+            (1_000_000, 200_000),
+        ];
+        for (width, height) in cases {
+            for angle in [0.0, 45.0, -90.0] {
+                let shape = ApertureShape::Obround {
+                    width: Nm::new(width),
+                    height: Nm::new(height),
+                    rotation: Deg::new(angle),
+                };
+                let ring = shape
+                    .outline()
+                    .expect("an obround has an outline")
+                    .into_iter()
+                    .next()
+                    .expect("the outline is one ring");
+                let scale = 4.0e-4;
+                let points = ring
+                    .iter()
+                    .map(|point| {
+                        egui::pos2(
+                            point.x.get() as f32 * scale,
+                            -(point.y.get() as f32) * scale,
+                        )
+                    })
+                    .collect::<Vec<_>>();
+                let triangles = triangulate(&points);
+                let filled: f32 = triangles
+                    .iter()
+                    .map(|triangle| triangle_area(*triangle))
+                    .sum();
+                let expected = signed_area(&points).abs();
+                assert!(
+                    (filled - expected).abs() < 0.01,
+                    "{width} x {height} at {angle}° filled {filled}, ring {expected}"
+                );
+            }
+        }
     }
 }
