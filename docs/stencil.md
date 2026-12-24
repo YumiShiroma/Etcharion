@@ -7,9 +7,14 @@ board it is set to â€” the source, or the built panel when the target says so â€
 and every paste edit, opening, fiducial and drawing lands in that copy. CAM and
 DFM keep editing the source; entering Stencil refreshes the copy when the
 target changed since the last copy, so a CAM paste edit reaches Stencil while
-stencil-only layers and the stencil datum stay. Re-entering with no target edit
+stencil-only layers and the stencil datum stay. A target layer deleted in CAM is
+removed from the copy too: only layers the stencil document added itself
+(fiducials, paste masks) survive a refresh. Re-entering with no target edit
 keeps the copy's own edits. `Source` / `Panel` in the mode row is the base of
-the copy: choosing the other one starts it again and drops its edits.
+the copy: choosing the other one starts it again and drops its edits. The
+Stencil layer list's header carries the same add, delete, rename, visibility and
+column actions as the CAM list; adding there creates a top paste layer, and a
+stencil-only layer can be deleted from the copy directly.
 
 The copy is stored in the project beside the board, so it survives a restart.
 Saving writes both documents, and an unsaved stencil edit keeps the project

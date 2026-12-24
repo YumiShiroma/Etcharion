@@ -619,6 +619,7 @@ impl Shell {
         self.ui.netlist.clear();
         self.set_dfm(None);
         self.install_restored_panel(rebuilt);
+        self.record_loaded_stencil_source_layers();
         self.filter.reset_for_board(self.board.layers.len());
         self.rebuild_layers();
         self.apply_layer_visibility();

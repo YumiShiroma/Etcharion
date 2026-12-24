@@ -477,9 +477,15 @@ impl Shell {
             self.layer_delete_row(ui, index);
             return;
         }
+        let stencil = self.mode == Mode::Stencil;
+        let title = if stencil {
+            self.localizer.tr("panel-layers")
+        } else {
+            self.localizer.tr("panel-data-layers").to_uppercase()
+        };
         ui.horizontal(|ui| {
             ui.label(
-                egui::RichText::new(self.localizer.tr("panel-data-layers").to_uppercase())
+                egui::RichText::new(title)
                     .size(10.5)
                     .color(self.theme.text_tertiary()),
             );
@@ -518,11 +524,7 @@ impl Shell {
                     .clicked()
                     && !self.panel_read_only()
                 {
-                    let index = etcharion_ops::add_layer(
-                        &mut self.board,
-                        &mut self.history,
-                        etcharion_model::LayerType::Graphic,
-                    );
+                    let index = self.add_layer_from_header(stencil);
                     self.active_layer = Some(index);
                     self.layer_selection = std::iter::once(index).collect();
                     self.layer_anchor = Some(index);
@@ -546,7 +548,9 @@ impl Shell {
                     .clicked()
                 {
                     for row in &mut self.layers {
-                        row.visible = false;
+                        if !stencil || row.on_stencil() {
+                            row.visible = false;
+                        }
                     }
                     self.cursor.layer_solo = None;
                     self.remember_layer_visibility();
@@ -557,18 +561,46 @@ impl Shell {
                     .clicked()
                 {
                     for row in &mut self.layers {
-                        row.visible = true;
+                        if !stencil || row.on_stencil() {
+                            row.visible = true;
+                        }
                     }
                     self.cursor.layer_solo = None;
                     self.remember_layer_visibility();
                 }
                 // The count is board layers — the data the files hold. The two
                 // part overlays are views of components and never add to it.
-                let count = crate::stack_order::file_layer_count(&self.layers);
+                let count = if stencil {
+                    crate::layer_row::stencil_indices(&self.layers).len()
+                } else {
+                    crate::stack_order::file_layer_count(&self.layers)
+                };
                 ui.weak(egui::RichText::new(format!("{count}")).size(10.5));
-                self.help_link(ui, windows::HelpTopic::Cam);
+                self.help_link(
+                    ui,
+                    if stencil {
+                        windows::HelpTopic::Stencil
+                    } else {
+                        windows::HelpTopic::Cam
+                    },
+                );
             });
         });
+    }
+
+    /// Adds the layer the header's plus button makes: paste in Stencil, a
+    /// drawing layer in CAM.
+    fn add_layer_from_header(&mut self, stencil: bool) -> usize {
+        let ty = if stencil {
+            etcharion_model::LayerType::PasteMaskTop
+        } else {
+            etcharion_model::LayerType::Graphic
+        };
+        let index = etcharion_ops::add_layer(&mut self.board, &mut self.history, ty);
+        if stencil && let Some(layer) = self.board.layers.get_mut(index) {
+            crate::shell::paint_layer_colours(layer, &self.layout);
+        }
+        index
     }
 
     /// The minus button's question: one layer, or the picked set.
@@ -677,7 +709,7 @@ impl Shell {
     pub(crate) fn stencil_layers(&mut self, ui: &mut egui::Ui) {
         ui.add_space(6.0);
         ui.separator();
-        ui.strong(self.localizer.tr("panel-layers"));
+        self.layer_header(ui);
         let indices = layer_row::stencil_indices(&self.layers);
         // The frame sits where the mockup puts it: after the paste rows and
         // before the board outline.
