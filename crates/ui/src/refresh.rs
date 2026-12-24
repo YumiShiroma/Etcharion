@@ -225,6 +225,9 @@ impl Shell {
     /// uploaded, which costs one frame at most in release and is the whole
     /// point of the change.
     pub(crate) fn rebuild(&mut self) {
+        if self.mode == crate::Mode::Stencil {
+            self.refresh_stencil_summary();
+        }
         self.rebuild_layers();
         self.refresh_overlay();
         let key = self.board.key();
