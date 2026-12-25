@@ -200,7 +200,7 @@ impl Shell {
         // selected type is longer than a narrow panel can show, and the label
         // truncates inside it instead of pushing the name and the swatches.
         let mut cell = crate::panels::table_rows::cell(ui, width, 20.0);
-        egui::ComboBox::from_id_salt(("layer-type", index))
+        crate::dropdown(("layer-type", index))
             .selected_text(
                 egui::RichText::new(crate::object_info::layer_type_name(&self.localizer, ty))
                     .size(10.5),

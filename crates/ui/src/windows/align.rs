@@ -105,7 +105,7 @@ impl Shell {
                             let selected = current
                                 .and_then(|index| layers.iter().find(|(row, _)| *row == index))
                                 .map_or_else(|| "—".to_owned(), |(_, name)| name.clone());
-                            egui::ComboBox::from_id_salt(label)
+                            crate::dropdown(label)
                                 .selected_text(egui::RichText::new(selected).size(12.0))
                                 .width(200.0)
                                 .show_ui(ui, |ui| {

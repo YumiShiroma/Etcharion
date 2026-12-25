@@ -280,7 +280,7 @@ impl Shell {
             );
             // A dropdown, not three chips: the column is 300 points wide and a
             // third fixed chip leaves no room for the labels.
-            egui::ComboBox::from_id_salt("panel-attach")
+            crate::dropdown("panel-attach")
                 .selected_text(self.localizer.tr(attachment_key(chosen)))
                 .width(150.0)
                 .show_ui(ui, |ui| {

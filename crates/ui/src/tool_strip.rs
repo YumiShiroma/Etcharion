@@ -840,7 +840,7 @@ impl Shell {
                 .color(theme.text_tertiary()),
         );
         let mut picked = None;
-        egui::ComboBox::from_id_salt(("strip-aperture", tool.key()))
+        crate::dropdown(("strip-aperture", tool.key()))
             .selected_text(label)
             .width(150.0)
             .show_ui(ui, |ui| {

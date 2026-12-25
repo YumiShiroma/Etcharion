@@ -439,7 +439,7 @@ impl Shell {
                     .size(11.0)
                     .color(self.theme.text_secondary()),
             );
-            egui::ComboBox::from_id_salt("stencil-creation")
+            crate::dropdown("stencil-creation")
                 .selected_text(egui::RichText::new(self.localizer.tr(label)).size(11.5))
                 .width((ui.available_width() - 150.0).max(120.0))
                 .show_ui(ui, |ui| {
@@ -489,7 +489,7 @@ impl Shell {
                     .size(11.0)
                     .color(self.theme.text_secondary()),
             );
-            egui::ComboBox::from_id_salt("stencil-shape")
+            crate::dropdown("stencil-shape")
                 .selected_text(egui::RichText::new(self.localizer.tr(shape.key())).size(11.5))
                 .width((ui.available_width() - 110.0).max(110.0))
                 .show_ui(ui, |ui| {

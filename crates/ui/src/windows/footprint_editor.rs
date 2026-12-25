@@ -64,7 +64,7 @@ impl Shell {
                     || self.localizer.tr("library-none"),
                     |(_, name)| name.clone(),
                 );
-            egui::ComboBox::from_id_salt("footprint-symbol")
+            crate::dropdown("footprint-symbol")
                 .selected_text(selected)
                 .show_ui(ui, |ui| {
                     ui.selectable_value(

@@ -450,7 +450,7 @@ fn voltage_editors(
         ConductorCondition::B2 => "B2",
         ConductorCondition::B4 => "B4",
     };
-    egui::ComboBox::from_id_salt("dfm-conductor-condition")
+    crate::dropdown("dfm-conductor-condition")
         .selected_text(short)
         .width(64.0)
         .show_ui(ui, |ui| {

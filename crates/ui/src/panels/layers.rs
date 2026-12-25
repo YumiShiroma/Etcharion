@@ -262,7 +262,7 @@ impl Shell {
             // the cell are there because the row is a row, and the single
             // entry says there is no board type to pick.
             let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
-            egui::ComboBox::from_id_salt(("part-type", top))
+            crate::dropdown(("part-type", top))
                 .selected_text(egui::RichText::new(&label).size(10.5))
                 .width(columns.ty)
                 .wrap_mode(egui::TextWrapMode::Truncate)
@@ -392,7 +392,7 @@ impl Shell {
             }
             let label = self.localizer.tr("panel-frame");
             let mut cell = super::table_rows::cell(ui, columns.ty, 20.0);
-            egui::ComboBox::from_id_salt("stencil-frame-type")
+            crate::dropdown("stencil-frame-type")
                 .selected_text(egui::RichText::new(&label).size(10.5))
                 .width(columns.ty)
                 .wrap_mode(egui::TextWrapMode::Truncate)

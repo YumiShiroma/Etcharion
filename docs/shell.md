@@ -310,7 +310,9 @@ uses it; zooming is free to put geometry under the panels. A window resize
 refits the board, because the first frame may be tiled at a different size than
 the final window. Floating windows open centred in the work area between the
 ribbon and the bottom margin (`window_work_area`), and remembered rectangles are
-pulled back inside it so no dialog overlaps the ribbon.
+pulled back inside it so no dialog overlaps the ribbon. Drop-down lists paint in
+the tooltip order (`dropdown`), so a selector inside a floating window opens
+above it instead of behind the window body.
 
 ## Keys
 

@@ -470,7 +470,7 @@ impl Shell {
                         .color(quiet),
                 ),
             );
-            egui::ComboBox::from_id_salt("rect-mirror")
+            crate::dropdown("rect-mirror")
                 .width(90.0)
                 .selected_text(self.mirror_label(self.editors.aperture_state.mirror))
                 .show_ui(ui, |ui| {
@@ -697,7 +697,7 @@ impl Shell {
                         .color(quiet),
                 ),
             );
-            egui::ComboBox::from_id_salt("plate-variant")
+            crate::dropdown("plate-variant")
                 .width(120.0)
                 .selected_text(self.plate_label(current))
                 .show_ui(ui, |ui| {

@@ -177,7 +177,7 @@ impl Shell {
                             .color(quiet),
                     ),
                 );
-                egui::ComboBox::from_id_salt("text-face")
+                crate::dropdown("text-face")
                     .selected_text(
                         egui::RichText::new(self.localizer.tr(match self.ui.text.face {
                             Face::Proportional => "font-proportional",

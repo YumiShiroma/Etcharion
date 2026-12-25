@@ -612,7 +612,7 @@ fn name_cell(
                     .and_then(|layer| copper.iter().find(|(i, _)| *i == layer))
                     .map_or("—", |(_, name)| name.as_str());
                 let before = row.layer_index;
-                egui::ComboBox::from_id_salt(("stackup-layer", index))
+                crate::dropdown(("stackup-layer", index))
                     .selected_text(egui::RichText::new(selected).size(10.5))
                     .width(NAME_WIDTH - 4.0)
                     .show_ui(ui, |ui| {

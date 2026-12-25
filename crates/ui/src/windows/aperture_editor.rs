@@ -232,7 +232,7 @@ impl Shell {
     ) {
         ui.horizontal(|ui| {
             let mut chosen = self.editors.aperture_state.code;
-            egui::ComboBox::from_id_salt("aperture-code")
+            crate::dropdown("aperture-code")
                 .width(76.0)
                 .selected_text(if chosen == 0 {
                     "—".to_owned()

@@ -253,6 +253,11 @@ Work proceeds in `0.x` stages; everything needed for readiness is done and
 recorded beforehand, but the version announcement waits for the command. A
 closed backlog is not a command by itself.
 
+Between releases, a bug-fix stage keeps the current release version and uses
+the commit day and month as the trailing build number: `0.1.1-2512` on 25
+December, `0.1.1-2412` on 24 December. Change only the day and month; a new
+feature moves to the next release version with the same date suffix.
+
 ## Data
 
 `fixtures-private/` is in `.gitignore`, as it was in Python. Real boards never

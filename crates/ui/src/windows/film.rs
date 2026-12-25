@@ -150,7 +150,7 @@ impl Shell {
                 ui.end_row();
 
                 ui.label(self.localizer.tr("film-datum"));
-                egui::ComboBox::from_id_salt("film-datum")
+                crate::dropdown("film-datum")
                     .selected_text(match spec.datum {
                         etcharion_ops::Datum::Origin => self.localizer.tr("film-datum-origin"),
                         etcharion_ops::Datum::BoardCentre => self.localizer.tr("film-datum-board"),

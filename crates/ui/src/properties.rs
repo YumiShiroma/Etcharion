@@ -77,7 +77,7 @@ impl Shell {
             });
             ui.data_mut(|data| data.insert_temp(id, buffer.clone()));
 
-            egui::ComboBox::from_id_salt("layer-kind")
+            crate::dropdown("layer-kind")
                 .selected_text(self.localizer.tr(crate::object_info::kind_key(kind_state)))
                 .show_ui(ui, |ui| {
                     for kind in KIND_CHOICES {
@@ -88,7 +88,7 @@ impl Shell {
                         );
                     }
                 });
-            egui::ComboBox::from_id_salt("layer-side")
+            crate::dropdown("layer-side")
                 .selected_text(self.localizer.tr(crate::object_info::side_key(side_state)))
                 .show_ui(ui, |ui| {
                     for side in SIDE_CHOICES {

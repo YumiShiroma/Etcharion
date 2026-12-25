@@ -428,7 +428,7 @@ impl Shell {
                         || self.localizer.tr("reports-all-layers"),
                         |layer| layer.name.clone(),
                     );
-                egui::ComboBox::from_id_salt("reports-scope")
+                crate::dropdown("reports-scope")
                     .selected_text(egui::RichText::new(selected).size(11.0))
                     .width(180.0)
                     .show_ui(ui, |ui| {

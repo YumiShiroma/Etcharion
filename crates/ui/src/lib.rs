@@ -52,6 +52,7 @@ mod armed;
 pub use api::*;
 pub use jobs::Progress;
 pub(crate) use jobs::{IoResult, IoStart, JobKind, JobResult};
+mod dropdown;
 mod label_cache;
 mod language;
 mod layer_lock;
@@ -539,6 +540,7 @@ pub enum Theme {
     Light,
 }
 
+pub(crate) use dropdown::dropdown;
 pub(crate) use kind_chips::kind_chips;
 pub(crate) use layer_row::LayerRow;
 pub(crate) use net_cache::{NetCache, NetReportCache};
