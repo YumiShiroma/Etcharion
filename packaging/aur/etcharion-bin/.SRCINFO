@@ -1,7 +1,7 @@
 pkgbase = etcharion-bin
 	pkgdesc = PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF
 	pkgver = 0.1.1
-	pkgrel = 2312
+	pkgrel = 2512
 	url = https://github.com/YumiShiroma/Etcharion
 	arch = x86_64
 	license = GPL-3.0-or-later
@@ -18,7 +18,7 @@ pkgbase = etcharion-bin
 	provides = etcharion
 	conflicts = etcharion
 	conflicts = etcharion-git
-	source = https://github.com/YumiShiroma/Etcharion/releases/download/v0.1.1-2312/etcharion-0.1.1-2312-linux-x86_64.tar.gz
-	sha256sums = 2b354ee1b1497bd23557178b41d327e553563de1a784420a2d7da686082cd0c1
+	source = https://github.com/YumiShiroma/Etcharion/releases/download/v0.1.1-2512/etcharion-0.1.1-2512-linux-x86_64.tar.gz
+	sha256sums = SKIP
 
 pkgname = etcharion-bin

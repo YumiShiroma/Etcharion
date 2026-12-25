@@ -47,32 +47,32 @@ integer nanometres, and every edit and geometry operation is deterministic.
 
 ## Install
 
-Prebuilt packages for `0.1.1-2312` are attached to the
-[GitHub release](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.1-2312);
+Prebuilt packages for `0.1.1-2512` are attached to the
+[GitHub release](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.1-2512);
 `SHA256SUMS.txt` in the same release lists every asset.
 
 ### Linux
 
-- **Arch Linux:** download `etcharion-bin-0.1.1-2312-x86_64.pkg.tar.zst` and run
-  `sudo pacman -U etcharion-bin-0.1.1-2312-x86_64.pkg.tar.zst`. The `etcharion-bin`
+- **Arch Linux:** download `etcharion-bin-0.1.1-2512-x86_64.pkg.tar.zst` and run
+  `sudo pacman -U etcharion-bin-0.1.1-2512-x86_64.pkg.tar.zst`. The `etcharion-bin`
   AUR recipe is prepared; once published it will also install through an AUR helper.
-- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.1-2312_amd64.deb`
-- **Fedora / RHEL family:** `sudo dnf install ./etcharion-0.1.1-2312.x86_64.rpm`
-- **AppImage:** `chmod +x Etcharion-0.1.1-2312-x86_64.AppImage && ./Etcharion-0.1.1-2312-x86_64.AppImage`
-- **Flatpak:** `flatpak install --user ./Etcharion-0.1.1-2312-x86_64.flatpak`
-- **tar.gz:** `etcharion-0.1.1-2312-linux-x86_64.tar.gz` is the staged `usr` tree for a
+- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.1-2512_amd64.deb`
+- **Fedora / RHEL family:** `sudo dnf install ./etcharion-0.1.1-2512.x86_64.rpm`
+- **AppImage:** `chmod +x Etcharion-0.1.1-2512-x86_64.AppImage && ./Etcharion-0.1.1-2512-x86_64.AppImage`
+- **Flatpak:** `flatpak install --user ./Etcharion-0.1.1-2512-x86_64.flatpak`
+- **tar.gz:** `etcharion-0.1.1-2512-linux-x86_64.tar.gz` is the staged `usr` tree for a
   custom prefix.
 
 Linux builds need a Vulkan 1.2 driver (Intel, AMD, NVIDIA or lavapipe).
 
 ### Windows
 
-Download `Etcharion-0.1.1-2312-x64-setup.exe` and run it. The package is not code-signed
+Download `Etcharion-0.1.1-2512-x64-setup.exe` and run it. The package is not code-signed
 yet, so SmartScreen may warn on first launch.
 
 ### macOS
 
-Download `Etcharion-0.1.1-2312-macos-arm64.dmg` or `.zip` for Apple Silicon (M1+). The app
+Download `Etcharion-0.1.1-2512-macos-arm64.dmg` or `.zip` for Apple Silicon (M1+). The app
 is ad-hoc signed and not notarized; allow it under System Settings → Privacy & Security on
 first launch.
 
@@ -165,7 +165,7 @@ The full format, key-slot rules and limits are in
 
 ## Status
 
-Current release [`0.1.1-2312`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.1-2312).
+Current release [`0.1.1-2512`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.1-2512).
 The core workflow — import, review, edit, DFM, panel,
 stencil and export — works end to end and is covered by the repository gate. Stages and
 measurements are recorded in [docs/roadmap.md](docs/roadmap.md) and

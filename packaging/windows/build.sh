@@ -29,7 +29,7 @@ if [ "$VERSION" = "0.0.1" ]; then
 fi
 FILE_VERSION=${VERSION%-dev}
 # Windows resource versions are four numeric fields. A semver prerelease such
-# as 0.1.1-2312 maps to 0.1.1.2312; a development stage keeps its patch number
+# as 0.1.1-2512 maps to 0.1.1.2512; a development stage keeps its patch number
 # and a zero build field.
 BASE_VERSION=${FILE_VERSION%%-*}
 WIN_BUILD=0

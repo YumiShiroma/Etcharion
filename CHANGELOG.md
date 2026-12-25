@@ -10,6 +10,27 @@ Released versions are tagged `vX.Y.Z`; the stages, up to the current one, are
 described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
+## 0.1.1-2512 — 2026-12-25
+
+### Fixes
+
+- **stencil:** keep outline paste openings and correct ratios
+- **ops:** oversize outline apertures and styled rectangle corners
+- **ui:** paint generated paste layers with the layout theme
+- **ui:** propagate CAM layer deletions to Stencil and restore its layer actions
+- **ui:** collapse the Stencil Info issue list by default
+- **ui:** keep the Stencil summary out of the Info panel
+- **ops:** measure reopened Stencil paste for its summary
+- **ui:** refresh the Stencil summary when layers change
+- **ui:** keep aperture size and angle across shape switches
+- **ui:** centre every floating window below the ribbon
+- **ui:** fill obround aperture previews
+- **ui:** open dropdown lists above floating windows
+
+### Maintenance
+
+- **aur:** pin the 0.1.1-2312 tarball checksum
+
 ## 0.1.1-2312 — 2026-12-23
 
 ### Documentation

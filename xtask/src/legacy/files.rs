@@ -117,7 +117,7 @@ mod tests {
     #[test]
     fn a_generator_version_is_not_an_artwork_difference() {
         let old = b"%TF.GenerationSoftware,Etcharion,0.0.1*%\n%FSLAX46Y46*%\n";
-        let new = b"%TF.GenerationSoftware,Etcharion,0.1.1-2312*%\n%FSLAX46Y46*%\n";
+        let new = b"%TF.GenerationSoftware,Etcharion,0.1.1-2512*%\n%FSLAX46Y46*%\n";
         assert_eq!(
             without_generator_version(old),
             without_generator_version(new)
