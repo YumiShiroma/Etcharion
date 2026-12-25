@@ -19,6 +19,6 @@ pkgbase = etcharion-bin
 	conflicts = etcharion
 	conflicts = etcharion-git
 	source = https://github.com/YumiShiroma/Etcharion/releases/download/v0.1.1-2512/etcharion-0.1.1-2512-linux-x86_64.tar.gz
-	sha256sums = SKIP
+	sha256sums = 075a66ea3c37eb92581a32748c21d076d24704552703a17651a4286f4c425e12
 
 pkgname = etcharion-bin

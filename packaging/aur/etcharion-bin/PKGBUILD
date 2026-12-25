@@ -16,7 +16,7 @@ optdepends=(
   'mesa-vulkan-drivers: software Vulkan fallback'
 )
 source=("${url}/releases/download/v0.1.1-2512/etcharion-0.1.1-2512-linux-x86_64.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('075a66ea3c37eb92581a32748c21d076d24704552703a17651a4286f4c425e12')
 
 package() {
   cp -a "${srcdir}/usr" "${pkgdir}/"
