@@ -11,9 +11,22 @@ use eframe::egui_wgpu::{CallbackResources, CallbackTrait, ScreenDescriptor, wgpu
 use std::sync::{Arc, Mutex};
 
 use etcharion_render::{
-    BoardGpu, CLEAR, Camera, CanvasTarget, CursorMark, GridSpec, LabelAnchor, OverlayLine,
-    SampleSupport,
+    BoardGpu, Camera, CanvasTarget, CursorMark, GridSpec, LabelAnchor, OverlayLine, SampleSupport,
 };
+
+/// Converts an interface colour to the clear colour of the offscreen board pass.
+///
+/// The canvas target shares the interface's unorm format, so the channels stay
+/// in the same 8-bit sRGB values egui paints with instead of being gamma
+/// converted a second time.
+pub(crate) fn clear_colour(colour: egui::Color32) -> wgpu::Color {
+    wgpu::Color {
+        r: f64::from(colour.r()) / 255.0,
+        g: f64::from(colour.g()) / 255.0,
+        b: f64::from(colour.b()) / 255.0,
+        a: 1.0,
+    }
+}
 
 /// Selection and measurement lines, shared with the paint callback.
 #[derive(Clone, Default)]
@@ -34,6 +47,8 @@ pub(crate) struct Overlay {
 pub(crate) struct BoardPaint {
     pub(crate) camera: Camera,
     pub(crate) size_points: [f32; 2],
+    /// The theme's viewport background, cleared before the board is drawn.
+    pub(crate) background: wgpu::Color,
     pub(crate) visible: Vec<bool>,
     /// Grid origin and step.
     pub(crate) grid: GridSpec,
@@ -163,7 +178,7 @@ impl BoardPaint {
                 depth_slice: None,
                 resolve_target: resolve,
                 ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(CLEAR),
+                    load: wgpu::LoadOp::Clear(self.background),
                     store,
                 },
             })],
@@ -219,5 +234,28 @@ impl CallbackTrait for BoardPaint {
             1.0,
         );
         target.blit(pass);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Theme;
+
+    #[test]
+    fn the_board_clear_follows_the_interface_background() {
+        let light = clear_colour(Theme::Light.background());
+        assert!((light.r - f64::from(0xe3) / 255.0).abs() < 1e-9);
+        assert!((light.g - f64::from(0xe9) / 255.0).abs() < 1e-9);
+        assert!((light.b - f64::from(0xea) / 255.0).abs() < 1e-9);
+        assert_eq!(light.a, 1.0);
+        assert_ne!(light.r, etcharion_render::CLEAR.r);
+        for theme in [Theme::Dark, Theme::Midnight, Theme::Light] {
+            let clear = clear_colour(theme.background());
+            let bg = theme.background();
+            assert!((clear.r - f64::from(bg.r()) / 255.0).abs() < 1e-9);
+            assert!((clear.g - f64::from(bg.g()) / 255.0).abs() < 1e-9);
+            assert!((clear.b - f64::from(bg.b()) / 255.0).abs() < 1e-9);
+        }
     }
 }

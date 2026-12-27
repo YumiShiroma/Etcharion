@@ -294,6 +294,7 @@ viewport {:.0} x {:.0}
             BoardPaint {
                 camera: *self.camera,
                 size_points: [rect.width(), rect.height()],
+                background: crate::paint::clear_colour(self.theme.background()),
                 visible: self.visible_flags(),
                 grid: GridSpec {
                     origin: [grid.x.get() as f32 / 1e6, grid.y.get() as f32 / 1e6],
