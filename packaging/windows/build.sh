@@ -80,7 +80,7 @@ if [ "$SKIP_BUILD" -eq 0 ]; then
     # RUSTFLAGS is exclusive: setting it here would hide the target rustflags
     # in .cargo/config.toml, so the static CRT flag is repeated on purpose.
     export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }-C link-arg=$WORK/etcharion.obj -C target-feature=+crt-static"
-    cargo xwin build --release --target "$TARGET" -p etcharion-app
+    cargo xwin build --release --target "$TARGET" -p etcharion-app -p etcharion-update
 fi
 
 # Cargo honours CARGO_TARGET_DIR; look for the exe where the build put it.
@@ -90,7 +90,9 @@ case "$TARGET_DIR" in
     *) TARGET_DIR="$ROOT/$TARGET_DIR" ;;
 esac
 EXE="$TARGET_DIR/$TARGET/release/etcharion-app.exe"
+UPDATE_EXE="$TARGET_DIR/$TARGET/release/etcharion-update-check.exe"
 [ -f "$EXE" ] || { echo "missing $EXE" >&2; exit 1; }
+[ -f "$UPDATE_EXE" ] || { echo "missing $UPDATE_EXE" >&2; exit 1; }
 
 # A clean Windows has no Visual C++ redistributable. Refuse to package an exe
 # that still imports it, because the loader would kill the process before the
@@ -113,6 +115,7 @@ fi
 
 echo "== payload =="
 cp "$EXE" "$STAGE/Etcharion.exe"
+cp "$UPDATE_EXE" "$STAGE/etcharion-update-check.exe"
 sed -e "s/@VERSION@/$VERSION/g" -e "s|@SOURCE@|$SOURCE_LINE|g" \
         packaging/windows/README.txt > "$STAGE/README.txt"
 sed "s/@VERSION@/$VERSION/g" packaging/windows/install.cmd > "$STAGE/install.cmd"

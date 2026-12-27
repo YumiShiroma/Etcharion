@@ -33,6 +33,8 @@ if not exist "%DEST%" mkdir "%DEST%" >nul 2>&1
 if errorlevel 1 goto failed
 copy /Y "%SRC%Etcharion.exe" "%DEST%\Etcharion.exe" >nul
 if errorlevel 1 goto failed
+copy /Y "%SRC%etcharion-update-check.exe" "%DEST%\etcharion-update-check.exe" >nul
+if errorlevel 1 goto failed
 copy /Y "%SRC%README.txt" "%DEST%\README.txt" >nul
 copy /Y "%SRC%LICENSE" "%DEST%\LICENSE" >nul
 copy /Y "%SRC%THIRD-PARTY.md" "%DEST%\THIRD-PARTY.md" >nul

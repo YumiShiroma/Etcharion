@@ -42,13 +42,16 @@ mkdir -p "$STAGE/usr/bin" "$STAGE/usr/share/applications" "$STAGE/usr/share/meta
     "$STAGE/usr/share/doc/etcharion" "$STAGE/usr/share/icons/hicolor"
 
 if [ "$SKIP_BUILD" -eq 0 ]; then
-    cargo build --release -p etcharion-app
+    cargo build --release -p etcharion-app -p etcharion-update
 fi
 EXE="${CARGO_TARGET_DIR:-$ROOT/target}/release/etcharion-app"
+UPDATE_EXE="${CARGO_TARGET_DIR:-$ROOT/target}/release/etcharion-update-check"
 [ -f "$EXE" ] || { echo "missing $EXE" >&2; exit 1; }
+[ -f "$UPDATE_EXE" ] || { echo "missing $UPDATE_EXE" >&2; exit 1; }
 
 echo "== staging =="
 install -Dm755 "$EXE" "$STAGE/usr/bin/etcharion"
+install -Dm755 "$UPDATE_EXE" "$STAGE/usr/bin/etcharion-update-check"
 install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.desktop \
     "$STAGE/usr/share/applications/io.github.yumi_shiroma.Etcharion.desktop"
 install -Dm644 packaging/linux/io.github.yumi_shiroma.Etcharion.metainfo.xml \
@@ -77,7 +80,7 @@ CONTROL=$(printf '%s\n' \
     "Installed-Size: $(du -sk "$STAGE" | cut -f1)" \
     "Maintainer: Etcharion <yumi_shiroma@users.noreply.github.com>" \
     "Depends: libc6 (>= 2.35), libgcc-s1, libxkbcommon0, libwayland-client0, libx11-6, libvulkan1" \
-    "Recommends: mesa-vulkan-drivers | vulkan-icd" \
+    "Recommends: mesa-vulkan-drivers | vulkan-icd, curl" \
     "Description: PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF" \
     " Etcharion opens fabrication artwork from Gerber, Excellon, ODB++," \
     " IPC-2581 and DXF, draws the board, extracts connectivity and checks" \

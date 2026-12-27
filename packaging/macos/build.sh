@@ -40,9 +40,11 @@ TARGET_DIR=${CARGO_TARGET_DIR:-"$ROOT/target"}
 EXE="$TARGET_DIR/$TARGET/release/etcharion-app"
 if [ "$SKIP_BUILD" -eq 0 ]; then
     echo "== cargo build =="
-    cargo build --release --target "$TARGET" -p etcharion-app
+    cargo build --release --target "$TARGET" -p etcharion-app -p etcharion-update
 fi
 [ -f "$EXE" ] || { echo "missing $EXE" >&2; exit 1; }
+UPDATE_EXE="$TARGET_DIR/$TARGET/release/etcharion-update-check"
+[ -f "$UPDATE_EXE" ] || { echo "missing $UPDATE_EXE" >&2; exit 1; }
 
 rm -rf "$APP" "$WORK" "$OUT/Etcharion-${VERSION}-macos-${ARCH}.zip" \
     "$OUT/Etcharion-${VERSION}-macos-${ARCH}.dmg"
@@ -60,6 +62,7 @@ iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
 
 echo "== bundle =="
 install -m 755 "$EXE" "$APP/Contents/MacOS/Etcharion"
+install -m 755 "$UPDATE_EXE" "$APP/Contents/MacOS/etcharion-update-check"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@FILE_VERSION@/$FILE_VERSION/g" \
     packaging/macos/Info.plist > "$APP/Contents/Info.plist"
 sed -e "s/@VERSION@/$VERSION/g" -e "s/@COMMIT@/$(git rev-parse --short HEAD 2>/dev/null || echo unknown)/g" \

@@ -15,6 +15,7 @@ pkgbase = etcharion-bin
 	optdepends = vulkan-radeon: AMD Vulkan driver
 	optdepends = vulkan-nvidia: NVIDIA Vulkan driver
 	optdepends = mesa-vulkan-drivers: software Vulkan fallback
+	optdepends = curl: check for updates through the helper
 	provides = etcharion
 	conflicts = etcharion
 	conflicts = etcharion-git
