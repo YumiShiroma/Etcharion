@@ -24,6 +24,7 @@ impl eframe::App for Shell {
         self.poll_io(ui.ctx());
         self.poll_autosave();
         self.poll_refresh(ui.ctx());
+        self.poll_update();
         // A warp has to be asked for: the first button or wheel after a load is
         // what arms one, never the window opening.
         self.note_pointer_gesture(ui.ctx());

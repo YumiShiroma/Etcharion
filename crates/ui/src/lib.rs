@@ -15,6 +15,8 @@ use eframe::egui_wgpu::{self, wgpu};
 use etcharion_i18n::Localizer;
 use etcharion_model::{Board, LayerKind, Nm, ObjectKind, OriginKind, Origins, Point, StackupLayer};
 use serde::{Deserialize, Serialize};
+mod api;
+mod armed;
 mod brand;
 mod browser;
 mod camera;
@@ -45,10 +47,6 @@ mod netlist_ui;
 mod object_marks;
 mod ribbon;
 mod rotate;
-
-mod api;
-mod armed;
-
 pub use api::*;
 pub use jobs::Progress;
 pub(crate) use jobs::{IoResult, IoStart, JobKind, JobResult};
@@ -108,6 +106,7 @@ mod tool_strip;
 mod trim;
 mod ui_kit;
 mod unsaved;
+mod update;
 mod view;
 mod view_labels;
 mod waiver_book;
@@ -802,6 +801,8 @@ struct ShellUi {
     pub(crate) move_copy: move_copy::MoveCopy,
     /// A close or open that is waiting for the unsaved-edits question.
     pub(crate) unsaved: unsaved::UnsavedPrompt,
+    /// The optional update helper's cache and notification.
+    pub(crate) update: update::UpdateUi,
 }
 
 impl ShellUi {

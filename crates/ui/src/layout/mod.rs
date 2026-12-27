@@ -223,6 +223,13 @@ pub struct Layout {
     /// How many automatic recovery copies to keep.
     #[serde(default = "default_autosave_keep")]
     pub autosave_keep: u32,
+    /// Whether the optional helper may check GitHub for a newer release at
+    /// startup. Off by default: no update request is made until it is on.
+    #[serde(default)]
+    pub check_updates: bool,
+    /// The newer version whose badge the user already opened, so it stays quiet.
+    #[serde(default)]
+    pub seen_update: String,
     /// Default project folder; empty uses the built-in path.
     #[serde(default)]
     pub project_folder: String,
@@ -499,6 +506,9 @@ impl Layout {
         }
         layout.autosave_minutes = layout.autosave_minutes.min(120);
         layout.autosave_keep = layout.autosave_keep.clamp(1, 20);
+        if layout.seen_update.len() > 64 || !layout.seen_update.is_ascii() {
+            layout.seen_update.clear();
+        }
         let scale = layout.ui_scale.clamp(0.8, 1.4);
         let icon_scale = if layout.icon_scale.is_finite() {
             layout.icon_scale.clamp(ICON_SCALES[0], ICON_SCALES[2])

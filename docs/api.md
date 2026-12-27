@@ -61,6 +61,7 @@ dependency ceiling are enforced by `cargo xtask check-arch` and listed in
 | `etcharion-render` | Headless wgpu scene, picking, probing and snapshots | `Scene`, `BoardGpu`, `PickIndex`, `run_snapshot`, `run_probe`, `run_bench`, `select_index` |
 | `etcharion-ui` | Native eframe shell and its widgets | `run`, `ViewOptions`, `Theme`; the remaining UI modules are crate-internal |
 | `etcharion-i18n` | Fluent localisation for interface strings | `Localizer`, `Localizer::new`, `tr`, `tr_args`, `AVAILABLE` |
+| `etcharion-update` | Isolated update checker, version comparison and local cache | `UpdateCache`, `read_cache`, `write_cache`, `is_newer_version`, `fetch_latest` |
 | `etcharion-app` | The `etcharion` binary and its CLI commands | run the binary; this crate is not a library |
 
 DXF writing is an application export path (`crates/app/src/dxf.rs`), reached

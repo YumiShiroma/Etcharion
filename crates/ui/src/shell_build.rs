@@ -62,11 +62,12 @@ fn canvas_samples(render_state: &egui_wgpu::RenderState) -> etcharion_render::Sa
 impl Shell {
     /// Adopts the saved tool defaults, sets the mode and records the adapter's
     /// canvas sample ceiling before the first frame.
-    fn finish(&mut self, samples: etcharion_render::SampleSupport) {
+    fn finish(&mut self, samples: etcharion_render::SampleSupport, ctx: &egui::Context) {
         self.frame.samples = samples;
         self.adopt_tool_defaults();
         self.set_mode(self.mode);
         self.report_load_note();
+        self.prepare_updates(ctx);
     }
 
     /// Builds the board pass for the opened file and reports what it produced.
@@ -259,7 +260,7 @@ impl Shell {
                 ..EditorState::default()
             },
         };
-        shell.finish(max_samples);
+        shell.finish(max_samples, &cc.egui_ctx);
         Ok(shell)
     }
 }

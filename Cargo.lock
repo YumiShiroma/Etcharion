@@ -1752,12 +1752,23 @@ dependencies = [
  "etcharion-ops",
  "etcharion-project",
  "etcharion-render",
+ "etcharion-update",
  "image",
  "resvg",
  "serde",
  "serde_json",
  "tempfile",
  "zip",
+]
+
+[[package]]
+name = "etcharion-update"
+version = "0.1.1-2512"
+dependencies = [
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

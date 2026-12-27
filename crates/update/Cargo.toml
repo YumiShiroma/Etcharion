@@ -1,0 +1,28 @@
+[package]
+name = "etcharion-update"
+description = "Isolated update checker and local cache for Etcharion"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lib]
+name = "etcharion_update"
+path = "src/lib.rs"
+
+[[bin]]
+name = "etcharion-update-check"
+path = "src/main.rs"
+
+[dependencies]
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+thiserror = "2.0.21"
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+tempfile = "3"

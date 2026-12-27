@@ -1,5 +1,4 @@
 //! Tests for the layout file: geometry, defaults and what survives a restart.
-
 use super::*;
 
 #[test]
@@ -15,7 +14,6 @@ fn the_visible_rect_excludes_the_chrome() {
     assert_eq!(visible.max.x, 1600.0 - (RIGHT_WIDTH + 2.0 * CHROME_MARGIN));
     assert_eq!(visible.max.y, 900.0 - 12.0);
 }
-
 #[test]
 fn a_mode_without_a_ribbon_gets_its_band_back() {
     let layout = Layout::default();
@@ -591,6 +589,8 @@ const CLASSIFIED_FIELDS: &[&str] = &[
     "recent_count",
     "autosave_minutes",
     "autosave_keep",
+    "check_updates",
+    "seen_update",
     "project_folder",
     "units_mil",
     "ribbons",

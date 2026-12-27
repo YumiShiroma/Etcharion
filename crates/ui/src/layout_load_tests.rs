@@ -384,6 +384,33 @@ fn an_install_replaces_old_broken_and_future_layouts_with_defaults() {
 }
 
 #[test]
+fn update_preferences_survive_a_restart_and_default_off() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("layout.json");
+    let fresh = Layout::default();
+    assert!(!fresh.check_updates);
+    assert!(fresh.seen_update.is_empty());
+    let mut layout = fresh;
+    layout.check_updates = true;
+    layout.seen_update = "0.1.2-0101".to_owned();
+    layout.save_to(&path).unwrap();
+    let back = Layout::load_from(Some(&path), &Privacy::default());
+    assert!(back.check_updates);
+    assert_eq!(back.seen_update, "0.1.2-0101");
+
+    let mut value = serde_json::to_value(Layout::default()).unwrap();
+    let object = value.as_object_mut().unwrap();
+    object.remove("check_updates");
+    object.remove("seen_update");
+    let old: Layout = serde_json::from_value(value).unwrap();
+    assert!(
+        !old.check_updates,
+        "an old layout opts into no network check"
+    );
+    assert!(old.seen_update.is_empty());
+}
+
+#[test]
 fn an_install_writes_defaults_when_no_layout_exists() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("layout.json");

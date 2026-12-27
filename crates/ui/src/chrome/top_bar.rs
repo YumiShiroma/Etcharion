@@ -72,6 +72,7 @@ impl Shell {
                 }
 
                 self.dfm_badge(ui);
+                self.update_badge(ui);
             });
         });
     }

@@ -33,6 +33,7 @@ model <- {gerber, excellon, odbpp, ipc2581, dxf}
 model <- {dfm, netlist, diff}
 {model, geom, gerber, excellon, ops, dfm, netlist} <- project <- ui <- app
 model <- render <- ui
+ui <- update
 ```
 
 Read `a <- b` as "b depends on a". The graph is enforced by
@@ -55,7 +56,8 @@ is not in the table below.
 | `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |
 | `etcharion-render` | model |
 | `etcharion-i18n` | — |
-| `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n |
+| `etcharion-update` | — |
+| `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n, update |
 | `etcharion-app` | every product crate |
 
 ## The allowed set is a ceiling

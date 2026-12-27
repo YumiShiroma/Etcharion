@@ -48,6 +48,8 @@ impl Shell {
             self.files_export_card(ui, 210.0);
             ui.add_space(gap);
             self.files_recovery_card(ui, 230.0);
+            ui.add_space(gap);
+            self.files_updates_card(ui, 138.0);
             return;
         }
         ui.columns(2, |columns| {
@@ -60,6 +62,55 @@ impl Shell {
         });
         ui.add_space(gap);
         self.files_recovery_card(ui, 230.0);
+        ui.add_space(gap);
+        self.files_updates_card(ui, 138.0);
+    }
+
+    /// The opt-in update check: one daily helper request, off by default.
+    fn files_updates_card(&mut self, ui: &mut egui::Ui, height: f32) {
+        let title = self.localizer.tr("prefs-updates");
+        let enable = self.localizer.tr("prefs-updates-enable");
+        let hint = self.localizer.tr("prefs-updates-hint");
+        let theme = self.theme;
+        let status = match self.ui.update.visible(&self.layout) {
+            Some(notice) => Some((
+                self.localizer.tr_args(
+                    "prefs-updates-available",
+                    &[("version", notice.version.clone())],
+                ),
+                true,
+            )),
+            None if self.layout.check_updates && self.ui.update.checked_at.is_some() => {
+                Some((self.localizer.tr("prefs-updates-current"), false))
+            }
+            None => None,
+        };
+        let mut checked = self.layout.check_updates;
+        files_card(ui, &title, theme, height, |ui| {
+            ui.checkbox(&mut checked, enable);
+            ui.add_space(4.0);
+            ui.label(
+                egui::RichText::new(&hint)
+                    .size(10.5)
+                    .color(theme.text_tertiary()),
+            );
+            if let Some((text, available)) = status {
+                ui.add_space(4.0);
+                ui.label(egui::RichText::new(text).size(10.5).color(if available {
+                    theme.accent()
+                } else {
+                    theme.text_secondary()
+                }));
+            }
+        });
+        if checked != self.layout.check_updates {
+            self.layout.check_updates = checked;
+            if checked {
+                self.prepare_updates(ui.ctx());
+            } else {
+                self.ui.update.available = None;
+            }
+        }
     }
 
     fn files_recent_card(&mut self, ui: &mut egui::Ui, height: f32) {

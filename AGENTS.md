@@ -75,6 +75,7 @@ model <- {gerber, excellon, odbpp, ipc2581, dxf}
 model <- {dfm, netlist, diff}
 {model, geom, gerber, excellon, ops, dfm, netlist} <- project <- ui <- app
 model <- render <- ui
+ui <- update
 ```
 
 `model` depends on nothing but `std`, `serde`, `serde_json` and `thiserror`.
@@ -101,7 +102,8 @@ in `docs/architecture.md` and in `xtask/src/main.rs`.
 | `etcharion-project` | model, geom, gerber, excellon, ops, dfm, netlist |
 | `etcharion-render` | model |
 | `etcharion-i18n` | — |
-| `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n |
+| `etcharion-update` | — |
+| `etcharion-ui` | model, ops, dfm, netlist, project, render, i18n, update |
 | `etcharion-app` | all product crates |
 | `xtask` | — (a developer tool, not a product crate) |
 

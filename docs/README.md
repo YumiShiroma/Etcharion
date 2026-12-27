@@ -22,6 +22,7 @@
 | [automation.md](automation.md) | JSON recipes that run the pipeline headlessly |
 | [api.md](api.md) | The public Rust crate surface, conventions and examples |
 | [shell.md](shell.md) | Modes, overlay panels, layout persistence and keys |
+| [updates.md](updates.md) | The opt-in update helper, its cache and privacy boundary |
 | [windows.md](windows.md) | The Windows x64 build: cross-compilation, GPU backend, settings, installer |
 | [macos.md](macos.md) | The macOS arm64 build: Metal backend, app bundle, Gatekeeper, state paths |
 | [linux.md](linux.md) | Linux packages: tar.gz, deb, rpm, Arch/AUR, AppImage and Flatpak |

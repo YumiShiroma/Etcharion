@@ -55,6 +55,7 @@ const RULES: &[(&str, &[&str])] = &[
     ),
     ("etcharion-render", &["etcharion-model"]),
     ("etcharion-i18n", &[]),
+    ("etcharion-update", &[]),
     (
         "etcharion-ui",
         &[
@@ -65,6 +66,7 @@ const RULES: &[(&str, &[&str])] = &[
             "etcharion-project",
             "etcharion-render",
             "etcharion-i18n",
+            "etcharion-update",
         ],
     ),
     (

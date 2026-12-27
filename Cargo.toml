@@ -28,6 +28,7 @@ etcharion-project = { path = "crates/project" }
 etcharion-render = { path = "crates/render" }
 etcharion-ui = { path = "crates/ui" }
 etcharion-i18n = { path = "crates/i18n" }
+etcharion-update = { path = "crates/update" }
 
 # External crates that are used today. Everything else is added with
 # `cargo add` at the moment it is first needed, so no version is guessed.

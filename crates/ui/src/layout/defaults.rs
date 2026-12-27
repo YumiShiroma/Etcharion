@@ -58,6 +58,8 @@ impl Default for Layout {
             recent_count: default_recent_count(),
             autosave_minutes: default_autosave_minutes(),
             autosave_keep: default_autosave_keep(),
+            check_updates: false,
+            seen_update: String::new(),
             units_mil: false,
             ribbons: std::collections::BTreeMap::new(),
             ribbon_order: Vec::new(),
