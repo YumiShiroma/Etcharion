@@ -409,7 +409,7 @@ fn collect_splits(
             };
             let pieces = match object.kind {
                 ObjectKind::Trace | ObjectKind::Arc => {
-                    split_polyline(&before.points, from, to, gap.get())
+                    split_polyline(&before.points, from, to, gap.get(), object.width.get())
                         .unwrap_or_default()
                         .into_iter()
                         .map(|points| Piece {
@@ -825,6 +825,43 @@ mod tests {
         history.undo(&mut board).expect("undo");
         assert_eq!(board.layers[0].objects.len(), 1);
         assert_eq!(points_of(&board.layers[0], 0).len(), 4);
+    }
+
+    #[test]
+    fn a_thick_trace_keeps_the_clear_gap_between_its_caps() {
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.add_object(
+            ObjectKind::Trace,
+            0,
+            Nm::new(1_000_000),
+            &[point(0, 0), point(10_000_000, 0)],
+            &[],
+        );
+        let mut board = Board::new();
+        board.push(layer);
+        let mut history = History::new(4);
+        let report = trim_line(
+            &mut board,
+            &mut history,
+            point(5_000_000, -2_000_000),
+            point(5_000_000, 2_000_000),
+            Nm::new(200_000),
+        )
+        .expect("trim");
+        assert_eq!(report.pieces, 2);
+        let left = points_of(&board.layers[0], 0);
+        let right = points_of(&board.layers[0], 1);
+        let left_end = left.last().expect("left end").x.get();
+        let right_start = right.first().expect("right start").x.get();
+        // The 1 mm strokes have 0.5 mm radius caps: the centreline ends sit
+        // 1.2 mm apart, leaving the requested 0.2 mm clear gap between them.
+        assert_eq!(left_end, 4_400_000);
+        assert_eq!(right_start, 5_600_000);
+        assert_eq!(right_start - left_end - 1_000_000, 200_000);
+        assert!(
+            right_start - 1_000_000 / 2 > left_end + 1_000_000 / 2,
+            "the copper caps do not overlap"
+        );
     }
 
     #[test]

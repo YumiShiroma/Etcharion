@@ -2,8 +2,10 @@
 
 use super::*;
 
-/// Cuts `object` at the point nearest `at`, leaving a gap.
+/// Cuts `object` at the point nearest `at`, leaving a clear gap.
 ///
+/// The gap is measured between the copper edges; the centreline ends are
+/// separated by the gap plus the stroke width so the round caps do not touch.
 /// The first part keeps the object index; the second is appended, so undo can
 /// restore the first and truncate the second. A cut is only defined for a trace
 /// or an arc, and the gap must leave at least two points on each side.
@@ -31,11 +33,15 @@ pub fn cut_trace(
     let Some((segment, cut)) = nearest_segment(&before.points, at) else {
         return Err(EditError::InvalidCut);
     };
+    // The requested gap is the empty distance between the copper edges, not
+    // between the centreline ends: each round cap reaches half the stroke width
+    // past its end, so the centreline ends must be `gap + width` apart.
+    let cut_gap = gap.get().saturating_add(before.object.width.get().max(0));
     // A closed ring is opened, not split: cutting it once leaves one path that
     // starts after the gap and ends before it, all the way round the seam.
     if before.points.len() >= 3 && before.points.first() == before.points.last() {
         let opened =
-            open_ring(&before.points, segment, cut, gap.get()).ok_or(EditError::InvalidCut)?;
+            open_ring(&before.points, segment, cut, cut_gap).ok_or(EditError::InvalidCut)?;
         let base_len = layer.objects.len();
         let after = Snapshot {
             object: before.object,
@@ -58,7 +64,7 @@ pub fn cut_trace(
         return Ok(1);
     }
     let (first, second) =
-        split_points(&before.points, segment, cut, gap.get()).ok_or(EditError::InvalidCut)?;
+        split_points(&before.points, segment, cut, cut_gap).ok_or(EditError::InvalidCut)?;
 
     let base_len = layer.objects.len();
     let after = Snapshot {
@@ -407,20 +413,24 @@ pub(super) fn line_crossings(points: &[Point], from: Point, to: Point) -> Vec<(u
 
 /// Splits a stroked path at every place the line crosses it.
 ///
-/// The gap is centred on the crossing, so the result is the same geometry a
-/// manual cut would leave. A closed ring is cut open at the first gap and the
-/// two pieces that meet at its seam are joined, so one crossing opens the ring
-/// and two divide it. Returns `None` when the line does not divide the path.
+/// `gap` is the clear distance between the copper edges. The centreline ends
+/// are separated by `gap + width`, because each round cap reaches half the
+/// stroke width past its end; the resulting cut is the same geometry a manual
+/// cut leaves. A closed ring is cut open at the first gap and the two pieces
+/// that meet at its seam are joined, so one crossing opens the ring and two
+/// divide it. Returns `None` when the line does not divide the path.
 pub(super) fn split_polyline(
     points: &[Point],
     from: Point,
     to: Point,
     gap: i64,
+    width: i64,
 ) -> Option<Vec<Vec<Point>>> {
     let crossings = line_crossings(points, from, to);
     if crossings.is_empty() || points.len() < 2 {
         return None;
     }
+    let gap = gap.saturating_add(width.max(0));
     let mut pieces: Vec<Vec<Point>> = Vec::new();
     let mut current = vec![points[0]];
     let mut cursor = 0;
@@ -517,8 +527,12 @@ mod tests {
         assert_eq!(board.layers[0].objects.len(), 2);
         let first = board.layers[0].object_points(&board.layers[0].objects[0]);
         let second = board.layers[0].object_points(&board.layers[0].objects[1]);
-        assert_eq!(first.last().map(|point| point.x.get()), Some(4_750_000));
-        assert_eq!(second.first().map(|point| point.x.get()), Some(5_250_000));
+        assert_eq!(first.last().map(|point| point.x.get()), Some(4_650_000));
+        assert_eq!(second.first().map(|point| point.x.get()), Some(5_350_000));
+        // 500 µm of clear copper gap between the 200 µm round caps.
+        let left = first.last().unwrap().x.get();
+        let right = second.first().unwrap().x.get();
+        assert_eq!(right - left - 200_000, 500_000);
 
         history.undo(&mut board).expect("undo");
         assert_eq!(board.layers[0].objects.len(), 1);
@@ -592,8 +606,8 @@ mod tests {
             "the gap ends, four corners, then round the seam"
         );
         assert_ne!(points.first(), points.last(), "the ring no longer closes");
-        assert_eq!(points.first().map(|point| point.x.get()), Some(5_250_000));
-        assert_eq!(points.last().map(|point| point.x.get()), Some(4_750_000));
+        assert_eq!(points.first().map(|point| point.x.get()), Some(5_350_000));
+        assert_eq!(points.last().map(|point| point.x.get()), Some(4_650_000));
 
         history.undo(&mut board).expect("undo");
         let points = board.layers[0].object_points(&board.layers[0].objects[0]);

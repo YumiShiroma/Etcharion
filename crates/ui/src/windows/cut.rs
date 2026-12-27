@@ -301,7 +301,8 @@ impl Shell {
                     .changed();
                     ui.end_row();
                 }
-                ui.label(gap_label);
+                ui.label(gap_label)
+                    .on_hover_text(self.localizer.tr("cut-gap-hint"));
                 moved |=
                     crate::widgets::mm_drag(ui, &mut self.ui.trim_object.gap_mm, 0.01..=2.0, 0.01)
                         .changed();
@@ -390,7 +391,10 @@ impl Shell {
         };
         let points = layer.object_points(object);
         let position = self.ui.trim_object.position_mm as f64 * 1e6;
-        let half = self.ui.trim_object.gap_mm as f64 * 1e6 * 0.5;
+        // The preview removes the centreline span whose caps leave the entered
+        // clear gap: caps add half the stroke width from each side.
+        let width = object.width.get().max(0) as f64;
+        let half = (self.ui.trim_object.gap_mm as f64 * 1e6 + width) * 0.5;
         let start = (position - half).max(0.0).round() as i64;
         let end = (position + half).round() as i64;
         let (Some(from), Some(to)) = (point_along(points, start), point_along(points, end)) else {
