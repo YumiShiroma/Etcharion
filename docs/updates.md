@@ -96,8 +96,9 @@ cargo build --release -p etcharion-update
 ```
 
 Its binary is `target/release/etcharion-update-check` (with the platform
-executable suffix on Windows). Install it in the same directory as the main
-executable (`etcharion` or `etcharion-dev`); the interface looks for the sibling
-file `<exe dir>/etcharion-update-check` and skips the check if it is absent.
-The helper accepts `--cache <path>` and `--version`; other arguments exit with
-code 2.
+executable suffix on Windows). The Linux, macOS and Windows packages ship it
+beside the main executable; for a manual build install it in the same directory
+as the main executable (`etcharion` or `etcharion-dev`). The interface looks for
+the sibling file `<exe dir>/etcharion-update-check` and skips the check if it is
+absent. The helper accepts `--cache <path>` and `--version`; other arguments
+exit with code 2.

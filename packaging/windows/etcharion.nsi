@@ -18,10 +18,10 @@ Unicode true
 ${Using:StrFunc} StrStr
 
 !ifndef VERSION
-  !define VERSION "0.1.1-2512"
+  !define VERSION "0.1.2-2712"
 !endif
 !ifndef FILE_VERSION
-  !define FILE_VERSION "0.1.1.2512"
+  !define FILE_VERSION "0.1.2.2712"
 !endif
 
 !define APP "Etcharion"

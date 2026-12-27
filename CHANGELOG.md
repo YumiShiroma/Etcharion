@@ -10,6 +10,25 @@ Released versions are tagged `vX.Y.Z`; the stages, up to the current one, are
 described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
+## 0.1.2-2712 — 2026-12-27
+
+### Features
+
+- **update:** add an isolated opt-in update-check helper and top-bar badge
+- **ui:** add the Software updates card and update preferences
+
+### Fixes
+
+- **ops:** correct film compensation geometry and window
+- **ops:** keep a clear gap between thick trace caps
+- **render:** smooth polygonised region arcs at close zoom
+- **ui:** clear the board with the active theme background
+
+### Maintenance
+
+- **deps:** record the zbus 5 advisory in deny.toml
+- **packages:** ship the update helper in the Linux, macOS and Windows packages
+
 ## 0.1.1-2512 — 2026-12-25
 
 ### Fixes

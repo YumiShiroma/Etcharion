@@ -29,9 +29,11 @@ Etcharion is a desktop preparation tool for printed circuit boards. It reads the
 fabricator receives, shows the board on the GPU, lets you inspect and edit the artwork,
 checks it against fabrication limits, arrays it into a panel and exports the result.
 
-Everything happens in one local application. There is no service, account, database or
-network access: the program only opens the files you point it at. The model uses exact
-integer nanometres, and every edit and geometry operation is deterministic.
+Everything happens in one local application. There is no service, account or database:
+the program only opens the files you point it at. An optional update-check helper can
+make one request to the GitHub releases list when enabled in Preferences → Files; it is
+off by default and the application itself opens no network connection. The model uses
+exact integer nanometres, and every edit and geometry operation is deterministic.
 
 - One project, many formats. Bring in Gerber, Excellon, ODB++, IPC-2581 and DXF sources,
   work on them together, and save the result as an encrypted `.etchio` project file.
@@ -47,32 +49,32 @@ integer nanometres, and every edit and geometry operation is deterministic.
 
 ## Install
 
-Prebuilt packages for `0.1.1-2512` are attached to the
-[GitHub release](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.1-2512);
+Prebuilt packages for `0.1.2-2712` are attached to the
+[GitHub release](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.2-2712);
 `SHA256SUMS.txt` in the same release lists every asset.
 
 ### Linux
 
-- **Arch Linux:** download `etcharion-bin-0.1.1-2512-x86_64.pkg.tar.zst` and run
-  `sudo pacman -U etcharion-bin-0.1.1-2512-x86_64.pkg.tar.zst`. The `etcharion-bin`
+- **Arch Linux:** download `etcharion-bin-0.1.2-2712-x86_64.pkg.tar.zst` and run
+  `sudo pacman -U etcharion-bin-0.1.2-2712-x86_64.pkg.tar.zst`. The `etcharion-bin`
   AUR recipe is prepared; once published it will also install through an AUR helper.
-- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.1-2512_amd64.deb`
-- **Fedora / RHEL family:** `sudo dnf install ./etcharion-0.1.1-2512.x86_64.rpm`
-- **AppImage:** `chmod +x Etcharion-0.1.1-2512-x86_64.AppImage && ./Etcharion-0.1.1-2512-x86_64.AppImage`
-- **Flatpak:** `flatpak install --user ./Etcharion-0.1.1-2512-x86_64.flatpak`
-- **tar.gz:** `etcharion-0.1.1-2512-linux-x86_64.tar.gz` is the staged `usr` tree for a
+- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.2-2712_amd64.deb`
+- **Fedora / RHEL family:** `sudo dnf install ./etcharion-0.1.2-2712.x86_64.rpm`
+- **AppImage:** `chmod +x Etcharion-0.1.2-2712-x86_64.AppImage && ./Etcharion-0.1.2-2712-x86_64.AppImage`
+- **Flatpak:** `flatpak install --user ./Etcharion-0.1.2-2712-x86_64.flatpak`
+- **tar.gz:** `etcharion-0.1.2-2712-linux-x86_64.tar.gz` is the staged `usr` tree for a
   custom prefix.
 
 Linux builds need a Vulkan 1.2 driver (Intel, AMD, NVIDIA or lavapipe).
 
 ### Windows
 
-Download `Etcharion-0.1.1-2512-x64-setup.exe` and run it. The package is not code-signed
+Download `Etcharion-0.1.2-2712-x64-setup.exe` and run it. The package is not code-signed
 yet, so SmartScreen may warn on first launch.
 
 ### macOS
 
-Download `Etcharion-0.1.1-2512-macos-arm64.dmg` or `.zip` for Apple Silicon (M1+). The app
+Download `Etcharion-0.1.2-2712-macos-arm64.dmg` or `.zip` for Apple Silicon (M1+). The app
 is ad-hoc signed and not notarized; allow it under System Settings → Privacy & Security on
 first launch.
 
@@ -165,7 +167,7 @@ The full format, key-slot rules and limits are in
 
 ## Status
 
-Current release [`0.1.1-2512`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.1-2512).
+Current release [`0.1.2-2712`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.2-2712).
 The core workflow — import, review, edit, DFM, panel,
 stencil and export — works end to end and is covered by the repository gate. Stages and
 measurements are recorded in [docs/roadmap.md](docs/roadmap.md) and
