@@ -51,6 +51,7 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant via accesskit_unix; merged into zbus 6, no upgrade in egui 0.36" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names via accesskit_unix; merged into zbus 6, no upgrade in egui 0.36" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via accesskit_unix; merged into zbus 6, no upgrade in egui 0.36" },
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5 via accesskit_unix; fixed in zbus 6, no upgrade in egui 0.36" },
 ]
 
 [sources]

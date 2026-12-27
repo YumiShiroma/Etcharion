@@ -77,7 +77,7 @@ never a hang, never a write outside the destination the user chose.
       lenient format readers return `Ok` for a truncated header by contract, so
       those cases assert the `Result` and the surviving geometry.
 - [x] **`cargo audit`/`cargo deny`** already run in the gate; keep the advisory
-      ignore list to the four documented transitive entries. `deny.toml` now
+      ignore list to the five documented transitive entries; RUSTSEC-2026-0724 is the zbus 5 header robustness advisory, fixed only in zbus 6 which egui 0.36 does not use. `deny.toml` now
       fails on a yanked locked version: the lock refreshed the yanked
       `owned_ttf_parser`/`serde` patch releases to `ab_glyph 0.2.33`,
       `owned_ttf_parser 0.25.3` and `serde 1.0.230` (0.0.1345).
