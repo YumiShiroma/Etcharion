@@ -98,6 +98,10 @@ A parsed board becomes three buffers:
   rounded-box shader with a different corner radius; a polygon or a macro flash
   becomes one instance per primitive or a triangulated fan.
 - A region is triangulated once with `earcut`, holes included, and cached.
+  Before triangulation a display-only pass refines polygonised circles and
+  partial arc runs (round caps, fillets, rounded corners and clear-area holes)
+  to a 200 nm chord sagitta while leaving straight edges and genuine corners
+  alone; the model, exports and edits keep the file geometry.
 - Instances are grouped by layer and each layer keeps its ranges, so a frame is
   one draw per primitive kind per layer and the compositing order is explicit.
 
