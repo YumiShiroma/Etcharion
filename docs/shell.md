@@ -429,6 +429,12 @@ grid otherwise — and from Space when the grid is unset; every other mode keeps
 reading Space. Clearing the stencil origin returns the readout to the grid
 without erasing Space.
 
+On import, a job with an outline is datumed at the outline's lower-left corner.
+A drawing with no outline keeps `(0, 0)` when its bounds are centred on the file
+zero (within one micrometre), so an exported stencil frame stays around its
+centre; an off-centre drawing without an outline still takes the lower-left
+corner of its own bounds.
+
 ## Coordinate entry and the pointer
 
 The X/Y figures in the status card are an entry as well as a readout. A typed

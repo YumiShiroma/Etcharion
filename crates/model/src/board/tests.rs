@@ -138,6 +138,63 @@ fn a_board_without_an_outline_datums_at_its_drawing() {
     );
     board.push(copper);
     assert_eq!(board.datum_corner(), Some(point(1_000_000, 2_000_000)));
+    assert_eq!(
+        board.import_datum(),
+        Some(point(1_000_000, 2_000_000)),
+        "an off-centre drawing still takes its lower-left corner"
+    );
+}
+
+#[test]
+fn a_centred_drawing_without_an_outline_keeps_zero_on_import() {
+    // A stencil set has no outline layer and its frame is exported around the
+    // zero: the file carries the centre as its datum already.
+    let mut board = Board::new();
+    let mut frame = Layer::new("Frame", LayerKind::Other, LayerSide::None);
+    frame.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[point(-10_000_000, -5_000_000), point(10_000_800, 5_000_600)],
+        &[],
+    );
+    board.push(frame);
+    assert_eq!(board.import_datum(), Some(Point::ORIGIN));
+    assert_eq!(
+        board.datum_corner(),
+        Some(point(-10_000_000, -5_000_000)),
+        "the datum dialog's Board corner still reads the lower-left corner"
+    );
+}
+
+#[test]
+fn an_off_centre_drawing_without_an_outline_does_not_keep_zero() {
+    let mut board = Board::new();
+    let mut frame = Layer::new("Frame", LayerKind::Other, LayerSide::None);
+    frame.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[point(-10_000_000, -5_000_000), point(10_002_100, 5_000_000)],
+        &[],
+    );
+    board.push(frame);
+    assert_eq!(board.import_datum(), Some(point(-10_000_000, -5_000_000)));
+}
+
+#[test]
+fn a_centred_board_with_an_outline_still_datums_at_the_outline() {
+    let mut board = Board::new();
+    let mut outline = Layer::new("Edge", LayerKind::Outline, LayerSide::None);
+    outline.add_object(
+        ObjectKind::Trace,
+        0,
+        Nm::ZERO,
+        &[point(-10_000_000, -5_000_000), point(10_000_000, 5_000_000)],
+        &[],
+    );
+    board.push(outline);
+    assert_eq!(board.import_datum(), Some(point(-10_000_000, -5_000_000)));
 }
 
 #[test]

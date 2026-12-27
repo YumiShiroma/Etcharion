@@ -574,12 +574,12 @@ impl Shell {
 
         // A parsed job is datumed where an operator expects it: the import
         // formats carry no datum, and a CAD export can sit two hundred
-        // millimetres from the zero it does carry. A project keeps the origins
-        // it saved, so only a zero space origin is replaced.
+        // millimetres from the zero it does carry. A drawing with no outline
+        // keeps a centred zero; a project keeps the origins it saved.
         let zero = board.origins.space();
         if zero.x.get() == 0
             && zero.y.get() == 0
-            && let Some(corner) = board.datum_corner()
+            && let Some(corner) = board.import_datum()
             && (corner.x.get() != 0 || corner.y.get() != 0)
         {
             board

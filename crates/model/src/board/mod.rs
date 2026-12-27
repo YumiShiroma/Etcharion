@@ -15,7 +15,7 @@ use thiserror::Error;
 use crate::geometry::{BBox, Point};
 #[cfg(test)]
 use crate::object::ArcSpec;
-use crate::units::{Deg, Nm};
+use crate::units::{Deg, NM_PER_UM, Nm};
 
 mod layer;
 
@@ -605,6 +605,29 @@ impl Board {
     #[must_use]
     pub fn datum_corner(&self) -> Option<Point> {
         let bounds = self.outline_bounds().or_else(|| self.bounds())?;
+        Some(bounds.min())
+    }
+
+    /// The point a freshly parsed job is datumed at on import.
+    ///
+    /// A job with an outline still takes the lower-left corner of the outline.
+    /// A drawing with no outline keeps the file's own zero when its bounds are
+    /// centred on it within one micrometre: an exported stencil set carries no
+    /// outline layer and its frame is written around the centre, so shifting
+    /// it to the lower-left of the frame would move the datum away from the
+    /// origin the exporter used. An off-centre drawing with no outline still
+    /// falls back to its lower-left corner, as [`Self::datum_corner`] does.
+    #[must_use]
+    pub fn import_datum(&self) -> Option<Point> {
+        if let Some(bounds) = self.outline_bounds() {
+            return Some(bounds.min());
+        }
+        let bounds = self.bounds()?;
+        let centre = bounds.centre();
+        let centred = |value: Nm| (-NM_PER_UM..=NM_PER_UM).contains(&value.get());
+        if centred(centre.x) && centred(centre.y) {
+            return Some(Point::ORIGIN);
+        }
         Some(bounds.min())
     }
 

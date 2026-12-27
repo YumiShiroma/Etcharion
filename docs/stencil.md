@@ -71,7 +71,9 @@ the centre of its visible extents is `(0, 0)`, and every placement centres that
 point on the stencil datum — the stencil origin when the operator set one, Space
 otherwise. The paste aligns to the frame, not the frame to the paste. Nothing in
 the book stores a position or an angle, and no command translates or rotates a
-frame.
+frame. An imported stencil set has no outline layer and its files carry the
+frame around `(0, 0)`, so the import keeps that zero as the Space origin
+instead of shifting the drawing to its lower-left corner.
 
 ## The panel
 
