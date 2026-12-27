@@ -40,7 +40,8 @@ app store or a JSON file the user keeps. When the input carries a panel
 specification, the panel is built and its handling rules join the same gate,
 and the package contains the built array plus `panel.json`. Film compensation
 flags (`--film`, `--film-*`) apply before the gate and their result is recorded
-in the manifest's `film` block; without them that block is null.
+in the manifest's `film` block; without them that block is null. The formula
+and the geometry rules are in [film.md](../film.md).
 
 ## File names
 

@@ -24,6 +24,7 @@ fn a_cli_save_keeps_the_panel_and_the_film() {
             ..etcharion_ops::FilmSpec::default()
         },
         applied: vec![("board.gtl".to_owned(), 1_000)],
+        ..Default::default()
     };
     etcharion_project::write_board_with(
         &source,

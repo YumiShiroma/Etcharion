@@ -4,7 +4,7 @@
 //! applied to the aperture the object was drawn with. The shapes this module
 //! does not know are reported by name rather than left silent.
 
-use etcharion_model::{ApertureShape, Nm};
+use etcharion_model::ApertureShape;
 
 pub(super) enum Shrunk {
     /// The same shape, smaller.
@@ -17,89 +17,17 @@ pub(super) enum Shrunk {
 
 /// Shrinks an aperture shape by `amount` on every side.
 ///
-/// A regular polygon keeps its vertex count, so its circumscribed diameter
-/// falls by `2 × amount / cos(π / n)`: the edges move in by the amount, and the
-/// corners move in more than that.
+/// This is the same offset arithmetic as growth with a negative offset: a
+/// round corner loses `amount` of radius, a chamfer loses the normal offset
+/// along its diagonal, a polygon's edges move in and an outline goes through
+/// the kernel. Unsupported shapes are reported rather than approximated.
 pub(super) fn shrink(shape: &ApertureShape, amount: i64) -> Shrunk {
-    let smaller = |value: Nm| -> Option<Nm> {
-        let result = value.get() - amount * 2;
-        (result > 0).then_some(Nm::new(result))
-    };
-    match shape {
-        ApertureShape::Circle { diameter } => smaller(*diameter).map_or(Shrunk::Gone, |diameter| {
-            Shrunk::Shape(ApertureShape::Circle { diameter })
-        }),
-        ApertureShape::Rectangle {
-            width,
-            height,
-            rotation,
-            corner,
-            mirror,
-            corner_size,
-        } => match (smaller(*width), smaller(*height)) {
-            (Some(width), Some(height)) => Shrunk::Shape(ApertureShape::Rectangle {
-                width,
-                height,
-                rotation: *rotation,
-                corner: *corner,
-                mirror: *mirror,
-                corner_size: *corner_size,
-            }),
-            _ => Shrunk::Gone,
-        },
-        ApertureShape::Obround {
-            width,
-            height,
-            rotation,
-        } => match (smaller(*width), smaller(*height)) {
-            (Some(width), Some(height)) => Shrunk::Shape(ApertureShape::Obround {
-                width,
-                height,
-                rotation: *rotation,
-            }),
-            _ => Shrunk::Gone,
-        },
-        ApertureShape::RoundedRectangle {
-            width,
-            height,
-            radius,
-            rotation,
-        } => match (smaller(*width), smaller(*height)) {
-            (Some(width), Some(height)) => Shrunk::Shape(ApertureShape::RoundedRectangle {
-                width,
-                height,
-                radius: Nm::new((radius.get() - amount).max(0)),
-                rotation: *rotation,
-            }),
-            _ => Shrunk::Gone,
-        },
-        ApertureShape::Polygon {
-            diameter,
-            vertices,
-            rotation,
-        } => {
-            // The edges move in by `amount`; the corners of an n-gon move in by
-            // `amount / cos(π / n)`.
-            let n = f64::from(*vertices).max(3.0);
-            let corners = amount as f64 / (std::f64::consts::PI / n).cos();
-            let reduced = (diameter.get() as f64 - 2.0 * corners).round() as i64;
-            if reduced > 0 {
-                Shrunk::Shape(ApertureShape::Polygon {
-                    diameter: Nm::new(reduced),
-                    vertices: *vertices,
-                    rotation: *rotation,
-                })
-            } else {
-                Shrunk::Gone
-            }
-        }
-        ApertureShape::Outline { .. }
-        | ApertureShape::Macro { .. }
-        | ApertureShape::Donut { .. }
-        | ApertureShape::Thermal { .. }
-        | ApertureShape::DPack { .. }
-        | ApertureShape::HomePlate { .. }
-        | ApertureShape::Unsupported => Shrunk::Unsupported,
+    if !crate::growth::is_simple(shape) {
+        return Shrunk::Unsupported;
+    }
+    match crate::growth::grow(shape, amount.checked_neg().unwrap_or(i64::MIN)) {
+        Some(shape) => Shrunk::Shape(shape),
+        None => Shrunk::Gone,
     }
 }
 
@@ -123,8 +51,8 @@ pub(super) fn name(shape: &ApertureShape) -> &'static str {
 
 /// Grows an aperture shape by `offset_nm` on every side.
 ///
-/// The film pass grows only a shape with a plain width and height; a compound
-/// stays as drawn and is reported by name. A zero offset changes nothing.
+/// A shape the offset cannot express exactly stays as drawn and is reported by
+/// name. A zero offset changes nothing.
 pub(super) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShape> {
     if offset_nm == 0 || !crate::growth::is_simple(shape) {
         return None;

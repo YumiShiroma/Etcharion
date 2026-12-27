@@ -21,6 +21,7 @@ use etcharion_model::{
     LayerColors, LayerKind, LayerSide, Library, Mirror, Nm, ObjectKind, Point,
 };
 
+use crate::film::FilmNote;
 use crate::panel::PanelSpec;
 
 /// A point-in-time copy of one object.
@@ -203,6 +204,18 @@ pub struct TabsEdit {
     pub after: PanelSpec,
 }
 
+/// The compensation note before and after a film command.
+///
+/// The film pass stores its spec and cumulative growth in the project note, not
+/// on the board, so undo and redo carry the note along with the layer snapshot.
+#[derive(Clone, Debug)]
+pub struct FilmNoteEdit {
+    /// The note before the command.
+    pub before: Option<FilmNote>,
+    /// The note after the command.
+    pub after: Option<FilmNote>,
+}
+
 /// One component change inside a command.
 ///
 /// A command that creates a part records the one component it appended and the
@@ -286,6 +299,8 @@ pub struct Commit {
     pub drill_tools: Vec<DrillToolEdit>,
     /// Component deltas recorded by a placement or table command.
     pub components: Vec<ComponentEdit>,
+    /// Film compensation note before and after a film command.
+    pub film: Option<FilmNoteEdit>,
 }
 
 /// The undo and redo stacks.
@@ -348,6 +363,7 @@ impl Commit {
             && self.added.is_empty()
             && self.drill_tools.is_empty()
             && self.components.is_empty()
+            && self.film.is_none()
     }
 
     /// Replaces the `after` colours of a colour step with a later change to the
@@ -471,12 +487,30 @@ impl History {
 
     /// Undoes the last step. Returns its label.
     pub fn undo(&mut self, board: &mut Board) -> Option<String> {
-        self.travel(board, None, Direction::Back)
+        self.travel(board, None, None, Direction::Back)
     }
 
     /// Redoes the last undone step. Returns its label.
     pub fn redo(&mut self, board: &mut Board) -> Option<String> {
-        self.travel(board, None, Direction::Forward)
+        self.travel(board, None, None, Direction::Forward)
+    }
+
+    /// Undoes the last step and restores the film note when the step carried one.
+    pub fn undo_with_film(
+        &mut self,
+        board: &mut Board,
+        film: &mut Option<FilmNote>,
+    ) -> Option<String> {
+        self.travel(board, None, Some(film), Direction::Back)
+    }
+
+    /// Redoes the last undone step and restores the film note when it carried one.
+    pub fn redo_with_film(
+        &mut self,
+        board: &mut Board,
+        film: &mut Option<FilmNote>,
+    ) -> Option<String> {
+        self.travel(board, None, Some(film), Direction::Forward)
     }
 
     /// Undoes the last step when it changed the panel specification.
@@ -487,13 +521,13 @@ impl History {
     /// what keeps a stray `Ctrl+Z` from undoing a source edit behind the panel.
     pub fn undo_tabs(&mut self, board: &mut Board, spec: &mut PanelSpec) -> Option<String> {
         self.undo.back()?.tabs.as_ref()?;
-        self.travel(board, Some(spec), Direction::Back)
+        self.travel(board, Some(spec), None, Direction::Back)
     }
 
     /// Redoes the last undone step when it changed the panel specification.
     pub fn redo_tabs(&mut self, board: &mut Board, spec: &mut PanelSpec) -> Option<String> {
         self.redo.back()?.tabs.as_ref()?;
-        self.travel(board, Some(spec), Direction::Forward)
+        self.travel(board, Some(spec), None, Direction::Forward)
     }
 
     /// Moves one commit from the stack it is popped from to the other one,
@@ -503,6 +537,7 @@ impl History {
         &mut self,
         board: &mut Board,
         spec: Option<&mut PanelSpec>,
+        film: Option<&mut Option<FilmNote>>,
         direction: Direction,
     ) -> Option<String> {
         let (from, to) = match direction {
@@ -512,6 +547,9 @@ impl History {
         let commit = from.pop_back()?;
         if let (Some(edit), Some(spec)) = (&commit.tabs, spec) {
             *spec = direction.state(&edit.before, &edit.after).clone();
+        }
+        if let (Some(edit), Some(note)) = (&commit.film, film) {
+            *note = direction.state(&edit.before, &edit.after).clone();
         }
         replay(board, &commit, direction);
         let label = commit.label.clone();

@@ -166,35 +166,40 @@ impl Shell {
         if self.panel_read_only() {
             return;
         }
+        let spec = self.editors.film_spec.clone();
+        let scales = spec.scale_x_ppm != 0 || spec.scale_y_ppm != 0;
+        // Etch growth touches copper only; the film scale moves every layer,
+        // so a locked layer outside copper blocks only a scaled pass.
+        let affected = |layer: &Layer| scales || layer.kind() == LayerKind::Copper;
         if let Some(index) = (0..self.board.layers.len()).find(|index| {
             self.board
                 .layers
                 .get(*index)
-                .is_some_and(|layer| layer.kind() == LayerKind::Copper)
-                && self.layer_locked(*index)
+                .is_some_and(|layer| affected(layer) && self.layer_locked(*index))
         }) {
             self.saved = Some(self.layer_locked_note(index));
             return;
         }
-        let spec = self.editors.film_spec.clone();
         let touches: Vec<(usize, Option<Layer>)> = self
             .board
             .layers
             .iter()
             .enumerate()
-            .filter(|(_, layer)| layer.kind() == LayerKind::Copper)
+            .filter(|(_, layer)| affected(layer))
             .map(|(index, layer)| (index, Some(layer.clone())))
             .collect();
+        let before_film = self.ui.documents.film.clone();
         match etcharion_ops::compensate(&mut self.board, &spec) {
             Ok(summary) => {
-                self.record_layers("film", touches);
+                let after_film = {
+                    let mut note = before_film.clone().unwrap_or_default();
+                    note.record(&spec, &summary);
+                    Some(note)
+                };
+                self.record_layers_with_film("film", touches, before_film, after_film.clone());
                 // The geometry changed for good, so the document remembers what
                 // it carries: a second pass would stack on top of this one.
-                self.ui
-                    .documents
-                    .film
-                    .get_or_insert_with(Default::default)
-                    .record(&spec, &summary);
+                self.ui.documents.film = after_film;
                 self.editors.film = Some(summary);
                 self.rebuild();
             }
@@ -226,16 +231,37 @@ impl Shell {
     }
 
     pub(crate) fn record_layers(&mut self, label: &str, before: Vec<(usize, Option<Layer>)>) {
-        let edits = before
+        let edits = self.layer_edits(before);
+        self.history
+            .push(etcharion_ops::Commit::layers(label, edits));
+    }
+
+    /// Records whole-layer snapshots together with the film note they changed.
+    fn record_layers_with_film(
+        &mut self,
+        label: &str,
+        before: Vec<(usize, Option<Layer>)>,
+        film_before: Option<etcharion_ops::FilmNote>,
+        film_after: Option<etcharion_ops::FilmNote>,
+    ) {
+        let edits = self.layer_edits(before);
+        let mut commit = etcharion_ops::Commit::layers(label, edits);
+        commit.film = Some(etcharion_ops::FilmNoteEdit {
+            before: film_before,
+            after: film_after,
+        });
+        self.history.push(commit);
+    }
+
+    fn layer_edits(&self, before: Vec<(usize, Option<Layer>)>) -> Vec<etcharion_ops::LayerEdit> {
+        before
             .into_iter()
             .map(|(index, old)| etcharion_ops::LayerEdit {
                 index,
                 before: old,
                 after: self.board.layers.get(index).cloned(),
             })
-            .collect::<Vec<_>>();
-        self.history
-            .push(etcharion_ops::Commit::layers(label, edits));
+            .collect()
     }
 
     pub(crate) fn record_library(&mut self, label: &str, before: etcharion_model::Library) {

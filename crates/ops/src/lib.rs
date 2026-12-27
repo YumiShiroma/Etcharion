@@ -23,8 +23,8 @@ pub mod stencil;
 
 pub use datum::read_from;
 pub use edit::{
-    Added, AlignShift, Change, Commit, ComponentEdit, EditError, History, LayerColourEdit,
-    LayerEdit, LayerMeta, LayerMetaState, NetVoltagesEdit, Snapshot, TrimReport,
+    Added, AlignShift, Change, Commit, ComponentEdit, EditError, FilmNoteEdit, History,
+    LayerColourEdit, LayerEdit, LayerMeta, LayerMetaState, NetVoltagesEdit, Snapshot, TrimReport,
     add_aperture_definition, add_arc, add_circle, add_ellipse, add_layer, add_polygon, add_regions,
     add_trace, align_layer, copy_many_to, cut_region, cut_trace, delete, delete_component,
     delete_components, delete_layer, delete_many, draw_to_flash, duplicate, duplicate_many, mirror,
@@ -37,7 +37,10 @@ pub use fiducial::{
     FIDUCIAL_LAYER_NAME, FiducialReport, collect_fiducials, collect_fiducials_from_panel,
     ensure_fiducial_layer, fiducial_layer,
 };
-pub use film::{Datum, FilmError, FilmNote, FilmSpec, FilmSummary, compensate, film_growth};
+pub use film::{
+    Datum, FilmError, FilmLayerPlan, FilmNote, FilmSpec, FilmSummary, compensate, film_growth,
+    film_plan,
+};
 pub use library::{
     ApertureFileError, FootprintPad, FootprintPin, FootprintPlacement, ImportReport, LibraryError,
     add_aperture, add_footprint, add_footprint_with, add_stencil, add_symbol, aperture_shape_of,

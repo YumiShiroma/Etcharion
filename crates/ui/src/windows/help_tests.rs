@@ -45,9 +45,12 @@ fn an_empty_search_keeps_every_topic() {
 
 #[test]
 fn a_word_in_a_later_block_body_finds_its_topic() {
-    // "plating" appears only in the export chapter's film-compensation step,
-    // never in a title, intro, keyword or block heading.
-    assert_eq!(matching_topics(&en(), "plating"), vec![HelpTopic::Files]);
+    // "plating" appears in the export chapter's film-compensation step and in
+    // the film window reference.
+    assert_eq!(
+        matching_topics(&en(), "plating"),
+        vec![HelpTopic::Files, HelpTopic::RefWinFilm]
+    );
     let undo = matching_topics(&en(), "ctrl+z");
     assert!(undo.contains(&HelpTopic::Edit), "{undo:?}");
     assert!(undo.contains(&HelpTopic::Dfm), "{undo:?}");
@@ -493,8 +496,8 @@ fn the_search_follows_the_guide_language() {
     help.read_in(Some("ru"), &interface);
     let guide = help.localizer(&interface);
     assert_eq!(guide.language().to_string(), "ru");
-    // The word lives only in the film-compensation step of the export
-    // chapter; the English page has its own word in that place.
+    // The Russian word lives in the film-compensation step of the export
+    // chapter; the English word also appears in the film window reference.
     assert_eq!(matching_topics(guide, "гальванику"), vec![HelpTopic::Files]);
     assert!(matching_topics(guide, "galvanic").is_empty());
     assert!(
@@ -504,7 +507,7 @@ fn the_search_follows_the_guide_language() {
     // The interface's own search is untouched.
     assert_eq!(
         matching_topics(&interface, "plating"),
-        vec![HelpTopic::Files]
+        vec![HelpTopic::Files, HelpTopic::RefWinFilm]
     );
 }
 

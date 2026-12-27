@@ -31,6 +31,11 @@ real stackup.
 
 Anything an importer half-fills still shows, with the problems listed.
 
+Film compensation reads the copper thickness of each copper row whose
+`layer_index` points at that layer. A copper layer missing from the stackup
+falls back to 35 µm and is marked as an assumption in the film window; the
+complete formula and geometry rules are in [film.md](film.md).
+
 ## Preview
 
 **View → Chrome → Stackup preview** draws the stack as a 2D section: one band

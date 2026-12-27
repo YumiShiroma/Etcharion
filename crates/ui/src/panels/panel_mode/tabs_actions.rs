@@ -603,7 +603,13 @@ impl Shell {
             self.finish_spec_step();
             return;
         }
-        if self.history.undo(&mut self.board).is_some() {
+        if let Some(label) = self
+            .history
+            .undo_with_film(&mut self.board, &mut self.ui.documents.film)
+        {
+            if label == "film" {
+                self.editors.film = None;
+            }
             self.rebuild();
         }
     }
@@ -619,7 +625,13 @@ impl Shell {
             self.finish_spec_step();
             return;
         }
-        if self.history.redo(&mut self.board).is_some() {
+        if let Some(label) = self
+            .history
+            .redo_with_film(&mut self.board, &mut self.ui.documents.film)
+        {
+            if label == "film" {
+                self.editors.film = None;
+            }
             self.rebuild();
         }
     }

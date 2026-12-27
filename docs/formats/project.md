@@ -156,7 +156,7 @@ and `drills` entries, and a `board` object with:
 - `origins` — `space`, `grid`, `film_box`, `panel_array` and `stencil`;
 - `net_voltages` — the optional per-net voltage map;
 - `panel_spec` — the panel specification, or null;
-- `film` — the film-compensation note, or null.
+- `film` — the film-compensation note (`spec`, cumulative `applied` growth per copper layer and optional cumulative `scale_x_ppm` / `scale_y_ppm`), or null.
 
 `etcharion/layer_types.json` is an unreferenced side-car for the 44 reference
 layer types the v6 manifest cannot distinguish; a reader that does not know it

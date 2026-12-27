@@ -1205,26 +1205,46 @@ action-generate-paste = Generate paste
 
 panel-film = Film compensation
 action-apply-film = Compensate
+film-section-etch = Etch growth (copper layers only)
+film-section-scale = Film scale (every layer)
+film-etch-intro = Undercut per side = (copper thickness + outer plating) / etch factor. Dark copper grows by that amount on every side; clear features shrink by it.
+film-etch-geometry = Dark traces, arcs and polygons gain 2 × growth in width; dark regions grow and their holes shrink. Clear features shrink the same way and close when nothing is left. Supported apertures: circle, rectangle, obround, rounded rectangle, polygon, D-pack and outline.
 film-etch-factor = Etch factor
-film-etch-factor-hint = Copper thickness divided by the lateral undercut; 2.5 to 3.5 is the published range.
+film-etch-factor-hint = Copper thickness divided by the lateral undercut per side; 3 is typical and 2.5–3.5 is the published range.
 film-plating = Plating, outer
-film-plating-hint = Copper added by plating on the outer layers before the etch; 7 to 11 µm is typical.
-film-growth-auto = Growth from the stackup
-film-estimate = Copper weight and plating, over the etch factor
+film-plating-hint = Copper added by plating on the outer layers before the etch; it is added to the stackup copper before dividing by the etch factor. 7–11 µm is typical.
+film-growth-auto = Use copper thickness from the stackup
+film-manual-growth = Growth per side
+film-plan-title = Growth used on the board:
+film-plan-outer = { $layer } · ({ $copper } + { $plating } µm) / { $factor } = { $growth } µm per side
+film-plan-inner = { $layer } · { $copper } µm / { $factor } = { $growth } µm per side
+film-plan-manual = { $layer } · manual { $growth } µm per side (stackup estimate { $estimate } µm)
+film-plan-fallback = no stackup row for this layer; 35.0 µm is assumed
+film-no-copper = This board has no copper layer to grow.
 film-scale-x = Scale X
 film-scale-y = Scale Y
+film-scale-intro = Scales the whole board geometry about the datum: x' = x0 + (x − x0) × (1 + ppm / 1e6), y' likewise. Etch growth is applied before the scale.
+film-scale-none = No film scale: dimensions stay as drawn.
+film-scale-summary = ×{ $sx } on X · ×{ $sy } on Y about { $datum }
+film-scale-size = Board size { $w0 } × { $h0 } mm → { $w1 } × { $h1 } mm
+film-scale-geometry = Coordinates, holes, stroke widths and aperture shapes all scale on every layer, drills included. Equal X/Y is exact for every shape; unequal axes use exact local axes for 90° rotations, exact outline points, and the geometric mean for circles and arbitrary rotations.
 film-datum = Datum
 film-datum-origin = Artwork origin
 film-datum-board = Board centre
+film-defaults = Defaults
 film-per-side = per side
 film-regions-grown = regions grown with the copper
-film-regions-not-grown = regions left as drawn
+film-regions-not-grown = regions left as drawn (kernel refused)
 film-clear-shrunk = clear features shrunk by the growth
 film-clear-removed = clear features closed up
-film-clear-kept = clear flashes left alone
+film-clear-kept = clear features left as drawn (unsupported shape)
 film-not-grown = apertures not grown
-film-already = Already compensated
-film-already-hint = This document was written with this growth; another pass adds to it.
+film-already = Already compensated: max growth
+film-already-scale = Applied scale: { $x } ppm X · { $y } ppm Y
+film-already-hint = This document was written with this compensation; another pass adds growth and scale on top of it. Undo restores both the geometry and this note.
+film-report-title = Last pass
+film-report-objects = { $objects } objects · { $apertures } apertures
+film-report-bounds = Board bounds { $w0 } × { $h0 } mm → { $w1 } × { $h1 } mm
 
 action-rebuild = Rebuild from board
 stackup-kind = Kind
@@ -2236,7 +2256,7 @@ help-files-export-step-3 = Set the folder. Export starts from the last used fold
 help-files-export-step-4 = Check the result: Gerber has as many files as marked layers; NC Drill has one per layer, or one `.drl` with `;TYPE=PLATED/NON_PLATED` sections when set to `one file`; `IPC-2581` and `DXF` have one file. Gerber and NC Drill step aside from an existing name (`-1`, `-2`), ODB++ is written as a folder, and ODB++, IPC-2581 and DXF write to the chosen path (merging or overwriting existing files), so keep the target folder clean.
 help-files-save-title = Saving the project
 help-files-save-body = `Ctrl+S` overwrites the current `.etchio`; `Shift+Ctrl+S` asks for a name. `File → Save a copy for sharing…` writes a password-protected copy for another PC or colleague; the recipient enters the password when opening it; a protected file asks in `Password required`, and a wrong password can be retried. `Save without password` in that card writes a plain v6 ZIP copy for a project that needs no protection. `Preferences → Files → Recovery password` sets an optional password for ordinary saves on this installation: it rewrites the open project with a second key slot, so the file still opens on another PC with that password if the installation key is lost; the password itself is not stored, only its derived key in `recovery.key` beside `project.key`. The project holds the source board, the panel with its own edits, the Stencil document, parts, origins, the panel specification and a note about film compensation; interface settings live apart in `layout.json`. Source Gerbers and archives are only read: saving never writes over an input file. Closing or opening over unsaved edits asks in `Unsaved changes` whether to save them. A save that fails says `Could not save the project; your work is still here` and leaves the board in memory.
-help-files-film-body = `Tools → Film compensation` accounts for the etch factor, plating and stackup growth and can grow copper or apply a film scale. Growth follows the stackup automatically or takes manual per-side copper/plating values; `Scale X` and `Scale Y` in ppm and `Datum` (`Artwork origin` or `Board centre`) set the scale pass. The card shows `Already compensated`, the per-side result and warnings for regions, clear features, un-grown apertures and kept flashes. The edit changes geometry, is recorded in the project as a note and joins the history; another pass adds to what is already there.
+help-files-film-body = `Tools → Film compensation` pre-corrects copper etching and film stretch in the order the plot is made: etch growth first, then the film scale. Etch growth applies to copper layers only: undercut per side = (stackup copper thickness + outer plating) / etch factor, or a manual per-side value. Dark copper traces, arcs and polygons widen by twice that; dark pads and apertures grow by that per side; dark regions grow and their holes shrink; clear features shrink the same amount and close when nothing is left. Film scale multiplies every coordinate, hole, stroke width and aperture size on every layer, drills included, by 1 + ppm/1e6 on X and Y around `Artwork origin` or `Board centre`; equal X and Y scales every shape exactly, while unequal axes use exact local axes for 90° rotations, exact outline points and the geometric mean for circles and arbitrary rotations. The window shows the live formula per copper layer, the scale multiplier and board size, `Already compensated` with cumulative growth and scale, and warnings for unsupported shapes, refused regions and clear features. The edit changes geometry, is recorded in the project as a note together with cumulative growth and scale, and joins the history; another pass stacks on what is already there.
 help-files-coordinates-body = Every board export writes its coordinates from the Space origin: Gerber, NC Drill, ODB++, IPC-2581 and DXF subtract it, so a Space origin at (10, 20) writes that point as (0, 0) and a zero origin leaves the drawing's numbers unchanged. A stencil job is the exception — it writes from its own datum when one is set, else from the grid origin (which follows Space when the grid is unset). The format itself stores no datum, so these numbers are all the file knows.
 help-files-check = Files with the expected extensions appeared in the chosen folder; opening the project from `.etchio` returns the same board with the same edits and parts.
 help-origins-space-title = The space origin
@@ -2790,16 +2810,16 @@ help-ref-win-dfm-check-step-1 = The IPC-D-356 netlist picker is the shared brows
 help-ref-win-dfm-check-step-2 = `DFM check` is the report popup: while a run is busy it shows a spinner and `Running DFM…`; with a report it lists `<profile> · <count> findings`, the template/level/IPC class origin line when a template was used, the net summary and propagation note, an IPC-2221B spacing note when that standard is stricter, and the finding rows.
 help-ref-win-dfm-check-step-3 = Each finding row carries its severity button, layer, rule and location; clicking the severity or the row jumps the camera to the finding position and focuses it on the board, `Reports`/`DFM` window closes with its title-bar close button, and a report left behind by an edit is marked stale until the next run.
 help-topic-ref-win-film = Film compensation and Workspaces
-help-ref-win-film-intro = The film pass with its etch, growth, scale and datum fields and its report, and the named workspace manager.
-help-ref-win-film-keywords = reference window film compensation etch factor outer copper deposition growth from stackup per side manual scale x y ppm datum artwork origin board centre compensate already compensated clear flashes regions apertures not grown workspaces name save current apply delete mode theme panel spec
+help-ref-win-film-intro = The film pass with its etch growth, film scale, live formula and datum, and the named workspace manager.
+help-ref-win-film-keywords = reference window film compensation etch factor outer copper deposition plating growth from stackup per side manual scale x y ppm datum artwork origin board centre compensate defaults already compensated bounds width aperture outline formula clear flashes regions apertures not grown workspaces name save current apply delete mode theme panel spec
 help-ref-win-film-w1n = Film and Workspaces windows
 help-ref-win-film-w1p = Film compensation and Workspaces windows
 help-ref-win-film-window-title = Film compensation
-help-ref-win-film-window-lead = One pass corrects copper growth from etching and deposition and applies an optional film scale around a chosen datum.
-help-ref-win-film-window-step-1 = The fields are `Etch factor` (1.5–6.0 with the copper-weight and deposition hint), outer copper and deposition amounts for the side in millimetres, `Growth from the stackup` checkbox (or a manual per-side millimetre value when unchecked, with the over-the-etch-factor estimate shown), `Scale X` and `Scale Y` in ppm (−1000…1000) and `Datum` (`Artwork origin` or `Board centre`).
-help-ref-win-film-window-step-2 = `Compensate` runs the growth and the film scale on the board geometry; `Already compensated` warns that this document was already grown with the same pass and another press adds to it, while the report names the per-side result.
-help-ref-win-film-window-step-3 = The report lists what happened to clear features (`clear flashes left alone`, `clear features closed up`, `clear features shrunk by the growth`), regions (`regions grown with the copper`, `regions left as drawn`), `apertures not grown` and `flash left as drawn` where the pass could not grow a shape.
-help-ref-win-film-window-step-4 = The pass rewrites geometry as one ordinary edit, adds its note to the project, enters the undo history and can be undone with `Ctrl+Z`; the window is scrollable and keeps its own remembered rectangle.
+help-ref-win-film-window-lead = One pass applies etch growth to copper layers and then scales the whole board geometry around a chosen datum, with the actual formula shown before it runs.
+help-ref-win-film-window-step-1 = The etch fields are `Etch factor` (1.5–6.0: copper thickness divided by lateral undercut), `Plating, outer` in millimetres (0–0.04 mm) and `Use copper thickness from the stackup`: checked, the window derives each copper layer's growth as `(copper + plating) / etch factor` from the stackup and shows the formula, assuming 35 µm for a layer the stackup omits; unchecked, `Growth per side` takes a manual millimetre value. `Scale X` and `Scale Y` are per-axis ppm (−1000…1000) and `Datum` is `Artwork origin` or `Board centre`.
+help-ref-win-film-window-step-2 = The live preview lists the per-layer growth actually used and, when scaling, the X/Y multipliers, datum and board size before and after. `Compensate` runs etch growth first and the film scale second; `Defaults` restores the starting values. `Already compensated` shows the cumulative growth and scale already written into the document.
+help-ref-win-film-window-step-3 = Geometry: dark traces, arcs and polygons gain twice the growth in stroke width; dark region outlines grow and their holes shrink; clear traces, polygons, regions and flashes shrink by the same offset and close when nothing remains. Apertures grown and shrunk exactly are circle, rectangle (including round and chamfer corners), obround, rounded rectangle, polygon, D-pack and outline; other shapes stay as drawn and are reported by name. Film scale changes coordinates, holes, stroke widths and aperture sizes on every layer including drills; equal X and Y is exact, unequal axes use exact local axes for 90° rotations, exact outline points and the geometric mean for circles and arbitrary rotations, and arc hints survive only a uniform scale.
+help-ref-win-film-window-step-4 = The report lists object and aperture writes, growth per copper layer, board bounds before and after, and warnings for refused regions, unsupported clear features and apertures left as drawn. The pass rewrites geometry as one ordinary edit, stores its spec and cumulative growth and scale in the project note, enters the undo history and can be undone with `Ctrl+Z` (the note returns with it); the window scrolls and keeps its own remembered rectangle.
 help-ref-win-workspaces-window-title = Workspaces
 help-ref-win-workspaces-window-lead = A workspace is a named layout snapshot: panel widths and visibility, mode, theme and panel specification, restored in one click.
 help-ref-win-workspaces-window-step-1 = `Workspaces` has a `Name` field and `Save current`; an empty name becomes `Workspaces N` with the next free number, and saving stores the layout geometry, current mode, theme and panel specification.

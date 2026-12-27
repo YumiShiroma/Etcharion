@@ -5,7 +5,7 @@
 //! aperture table is grown first, then the objects that read it; a shape the
 //! growth does not know is counted by name rather than left silent.
 
-use etcharion_model::{Board, Layer, LayerKind, Nm, ObjectKind, ObjectSpec};
+use etcharion_model::{Board, Layer, LayerKind, Nm, ObjectKind, ObjectSpec, Point};
 
 use super::aperture;
 use super::{FilmSpec, FilmSummary};
@@ -18,7 +18,7 @@ const DEFAULT_COPPER_NM: i64 = 35_000;
 pub(super) fn grow_copper(board: &mut Board, spec: &FilmSpec, summary: &mut FilmSummary) {
     // The stackup is read before the layers are borrowed mutably.
     let thickness = (0..board.layers.len())
-        .map(|index| board_thickness(board, index))
+        .map(|index| board_thickness(board, index).0)
         .collect::<Vec<_>>();
     for (index, layer) in board.layers.iter_mut().enumerate() {
         if layer.kind() != LayerKind::Copper {
@@ -85,7 +85,10 @@ fn grow_dark(layer: &mut Layer, growth: i64, summary: &mut FilmSummary) {
             grow_region(layer, index, &object, growth, summary);
             continue;
         }
-        let width = if matches!(object.kind, ObjectKind::Trace | ObjectKind::Arc) {
+        let width = if matches!(
+            object.kind,
+            ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon
+        ) {
             Nm::new((object.width.get() + growth * 2).max(1))
         } else {
             object.width
@@ -183,7 +186,7 @@ fn shrink_one_clear(
         clear: object.clear,
     };
     match object.kind {
-        ObjectKind::Trace | ObjectKind::Arc => {
+        ObjectKind::Trace | ObjectKind::Arc | ObjectKind::Polygon => {
             let width = object.width.get() - growth * 2;
             if width <= 0 {
                 // A stroke thinner than the undercut leaves no slot at all.
@@ -205,21 +208,8 @@ fn shrink_one_clear(
             None
         }
         ObjectKind::Region => {
-            let points = layer.object_points(object).to_vec();
-            match largest_island(etcharion_geom::shrink(&points, Nm::new(growth))) {
-                Some(island) => {
-                    let slices = island.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
-                    layer.replace_object(index, spec, &island.outer, &slices);
-                    summary.clear_shrunk += 1;
-                    None
-                }
-                // The clearance closed up: nothing left to cut.
-                None => {
-                    layer.replace_object(index, spec, &[], &[]);
-                    summary.clear_removed += 1;
-                    None
-                }
-            }
+            shrink_clear_region(layer, index, object, spec, growth, summary);
+            None
         }
         // A clear flash is a hole cut by a pad-shaped aperture. The aperture is
         // shared with the dark objects on the layer, so the shrunk one gets a
@@ -260,29 +250,105 @@ fn shrink_one_clear(
     }
 }
 
+/// Erodes a clear region; its holes are non-clear islands inside it, so they
+/// grow as the surrounding opening shrinks. A clear region with holes uses the
+/// boolean kernel to keep the islands cut out of the eroded opening.
+fn shrink_clear_region(
+    layer: &mut Layer,
+    index: usize,
+    object: &etcharion_model::GraphicObject,
+    spec: ObjectSpec,
+    growth: i64,
+    summary: &mut FilmSummary,
+) {
+    let points = layer.object_points(object).to_vec();
+    let holes = layer
+        .object_holes(object)
+        .map(<[Point]>::to_vec)
+        .collect::<Vec<_>>();
+    let Some(outer) = largest_island(etcharion_geom::shrink(&points, Nm::new(growth))) else {
+        // The clearance closed up: nothing left to cut.
+        layer.replace_object(index, spec, &[], &[]);
+        summary.clear_removed += 1;
+        return;
+    };
+    if holes.is_empty() {
+        let slices = outer.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+        layer.replace_object(index, spec, &outer.outer, &slices);
+        summary.clear_shrunk += 1;
+        return;
+    }
+    let mut clip = Vec::new();
+    for hole in &holes {
+        match etcharion_geom::grow(hole, Nm::new(growth)) {
+            Ok(compounds) => {
+                for compound in compounds {
+                    clip.push(compound.outer);
+                    clip.extend(compound.holes);
+                }
+            }
+            // A kernel refusal leaves the hole as drawn rather than lost.
+            Err(_) => clip.push(hole.to_vec()),
+        }
+    }
+    match etcharion_geom::boolean::boolean(
+        &[outer.outer],
+        &clip,
+        etcharion_geom::BooleanOp::Subtract,
+    ) {
+        Ok(compounds) => match largest_compound(compounds) {
+            Some(island) => {
+                let slices = island.holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
+                layer.replace_object(index, spec, &island.outer, &slices);
+                summary.clear_shrunk += 1;
+            }
+            None => {
+                layer.replace_object(index, spec, &[], &[]);
+                summary.clear_removed += 1;
+            }
+        },
+        // Leave the clear feature as drawn and report it; losing it would cut
+        // the wrong copper.
+        Err(_) => summary.clear_kept += 1,
+    }
+}
+
 /// The biggest compound of a kernel result, if there is one.
 fn largest_island(
     result: Result<Vec<etcharion_geom::Compound>, etcharion_geom::GeomError>,
 ) -> Option<etcharion_geom::Compound> {
-    let mut compounds = result.ok()?;
+    largest_compound(result.ok()?)
+}
+
+fn largest_compound(
+    mut compounds: Vec<etcharion_geom::Compound>,
+) -> Option<etcharion_geom::Compound> {
     compounds.sort_by_key(|compound| std::cmp::Reverse(etcharion_geom::area(&compound.outer)));
     compounds.into_iter().next()
 }
 
 /// Copper thickness of one layer, from the stackup when it is named there.
-pub(super) fn board_thickness(board: &Board, index: usize) -> i64 {
+///
+/// Returns the thickness and whether it came from the stackup; `false` marks
+/// the 35 µm fallback so the window can say the stackup did not name the layer.
+pub(super) fn board_thickness(board: &Board, index: usize) -> (i64, bool) {
     board
         .stackup
         .layers
         .iter()
-        .find(|row| row.layer_index == Some(index))
-        .map_or(DEFAULT_COPPER_NM, |row| row.thickness_nm)
+        .find(|row| {
+            row.layer_index == Some(index) && row.kind == etcharion_model::StackupKind::Copper
+        })
+        .map_or((DEFAULT_COPPER_NM, false), |row| (row.thickness_nm, true))
 }
 
 /// Nanometres of growth per side for one copper layer.
 pub(super) fn per_side(thickness_nm: i64, layer: &Layer, spec: &FilmSpec) -> i64 {
     if let Some(override_nm) = spec.per_side_nm {
         return override_nm;
+    }
+    if !(spec.etch_factor.is_finite() && spec.etch_factor > 0.0) {
+        return 0;
     }
     let outer = layer.side != etcharion_model::LayerSide::Inner;
     let total = thickness_nm + if outer { spec.plating_nm } else { 0 };

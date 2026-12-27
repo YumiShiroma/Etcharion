@@ -29,14 +29,15 @@ pub(crate) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShap
             corner,
             mirror,
             corner_size,
-        } => Some(ApertureShape::Rectangle {
-            width: grown(*width)?,
-            height: grown(*height)?,
-            rotation: *rotation,
-            corner: *corner,
-            mirror: *mirror,
-            corner_size: *corner_size,
-        }),
+        } => Some(grow_rectangle(
+            *width,
+            *height,
+            *rotation,
+            *corner,
+            *mirror,
+            *corner_size,
+            offset_nm,
+        )?),
         ApertureShape::Obround {
             width,
             height,
@@ -131,6 +132,52 @@ pub(crate) fn grow(shape: &ApertureShape, offset_nm: i64) -> Option<ApertureShap
     }
 }
 
+/// Grows a styled rectangle; its corner offset follows the corner style.
+fn grow_rectangle(
+    width: Nm,
+    height: Nm,
+    rotation: etcharion_model::Deg,
+    corner: etcharion_model::CornerStyle,
+    mirror: etcharion_model::Mirror,
+    corner_size: Nm,
+    offset_nm: i64,
+) -> Option<ApertureShape> {
+    let twice = offset_nm * 2;
+    let grown = |value: Nm| -> Option<Nm> {
+        let result = value.get() + twice;
+        (result > 0).then_some(Nm::new(result))
+    };
+    let corner_size = match corner {
+        etcharion_model::CornerStyle::Square => corner_size,
+        etcharion_model::CornerStyle::Round => {
+            if corner_size.get() > 0 {
+                Nm::new((corner_size.get() + offset_nm).max(0))
+            } else {
+                Nm::ZERO
+            }
+        }
+        // A 45° chamfer cut grows by the normal offset projected back onto
+        // the two sides: (2 - sqrt(2)) × offset.
+        etcharion_model::CornerStyle::Chamfer => {
+            if corner_size.get() > 0 {
+                let cut =
+                    corner_size.get() as f64 + offset_nm as f64 * (2.0 - std::f64::consts::SQRT_2);
+                Nm::new(cut.round().max(0.0) as i64)
+            } else {
+                Nm::ZERO
+            }
+        }
+    };
+    Some(ApertureShape::Rectangle {
+        width: grown(width)?,
+        height: grown(height)?,
+        rotation,
+        corner,
+        mirror,
+        corner_size,
+    })
+}
+
 /// Grows a grid pad by pad: the gaps shrink, the web between them is eaten.
 #[allow(clippy::too_many_arguments)]
 fn grow_dpack(
@@ -151,25 +198,29 @@ fn grow_dpack(
     };
     let grown_width = grown(width)?;
     let grown_height = grown(height)?;
-    if grown_width.get() + gap_x.get() <= twice {
+    // A grid whose web closes is no longer a D-pack; refusing it lets the
+    // caller report the shape instead of drawing overlapping pads.
+    if gap_x.get() - twice <= 0 || gap_y.get() - twice <= 0 {
         return None;
     }
     Some(ApertureShape::DPack {
         width: grown_width,
         height: grown_height,
-        gap_x: Nm::new((gap_x.get() - twice).max(1)),
-        gap_y: Nm::new((gap_y.get() - twice).max(1)),
+        gap_x: Nm::new(gap_x.get() - twice),
+        gap_y: Nm::new(gap_y.get() - twice),
         columns,
         rows,
-        corner,
+        corner: Nm::new((corner.get() + offset_nm).max(0)),
         rotation,
     })
 }
 
-/// Whether the shape's size is a plain width and height (or a diameter).
+/// Whether the offset of this shape is exact in its own parameters.
 ///
-/// The film pass grows only these: a compound is reported by name instead of
-/// being approximated by an offset of its parts.
+/// Circles, boxes, obrounds, rounded rectangles, polygons, D-packs and outlines
+/// can be offset without losing geometry; home plates, donuts, thermals and
+/// macros are reported by name instead of being approximated by an offset of
+/// their parts.
 pub(crate) fn is_simple(shape: &ApertureShape) -> bool {
     matches!(
         shape,
@@ -177,6 +228,9 @@ pub(crate) fn is_simple(shape: &ApertureShape) -> bool {
             | ApertureShape::Rectangle { .. }
             | ApertureShape::Obround { .. }
             | ApertureShape::RoundedRectangle { .. }
+            | ApertureShape::Polygon { .. }
+            | ApertureShape::DPack { .. }
+            | ApertureShape::Outline { .. }
     )
 }
 

@@ -501,6 +501,7 @@ fn a_film_note_survives_a_project_archive() {
     let note = etcharion_ops::FilmNote {
         spec: spec.clone(),
         applied: vec![("F.Cu".to_owned(), 14_333)],
+        ..Default::default()
     };
 
     write_board_with(
@@ -521,7 +522,6 @@ fn a_film_note_survives_a_project_archive() {
     );
     assert_eq!(project.film.map(|note| note.spec), Some(spec));
 }
-
 #[test]
 fn an_archive_without_a_panel_loads_without_one() {
     let dir = tempfile::tempdir().unwrap();
