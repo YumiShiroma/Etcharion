@@ -51,7 +51,13 @@ pub(crate) fn read_profile(
     };
     let text = decode_with_hint(&bytes, layer_text.encoding);
     let mut layer = Layer::new(PROFILE_LAYER, LayerKind::Outline, LayerSide::None);
-    let read = features::read_features(&text, &mut layer, layer_text.font, layer_text.user);
+    let read = features::read_features(
+        &text,
+        &mut layer,
+        layer_text.font,
+        layer_text.user,
+        layer_text.pad_rotation,
+    );
     stats.pads += read.stats.pads;
     stats.lines += read.stats.lines;
     stats.surfaces += read.stats.surfaces;

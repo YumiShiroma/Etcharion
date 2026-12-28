@@ -40,6 +40,11 @@ Implemented in `crates/odbpp`.
   job-defined `uds_<name>` symbols read from `symbols/<name>/features`.
   Anything else is counted as an unknown symbol and the feature is dropped
   rather than guessed at.
+- Pad `P` rotation records follow the job's exporter. Altium's record angle is
+  measured from the symbol's vertical axis, so the model's counter-clockwise
+  rotation is `angle - 90°`. KiCad writes the orientation negated, so a job
+  whose `misc/info` names KiCad in `SAVE_APP` (or `ODB_SOURCE` when `SAVE_APP`
+  is absent) uses `-angle`; other and absent sources keep the Altium rule.
 - Text uses the job's `fonts/standard` when present, otherwise the model's
   stroke font; its cap height comes from the font-name suffix in millimetres.
 - `attrlist` stackup metadata (dielectric, copper weight, thickness) is not

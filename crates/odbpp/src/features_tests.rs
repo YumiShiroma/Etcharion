@@ -1,6 +1,66 @@
 use super::*;
 
 #[test]
+fn kicad_pad_angles_follow_kicad_not_the_altium_axis() {
+    // KiCad writes the pad orientation negated: a pad turned 30° counter-
+    // clockwise arrives as 330°. The model rotation is the negated record
+    // angle, not the Altium `angle - 90°`.
+    let text = "UNITS=MM\n$0 rect1200.0x400.0\nP 10.0 20.0 0 P 0 8 330.0\n";
+    let mut layer = Layer::new(
+        "F.CU",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let stats = read_features(
+        text,
+        &mut layer,
+        None,
+        &BTreeMap::new(),
+        PadRotation::KiCadClockwise,
+    )
+    .stats;
+    assert_eq!(stats.pads, 1);
+    let shape = &layer
+        .apertures
+        .get(&11)
+        .expect("a rotated pad aperture")
+        .shape;
+    match shape {
+        ApertureShape::Rectangle { rotation, .. } => {
+            assert!((rotation.get() - 30.0).abs() < 1e-6, "{rotation:?}");
+        }
+        other => panic!("expected a rectangle, got {other:?}"),
+    }
+}
+
+#[test]
+fn kicad_is_detected_from_the_job_info() {
+    assert_eq!(
+        PadRotation::from_info(Some(
+            "UNITS=MM\nODB_SOURCE=KiCad EDA\nSAVE_APP=KiCad EDA 10.0.9\n"
+        )),
+        PadRotation::KiCadClockwise
+    );
+    assert_eq!(
+        PadRotation::from_info(Some("ODB_SOURCE=KiCad EDA\n")),
+        PadRotation::KiCadClockwise,
+        "ODB_SOURCE is the fallback when SAVE_APP is absent"
+    );
+    assert_eq!(
+        PadRotation::from_info(Some(
+            "ODB_SOURCE=KiCad EDA\nSAVE_APP=Altium Designer 24.0\n"
+        )),
+        PadRotation::FromVertical,
+        "the writer wins over the source program"
+    );
+    assert_eq!(
+        PadRotation::from_info(None),
+        PadRotation::FromVertical,
+        "an absent info file keeps the Altium convention"
+    );
+}
+
+#[test]
 fn a_rounded_rectangle_pad_is_read_as_a_pad() {
     // The shape a CAM tool silently drops. A reader that leaves the symbol
     // unknown loses the pad, and the layer comes out short by however many

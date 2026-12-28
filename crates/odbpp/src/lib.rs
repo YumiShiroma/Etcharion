@@ -164,6 +164,8 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
 
     let encoding = job_encoding(&step_root);
     let stroke_font = read_font(&job_root);
+    let pad_rotation =
+        features::PadRotation::from_info(read_text(&job_root.join("misc/info")).as_deref());
     let eda = parse_eda_nets(&step_root.join("eda/data"), encoding);
     let mut board = etcharion_model::Board::new();
     let mut stats = OdbStats::default();
@@ -176,6 +178,7 @@ pub(crate) fn read_job(root: &Path) -> Result<Parsed, OdbError> {
             font: stroke_font.as_ref(),
             user: &user_symbols,
             encoding,
+            pad_rotation,
         },
         &eda,
         &mut board,
@@ -203,6 +206,8 @@ struct Text<'a> {
     user: &'a std::collections::BTreeMap<String, etcharion_model::ApertureShape>,
     /// Legacy code page detected from the job's own text, when it has one.
     encoding: Option<&'static encoding_rs::Encoding>,
+    /// How the job's exporter writes the angle of a pad feature.
+    pad_rotation: features::PadRotation,
 }
 
 /// The symbols the job defines itself, by the folder name the records use.
@@ -285,7 +290,13 @@ fn read_layers(
         }
         layer.polarity = entry.polarity;
         if let Some(text) = &text {
-            let read = features::read_features(text, &mut layer, layer_text.font, layer_text.user);
+            let read = features::read_features(
+                text,
+                &mut layer,
+                layer_text.font,
+                layer_text.user,
+                layer_text.pad_rotation,
+            );
             stats.pads += read.stats.pads;
             stats.lines += read.stats.lines;
             stats.surfaces += read.stats.surfaces;

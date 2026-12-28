@@ -516,6 +516,31 @@ fn the_pad_angle_is_measured_from_the_y_axis() {
 }
 
 #[test]
+fn a_kicad_job_keeps_its_pad_orientation() {
+    let root = synthetic_job("kicad-angle", None);
+    std::fs::create_dir_all(root.path().join("misc")).unwrap();
+    std::fs::write(
+        root.path().join("misc/info"),
+        "UNITS=MM\nODB_SOURCE=KiCad EDA\nSAVE_APP=KiCad EDA 10.0.9\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.path().join("steps/pcb/layers/f.cu/features"),
+        "UNITS=MM\n$0 rect1200.0x400.0\nP 1.0 1.0 0 P 0 8 330.0\n",
+    )
+    .unwrap();
+    let parsed = read_job(root.path()).unwrap();
+    let layer = &parsed.board.layers[0];
+    let shape = &layer.apertures[&layer.objects[0].aperture].shape;
+    match shape {
+        etcharion_model::ApertureShape::Rectangle { rotation, .. } => {
+            assert!((rotation.get() - 30.0).abs() < 1e-6, "{rotation:?}");
+        }
+        other => panic!("expected a rectangle, got {other:?}"),
+    }
+}
+
+#[test]
 fn a_symbol_the_job_defines_is_read_from_its_folder() {
     // `$0 uds_rotatedRect_45` names `symbols/uds_rotatedRect_45/features`.
     let text = "UNITS=MM\n$0 uds_diamond_45\nP 10.0 20.0 0 P 0 0\n";
@@ -528,7 +553,14 @@ fn a_symbol_the_job_defines_is_read_from_its_folder() {
         )
         .expect("a symbol"),
     );
-    let stats = features::read_features(text, &mut layer, None, &user).stats;
+    let stats = features::read_features(
+        text,
+        &mut layer,
+        None,
+        &user,
+        features::PadRotation::default(),
+    )
+    .stats;
     assert_eq!(stats.pads, 1);
     assert_eq!(stats.unknown, 0);
     let rings = layer.object_rings(&layer.objects[0]);

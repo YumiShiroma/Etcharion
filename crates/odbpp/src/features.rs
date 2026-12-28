@@ -13,6 +13,69 @@ use etcharion_model::{Aperture, ApertureShape, Layer, Nm, ObjectKind, Point};
 
 use crate::{DEFAULT_UNITS, unit_scale};
 
+/// How a job's exporter writes the angle of a `P` pad feature.
+///
+/// Exporters disagree on the record's zero and direction. The default matches
+/// the Altium jobs checked against their Gerbers; KiCad negates the
+/// counter-clockwise orientation.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) enum PadRotation {
+    /// Altium: the angle is measured from the symbol's vertical axis, so the
+    /// model's counter-clockwise rotation is `angle - 90°`.
+    #[default]
+    FromVertical,
+    /// KiCad: the record carries the clockwise angle, so the model's
+    /// counter-clockwise rotation is `-angle`, normalised to `[0, 360)`.
+    KiCadClockwise,
+}
+
+impl PadRotation {
+    /// Reads the exporter from the job's `misc/info`.
+    ///
+    /// `SAVE_APP` names the program that wrote the job and wins over
+    /// `ODB_SOURCE`, which is the fallback when the writer left `SAVE_APP`
+    /// out. Any other or absent source keeps the Altium convention.
+    pub(crate) fn from_info(info: Option<&str>) -> Self {
+        if exporter_is_kicad(info) {
+            Self::KiCadClockwise
+        } else {
+            Self::FromVertical
+        }
+    }
+
+    fn model_degrees(self, angle: f64) -> f64 {
+        match self {
+            Self::FromVertical => angle - 90.0,
+            Self::KiCadClockwise => (-angle).rem_euclid(360.0),
+        }
+    }
+}
+
+fn exporter_is_kicad(info: Option<&str>) -> bool {
+    let Some(info) = info else {
+        return false;
+    };
+    let mut source = None;
+    for line in info.lines() {
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        match key.trim() {
+            "SAVE_APP" => return starts_with_kicad(value),
+            "ODB_SOURCE" => source = Some(value),
+            _ => {}
+        }
+    }
+    source.is_some_and(starts_with_kicad)
+}
+
+fn starts_with_kicad(value: &str) -> bool {
+    value
+        .trim()
+        .get(..5)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("kicad"))
+}
+
 #[derive(Default)]
 pub(crate) struct FeatureStats {
     pub(crate) pads: usize,
@@ -44,7 +107,7 @@ pub(crate) fn parse_features_with_font(
     layer: &mut Layer,
     font: Option<&crate::font::Font>,
 ) -> FeatureStats {
-    read_features(text, layer, font, &BTreeMap::new()).stats
+    read_features(text, layer, font, &BTreeMap::new(), PadRotation::default()).stats
 }
 
 /// Reads a features file and keeps the object each feature became.
@@ -53,6 +116,7 @@ pub(crate) fn read_features(
     layer: &mut Layer,
     font: Option<&crate::font::Font>,
     user_symbols: &BTreeMap<String, ApertureShape>,
+    pad_rotation: PadRotation,
 ) -> FeatureRead {
     let mut stats = FeatureStats::default();
     let mut features = Vec::new();
@@ -127,6 +191,7 @@ pub(crate) fn read_features(
                 scale,
                 &symbols,
                 &mut rotated,
+                pad_rotation,
                 &reserved,
                 &mut next_synthetic,
                 layer,
@@ -429,6 +494,7 @@ fn pad<'a>(
     scale: i64,
     symbols: &BTreeMap<u32, Option<ApertureShape>>,
     rotated: &mut BTreeMap<(u32, i64), u32>,
+    pad_rotation: PadRotation,
     reserved: &BTreeSet<u32>,
     next_synthetic: &mut u32,
     layer: &mut Layer,
@@ -471,7 +537,7 @@ fn pad<'a>(
         base
     } else if let Some(code) = rotated.get(&key) {
         *code
-    } else if let Some(rotated_shape) = with_rotation(shape, angle - 90.0) {
+    } else if let Some(rotated_shape) = with_rotation(shape, pad_rotation.model_degrees(angle)) {
         let Some(code) = synthetic_code(reserved, layer, next_synthetic) else {
             stats.skipped += 1;
             return None;
@@ -775,14 +841,8 @@ fn point(x: Option<&str>, y: Option<&str>, scale: i64) -> Point {
 /// The same symbol at another angle, for a pad record that carries a rotation.
 ///
 /// A circle has no angle; a shape the reader cannot rotate is drawn as the
-/// symbol wrote it rather than dropped.
-///
-/// ODB++ states the pad's angle from the symbol's own frame, and the exports
-/// checked against the Gerbers put a record angle of 135° on a pad whose long
-/// side runs to the upper right: the model's counter-clockwise rotation is
-/// `angle − 90°`. The symbols that carry an angle in their name agree —
-/// `uds_rect..._45` is a rectangle whose long side runs to the lower right,
-/// which is −45° in a y-up frame.
+/// symbol wrote it rather than dropped. `degrees` is in the model's
+/// counter-clockwise frame; [`PadRotation`] maps a job's record angle to it.
 fn with_rotation(shape: &ApertureShape, degrees: f64) -> Option<ApertureShape> {
     let add = |rotation: etcharion_model::Deg| etcharion_model::Deg::new(rotation.get() + degrees);
     Some(match shape {
