@@ -28,6 +28,8 @@ Implemented in `crates/odbpp`.
 - `steps/<step>/layers/<name>/features`: `P` pads, `L` lines, `A` arcs, `T`
   text and `S` surfaces (`OB`/`OS`/`OE` outer islands and `IB`/`IS`/`IE` holes);
   `F`, `@` and `&` lines are metadata. Every feature carries its clear polarity.
+  An `A` record's trailing `cw` word is honoured: `Y` samples clockwise and
+  `N` or an absent word counter-clockwise.
 - `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:
   `CMP` placement, `PRP` properties and `TOP` pins. Pin net indices resolve
   through the `#NET <index>` / `NET <name>` table in `steps/<step>/eda/data`
@@ -163,8 +165,8 @@ Without it the first was dropped and the second came back as wide as its
 aperture. Every segment of a polyline is written, not only the first.
 
 An arc whose hint still fits its samples becomes one `A` record and reads back
-as an arc; a clockwise arc swaps its ends because the reader samples
-counter-clockwise. An arc without a usable hint is written as its stroked edges
+as an arc; a clockwise arc swaps its ends because the writer emits no `cw` word
+and the reader's absent default is counter-clockwise. An arc without a usable hint is written as its stroked edges
 and reopens as one trace per edge: there is no circle left to name. A closed
 polygon is written as one closed surface, `S P 1` with its ring and `SE`, so it
 reopens as a region with the same outline rather than a chain of traces. ODB++

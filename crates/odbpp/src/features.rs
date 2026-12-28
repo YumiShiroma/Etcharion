@@ -644,6 +644,13 @@ fn arc_feature<'a>(
         return None;
     };
     let clear = fields.next() == Some("N");
+    // `A xs ys xe ye xc yc sym polarity dcode cw`: the trailing word is
+    // `Y` for a clockwise arc and `N` for counter-clockwise. A writer that
+    // leaves it out keeps the historical counter-clockwise reading.
+    let _dcode = fields.next();
+    let clockwise = fields
+        .next()
+        .is_some_and(|flag| flag.eq_ignore_ascii_case("Y"));
     let Some(Some(shape)) = symbols.get(&aperture) else {
         stats.unknown += 1;
         return None;
@@ -667,7 +674,8 @@ fn arc_feature<'a>(
             Nm::new((y * scale as f64) as i64),
         )
     };
-    let points = etcharion_model::arc_geometry::sample(at(xc, yc), at(xs, ys), at(xe, ye), false);
+    let points =
+        etcharion_model::arc_geometry::sample(at(xc, yc), at(xs, ys), at(xe, ye), clockwise);
     let index = layer.objects.len();
     layer.add_object_with_polarity(ObjectKind::Arc, code, width, &points, &[], clear);
     stats.arcs += 1;

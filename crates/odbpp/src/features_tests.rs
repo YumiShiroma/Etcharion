@@ -216,5 +216,58 @@ fn an_arc_feature_becomes_a_stroked_arc() {
     assert_eq!(stats.arcs, 1);
     let object = &layer.objects[0];
     assert_eq!(object.kind, ObjectKind::Arc);
-    assert!(layer.object_points(object).len() > 4);
+    let points = layer.object_points(object);
+    assert!(points.len() > 4);
+    // Without the trailing direction word the historical counter-clockwise
+    // reading is kept: the quarter arc from (1, 0) to (0, 1) passes the upper
+    // right quadrant.
+    assert!(
+        points
+            .iter()
+            .any(|p| p.x.get() > 500_000 && p.y.get() > 500_000)
+    );
+    assert!(
+        !points
+            .iter()
+            .any(|p| p.x.get() > 500_000 && p.y.get() < -500_000)
+    );
+}
+
+#[test]
+fn an_arc_feature_honours_its_direction_word() {
+    // `A ... P 0 Y`: the same ends around the origin, walked clockwise, go
+    // the long way through the lower right instead of the short upper arc.
+    let mut layer = Layer::new(
+        "arcs",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\n$3 r254.0\nA 1.0 0.0 0.0 1.0 0.0 0.0 3 P 0 Y\n";
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.arcs, 1);
+    let points = layer.object_points(&layer.objects[0]);
+    assert!(
+        points
+            .iter()
+            .any(|p| p.x.get() > 500_000 && p.y.get() < -500_000)
+    );
+
+    let mut counter = Layer::new(
+        "arcs",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let text = "UNITS=MM\n$3 r254.0\nA 1.0 0.0 0.0 1.0 0.0 0.0 3 P 0 N\n";
+    parse_features_with_font(text, &mut counter, None);
+    let points = counter.object_points(&counter.objects[0]);
+    assert!(
+        points
+            .iter()
+            .any(|p| p.x.get() > 500_000 && p.y.get() > 500_000)
+    );
+    assert!(
+        !points
+            .iter()
+            .any(|p| p.x.get() > 500_000 && p.y.get() < -500_000)
+    );
 }
