@@ -39,6 +39,7 @@ use thiserror::Error;
 mod features;
 mod profile;
 mod ring;
+mod surface;
 mod writer;
 
 pub use writer::write;

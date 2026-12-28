@@ -326,3 +326,137 @@ fn an_arc_feature_honours_its_direction_word() {
             .any(|p| p.x.get() > 500_000 && p.y.get() < -500_000)
     );
 }
+
+#[test]
+fn a_pad_surface_becomes_an_outline_flash() {
+    // KiCad writes a custom outline pad as a surface carrying `.pad_usage`
+    // instead of a `P` record. It must stay a pad (flash colour and identity),
+    // while an equally plain surface without the attribute stays a region.
+    let text = "UNITS=MM\n\
+@0 .string\n\
+@1 .pad_usage\n\
+@2 .smd\n\
+F 2\n\
+S P 0 ;1=0,2\n\
+OB 8.0 0.0 I\n\
+OS 8.0 0.0\n\
+OS 8.0 2.0\n\
+OS 10.0 2.0\n\
+OS 10.0 0.0\n\
+OS 12.0 0.0\n\
+OS 12.0 2.0\n\
+OS 12.0 4.0\n\
+OS 8.0 4.0\n\
+OS 8.0 0.0\n\
+OE\n\
+SE\n\
+S P 0\n\
+OB 0.0 0.0 I\n\
+OS 4.0 0.0\n\
+OS 4.0 4.0\n\
+OS 0.0 4.0\n\
+OS 0.0 0.0\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new(
+        "F.CU",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 1);
+    assert_eq!(stats.surfaces, 1);
+    assert_eq!(stats.skipped, 0);
+    assert_eq!(layer.objects[0].kind, ObjectKind::Flash);
+    assert_eq!(layer.objects[1].kind, ObjectKind::Region);
+    let flash = &layer.objects[0];
+    let centre = layer.object_points(flash)[0];
+    assert_eq!(centre, Point::new(Nm::new(10_000_000), Nm::new(2_000_000)));
+    let aperture = layer.apertures.get(&flash.aperture).expect("outline pad");
+    let ApertureShape::Outline { points } = &aperture.shape else {
+        panic!("expected an outline aperture, got {:?}", aperture.shape);
+    };
+    assert_eq!(points.len(), 8);
+    let xs = points
+        .iter()
+        .map(|point| point.x.get() + centre.x.get())
+        .collect::<Vec<_>>();
+    let ys = points
+        .iter()
+        .map(|point| point.y.get() + centre.y.get())
+        .collect::<Vec<_>>();
+    assert_eq!(xs.iter().min(), Some(&8_000_000));
+    assert_eq!(xs.iter().max(), Some(&12_000_000));
+    assert_eq!(ys.iter().min(), Some(&0));
+    assert_eq!(ys.iter().max(), Some(&4_000_000));
+}
+
+#[test]
+fn a_pad_surface_with_a_hole_stays_a_region() {
+    let text = "UNITS=MM\n\
+@0 .pad_usage\n\
+F 1\n\
+S P 0 ;0=0\n\
+OB 0.0 0.0 I\n\
+OS 10.0 0.0\n\
+OS 10.0 10.0\n\
+OS 0.0 10.0\n\
+OS 0.0 0.0\n\
+OE\n\
+IB 2.0 2.0\n\
+IS 4.0 2.0\n\
+IS 4.0 4.0\n\
+IS 2.0 4.0\n\
+IE\n\
+SE\n";
+    let mut layer = Layer::new(
+        "F.CU",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 0);
+    assert_eq!(stats.surfaces, 1);
+    assert_eq!(layer.objects.len(), 1);
+    assert_eq!(layer.objects[0].kind, ObjectKind::Region);
+    assert_eq!(layer.object_holes(&layer.objects[0]).count(), 1);
+}
+
+#[test]
+fn identical_pad_surfaces_share_one_outline_aperture() {
+    let text = "UNITS=MM\n\
+@0 .pad_usage\n\
+F 2\n\
+S P 0 ;0=0\n\
+OB 0.0 0.0 I\n\
+OS 0.0 0.0\n\
+OS 3.000001 0.0\n\
+OS 3.000001 2.0\n\
+OS 0.0 2.0\n\
+OS 0.0 0.0\n\
+OE\n\
+SE\n\
+S P 0 ;0=0\n\
+OB 10.0 0.0 I\n\
+OS 10.0 0.0\n\
+OS 13.0 0.0\n\
+OS 13.0 2.0\n\
+OS 10.0 2.0\n\
+OS 10.0 0.0\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new(
+        "F.CU",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.pads, 2);
+    assert_eq!(stats.surfaces, 0);
+    assert_eq!(layer.objects[0].kind, ObjectKind::Flash);
+    assert_eq!(layer.objects[1].kind, ObjectKind::Flash);
+    assert_eq!(
+        layer.objects[0].aperture, layer.objects[1].aperture,
+        "two pads of one shape share one D-code"
+    );
+}

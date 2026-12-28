@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use etcharion_model::{Aperture, ApertureShape, Layer, Nm, ObjectKind, Point};
 
+use crate::surface::{Surface, is_pad_surface, read_attribute};
 use crate::{DEFAULT_UNITS, unit_scale};
 
 /// How a job's exporter writes the angle of a `P` pad feature.
@@ -130,6 +131,7 @@ pub(crate) fn read_features(
     let mut next_synthetic = next_synthetic_code(&reserved);
     let mut scale = DEFAULT_UNITS;
     let mut surface = Surface::default();
+    let mut attribute_names: BTreeMap<u32, String> = BTreeMap::new();
 
     for line in text.lines() {
         let line = line.trim();
@@ -144,16 +146,19 @@ pub(crate) fn read_features(
             define_symbol(line, user_symbols, &mut symbols, scale);
             continue;
         }
-        // `F` is a count, `@` a net definition, `&` an attribute: metadata,
-        // none of it geometry.
-        if line.starts_with('F') || line.starts_with('@') || line.starts_with('&') {
+        if line.starts_with('@') {
+            read_attribute(line, &mut attribute_names);
             continue;
         }
-
+        // `F` counts, `&` names attribute strings: metadata, no geometry.
+        if line.starts_with('F') || line.starts_with('&') {
+            continue;
+        }
         let mut fields = line.split_whitespace();
         let Some(kind) = fields.next() else {
             continue;
         };
+        let pad_surface = kind == "S" && is_pad_surface(line, &attribute_names);
         // A feature ordinal counts every geometric record, including one this
         // reader drops: `eda/data` numbers them in file order, so a skipped
         // feature must still advance the counter.
@@ -177,6 +182,9 @@ pub(crate) fn read_features(
                 scale,
                 ordinal_here.unwrap_or(ordinal),
                 &mut features,
+                pad_surface,
+                &reserved,
+                &mut next_synthetic,
             )
         {
             continue;
@@ -279,214 +287,12 @@ fn debug_stats(stats: &FeatureStats) {
     }
 }
 
-/// One outer island of a surface and the inner boundaries that cut it.
-struct Island {
-    outer: Vec<Point>,
-    holes: Vec<Vec<Point>>,
-}
-
-/// The open surface: its polarity, the islands read so far and its holes.
-///
-/// A hole can arrive as `IB` after the island it cuts, or as an `OB ... H`
-/// contour collected at the end of the surface. The second form names no
-/// island, so the holes wait here until `SE` and are placed by containment.
-#[derive(Default)]
-struct Surface {
-    open: Option<(bool, Vec<Island>)>,
-    /// A hole contour is being read: `IB` or `OB ... H`.
-    inner: bool,
-    /// Hole contours that are not yet attached to an island.
-    holes: Vec<Vec<Point>>,
-    /// The feature ordinal of the `S` record that opened the surface.
-    ordinal: Option<u32>,
-}
-
-impl Surface {
-    /// Handles a surface keyword; returns false when the line is not one.
-    #[allow(clippy::too_many_arguments)]
-    fn consume<'a>(
-        &mut self,
-        kind: &str,
-        fields: &mut impl Iterator<Item = &'a str>,
-        layer: &mut Layer,
-        stats: &mut FeatureStats,
-        scale: i64,
-        ordinal: u32,
-        features: &mut Vec<(u32, usize)>,
-    ) -> bool {
-        match kind {
-            "S" => {
-                let polarity = fields.next().unwrap_or("P");
-                self.open = Some((polarity == "N", Vec::new()));
-                self.inner = false;
-                self.holes.clear();
-                self.ordinal = Some(ordinal);
-                true
-            }
-            "OB" => {
-                // The contour type is `I` for an island and `H` for a hole.
-                // Writers are free to give a hole as an outer boundary instead
-                // of an `IB` inner one: a letter's counter or a pad opening then
-                // arrives as `OB x y H`, and reading it as an island would paint
-                // the hole over the shape instead of cutting it out.
-                let first = point(fields.next(), fields.next(), scale);
-                let contour = fields.next().unwrap_or("I");
-                if let Some((_, islands)) = self.open.as_mut() {
-                    if contour == "H" {
-                        self.holes.push(vec![first]);
-                        self.inner = true;
-                    } else {
-                        islands.push(Island {
-                            outer: vec![first],
-                            holes: Vec::new(),
-                        });
-                        self.inner = false;
-                    }
-                }
-                true
-            }
-            "OS" => {
-                if let Some((_, islands)) = self.open.as_mut()
-                    && let Some(island) = islands.last_mut()
-                {
-                    let contour = if self.inner {
-                        self.holes.last_mut()
-                    } else {
-                        Some(&mut island.outer)
-                    };
-                    if let Some(contour) = contour {
-                        contour.push(point(fields.next(), fields.next(), scale));
-                    }
-                }
-                true
-            }
-            "OE" => {
-                self.inner = false;
-                true
-            }
-            "IB" => {
-                if self.open.is_some() {
-                    self.holes
-                        .push(vec![point(fields.next(), fields.next(), scale)]);
-                    self.inner = true;
-                }
-                true
-            }
-            "IS" => {
-                if self.inner
-                    && let Some((_, islands)) = self.open.as_mut()
-                    && let Some(island) = islands.last_mut()
-                {
-                    let hole = self.holes.last_mut().or_else(|| island.holes.last_mut());
-                    if let Some(hole) = hole {
-                        hole.push(point(fields.next(), fields.next(), scale));
-                    }
-                }
-                true
-            }
-            "IE" => {
-                self.inner = false;
-                true
-            }
-            "SE" => {
-                if let Some((clear, mut islands)) = self.open.take()
-                    && let Some(ordinal) = self.ordinal.take()
-                {
-                    for island in &mut islands {
-                        if let Some((outer, holes)) =
-                            crate::ring::split_fractured_ring(&island.outer)
-                        {
-                            island.outer = outer;
-                            island.holes.extend(holes);
-                        }
-                    }
-                    for hole in self.holes.drain(..) {
-                        if hole.len() < 3 {
-                            continue;
-                        }
-                        let at = hole[0];
-                        if let Some(island) = islands
-                            .iter_mut()
-                            .find(|island| ring_contains(&island.outer, at))
-                        {
-                            island.holes.push(hole);
-                        }
-                    }
-                    for object in close(clear, islands, layer, stats) {
-                        features.push((ordinal, object));
-                    }
-                }
-                true
-            }
-            _ => false,
-        }
-    }
-}
-
-/// Whether a point lies inside a ring, edges aside.
-///
-/// A hole named by `OB ... H` carries no island, so its owning island is the
-/// one whose outer ring contains it. Even-odd crossing is enough: the rings are
-/// simple and never touch their island's boundary.
-fn ring_contains(ring: &[Point], at: Point) -> bool {
-    if ring.len() < 3 {
-        return false;
-    }
-    let mut inside = false;
-    let mut previous = ring[ring.len() - 1];
-    for current in ring {
-        if (current.y > at.y) != (previous.y > at.y) {
-            let dy = (previous.y.get() - current.y.get()) as f64;
-            let t = (at.y.get() - current.y.get()) as f64 / dy;
-            let x = current.x.get() as f64 + t * (previous.x.get() - current.x.get()) as f64;
-            if (at.x.get() as f64) < x {
-                inside = !inside;
-            }
-        }
-        previous = *current;
-    }
-    inside
-}
-
-/// Turns each outer island into one region with its own inner boundaries.
-fn close(
-    clear: bool,
-    islands: Vec<Island>,
-    layer: &mut Layer,
-    stats: &mut FeatureStats,
-) -> Vec<usize> {
-    let mut objects = Vec::new();
-    for island in islands {
-        if island.outer.len() < 3 {
-            continue;
-        }
-        let holes = island
-            .holes
-            .iter()
-            .filter(|hole| hole.len() >= 3)
-            .map(Vec::as_slice)
-            .collect::<Vec<_>>();
-        let index = layer.objects.len();
-        layer.add_object_with_polarity(
-            ObjectKind::Region,
-            0,
-            Nm::ZERO,
-            &island.outer,
-            &holes,
-            clear,
-        );
-        objects.push(index);
-    }
-    if objects.is_empty() {
-        stats.skipped += 1;
-    } else {
-        stats.surfaces += 1;
-    }
-    objects
-}
-
 /// The first free normal D-code for an aperture the reader derives itself.
-fn synthetic_code(reserved: &BTreeSet<u32>, layer: &Layer, next: &mut u32) -> Option<u32> {
+pub(crate) fn synthetic_code(
+    reserved: &BTreeSet<u32>,
+    layer: &Layer,
+    next: &mut u32,
+) -> Option<u32> {
     loop {
         let code = *next;
         *next = code.checked_add(1)?;
@@ -847,7 +653,7 @@ fn parse_mm(text: &str) -> Option<f64> {
 /// A missing or malformed value is the origin; the scale is the one `UNITS=`
 /// set, as every other feature reader uses. A hardcoded millimetre factor made
 /// an inch job's pours twenty-five times too small.
-fn point(x: Option<&str>, y: Option<&str>, scale: i64) -> Point {
+pub(crate) fn point(x: Option<&str>, y: Option<&str>, scale: i64) -> Point {
     let nm = |value: Option<&str>| {
         Nm::new((value.and_then(parse_mm).unwrap_or(0.0) * scale as f64) as i64)
     };

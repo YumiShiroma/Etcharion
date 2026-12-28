@@ -28,8 +28,8 @@
 
 use std::sync::Arc;
 
-use etcharion_model::{LayerKind, Nm, ObjectKind, Point};
-use etcharion_render::{LabelAnchor, layer_colour};
+use etcharion_model::{Board, LayerKind, Nm, ObjectKind, Point};
+use etcharion_render::{Hit, LabelAnchor, layer_colour};
 
 use crate::shared::SharedBoard;
 
@@ -84,14 +84,15 @@ pub(crate) fn collect_anchors(
         // last, so a corner of the view lost its labels at some zooms.
         usize::MAX,
     );
-    hits.sort_by_key(|hit| {
-        let layer = &board.layers[hit.layer];
-        (
-            Some(hit.layer) != active_layer,
-            layer.kind() != LayerKind::Copper,
-            layer.ty.render_rank(),
-            layer.objects[hit.object].aperture,
-        )
+    hits.sort_by(|left, right| {
+        label_rank(board, left, active_layer)
+            .cmp(&label_rank(board, right, active_layer))
+            .then_with(|| label_size(board, right).cmp(&label_size(board, left)))
+            .then_with(|| {
+                board.layers[left.layer].objects[left.object]
+                    .aperture
+                    .cmp(&board.layers[right.layer].objects[right.object].aperture)
+            })
     });
     // One label per patch of screen wide enough for the text itself: a row of
     // pads with the same four-digit D-code otherwise printed a solid band of
@@ -160,6 +161,32 @@ pub(crate) fn collect_anchors(
         });
     }
     anchors
+}
+
+/// The layer priority of a flash in the label overlay.
+///
+/// The active layer comes first, then copper, then the render rank; the last
+/// two tie-breaks are applied in [`collect_anchors`].
+fn label_rank(board: &Board, hit: &Hit, active_layer: Option<usize>) -> (bool, bool, u16) {
+    let layer = &board.layers[hit.layer];
+    (
+        Some(hit.layer) != active_layer,
+        layer.kind() != LayerKind::Copper,
+        layer.ty.render_rank(),
+    )
+}
+
+/// The larger dimension of a flash's aperture, in nanometres.
+///
+/// A large pad with a via in it takes the label spot before the small via, so
+/// the via's D-code does not cover the pad's own D-code label.
+fn label_size(board: &Board, hit: &Hit) -> i64 {
+    let layer = &board.layers[hit.layer];
+    layer
+        .flash_bounds(layer.objects[hit.object].aperture)
+        .map_or(0, |(min, max)| {
+            (max.x.get() - min.x.get()).max(max.y.get() - min.y.get())
+        })
 }
 
 /// One label per screen cell, checked in a grid rather than a list.
@@ -713,6 +740,59 @@ mod tests {
         xs.sort_by(f32::total_cmp);
         assert!((xs[0] - 0.0).abs() < 1e-4);
         assert!((xs[1] - 5.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_large_pad_keeps_its_label_over_a_smaller_via_inside_it() {
+        use etcharion_model::{Aperture, ApertureShape, ObjectKind};
+        let mut layer = Layer::new("F.Cu", LayerKind::Copper, LayerSide::Top);
+        layer.apertures.insert(
+            17,
+            Aperture {
+                code: 17,
+                shape: ApertureShape::Circle {
+                    diameter: Nm::new(450_000),
+                },
+            },
+        );
+        layer.apertures.insert(
+            186,
+            Aperture {
+                code: 186,
+                shape: ApertureShape::Rectangle {
+                    width: Nm::new(2_400_000),
+                    height: Nm::new(2_200_000),
+                    rotation: etcharion_model::Deg::new(0.0),
+                    corner: etcharion_model::CornerStyle::Square,
+                    mirror: etcharion_model::Mirror::None,
+                    corner_size: Nm::ZERO,
+                },
+            },
+        );
+        layer.add_object(ObjectKind::Flash, 17, Nm::ZERO, &[Point::ORIGIN], &[]);
+        layer.add_object(ObjectKind::Flash, 186, Nm::ZERO, &[Point::ORIGIN], &[]);
+        let mut board = Board::new();
+        board.push(layer);
+        let index = etcharion_render::PickIndex::build(&board);
+        let anchors = collect_anchors(
+            &board,
+            &index,
+            &[true],
+            &std::collections::BTreeMap::new(),
+            Some(0),
+            (
+                Point::new(Nm::new(-2_000_000), Nm::new(-2_000_000)),
+                Point::new(Nm::new(2_000_000), Nm::new(2_000_000)),
+            ),
+            LabelSize {
+                pixels_per_mm: SCALE,
+                pixels_per_point: 1.0,
+            },
+        );
+        assert_eq!(
+            anchors.iter().map(|anchor| anchor.code).collect::<Vec<_>>(),
+            vec![186]
+        );
     }
 
     /// A dense pad field: one copper flash every half millimetre.

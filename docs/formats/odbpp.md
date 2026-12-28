@@ -34,6 +34,12 @@ Implemented in `crates/odbpp`.
   pours and mask openings this way) is split at its repeated vertices into one
   outer ring and hole rings; a contour without a repeated vertex or with a
   same-turn loop is left untouched.
+- Feature attribute definitions (`@<index> <name>`) are read for `.pad_usage`:
+  a surface carrying that attribute and one hole-free contour becomes an
+  outline flash, so KiCad's custom outline pads and their mask/paste openings
+  keep the pad colour and identity instead of merging into the copper region.
+  Identical outlines within 2 nm share one outline aperture and D-code. A
+  marked island with holes stays a region.
 - `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:
   `CMP` placement, `PRP` properties and `TOP` pins. Pin net indices resolve
   through the `#NET <index>` / `NET <name>` table in `steps/<step>/eda/data`
