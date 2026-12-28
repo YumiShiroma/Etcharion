@@ -17,7 +17,7 @@ optdepends=(
   'curl: check for updates through the helper'
 )
 source=("${url}/releases/download/v0.1.2-2812/etcharion-0.1.2-2812-linux-x86_64.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('8e6df32014964beb55a5c0d49a27ef94240da1c27899b6d62b8fe15db6545809')
 
 package() {
   cp -a "${srcdir}/usr" "${pkgdir}/"
