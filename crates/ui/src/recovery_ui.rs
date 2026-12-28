@@ -156,13 +156,7 @@ impl Shell {
         self.buffers = Some(gpu.buffers());
         self.scene = scene;
         self.label_cache.clear();
-        let queued = match self.pending_gpu.lock() {
-            Ok(mut pending) => {
-                *pending = Some(gpu);
-                true
-            }
-            Err(_) => false,
-        };
+        let queued = self.queue_gpu(gpu);
         // The egui atlas lives beside the board pass; rebuilding it makes a
         // stale glyph texture impossible after a driver reset.
         crate::fonts::rebuild(ctx);

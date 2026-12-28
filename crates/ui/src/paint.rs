@@ -60,6 +60,8 @@ pub(crate) struct BoardPaint {
     pub(crate) overlay_px: f32,
     /// A rebuilt board to install before drawing.
     pub(crate) pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
+    /// A layer-stack permutation to apply to the live pass before drawing.
+    pub(crate) pending_layers: Arc<Mutex<Option<Vec<usize>>>>,
     /// D-code anchors in view, empty when labels are off.
     pub(crate) labels: Arc<Vec<LabelAnchor>>,
     /// Fingerprint of that set and of the zoom, which are what the glyph
@@ -204,6 +206,12 @@ impl CallbackTrait for BoardPaint {
             && let Some(gpu) = pending.take()
         {
             resources.insert(gpu);
+        }
+        if let Ok(mut pending) = self.pending_layers.lock()
+            && let Some(gpu) = resources.get_mut::<BoardGpu>()
+            && let Some(order) = pending.take()
+        {
+            gpu.reorder_layers(&order);
         }
         self.render_offscreen(
             device,

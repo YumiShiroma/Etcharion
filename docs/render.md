@@ -102,8 +102,11 @@ A parsed board becomes three buffers:
   partial arc runs (round caps, fillets, rounded corners and clear-area holes)
   to a 200 nm chord sagitta while leaving straight edges and genuine corners
   alone; a turn of 90° or more between neighbours is a corner, not a sampled arc,
-  so four corners of a rectangular notch are never rounded into a blob. The
-  model, exports and edits keep the file geometry.
+  so four corners of a rectangular notch are never rounded into a blob. Vertices
+  within 2 nm of the chord through their neighbours are dropped first, and a
+  pour whose cutouts total more than 20 000 vertices keeps the file sampling on
+  those holes instead of refining them, which keeps hole-heavy planes fast to
+  triangulate. The model, exports and edits keep the file geometry.
 - Instances are grouped by layer and each layer keeps its ranges, so a frame is
   one draw per primitive kind per layer and the compositing order is explicit.
 

@@ -246,6 +246,67 @@ impl Shell {
         }
     }
 
+    /// Queues a freshly built pass for the paint callback.
+    ///
+    /// A full scene supersedes any layer-stack permutation queued for the old
+    /// pass, so the queue is cleared in the same step and a stale order can
+    /// never be applied to another board.
+    pub(crate) fn queue_gpu(&mut self, gpu: BoardGpu) -> bool {
+        let queued = self
+            .pending_gpu
+            .lock()
+            .map(|mut pending| {
+                *pending = Some(gpu);
+                true
+            })
+            .unwrap_or(false);
+        if let Ok(mut pending) = self.pending_layers.lock() {
+            *pending = None;
+        }
+        queued
+    }
+
+    /// Applies a pure layer-stack move to the rendered scene without rebuilding.
+    ///
+    /// A layer's vertex ranges already name their slices of the buffers, so
+    /// reordering the ranges changes the draw order without retriangulating a
+    /// single pour. The pick index is remapped and the live GPU pass takes the
+    /// same permutation; a drag lands on the canvas at once.
+    pub(crate) fn layer_moved(&mut self, from: usize, to: usize) {
+        self.rebuild_layers();
+        self.refresh_overlay();
+        let count = self.board.layers.len();
+        if from >= count || to >= count || from == to {
+            self.rebuild();
+            return;
+        }
+        let mut new_to_old: Vec<usize> = (0..count).collect();
+        let moved = new_to_old.remove(from);
+        new_to_old.insert(to, moved);
+        let mut old_to_new = vec![0u32; count];
+        for (new_index, &old_index) in new_to_old.iter().enumerate() {
+            old_to_new[old_index] = new_index as u32;
+        }
+        if !self.scene.reorder_layers(&new_to_old) {
+            self.rebuild();
+            return;
+        }
+        self.index.remap_layers(&old_to_new);
+        if let Some(buffers) = &mut self.buffers {
+            buffers.reorder_layers(&new_to_old);
+        }
+        if let Ok(mut pending) = self.pending_layers.lock() {
+            // Compose with a move queued since the last frame: the callback
+            // still holds the order before the first one.
+            let next = match pending.as_ref() {
+                Some(existing) => new_to_old.iter().map(|&old| existing[old]).collect(),
+                None => new_to_old,
+            };
+            *pending = Some(next);
+        }
+        self.label_cache.clear();
+    }
+
     /// Asks the worker for the connectivity and the pin report of the board.
     ///
     /// The operator starts this with Extract nets in DFM, and nothing else does:
@@ -330,10 +391,8 @@ impl Shell {
         if let Some(buffers) = buffers {
             self.buffers = Some(buffers);
         }
-        if let Some(gpu) = gpu
-            && let Ok(mut pending) = self.pending_gpu.lock()
-        {
-            *pending = Some(gpu);
+        if let Some(gpu) = gpu {
+            self.queue_gpu(gpu);
         }
         // A colour picked while the build ran is not in the snapshot the worker
         // read, and a colour change does not move the revision, so the scene

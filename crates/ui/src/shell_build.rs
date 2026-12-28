@@ -168,13 +168,12 @@ impl Shell {
         crate::layer_row::apply_visibility(&mut layers, &layout.layer_visibility);
         let (saved, buffers) = (saved_status(options, &localizer), Some(gpu.buffers()));
         let filter = fresh_filter(layers.len());
-        let active_layer = crate::shell::initial_active_layer(layers.len());
         let max_samples = canvas_samples(render_state);
         let render_state = Self::install_gpu(render_state, gpu);
         let mut shell = Self {
             localizer,
             open,
-            active_layer,
+            active_layer: crate::shell::initial_active_layer(board.layers.len()),
             layer_selection: std::collections::BTreeSet::new(),
             layer_anchor: None,
             files: Files::new(options.path.as_deref()),
@@ -187,6 +186,7 @@ impl Shell {
             render_state,
             pending: None,
             pending_gpu: Arc::new(Mutex::new(None)),
+            pending_layers: Arc::new(Mutex::new(None)),
             selection: None,
             pick_cycle: canvas::PickCycle::default(),
             drag_select: None,

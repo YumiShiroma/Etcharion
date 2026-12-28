@@ -566,3 +566,43 @@ fn a_pad_on_a_trace_is_picked_first() {
         ObjectKind::Flash
     );
 }
+
+#[test]
+fn remapping_layers_after_a_stack_move_keeps_the_hit_on_its_object() {
+    let mut top = Layer::new("top", LayerKind::Copper, LayerSide::Top);
+    top.apertures.insert(
+        1,
+        etcharion_model::Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    top.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(2_000_000, 0)], &[]);
+    let mut bottom = Layer::new("bottom", LayerKind::Copper, LayerSide::Bottom);
+    bottom.apertures.insert(
+        1,
+        etcharion_model::Aperture {
+            code: 1,
+            shape: ApertureShape::Circle {
+                diameter: Nm::new(1_000_000),
+            },
+        },
+    );
+    bottom.add_object(ObjectKind::Flash, 1, Nm::ZERO, &[point(8_000_000, 0)], &[]);
+    let mut board = Board::new();
+    board.push(top);
+    board.push(bottom);
+    let mut index = PickIndex::build(&board);
+
+    // Move the first layer to the end; the index must follow it.
+    let moved = board.layers.remove(0);
+    board.layers.push(moved);
+    assert!(index.remap_layers(&[1, 0]));
+    let hit = index
+        .pick(&board, point(2_000_000, 0), 0, &[true, true])
+        .expect("hit");
+    assert_eq!(hit.layer, 1);
+    assert_eq!(board.layers[hit.layer].name, "top");
+}

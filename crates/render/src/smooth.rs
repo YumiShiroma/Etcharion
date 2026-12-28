@@ -29,6 +29,45 @@ const MIN_TURN_SIN: f64 = 1e-4;
 const MIN_SEGMENTS: usize = 32;
 const MAX_SEGMENTS: usize = 1024;
 
+/// Drops consecutive and closing duplicates and vertices within two nanometres
+/// of the chord through their neighbours.
+///
+/// Display only: the model keeps the file geometry. KiCad's pours carry many
+/// nearly collinear points on every clearance; removing sub-pixel vertices
+/// keeps the picture and makes a hole-heavy plane triangulate an order of
+/// magnitude faster.
+pub(crate) fn simplify_ring(ring: &[Point]) -> Vec<Point> {
+    let mut clean: Vec<Point> = Vec::with_capacity(ring.len());
+    for &point in ring {
+        if clean.last() != Some(&point) {
+            clean.push(point);
+        }
+    }
+    if clean.len() > 1 && clean.first() == clean.last() {
+        clean.pop();
+    }
+    let n = clean.len();
+    if n < 4 {
+        return clean;
+    }
+    let mut out = Vec::with_capacity(n);
+    for index in 0..n {
+        let a = clean[(index + n - 1) % n];
+        let b = clean[index];
+        let c = clean[(index + 1) % n];
+        let abx = i128::from(b.x.get()) - i128::from(a.x.get());
+        let aby = i128::from(b.y.get()) - i128::from(a.y.get());
+        let acx = i128::from(c.x.get()) - i128::from(a.x.get());
+        let acy = i128::from(c.y.get()) - i128::from(a.y.get());
+        let cross = abx * acy - aby * acx;
+        let length_sq = acx * acx + acy * acy;
+        if cross * cross > length_sq * 4 {
+            out.push(b);
+        }
+    }
+    if out.len() < 3 { clean } else { out }
+}
+
 /// Returns a refined contour when `ring` is a polygonised circle or carries
 /// polygonised arc runs; `None` leaves every other contour alone.
 pub(crate) fn smooth_ring(ring: &[Point]) -> Option<Vec<Point>> {
@@ -555,6 +594,30 @@ mod tests {
             .fold(0.0_f64, f64::max);
         assert!(largest > std::f64::consts::FRAC_PI_2 - 0.1, "{largest}");
         assert!(radius > 999_000.0 && radius < 1_001_000.0);
+    }
+
+    #[test]
+    fn simplify_ring_drops_sub_nanometre_collinear_points_and_duplicates() {
+        let ring = vec![
+            Point::new(Nm::new(0), Nm::new(0)),
+            Point::new(Nm::new(1_000_000), Nm::new(0)),
+            Point::new(Nm::new(2_000_000), Nm::new(0)),
+            Point::new(Nm::new(2_000_000), Nm::new(1_000_000)),
+            Point::new(Nm::new(1_000_000), Nm::new(1_000_005)),
+            Point::new(Nm::new(0), Nm::new(1_000_000)),
+            Point::new(Nm::new(0), Nm::new(0)),
+        ];
+        let simple = simplify_ring(&ring);
+        assert_eq!(
+            simple,
+            vec![
+                Point::new(Nm::new(0), Nm::new(0)),
+                Point::new(Nm::new(2_000_000), Nm::new(0)),
+                Point::new(Nm::new(2_000_000), Nm::new(1_000_000)),
+                Point::new(Nm::new(1_000_000), Nm::new(1_000_005)),
+                Point::new(Nm::new(0), Nm::new(1_000_000)),
+            ]
+        );
     }
 
     #[test]

@@ -165,7 +165,7 @@ impl Shell {
                 let dropped = self.cursor.drop_row;
                 self.cursor.drag_row = None;
                 self.cursor.drop_row = None;
-                self.drop_stack_row(&plan, from, dropped);
+                self.drop_stack_row(&plan, from, dropped, ui.ctx());
             }
         }
 
@@ -179,7 +179,13 @@ impl Shell {
     /// answer. A failed layer move leaves the layout untouched; a part row
     /// changes only the layout's part order, and the end of the frame writes
     /// it once like every other setting.
-    fn drop_stack_row(&mut self, plan: &[StackRow], from: StackRow, to: Option<StackRow>) {
+    fn drop_stack_row(
+        &mut self,
+        plan: &[StackRow],
+        from: StackRow,
+        to: Option<StackRow>,
+        ctx: &egui::Context,
+    ) {
         let Some((from, to)) = crate::stack_order::drag_move(from, to) else {
             return;
         };
@@ -208,7 +214,8 @@ impl Shell {
             self.active_layer = Some(target);
             self.layer_selection.clear();
             self.layer_anchor = None;
-            self.rebuild();
+            self.layer_moved(layer, target);
+            ctx.request_repaint();
         }
         self.layout.parts_order = step.order;
     }
@@ -772,7 +779,8 @@ impl Shell {
                             self.active_layer = Some(to);
                             self.layer_selection.clear();
                             self.layer_anchor = None;
-                            self.rebuild();
+                            self.layer_moved(from, to);
+                            ui.ctx().request_repaint();
                         }
                         Err(error) => self.saved = Some(error.to_string()),
                     }

@@ -871,6 +871,7 @@ struct Shell {
     pending: Option<Pending>,
     /// A rebuilt board waiting for the paint callback to install it.
     pending_gpu: Arc<Mutex<Option<BoardGpu>>>,
+    pending_layers: Arc<Mutex<Option<Vec<usize>>>>,
     selection: Option<Hit>,
     /// The click stack: where the last click landed and how deep it went.
     pick_cycle: canvas::PickCycle,

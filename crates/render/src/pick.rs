@@ -116,6 +116,27 @@ impl PickIndex {
         self.layers
     }
 
+    /// Rewrites every entry's layer after a pure stack reorder.
+    ///
+    /// `old_to_new[old]` is the layer's new index; object indices stay as they
+    /// are because a layer moves whole. Returns false when the map does not
+    /// cover every indexed layer.
+    pub fn remap_layers(&mut self, old_to_new: &[u32]) -> bool {
+        if old_to_new.len() != self.layers {
+            return false;
+        }
+        for entry in self.tree.iter_mut() {
+            let Some(&layer) = old_to_new.get(entry.layer as usize) else {
+                return false;
+            };
+            if layer as usize >= self.layers {
+                return false;
+            }
+            entry.layer = layer;
+        }
+        true
+    }
+
     /// Resolves an index entry to the layer and object it names.
     ///
     /// Returns `None` when the layer is hidden, when the layer index is past the

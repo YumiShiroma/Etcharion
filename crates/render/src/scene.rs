@@ -20,7 +20,7 @@ use crate::holes::{
     FlashCut, GatedShapeJob, HoleIndex, HoleQuery, cut_flash_shape, flash_shape_instance,
     flush_gated_shapes, push_cut_flash, push_polygon_triangles,
 };
-use crate::smooth::smooth_ring;
+use crate::smooth::{simplify_ring, smooth_ring};
 
 /// Nanometres in one millimetre, as a float for geometry maths.
 const NM_PER_MM: f32 = 1_000_000.0;
@@ -196,16 +196,26 @@ type JobResult = (bool, Vec<RegionVertex>, Option<[f32; 4]>);
 
 /// Triangulates one pour.
 fn run_region(job: &RegionJob) -> JobResult {
-    let outer = match smooth_ring(&job.points) {
+    let outer = simplify_ring(&job.points);
+    let outer = match smooth_ring(&outer) {
         Some(refined) => Cow::Owned(refined),
-        None => Cow::Borrowed(job.points.as_slice()),
+        None => Cow::Owned(outer),
     };
+    // A plane full of cutouts is already represented by its holes; resampling
+    // every one as a finer arc multiplied the vertex count and earcut's cost.
+    let smooth_holes = job.rings.iter().map(Vec::len).sum::<usize>() <= 20_000;
     let rings = job
         .rings
         .iter()
-        .map(|ring| match smooth_ring(ring) {
-            Some(refined) => Cow::Owned(refined),
-            None => Cow::Borrowed(ring.as_slice()),
+        .map(|ring| {
+            let ring = simplify_ring(ring);
+            if !smooth_holes {
+                return Cow::Owned(ring);
+            }
+            match smooth_ring(&ring) {
+                Some(refined) => Cow::Owned(refined),
+                None => Cow::Owned(ring),
+            }
         })
         .collect::<Vec<_>>();
     let refs = rings.iter().map(Cow::as_ref).collect::<Vec<_>>();

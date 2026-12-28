@@ -568,9 +568,7 @@ impl Shell {
         // The paint callback installs the buffers: taking the renderer lock from
         // the interface thread is what deadlocked the open path before.
         self.buffers = Some(gpu.buffers());
-        if let Ok(mut pending) = self.pending_gpu.lock() {
-            *pending = Some(gpu);
-        }
+        self.queue_gpu(gpu);
 
         // A parsed job is datumed where an operator expects it: the import
         // formats carry no datum, and a CAD export can sit two hundred

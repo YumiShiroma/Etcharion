@@ -284,6 +284,14 @@ impl BoardBuffers {
         }
     }
 
+    /// Puts the stored layer ranges in a new draw order.
+    ///
+    /// The buffer handles stay the same; only the index a later recolour reads
+    /// follows the board stack. False unless `order` is a permutation.
+    pub fn reorder_layers(&mut self, order: &[usize]) -> bool {
+        crate::order::reorder_ranges(&mut self.layers, order)
+    }
+
     /// Repaints one layer's vertices already on the GPU.
     ///
     /// The scene holds the new colours and the positions it held before, so the

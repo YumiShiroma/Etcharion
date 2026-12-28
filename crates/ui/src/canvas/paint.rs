@@ -310,6 +310,7 @@ viewport {:.0} x {:.0}
                 labels_key,
                 under: self.layout.compositing == crate::layout::Compositing::Under,
                 pending_gpu: std::sync::Arc::clone(&self.pending_gpu),
+                pending_layers: std::sync::Arc::clone(&self.pending_layers),
                 target_format: self.render_state.target_format,
                 render_scale: self.layout.render_scale,
                 msaa_samples: self.layout.msaa_samples,

@@ -261,6 +261,13 @@ impl BoardGpu {
         self.bounds
     }
 
+    /// Puts the layer ranges in a new draw order without re-uploading.
+    ///
+    /// `order[new_index] = old_index`; false unless it is a permutation.
+    pub fn reorder_layers(&mut self, order: &[usize]) -> bool {
+        crate::order::reorder_ranges(&mut self.layers, order)
+    }
+
     /// A handle on the vertex buffers this pass uploaded.
     ///
     /// The shell keeps one so a colour change rewrites the layer's vertices

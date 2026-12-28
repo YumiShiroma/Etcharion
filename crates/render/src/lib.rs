@@ -18,6 +18,7 @@ mod error;
 mod grid;
 mod holes;
 mod labels;
+mod order;
 mod pick;
 mod probe;
 mod regions;
