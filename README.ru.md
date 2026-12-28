@@ -50,32 +50,32 @@ Etcharion — настольная программа для подготовк�
 
 ## Установка
 
-Готовые пакеты `0.1.2-2712` приложены к
-[GitHub-релизу](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.2-2712);
+Готовые пакеты `0.1.2-2812` приложены к
+[GitHub-релизу](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.2-2812);
 `SHA256SUMS.txt` в том же релизе содержит контрольные суммы всех файлов.
 
 ### Linux
 
-- **Arch Linux:** скачайте `etcharion-bin-0.1.2-2712-x86_64.pkg.tar.zst` и выполните
-  `sudo pacman -U etcharion-bin-0.1.2-2712-x86_64.pkg.tar.zst`. Рецепт `etcharion-bin`
+- **Arch Linux:** скачайте `etcharion-bin-0.1.2-2812-x86_64.pkg.tar.zst` и выполните
+  `sudo pacman -U etcharion-bin-0.1.2-2812-x86_64.pkg.tar.zst`. Рецепт `etcharion-bin`
   для AUR подготовлен; после публикации пакет можно будет ставить и через AUR-хелпер.
-- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.2-2712_amd64.deb`
-- **Fedora / RHEL-семейство:** `sudo dnf install ./etcharion-0.1.2-2712.x86_64.rpm`
-- **AppImage:** `chmod +x Etcharion-0.1.2-2712-x86_64.AppImage && ./Etcharion-0.1.2-2712-x86_64.AppImage`
-- **Flatpak:** `flatpak install --user ./Etcharion-0.1.2-2712-x86_64.flatpak`
-- **tar.gz:** `etcharion-0.1.2-2712-linux-x86_64.tar.gz` — подготовленное дерево `usr`
+- **Debian / Ubuntu:** `sudo apt install ./etcharion_0.1.2-2812_amd64.deb`
+- **Fedora / RHEL-семейство:** `sudo dnf install ./etcharion-0.1.2-2812.x86_64.rpm`
+- **AppImage:** `chmod +x Etcharion-0.1.2-2812-x86_64.AppImage && ./Etcharion-0.1.2-2812-x86_64.AppImage`
+- **Flatpak:** `flatpak install --user ./Etcharion-0.1.2-2812-x86_64.flatpak`
+- **tar.gz:** `etcharion-0.1.2-2812-linux-x86_64.tar.gz` — подготовленное дерево `usr`
   для установки в свой префикс.
 
 Для Linux-сборок нужен драйвер Vulkan 1.2 (Intel, AMD, NVIDIA или lavapipe).
 
 ### Windows
 
-Скачайте `Etcharion-0.1.2-2712-x64-setup.exe` и запустите установщик. Пакет пока не
+Скачайте `Etcharion-0.1.2-2812-x64-setup.exe` и запустите установщик. Пакет пока не
 подписан кодом, поэтому SmartScreen может предупредить при первом запуске.
 
 ### macOS
 
-Скачайте `Etcharion-0.1.2-2712-macos-arm64.dmg` или `.zip` для Apple Silicon (M1+).
+Скачайте `Etcharion-0.1.2-2812-macos-arm64.dmg` или `.zip` для Apple Silicon (M1+).
 Приложение подписано ad-hoc и не нотаризовано; при первом запуске разрешите его в
 «Системные настройки → Конфиденциальность и безопасность».
 
@@ -162,7 +162,7 @@ cargo build --release -p etcharion-app               # бинарник в targe
 
 ## Статус
 
-Текущий релиз [`0.1.2-2712`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.2-2712).
+Текущий релиз [`0.1.2-2812`](https://github.com/YumiShiroma/Etcharion/releases/tag/v0.1.2-2812).
 Основной сценарий — импорт, проверка, правка, DFM, панель,
 трафарет и экспорт — работает от начала до конца и покрыт общим гейтом репозитория. Этапы
 и измерения записаны в [docs/roadmap.md](docs/roadmap.md) и

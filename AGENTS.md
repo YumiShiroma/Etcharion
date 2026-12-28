@@ -17,7 +17,7 @@ repository. If a rule here conflicts with convenience, the rule wins.
   read `git show --stat`; a foreign file in the commit is a mistake.
 - One logical change per commit: behaviour without refactoring, or refactoring
   without behaviour. A mixed commit is not reviewed.
-- The workspace version is `0.1.2-2712` for this release, and `publish = false`
+- The workspace version is `0.1.2-2812` for this release, and `publish = false`
   stays. Future release versions, tags and release packages are the owner's
   explicit decision, not a step the backlog can trigger.
 - Never commit real customer board data or `fixtures-private/`. Large fixtures
@@ -233,12 +233,12 @@ without merge commits. No long-lived `dev`.
   `perf(render):`, `docs(roadmap):`. The body explains why, not what.
 - Stage explicit paths; never `git add -A`. After a commit, `git show --stat`
   must show only the files of that change.
-- Tags: annotated `v0.1.2-2712`. The version in `Cargo.toml` comes through
+- Tags: annotated `v0.1.2-2812`. The version in `Cargo.toml` comes through
   `version.workspace = true`, one for the whole workspace.
 - The version in About comes from the same place: while the workspace version is
   `0.0.1`, the window prints the development stage — the last row of
   `docs/metrics-log.md`; once the workspace version is above `0.0.1` (now
-  `0.1.2-2712`), it prints that. Raising the version, tagging and building a
+  `0.1.2-2812`), it prints that. Raising the version, tagging and building a
   release package happen only on the owner's command.
 - `master` is protected from 0.0.1: CI is mandatory, direct pushes are
   forbidden, `Signed-off-by` is required.
@@ -248,11 +248,13 @@ without merge commits. No long-lived `dev`.
 
 `0.1.0-2312` was the first release, declared by the project owner on 2026-12-22;
 `0.1.1-2312` was the maintenance release on 2026-12-23; `0.1.1-2512` was the
-bug-fix release on 2026-12-25; and `0.1.2-2712` is the feature release on
-2026-12-27 (the isolated update-check helper). A bug-fix release keeps the
-current patch version and changes the trailing day-month build number
-(`0.1.1-2512` on 25 December, `0.1.1-2412` on 24 December); a new feature
-release uses the next patch version with the same date suffix (`0.1.2-DDMM`).
+bug-fix release on 2026-12-25; `0.1.2-2712` was the feature release on
+2026-12-27 (the isolated update-check helper); and `0.1.2-2812` is the bug-fix
+release on 2026-12-28 (KiCad ODB++/Gerber accuracy and load performance). A
+bug-fix release keeps the current patch version and changes the trailing
+day-month build number (`0.1.1-2512` on 25 December, `0.1.1-2412` on 24 December);
+a new feature release uses the next patch version with the same date suffix
+(`0.1.2-DDMM`).
 Future release numbers, tags and
 release packages need the owner's explicit command; remove `publish = false`
 only when the owner asks. Work proceeds in `0.x` stages; everything needed for

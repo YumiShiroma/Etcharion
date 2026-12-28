@@ -1,7 +1,7 @@
 # Maintainer: Etcharion
 pkgname=etcharion-bin
 pkgver=0.1.2
-pkgrel=2712
+pkgrel=2812
 pkgdesc="PCB CAM/DFM workstation for Gerber, ODB++, IPC-2581 and DXF"
 arch=('x86_64')
 url="https://github.com/YumiShiroma/Etcharion"
@@ -16,8 +16,8 @@ optdepends=(
   'mesa-vulkan-drivers: software Vulkan fallback'
   'curl: check for updates through the helper'
 )
-source=("${url}/releases/download/v0.1.2-2712/etcharion-0.1.2-2712-linux-x86_64.tar.gz")
-sha256sums=('c570474038f843559bf1e903b3777e89b4143f0d1e8989b463555b06da418029')
+source=("${url}/releases/download/v0.1.2-2812/etcharion-0.1.2-2812-linux-x86_64.tar.gz")
+sha256sums=('SKIP')
 
 package() {
   cp -a "${srcdir}/usr" "${pkgdir}/"

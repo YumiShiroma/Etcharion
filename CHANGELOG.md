@@ -10,6 +10,26 @@ Released versions are tagged `vX.Y.Z`; the stages, up to the current one, are
 described in `docs/roadmap.md`; the measurements behind them are in
 `docs/metrics-log.md`.
 
+## 0.1.2-2812 — 2026-12-28
+
+### Fixes
+
+- **model:** keep zero datum for a centred drawing without outline
+- **odbpp:** keep KiCad pad orientations when reading ODB++
+- **odbpp:** follow an arc's cw direction word
+- **odbpp:** split fractured surface contours into holes
+- **render:** keep right-angle corners out of arc smoothing
+- keep ODB++ pad flashes and their D-code labels
+
+### Maintenance
+
+- **aur:** pin the 0.1.2-2712 tarball checksum
+
+### Performance
+
+- **render:** restore fast KiCad ODB++ load and layer reorder
+- **gerber:** split fractured region contours into holes
+
 ## 0.1.2-2712 — 2026-12-27
 
 ### Features
