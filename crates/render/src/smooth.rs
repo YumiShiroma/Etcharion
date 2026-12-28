@@ -267,6 +267,13 @@ fn refine_arc(run: &[Point]) -> Option<Vec<Point>> {
         if gap.abs() <= 1e-9 {
             return None;
         }
+        // Four points on a circle can be the corners of a rectangle as well
+        // as arc samples. A right angle or more between neighbours is a
+        // corner, not a sampled arc; resampling it as one turned a comb-shaped
+        // mask opening into a rounded blob.
+        if gap.abs() >= std::f64::consts::FRAC_PI_2 {
+            return None;
+        }
         let direction = gap.signum();
         if sign == 0.0 {
             sign = direction;
@@ -548,6 +555,36 @@ mod tests {
             .fold(0.0_f64, f64::max);
         assert!(largest > std::f64::consts::FRAC_PI_2 - 0.1, "{largest}");
         assert!(radius > 999_000.0 && radius < 1_001_000.0);
+    }
+
+    #[test]
+    fn a_comb_of_right_angle_notches_is_not_turned_into_blobs() {
+        // A KiCad mask opening with four rectangular fingers: consecutive
+        // corners are four points on one circle, and smoothing them as an arc
+        // rounded the whole comb into a blob.
+        let ring = vec![
+            Point::new(Nm::new(181_885_000), Nm::new(-73_634_500)),
+            Point::new(Nm::new(182_292_500), Nm::new(-73_634_500)),
+            Point::new(Nm::new(182_292_500), Nm::new(-74_144_500)),
+            Point::new(Nm::new(182_547_500), Nm::new(-74_144_500)),
+            Point::new(Nm::new(182_547_500), Nm::new(-73_634_500)),
+            Point::new(Nm::new(182_952_500), Nm::new(-73_634_500)),
+            Point::new(Nm::new(182_952_500), Nm::new(-74_144_500)),
+            Point::new(Nm::new(183_207_500), Nm::new(-74_144_500)),
+            Point::new(Nm::new(183_207_500), Nm::new(-73_634_500)),
+            Point::new(Nm::new(183_612_500), Nm::new(-73_634_500)),
+            Point::new(Nm::new(183_612_500), Nm::new(-74_144_500)),
+            Point::new(Nm::new(183_867_500), Nm::new(-74_144_500)),
+            Point::new(Nm::new(183_867_500), Nm::new(-73_634_500)),
+            Point::new(Nm::new(184_275_000), Nm::new(-73_634_500)),
+            Point::new(Nm::new(184_275_000), Nm::new(-74_394_500)),
+            Point::new(Nm::new(184_197_500), Nm::new(-74_394_500)),
+            Point::new(Nm::new(184_197_500), Nm::new(-75_869_500)),
+            Point::new(Nm::new(181_962_500), Nm::new(-75_869_500)),
+            Point::new(Nm::new(181_962_500), Nm::new(-74_394_500)),
+            Point::new(Nm::new(181_885_000), Nm::new(-74_394_500)),
+        ];
+        assert!(smooth_ring(&ring).is_none());
     }
 
     #[test]
