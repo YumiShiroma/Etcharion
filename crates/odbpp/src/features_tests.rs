@@ -205,6 +205,61 @@ fn a_symbol_with_a_negative_size_is_unknown() {
     assert!(layer.objects.is_empty());
 }
 #[test]
+fn a_fractured_surface_ring_is_split_into_outer_and_holes() {
+    // KiCad writes a pour with a cutout as one contour whose slit goes in and
+    // comes back along the same two vertices. The triangulator needs the cutout
+    // as a separate hole ring, not a self-touching outer boundary.
+    let text = "UNITS=MM\n\
+S P 1\n\
+OB 0.0 0.0 I\n\
+OS 10.0 0.0\n\
+OS 10.0 10.0\n\
+OS 0.0 10.0\n\
+OS 0.0 4.0\n\
+OS 4.0 4.0\n\
+OS 4.0 6.0\n\
+OS 6.0 6.0\n\
+OS 6.0 4.0\n\
+OS 4.0 4.0\n\
+OS 0.0 4.0\n\
+OS 0.0 0.0\n\
+OE\n\
+SE\n";
+    let mut layer = Layer::new(
+        "F.CU",
+        etcharion_model::LayerKind::Copper,
+        etcharion_model::LayerSide::Top,
+    );
+    let stats = parse_features_with_font(text, &mut layer, None);
+    assert_eq!(stats.surfaces, 1);
+    assert_eq!(stats.skipped, 0);
+    let object = &layer.objects[0];
+    let outer = layer.object_points(object);
+    assert_eq!(
+        outer,
+        &[
+            Point::new(Nm::ZERO, Nm::ZERO),
+            Point::new(Nm::new(10_000_000), Nm::ZERO),
+            Point::new(Nm::new(10_000_000), Nm::new(10_000_000)),
+            Point::new(Nm::ZERO, Nm::new(10_000_000)),
+            Point::new(Nm::ZERO, Nm::new(4_000_000)),
+        ]
+    );
+    let holes = layer.object_holes(object).collect::<Vec<_>>();
+    assert_eq!(holes.len(), 1);
+    assert_eq!(holes[0].len(), 4);
+    assert_eq!(
+        holes[0],
+        &[
+            Point::new(Nm::new(4_000_000), Nm::new(4_000_000)),
+            Point::new(Nm::new(4_000_000), Nm::new(6_000_000)),
+            Point::new(Nm::new(6_000_000), Nm::new(6_000_000)),
+            Point::new(Nm::new(6_000_000), Nm::new(4_000_000)),
+        ]
+    );
+}
+
+#[test]
 fn an_arc_feature_becomes_a_stroked_arc() {
     let mut layer = Layer::new(
         "arcs",

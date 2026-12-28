@@ -392,6 +392,14 @@ impl Surface {
                 if let Some((clear, mut islands)) = self.open.take()
                     && let Some(ordinal) = self.ordinal.take()
                 {
+                    for island in &mut islands {
+                        if let Some((outer, holes)) =
+                            crate::ring::split_fractured_ring(&island.outer)
+                        {
+                            island.outer = outer;
+                            island.holes.extend(holes);
+                        }
+                    }
                     for hole in self.holes.drain(..) {
                         if hole.len() < 3 {
                             continue;

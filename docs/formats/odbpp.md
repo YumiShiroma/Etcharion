@@ -30,6 +30,10 @@ Implemented in `crates/odbpp`.
   `F`, `@` and `&` lines are metadata. Every feature carries its clear polarity.
   An `A` record's trailing `cw` word is honoured: `Y` samples clockwise and
   `N` or an absent word counter-clockwise.
+- A surface contour that joins its cutouts with doubled-back slits (KiCad writes
+  pours and mask openings this way) is split at its repeated vertices into one
+  outer ring and hole rings; a contour without a repeated vertex or with a
+  same-turn loop is left untouched.
 - `steps/<step>/layers/comp_+_top/components` and `comp_+_bot/components`:
   `CMP` placement, `PRP` properties and `TOP` pins. Pin net indices resolve
   through the `#NET <index>` / `NET <name>` table in `steps/<step>/eda/data`

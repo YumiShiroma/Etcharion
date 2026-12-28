@@ -38,6 +38,7 @@ use thiserror::Error;
 
 mod features;
 mod profile;
+mod ring;
 mod writer;
 
 pub use writer::write;
