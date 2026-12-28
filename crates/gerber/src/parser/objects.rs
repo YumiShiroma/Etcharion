@@ -464,15 +464,25 @@ impl<'a> Parser<'a> {
     }
 
     pub(super) fn commit_contour(&mut self) {
-        let arcs = std::mem::take(&mut self.contour_arcs);
+        let mut arcs = std::mem::take(&mut self.contour_arcs);
         if self.contour.len() >= 3 {
             let points = std::mem::take(&mut self.contour);
+            let (points, holes) = match etcharion_model::geometry::split_fractured_ring(&points) {
+                Some((outer, holes)) => {
+                    // The split dropped the slit vertices and moved the holes
+                    // to their own rings; old sample indices no longer fit.
+                    arcs.clear();
+                    (outer, holes)
+                }
+                None => (points, Vec::new()),
+            };
+            let hole_refs = holes.iter().map(Vec::as_slice).collect::<Vec<_>>();
             let object = self.layer.add_object_with_polarity(
                 ObjectKind::Region,
                 0,
                 Nm::ZERO,
                 &points,
-                &[],
+                &hole_refs,
                 self.clear,
             );
             if object.clear {

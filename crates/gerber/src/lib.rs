@@ -897,4 +897,28 @@ X-9223372036854775808Y-9223372036854775808D03*\n%LPD*%\nX0Y0D03*\nM02*\n";
         assert!(!is_gerber("a.txt"));
         assert!(!is_gerber("noextension"));
     }
+    #[test]
+    fn a_fractured_region_splits_into_outer_and_holes() {
+        // A pour with a rectangular cutout, joined to the outer boundary by
+        // the doubled-back slit KiCad writes; the region is one object with a
+        // real hole instead of a weakly simple outer contour.
+        let text = b"%FSLAX36Y36*%\n%MOMM*%\n%ADD10C,0.100000*%\nG01*\n\
+%LPD*%\nG36*\nX0Y0D02*\nX10000000D01*\nX10000000Y10000000D01*\n\
+X0Y10000000D01*\nX0Y4000000D01*\nX4000000Y4000000D01*\n\
+X4000000Y6000000D01*\nX6000000Y6000000D01*\nX6000000Y4000000D01*\n\
+X4000000Y4000000D01*\nX0Y4000000D01*\nX0Y0D01*\nG37*\nM02*\n";
+        let parsed = parse("fractured.gbr", text).expect("parsed");
+        assert_eq!(parsed.stats.regions, 1);
+        assert_eq!(parsed.layer.objects.len(), 1);
+        let region = &parsed.layer.objects[0];
+        assert_eq!(region.kind, etcharion_model::ObjectKind::Region);
+        let outer = parsed.layer.object_points(region);
+        assert_eq!(outer.len(), 5);
+        let holes = parsed.layer.object_holes(region).collect::<Vec<_>>();
+        assert_eq!(holes.len(), 1);
+        assert_eq!(holes[0].len(), 4);
+        let bounds = parsed.layer.object_bounds_geometry(region).expect("bounds");
+        assert_eq!(bounds.width(), etcharion_model::Nm::new(10_000_000));
+        assert_eq!(bounds.height(), etcharion_model::Nm::new(10_000_000));
+    }
 }

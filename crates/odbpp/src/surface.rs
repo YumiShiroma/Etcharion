@@ -148,7 +148,9 @@ impl Surface {
             && let Some(ordinal) = self.ordinal.take()
         {
             for island in &mut islands {
-                if let Some((outer, holes)) = crate::ring::split_fractured_ring(&island.outer) {
+                if let Some((outer, holes)) =
+                    etcharion_model::geometry::split_fractured_ring(&island.outer)
+                {
                     island.outer = outer;
                     island.holes.extend(holes);
                 }

@@ -19,6 +19,9 @@ pours and the report — are on [import-conventions.md](import-conventions.md). 
   takes it from `G04 Layer_Physical_Order=`: lowest is top, highest bottom,
   the rest inner. The same marker types serial-named copper layers.
 - Regions with holes, draws, arcs (single-quadrant and multi-quadrant), flashes.
+  A `G36` contour whose cutouts are joined by doubled-back slits (KiCad writes
+  pours this way) is split into an outer ring and real hole rings before it
+  reaches the model, so the same copper triangulates as its Gerber peers.
 - Zero suppression, units, absolute and incremental coordinates.
 
 ### Object nets
