@@ -16,6 +16,7 @@
 | [netlist.md](netlist.md) | Connectivity extraction from copper geometry |
 | [diff.md](diff.md) | Comparing two revisions of a board |
 | [stackup.md](stackup.md) | Physical layer stack, materials and validation |
+| [cam-plan.md](cam-plan.md) | Owner-approved engineering plan for clearance-aware CAM edits, NC preparation and panel/HDI growth (plan, not current behaviour) |
 | [film.md](film.md) | Film compensation: etch growth, film scale and what they do to board geometry |
 | [libraries.md](libraries.md) | Reusable apertures, footprints, stencils and symbols |
 | [stencil.md](stencil.md) | The stencil document, frames, fiducials, openings and export |
